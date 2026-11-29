@@ -141,9 +141,11 @@ test('Wrangler: 管理画面と公開投稿の統合検証', {
   assert.ok(listHtml.includes(`/test/read.cgi/sandbox/${key}/`));
   assert.match(listHtml, /https:\/\/github.com\/MontereyLangit\/3ch/);
   assert.match(await (await fetch(origin + '/sandbox/')).text(), /thread title/, '既定はスレ一覧');
-  const feedResponse = await fetch(origin + '/sandbox/?type=feed');
+  const feedResponse = await fetch(origin + '/sandbox/?type=feed&sort=new');
   assert.equal(feedResponse.status, 200);
-  assert.match(await feedResponse.text(), /Coming Soon…/);
+  const feedHtml = await feedResponse.text();
+  assert.match(feedHtml, /thread title/, '?type=feed はスレ一覧にフォールバックする');
+  assert.doesNotMatch(feedHtml, /Coming Soon…/);
   const path = `/admin/thread?bbs=sandbox&key=${key}`;
   const creationSettings = {
     action: 'saveCreationLimit', BBS_THREAD_TATESUGI: '3', BBS_THREAD_TATESUGI_RESET: '180000',

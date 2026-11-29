@@ -54,11 +54,10 @@ object BoardHandler {
         props.title = title
         props.authModal = authEnabled
 
-        val viewType = if c.req.query("type").contains("feed") then "feed" else "subback"
         val sort = c.req.query("sort").filter(Set("new", "speed", "res")).getOrElse("new")
         c.renderPage(
           BoardIndexComponent.Component(BoardIndexProps(
-            title, headText, board, viewType, subjects, boardSettings.value,
+            title, headText, board, subjects, boardSettings.value,
             c.req.query("q").getOrElse(""), sort, math.floor(js.Date.now() / 1000).toLong.toString,
             c.env.IMGUR_CLIENT_ID.getOrElse(""),
             authEnabled = authEnabled, session = session.map(_.view), returnPath = s"/$bbs/"
