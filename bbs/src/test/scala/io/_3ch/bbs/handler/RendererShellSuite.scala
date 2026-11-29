@@ -15,15 +15,47 @@ private object RenderShellMarkup extends js.Function1[React.Element, String] {
 
 class RendererShellSuite extends munit.FunSuite {
 
-  test("BBSMENUはカテゴリと板リンクの構造を保ち、クライアントスクリプトを含む") {
+  private val MenuHtml =
+    "<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"/><title>BBS MENU for 3ch</title>" +
+      "<script type=\"module\" src=\"/static/client.js\"></script></head>" +
+      "<body text=\"#CC3300\" bgcolor=\"#FFFFFF\" link=\"#0000FF\" alink=\"#ff0000\" vlink=\"#660099\"><font size=\"2\">" +
+      "<a href=\"https://www.3ch.io/\" target=\"_blank\">3chの入口</a><br/>" +
+      "<a href=\"https://www.3ch.io/html/guide/\" target=\"_blank\">3ch総合案内</a><br/>" +
+      "<a href=\"https://wiki.3chbbs.com/\" target=\"_blank\">3ch Wiki</a><br/><br/><br/><b>３ちゃんねる</b><br/>\n" +
+      "<a href=\"https://www.3ch.io/sample/\">日本語 &amp; 案内</a><br/>\n" +
+      "<a href=\"https://www.3ch.io/sample2/\">次の板</a><br/>\n" +
+      "<br/><br/><b>他のサイト</b><br/><br/>更新日 2026/10/5</font></body></html>"
+
+  test("BBSMENUは出力全体（バイト列・Content-Type・Content-Length・リンクと改行の構造）が固定されている") {
     val page = BbsMenuPage.render(Seq("sample" -> "日本語 & 案内", "sample2" -> "次の板"), "2026/10/5")
-    val res = RendererShell.legacyReact(page).asInstanceOf[js.Dynamic]
-    sjisText(res).map { html =>
+    val res = RendererShell.legacyReact(page, modified = new js.Date(1700000000000d), extra = Seq("max-age" -> "60", "s-maxage" -> "60")).asInstanceOf[js.Dynamic]
+    bytes(res).map { body =>
+      assertEquals(status(res), 200)
+      assertEquals(body, sjisBytes(MenuHtml))
+      assertEquals(body.length, 714)
       assertEquals(header(res, "content-type"), Option("text/html;charset=Shift_JIS"))
-      assert(html.contains("<b>３ちゃんねる</b><br/>\n<a href=\"https://www.3ch.io/sample/\">日本語 &amp; 案内</a><br/>\n<a href=\"https://www.3ch.io/sample2/\">次の板</a><br/>\n"))
-      assert(html.contains("charset=Shift_JIS"))
-      assert(html.contains("<script type=\"module\" src=\"/static/client.js\"></script>"))
-      assert(!html.contains("data-reactroot"))
+      assertEquals(header(res, "content-length"), Option("714"))
+      assertEquals(header(res, "max-age"), Option("60"))
+      assertEquals(header(res, "s-maxage"), Option("60"))
+      assertEquals(header(res, "cache-control"), None)
+      assertEquals(header(res, "last-modified"), None)
+    }
+  }
+
+  test("BBSMENUは板が無くても骨組み（見出し・更新日）を出力する") {
+    val res = RendererShell.legacyReact(BbsMenuPage.render(Nil, "2026/10/5")).asInstanceOf[js.Dynamic]
+    sjisText(res).map { html =>
+      assert(html.contains("<b>３ちゃんねる</b><br/>\n<br/><br/><b>他のサイト</b><br/><br/>更新日 2026/10/5</font></body></html>"))
+    }
+  }
+
+  test("BBSMENUはIf-Modified-Since以前なら304でLast-Modifiedだけを返す") {
+    val modified = new js.Date(1700000000000d)
+    val res = RendererShell.legacyReact(BbsMenuPage.render(Nil, "x"), modified = modified, since = modified.toUTCString()).asInstanceOf[js.Dynamic]
+    bytes(res).map { body =>
+      assertEquals(status(res), 304)
+      assertEquals(body, List.empty[Int])
+      assertEquals(header(res, "last-modified"), Option(modified.toUTCString()))
     }
   }
 

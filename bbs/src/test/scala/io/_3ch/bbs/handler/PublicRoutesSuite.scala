@@ -483,8 +483,26 @@ class PublicRoutesSuite extends FunSuite {
       assertEquals(header(res, "max-age"), Option("60"))
       assertEquals(header(res, "s-maxage"), Option("60"))
       assertEquals(header(res, "cache-control"), None)
+      assertEquals(header(res, "content-type"), Option("text/html;charset=Shift_JIS"))
       assert(html.contains("Board One"))
+      val updated = new js.Date(1700000000000d).asInstanceOf[js.Dynamic].toLocaleString("ja-JP").asInstanceOf[String]
+      assert(html.contains("<b>３ちゃんねる</b><br/>\n<a href=\"https://www.3ch.io/board1/\">Board One</a><br/>\n<br/><br/><b>他のサイト</b><br/><br/>更新日 " + updated + "</font></body></html>"))
     }
+  }
+
+  test("bbsmenu.html: Content-Lengthは本文のバイト数と一致する") {
+    val env = DurableTestKit.newEnv()
+    env.putR2("headline.txt", "1700000000\nboard1<>Board One<>1700000000<>ThreadTitle<>lastmsg\n")
+    for {
+      res <- get(env, "/bbsmenu.html")
+      body <- bytes(res)
+    } yield assertEquals(header(res, "content-length"), Option(body.length.toString))
+  }
+
+  test("bbsmenu.html: If-Modified-Since以降の更新が無ければ304を返す") {
+    val env = DurableTestKit.newEnv()
+    env.putR2("headline.txt", "1700000000\nboard1<>Board One<>1700000000<>ThreadTitle<>lastmsg\n")
+    get(env, "/bbsmenu.html", "if-modified-since" -> new js.Date(1700000000000d).toUTCString()).map(res => assertEquals(status(res), 304))
   }
 
   test("bbsmenu.html: bbsmenu.htmlもheadline.txtも無ければ404") {
