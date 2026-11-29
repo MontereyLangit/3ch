@@ -4,7 +4,7 @@ import io._3ch.bbsclient.bbsmenu.Board
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
-/** 板一覧の 1 行。external はサイトの外へのリンクで、別タブで開く */
+/** 板一覧の 1 行。external はサイトの外へのリンクかどうか。外へのリンクは別タブで開く */
 object BoardItem {
   final case class Props(board: Board, external: Boolean)
 

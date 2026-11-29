@@ -36,8 +36,10 @@ Hono の API は [render / setRenderer](https://hono.dev/docs/api/context#render
 
 ## Shift_JIS の応答
 
-専ブラ向けの画面は、`bbs/.../views/monazilla/`（bbs.cgi の結果）と `bbs/.../views/`（Web と共有する BBSMENU）の View（scalajs-react の VDOM DSL）を
-`io._3ch.bbs.rendering.MonazillaRenderer` で応答にする。HTML4 時代のタグと属性は `LegacyHtml` を import すると `<.font` や `^.bgcolor` のように書ける。通常画面の `c.render`（`reactRenderer`）は Shift_JIS に対応しないので通さない。
+専ブラ向けの画面は `bbs/.../views/monazilla/`（bbs.cgi の結果）と `bbs/.../views/`（Web と共有する BBSMENU）の View（scalajs-react の VDOM DSL）を
+`io._3ch.bbs.rendering.MonazillaRenderer` で応答にする。HTML4 時代のタグと属性は `LegacyHtml` を import すると `<.font` や `^.bgcolor` のように書ける。
+`size` と `color` は標準の属性・スタイルと名前が重なるので、`^.sizeAttr` と `^.colorAttr` にした。
+通常画面の `c.render`（`reactRenderer`）は Shift_JIS に対応しないので、専ブラ向けの画面はこれを通さない。
 
 ```scala
 import io._3ch.bbs.rendering.MonazillaRenderer
@@ -60,11 +62,11 @@ DOCTYPE は付けない。サーバーの HTML には Tailwind のクラスを�
 
 Web ブラウザでは `bbs-menu` island（`@islands` で宣言、`bbs-client/.../client/BbsMenuClient.scala`）が次のように動く。
 
-- サーバー描画では何も描かない（空の island）。hydration 後に `body > font` を読み取り、板の一覧を `/static/assets/client.css`（他の Web 画面と同じ Tailwind）を読み込んでから
-  `components/bbsmenu/` の関数コンポーネント（`BbsMenuApp`・`BoardSearch`・`BoardCategory`・`BoardItem`）で描き直す。元の一覧は DOM に残して `hidden` にする
+- サーバー描画では何も描かない（空の island）。hydration 後に `body > font` から板の一覧を読み取り、`/static/assets/client.css`（他の Web 画面と同じ Tailwind）を読み込んでから、
+  `components/bbsmenu/` の関数コンポーネント（`BbsMenuApp`・`BoardSearch`・`BoardCategory`・`BoardItem`）で一覧を描き直す。元の一覧は DOM に残して `hidden` にする
 - 読み取れる板が無ければ何もしない。JS が無ければスタイルシートも読み込まれず、元の一覧がブラウザの既定の見た目で使える。Tailwind の Preflight は元の一覧に当たらない
-- 検索（大文字小文字・全角半角・ひらがなカタカナを区別せず、空白区切りの複数語、板名と板のパスに一致）、カテゴリの開閉（`localStorage` の `3ch:bbsmenu:collapsed`、検索中は開く）、すべて開く／閉じるは
-  `BbsMenuModel` の純粋関数
+- 検索、カテゴリの開閉、すべて開く／閉じるの判定は、`BbsMenuModel` の純粋関数で決める。検索は大文字小文字・全角半角・ひらがなカタカナを区別せず、
+  空白区切りの複数語を板名と板のパスに照らす。開閉の状態は `localStorage` の `3ch:bbsmenu:collapsed` に保存し、検索中は閉じたカテゴリも開く
 - 専用の JS・CSS・手書きのエントリは持たない。island の配線は `app/islands/bbs-menu.tsx`（生成）で、`/static/client.js` が island を読み込む（このページでは `client.css` はリンクせず island が足す）
 - HTML のキャッシュ（`max-age` / `s-maxage` 60・304）は従来どおり。React 19 の静的出力は viewport の meta を head の先頭に移す
 

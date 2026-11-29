@@ -3,7 +3,7 @@ package io._3ch.bbs.views.monazilla
 import japgolly.scalajs.react.vdom.{HtmlAttrAndStyles, HtmlTags}
 import japgolly.scalajs.react.vdom.html_<^.*
 
-/** 専ブラ向け画面と BBSMENU が使う HTML4 時代のタグと属性。`import LegacyHtml.*` すると `<.font` や `^.bgcolor` と書ける。size と color は標準の属性・スタイルと名前が重なるので sizeAttr と colorAttr にした */
+/** 専ブラ向け画面と BBSMENU が使う HTML4 時代のタグと属性。`import LegacyHtml.*` すると `<.font` や `^.bgcolor` と書ける */
 private[views] object LegacyHtml {
   extension (tags: HtmlTags.type) {
     def font: VdomTag = new VdomTag("font")

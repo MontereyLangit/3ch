@@ -2,9 +2,9 @@
 
 > 2026-11-29 の見直しで次を変えた（#7）。以下の本文は 2026-10-05 時点の記録。
 >
-> - 専ブラ向けの画面は `views/monazilla/`（`BbsMenuView`・`PostingSuccessView`・`PostingErrorView`、VDOM DSL）と `rendering/MonazillaRenderer` に移した。`BbsMenuPage`・`PostingPages`・`RendererShell.legacyReact` / `legacyHtml` / `createSjisResponse` は無い。
+> - 専ブラ向けの画面は VDOM DSL の View（書き込み結果の `views/monazilla/PostingSuccessView`・`PostingErrorView` と、Web と共有する `views/BbsMenuView`）と `rendering/MonazillaRenderer` に移した。`BbsMenuPage`・`PostingPages`・`RendererShell.legacyReact` / `legacyHtml` / `createSjisResponse` は無い。
 > - R2 の手動 BBSMENU（`bbsmenu.html`）を優先する処理と、管理画面の「板一覧編集」を削除した。BBSMENU は常に `headline.txt` から生成する。
-> - 専ブラ向け画面から `/static/client.js` の script を外した（island も hydration も無いため）。
+> - `/static/client.js` の script は書き込み完了とエラーの画面から外した（island も hydration も無いため）。BBSMENU は island を使うので読み込む。
 > - 使われていなかった書き込み確認画面（`respondConfirmationPhase`）を削除した。
 > - エラー画面のホストと、エラー文に入るリクエストヘッダー由来の値（Referer・User-Agent・Content-Type・Client-IP）は、未加工の値なので HTML にエスケープして出す。
 
