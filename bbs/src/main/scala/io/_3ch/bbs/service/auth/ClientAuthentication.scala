@@ -12,7 +12,7 @@ enum AuthServiceFailure(val code: String) {
   case RateLimited extends AuthServiceFailure("auth:rate")
   case Unavailable extends AuthServiceFailure("auth:unavailable")
 
-  /** ユーザー ID が使用済み・予約語・予約中 */
+  /** ユーザー ID がすでに使われているか、予約語か、予約中である */
   case Taken extends AuthServiceFailure("auth:id:taken")
 
   /** メールアドレスが他のアカウントで使われている */
@@ -25,7 +25,7 @@ enum AuthServiceFailure(val code: String) {
 /** AuthServiceFailure を Future の失敗として運ぶ */
 final case class AuthServiceException(failure: AuthServiceFailure) extends RuntimeException(failure.code)
 
-/** 投稿同意・Turnstile・端末申告を確認した後の計数とアカウント登録 */
+/** 投稿同意、Turnstile、端末申告を確認した後に、認証要求を数えてアカウントを登録する */
 final class ClientAuthentication(
     accounts: AccountManagementStore,
     keys: AuthenticationKeys,

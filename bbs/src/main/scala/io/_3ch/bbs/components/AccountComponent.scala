@@ -37,7 +37,7 @@ final case class AccountCapProps(
     recentPosts: Seq[AccountPostProps] = Nil
 )
 
-/** アカウント設定画面の表示情報。device はこの端末の Cookie にある端末ハッシュの粒度、roles はキャップの発行欄の出し分けに使う */
+/** アカウント設定画面の表示情報。device は、この端末の Cookie にある端末ハッシュの粒度。roles はキャップの発行欄を出し分けるのに使う */
 final case class AccountProps(
     uid: String,
     lv: Int,
@@ -57,7 +57,7 @@ final case class AccountProps(
     google: Boolean = false
 )
 
-/** アカウントの表示情報と専ブラ用キー・ログアウトの操作画面 */
+/** アカウントの表示情報を示し、専ブラ用キーとログアウトを操作する画面 */
 object AccountComponent {
   private def postProps(p: AccountPostProps): islands.AccountPostItemProps = new islands.AccountPostItemProps {
     val t = p.t

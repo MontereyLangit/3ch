@@ -23,10 +23,10 @@ final case class PostingAccount(
   def staff: Boolean = roles.staff
 }
 
-/** 認証を有効にした環境で、投稿者の認証と成功した投稿の記録を行う */
+/** 認証を有効にした環境で、投稿者を認証し、成功した投稿を記録する */
 trait PostingAccounts {
 
-  /** メール欄のコマンド・照合済みキャップ・Cookie から投稿者を決める。拒否は Left */
+  /** メール欄のコマンド、照合済みキャップ、Cookie から投稿者を決める。拒否するときは Left を返す */
   def authenticate(
       commands: MailCommands,
       capKey: Option[String],
