@@ -1,6 +1,6 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.domain.posting.{BrokenLogKind, FailureSite, ModerationDenial, PostField, PostingError, PostingStage}
+import io._3ch.bbs.domain.posting.{BrokenLogKind, FailureSite, FormSanitizer, ModerationDenial, PostField, PostingError, PostingStage}
 import io._3ch.bbs.domain.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
 import io._3ch.common.domain.BbsSettings
 import io._3ch.common.domain.posting.ThreadWriteRejection
@@ -67,10 +67,10 @@ object PostingText {
     }
     case PostingError.AuthenticationLevel(required) => s"この板（スレ）に書き込むには認証が必要です（必要Lv:$required）。"
     case PostingError.MethodNotPost => "POST メソッドを使ってください。<br>\nRecieve GET METHOD"
-    case PostingError.BrokenBody(contentType) => "送信された内容が破損しています。->" + contentType + "<br>\nBroken request body. "
-    case PostingError.InvalidReferer(referer) => "ERROR: あなた騙されてますよ？->" + referer + "<br>\nReferer is invalid."
-    case PostingError.InvalidUserAgent(ua) => "ERROR: ブラウザ変ですよん。(ua)<br>UserAgent: " + ua + "<br>\nUserAgent is invalid."
-    case PostingError.ProxyHeader(clientIp) => "変な情報が送られて来ました。<br>Client_IP: " + clientIp
+    case PostingError.BrokenBody(contentType) => "送信された内容が破損しています。->" + FormSanitizer.sanitize(contentType) + "<br>\nBroken request body. "
+    case PostingError.InvalidReferer(referer) => "ERROR: あなた騙されてますよ？->" + FormSanitizer.sanitize(referer) + "<br>\nReferer is invalid."
+    case PostingError.InvalidUserAgent(ua) => "ERROR: ブラウザ変ですよん。(ua)<br>UserAgent: " + FormSanitizer.sanitize(ua) + "<br>\nUserAgent is invalid."
+    case PostingError.ProxyHeader(clientIp) => "変な情報が送られて来ました。<br>Client_IP: " + FormSanitizer.sanitize(clientIp)
     case PostingError.NoSubmit => "書き込みボタンを押忍べし<br>\nNo submit"
     case PostingError.SjisFromWeb => "書き込みボタンを押忍べし<br>2ch専用ブラウザからの書き込みでこのエラーが出た場合、お使いの専用ブラウザはMonazilla/1.00で始まるUserAgentを使用していません。<br>認証時の問題などもありますので、2ch専用ブラウザではMonazilla/1.00で始まるUserAgentを使用してください。<br>(Monazilla/1.00以外のUserAgentでsubmit=%E6%9B%B8…でない場合にこのエラーが出ます。)<br>\n&apos;Submit&apos; must require &apos;書&apos; with Web browser&apos;s post."
     case PostingError.ForbiddenBoard => boardIncorrect
