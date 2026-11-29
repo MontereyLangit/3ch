@@ -34,7 +34,7 @@ Scala packages use `io._3ch.*`.
 | bbs/ | Scala.js server, Workers handlers, services, domain, persistence adapters, SSR components and DOs. |
 | bbs-client/ | Scala.js browser islands and client-side behavior. |
 | codegen/ | JVM-only 3ch-specific generation of DO TypeScript declarations and Scala RPC stubs. |
-| app/ | HonoX/Vite integration, handwritten entry points and generated route/island files. |
+| app/ | HonoX/Vite integration. Only the handwritten files are tracked; generated route/island files and DO TS types are untracked (see section 4, hx4s and generated code). |
 | public/ | Static assets, including the remaining legacy 3chiko.html. |
 | tests/ | Node/workerd integration tests, SSR/hydration tests, generator checks and shared golden fixtures. |
 | docs/ | Specifications, development guides, design decisions, historical notes and UI mockups. |
@@ -117,7 +117,7 @@ DOs are infrastructure boundaries, not the home of business rules.
 - Current build.sbt restricts hx4sServerSources and hx4sClientSources to the two Main.scala files. Route annotations and island declarations therefore live there today. Moving routes to handlers (#73) requires updating generation configuration, not just moving annotations. Authentication still has manual dispatch in app/server.ts and AuthHandler (#76).
 - Use supported @route / @islands[P] declarations and @JSExportTopLevel exports. Route/island extensions are optional in current hx4s. Preserve public paths, HTTP methods, trailing-slash and fallback semantics during migration.
 - Declare island props as shared typed JS traits in common/src/main/scala-js/io/_3ch/common/islands/. Use the shared fields/validation contract, typed IslandExport[P] and generated IslandComponents. Props must be serializable; use js.UndefOr only for truly optional fields, and do not pass functions, Scala collections or private server data across hydration. Verify SSR and hydration compatibility. Do not claim that runtime descriptors remove every possible schema drift.
-- Generated app/routes/, app/islands/, app/scalajs-durable-objects.generated.d.ts and managed Scala sources must never be edited by hand. Modify source declarations and regenerate instead. The current repository tracks generated app files and tests them against regenerated output; #43 proposes changing this. Until that issue is implemented, commit regenerated tracked files when applicable. Do not broadly ignore app/ or remove handwritten files.
+- Generated app/routes/, app/islands/, app/scalajs-durable-objects.generated.d.ts and managed Scala sources must never be edited by hand. Modify source declarations and regenerate instead. These files are not tracked by Git: .gitignore excludes app/* except the handwritten files (app/client.ts, renderer.d.ts, scalajs-server.d.ts, server.ts, style.css, routes/_renderer.tsx, routes/index.ts, routes/auth.js.ts, routes/bbsmenu.html.ts, routes/admin/index.ts). On a fresh clone run npm run v6:generate (or v6:build) first; typecheck and test scripts also generate. When adding a handwritten file under app/, add a ! exception to .gitignore and to the handwritten lists in tests/generated-app.test.js, otherwise it is silently ignored.
 - Keep app/server.ts, app/client.ts, renderer, CSS and handwritten routes intact unless the task requires a verified migration. Check generation markers before deleting anything.
 - Framework-general changes belong in hx4s; 3ch-specific DO generation remains in codegen/. Update the pinned hx4s dependency deliberately and verify both sides when changing a framework contract.
 
@@ -155,12 +155,12 @@ npm test
 ```
 
 - hx4s:setup verifies the pinned commit/version and local artifacts, publishes as necessary, installs npm dependencies and the local hx4s-vite tarball. Running npm ci alone removes hx4s-vite; use the setup script instead.
-- v6:generate generates route/island files and DO TypeScript declarations; v6:build runs generation followed by client and server Vite builds.
+- v6:generate generates route/island files and DO TypeScript declarations (untracked output under app/); v6:build runs generation followed by client and server Vite builds; v6:typecheck generates and then runs tsc (v6:tsc runs tsc only).
 - npm run dev builds and starts local Wrangler (normally http://127.0.0.1:8787). Use local settings according to docs/auth-integration.md and docs/admin.md.
 - sbt test runs munit unit tests across the Scala modules, including golden fixtures. Add domain unit tests for changed rules, boundary values, rejection precedence and compatibility.
-- npm test runs pretest (Scala.js test/client linking and generatedAppCheck), followed by Node tests. Workerd integration tests require built dist/; they cover HTTP, DO RPC, posting, auth and storage atomicity. Other tests verify SSR, hydration and generated files.
-- generatedAppCheck writes temporary output under target/generated-app-check, not app/. It changes sbt session settings, so keep it last in that invocation. After #43, follow the replacement generation tests.
-- CI currently builds, typechecks, runs pretest and Node tests, and checks development startup on Ubuntu/Windows. Do not assume it runs the full sbt test task or Playwright; E2E coverage is tracked in #53.
+- npm test runs pretest (generation, Scala.js test/client linking and generatedAppCheck), followed by Node tests. test:prepare is pretest without the generation step. Workerd integration tests require built dist/; they cover HTTP, DO RPC, posting, auth and storage atomicity. Other tests verify SSR, hydration and generated files.
+- generatedAppCheck regenerates routes/islands under target/generated-app-check, not app/; tests/generated-app.test.js compares that with the generated files in app/ (reproducibility, no stale generated files, handwritten files untouched and tracked). It changes sbt session settings, so keep it last in that invocation.
+- CI generates once from a clean checkout, then builds, typechecks, runs test:prepare and Node tests, checks development startup and finally verifies that the working tree has no diff or untracked files, on Ubuntu/Windows. Do not assume it runs the full sbt test task or Playwright; E2E coverage is tracked in #53.
 - npm run deploy builds and deploys via Wrangler; use it only with explicit deployment authorization.
 
 Use focused checks while iterating, then relevant full verification before handoff. For code affecting generated wiring, run generation and review the diff, including preservation of handwritten files. Keep line endings stable across platforms. Report commands actually run, results and any unverified behavior. Do not mark tests as passed based on old reports.

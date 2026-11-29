@@ -160,7 +160,7 @@ lazy val codegen = project
     Compile / mainClass := Some("io._3ch.codegen.GenerateDurableObjectTypesMain")
   )
 
-// 3ch の設定で route / island を target/generated-app-check に生成する。tests/generated-app.test.js がコミット済みの app/ と比べる。
+// 3ch の設定で route / island を target/generated-app-check にもう一度生成する。tests/generated-app.test.js が app/ の生成物（Git 管理外）と比べ、再現性を確かめる。
 // set でこのセッションの出力先を変えるので、同じ sbt の実行ではこの後にコマンドを続けない（npm の pretest の最後で呼ぶ）
 addCommandAlias(
   "generatedAppCheck",

@@ -66,18 +66,37 @@ jobs:
         env:
           HX4S_DIR: ${{ github.workspace }}/target/hx4s
 
-      - name: npm run v6:build
-        run: npm run v6:build
+      # app/ の route・island と DO の TS 型は Git 管理外の生成物。clean checkout にはないので、最初に 1 度だけ生成する
+      - name: npm run v6:generate
+        run: npm run v6:generate
 
-      - name: npm run v6:typecheck
-        run: npm run v6:typecheck
+      # 生成は済んでいるので v6:build ではなく、生成を含まない個別の script を使う
+      - name: npm run v6:build:client
+        run: npm run v6:build:client
 
-      - name: npm run pretest
-        run: npm run pretest
+      - name: npm run v6:build:server
+        run: npm run v6:build:server
 
-      # pretest は直前の段で済んでいるので、npm の pre スクリプトは飛ばす
+      - name: npm run v6:tsc
+        run: npm run v6:tsc
+
+      # pretest（生成を含む）は飛ばし、リンクと再生成の照合だけ行う
+      - name: npm run test:prepare
+        run: npm run test:prepare
+
       - name: npm run test
         run: npm run test --ignore-scripts
 
       - name: npm run dev（起動確認）
         run: node scripts/ci-dev-smoke.mjs
+
+      # 生成・ビルド・テストの後に、追跡対象の差分や意図しない未追跡ファイルが残っていないこと
+      - name: 作業ツリーが clean であることの確認
+        shell: bash
+        run: |
+          status=$(git status --porcelain)
+          if [ -n "$status" ]; then
+            echo "::error::生成・ビルド・テストの後に差分または未追跡ファイルがあります"
+            echo "$status"
+            exit 1
+          fi

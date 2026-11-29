@@ -21,3 +21,21 @@ metals.sbt
 
 # .agents/skills/ から scripts/sync-skills.mjs が写す（docs/ai-skills.md）
 /.claude/skills/yomiyasu/
+
+# 自動生成物（npm run v6:generate。docs/ 開発手順）。app/ は手書きの例外だけ追跡する。
+# app/ に手書きファイルを足すときは、ここに例外（!）を足すこと
+/app/*
+!/app/client.ts
+!/app/renderer.d.ts
+!/app/scalajs-server.d.ts
+!/app/server.ts
+!/app/style.css
+!/app/routes/
+/app/routes/*
+!/app/routes/_renderer.tsx
+!/app/routes/index.ts
+!/app/routes/auth.js.ts
+!/app/routes/bbsmenu.html.ts
+!/app/routes/admin/
+/app/routes/admin/*
+!/app/routes/admin/index.ts
