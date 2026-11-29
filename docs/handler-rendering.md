@@ -55,14 +55,18 @@ MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encodin
 ## BBSMENU（Web と専ブラの共用）
 
 `/bbsmenu.html` は User-Agent で分けず、専ブラ互換の HTML 1 つを Web ブラウザにも返す。専ブラは CSS と JS を使わないので、
-見出し（`<b>`）・板リンク（`<a>` と `<br>`）・改行は従来のまま、head に viewport の meta、`/static/assets/bbsmenu.css`、`/static/bbsmenu.js` だけを足している。
-DOCTYPE は付けないので、CSS は quirks mode で動くように書く（`app/bbsmenu.css`）。
+見出し（`<b>`）・板リンク（`<a>` と `<br>`）・改行は従来のまま、head に viewport の meta と `/static/client.js`、body の先頭に空の island（`<honox-island>`）だけを足している。
+DOCTYPE は付けない。サーバーの HTML には Tailwind のクラスを付けず、スタイルシートも載せない。
 
-- `bbsmenu.js` は `app/bbsmenu.ts` を入口に Vite が出力する専用バンドルで、`client.js` を読み込まない。ロジックは `bbs-client/.../bbsmenu/`（Scala.js）にあり、
-  サーバーの `body > font` を読み取って検索ボックスとカテゴリの開閉つきの一覧に置き換え、元の一覧は `hidden` にして残す。JS が無ければ元の一覧がそのまま使える。
-- 絞り込みと開閉の規則は `BbsMenuModel` の純粋関数。開閉の状態は localStorage（`3ch:bbsmenu:collapsed`）に保存する。
-- JS と CSS は URL 固定で、Workers Static Assets が ETag で再検証する。HTML のキャッシュ（`max-age` / `s-maxage` 60・304）は従来どおり。
-- React 19 の静的出力は viewport の meta を head の先頭に移す。
+Web ブラウザでは `bbs-menu` island（`@islands` で宣言、`bbs-client/.../client/BbsMenuClient.scala`）が次のように動く。
+
+- サーバー描画では何も描かない（空の island）。hydration 後に `body > font` を読み取り、板の一覧を `/static/assets/client.css`（他の Web 画面と同じ Tailwind）を読み込んでから
+  `components/bbsmenu/` の関数コンポーネント（`BbsMenuApp`・`BoardSearch`・`BoardCategory`・`BoardItem`）で描き直す。元の一覧は DOM に残して `hidden` にする
+- 読み取れる板が無ければ何もしない。JS が無ければスタイルシートも読み込まれず、元の一覧がブラウザの既定の見た目で使える。Tailwind の Preflight は元の一覧に当たらない
+- 検索（大文字小文字・全角半角・ひらがなカタカナを区別せず、空白区切りの複数語、板名と板のパスに一致）、カテゴリの開閉（`localStorage` の `3ch:bbsmenu:collapsed`、検索中は開く）、すべて開く／閉じるは
+  `BbsMenuModel` の純粋関数
+- 専用の JS・CSS・手書きのエントリは持たない。island の配線は `app/islands/bbs-menu.tsx`（生成）で、`/static/client.js` が island を読み込む（このページでは `client.css` はリンクせず island が足す）
+- HTML のキャッシュ（`max-age` / `s-maxage` 60・304）は従来どおり。React 19 の静的出力は viewport の meta を head の先頭に移す
 
 ## Islands
 

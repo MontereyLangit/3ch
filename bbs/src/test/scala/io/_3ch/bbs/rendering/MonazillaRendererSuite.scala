@@ -10,8 +10,8 @@ class MonazillaRendererSuite extends munit.FunSuite {
 
   private val MenuHtml =
     "<html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>" +
-      "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"/><title>BBS MENU for 3ch</title><link rel=\"stylesheet\" href=\"/static/assets/bbsmenu.css\"/><script type=\"module\" src=\"/static/bbsmenu.js\"></script></head>" +
-      "<body text=\"#CC3300\" bgcolor=\"#FFFFFF\" link=\"#0000FF\" alink=\"#ff0000\" vlink=\"#660099\"><font size=\"2\">" +
+      "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"/><title>BBS MENU for 3ch</title><script type=\"module\" src=\"/static/client.js\"></script></head>" +
+      "<body text=\"#CC3300\" bgcolor=\"#FFFFFF\" link=\"#0000FF\" alink=\"#ff0000\" vlink=\"#660099\"><honox-island component-name=\"/app/islands/bbs-menu.tsx\" data-serialized-props=\"{}\"></honox-island><font size=\"2\">" +
       "<a href=\"https://www.3ch.io/\" target=\"_blank\">3chの入口</a><br/>" +
       "<a href=\"https://www.3ch.io/html/guide/\" target=\"_blank\">3ch総合案内</a><br/>" +
       "<a href=\"https://wiki.3chbbs.com/\" target=\"_blank\">3ch Wiki</a><br/><br/><br/><b>３ちゃんねる</b><br/>\n" +
@@ -45,10 +45,11 @@ class MonazillaRendererSuite extends munit.FunSuite {
       assertEquals(parsed, List(
         "https://www.3ch.io/ 3chの入口", "https://www.3ch.io/html/guide/ 3ch総合案内", "https://wiki.3chbbs.com/ 3ch Wiki",
         "[３ちゃんねる]", "https://www.3ch.io/sample/ 日本語 &amp; 案内", "https://www.3ch.io/sample2/ 次の板", "[他のサイト]"))
-      // 追加した要素は head の中だけで、body の前に収まる
+      // 追加した要素は head の viewport と client.js、body 先頭の空の island だけで、見出しと板リンクの並びには入らない
       val head = html.substring(html.indexOf("<head>"), html.indexOf("</head>"))
-      assert(head.contains("bbsmenu.css") && head.contains("bbsmenu.js"))
+      assert(head.contains("<script type=\"module\" src=\"/static/client.js\"></script>"))
       assert(!html.substring(html.indexOf("<body")).contains("<script"))
+      assert(html.contains("<honox-island component-name=\"/app/islands/bbs-menu.tsx\" data-serialized-props=\"{}\"></honox-island><font size"))
       assert(!html.toLowerCase.contains("<!doctype"))
     }
   }
