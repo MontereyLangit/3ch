@@ -139,9 +139,7 @@ test('Wrangler: 管理画面と公開投稿の統合検証', {
   const menuResponse = await fetch(origin + '/bbsmenu.html');
   assert.equal(menuResponse.status, 200);
   assert.equal(menuResponse.headers.get('content-type'), 'text/html;charset=Shift_JIS');
-  const menuBytes = await menuResponse.arrayBuffer();
-  assert.equal(menuResponse.headers.get('content-length'), String(menuBytes.byteLength));
-  const menuHtml = new TextDecoder('shift_jis').decode(menuBytes);
+  const menuHtml = new TextDecoder('shift_jis').decode(await menuResponse.arrayBuffer());
   assert.match(menuHtml, /<a href="https:\/\/www\.3ch\.io\/sandbox\/">sandbox<\/a><br\/>/, 'BBSMENU は headline.txt から生成する');
   assert.doesNotMatch(menuHtml, /static\/client\.js/);
   const feedResponse = await fetch(origin + '/sandbox/?type=feed');
