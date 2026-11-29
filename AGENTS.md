@@ -195,4 +195,6 @@ Read only the task-relevant documents, then verify against source, tests and new
 4. Verify the design and implementation, including UI design before coding. Review layer boundaries, Scala idioms, immutability, typed interfaces, auth/privacy, storage invariants, Monazilla compatibility, SSR/hydration, UI consistency, unnecessary exports and test coverage.
 5. Run appropriate checks, inspect the final diff, and update relevant docs and issue references. Report outstanding risks, decisions and unrun tests. Use reviewable commits/PRs; do not merge or deploy unless authorized.
 
+6. Do not add AI `Co-authored-by` trailers to commits, and do not add boilerplate AI-generated credits (such as "Generated with ...") to commit messages, pull requests or issues. Design decisions, review, testing and maintenance responsibility rest with the developer. Keep attribution for human co-authors, third-party license and copyright notices, and any AI-use disclosure that is actually required. Do not rewrite existing history.
+
 Keep this guide focused on stable instructions and the high-level roadmap. Do not turn it into a duplicate issue tracker, a detailed schema specification, or a chronological implementation log.
