@@ -459,20 +459,22 @@ class PublicRoutesSuite extends FunSuite {
 
   // ---------- 6. /bbsmenu.html ----------
 
-  test("bbsmenu.html: R2にbbsmenu.htmlがあればcache-control:no-storeで直接返す") {
+  test("bbsmenu.html: R2にbbsmenu.htmlが残っていても使わず、headline.txtから生成する") {
     val env = DurableTestKit.newEnv()
     env.putR2("bbsmenu.html", "<html>custom menu</html>")
+    env.putR2("headline.txt", "1700000000\nboard1<>Board One<>1700000000<>ThreadTitle<>lastmsg\n")
     for {
       res <- get(env, "/bbsmenu.html")
-      body <- bytes(res)
+      html <- sjisText(res)
     } yield {
       assertEquals(status(res), 200)
-      assertEquals(header(res, "cache-control"), Option("no-store"))
-      assertEquals(body, sjisBytes("<html>custom menu</html>"))
+      assertEquals(header(res, "cache-control"), None)
+      assert(!html.contains("custom menu"))
+      assert(html.contains("Board One"))
     }
   }
 
-  test("bbsmenu.html: bbsmenu.html無し・headline.txtありならheadlineから生成し、bareなmax-age/s-maxage") {
+  test("bbsmenu.html: headline.txtありならheadlineから生成し、bareなmax-age/s-maxage") {
     val env = DurableTestKit.newEnv()
     env.putR2("headline.txt", "1700000000\nboard1<>Board One<>1700000000<>ThreadTitle<>lastmsg\n")
     for {

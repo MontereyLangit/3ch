@@ -4,7 +4,9 @@ import hx4s.hono.ExecutionContext
 import io._3ch.bbs.external.cloudflare.*
 import io._3ch.bbs.external.web.{Request, Response}
 import io._3ch.bbs.domain.posting.GlobalThread
+import io._3ch.bbs.rendering.MonazillaRenderer
 import io._3ch.bbs.repository.BoardRepository
+import io._3ch.bbs.views.monazilla.BbsMenuView
 import io._3ch.common.domain.BoardId
 import io._3ch.common.routes.RouteTable
 import scala.scalajs.js
@@ -63,22 +65,20 @@ object PublicRoutes {
     else if new js.RegExp("^/test/(sub)?bbs.cgi").test(path) then Posting.entry(r, e).toFuture
     else if path == "/auth.js" then Future.successful(Responses.response("/* test */", headers = js.Dictionary("content-type" -> "application/javascript;charset=UTF-8")))
     else if path == "/bbsmenu.html" then
-      read(e, "bbsmenu.html").flatMap {
-        case Some(custom) => Future.successful(RendererShell.legacyHtml(custom, extra = Seq("cache-control" -> "no-store")))
-        case None => cached { guard("/bbsmenu.html") {
-          // v5 captures `lastModified = new Date()` before the R2 fetch below (main.js); mirror that timing.
-          val fallback = new js.Date()
-          read(e, "headline.txt").map {
-            case None => notFound("/bbsmenu.html")
-            case Some(text) =>
-              val rows = text.split("\n", -1)
-              val modified = if rows.length > 1 then date(rows(0), true) else fallback
-              val boards = rows.drop(1).map(row => trim(row).split("<>", -1)).filter(validHead).map(f => f(0) -> f(1)).toSeq
-              val page = BbsMenuPage.render(boards, modified.asInstanceOf[js.Dynamic].toLocaleString("ja-JP").asInstanceOf[String])
-              RendererShell.legacyReact(page, modified = modified, since = h("if-modified-since"), extra = Seq("max-age" -> "60", "s-maxage" -> "60"))
-          }
-        }}
-      } else if path == "/headline/subject.txt" then guard("headline.txt") {
+      cached { guard("/bbsmenu.html") {
+        // v5 captures `lastModified = new Date()` before the R2 fetch below (main.js); mirror that timing.
+        val fallback = new js.Date()
+        read(e, "headline.txt").map {
+          case None => notFound("/bbsmenu.html")
+          case Some(text) =>
+            val rows = text.split("\n", -1)
+            val modified = if rows.length > 1 then date(rows(0), true) else fallback
+            val boards = rows.drop(1).map(row => trim(row).split("<>", -1)).filter(validHead).map(f => f(0) -> f(1)).toSeq
+            val view = BbsMenuView(boards, modified.asInstanceOf[js.Dynamic].toLocaleString("ja-JP").asInstanceOf[String])
+            MonazillaRenderer.respond(view, modified = modified, since = h("if-modified-since"), extra = Seq("max-age" -> "60", "s-maxage" -> "60"))
+        }
+      }}
+    else if path == "/headline/subject.txt" then guard("headline.txt") {
       read(e, "headline.txt").flatMap {
         case None => Future.successful(notFound("headline.txt"))
         case Some(text) =>
