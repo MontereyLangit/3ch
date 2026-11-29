@@ -20,9 +20,9 @@ object PostingErrorView {
         <.titleTag("ＥＲＲＯＲ！"),
         <.meta(^.httpEquiv := "Content-Type", ^.contentAttr := ("text/html; charset=" + charset))
       ),
-      <.body(bgcolor := "#FFFFFF",
+      <.body(^.bgcolor := "#FFFFFF",
         raw(<.span, "<!-- 2ch_X:error -->"),
-        font(size := "+1", color := "#FF0000",
+        <.font(^.sizeAttr := "+1", ^.colorAttr := "#FF0000",
           raw(<.b, "ERROR: " + message)
         ),
         <.ul(

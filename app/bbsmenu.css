@@ -1,0 +1,180 @@
+/*
+ * /bbsmenu.html 専用。DOCTYPE が無い（quirks mode）ページに当たるので、
+ * 単位なしの長さ・height の割合指定・表のフォント継承に頼らず、box-sizing を明示する。
+ * ASCII だけで書く（HTML は Shift_JIS、この CSS は UTF-8 の別アセット）。
+ */
+
+body {
+  margin: 0;
+  padding: 12px 16px 32px;
+  background: #fafafa;
+  font-family: ArialMT, "hiragino kaku gothic pron", "Meiryo", sans-serif;
+  line-height: 1.6;
+}
+
+/* JS が無いときの専ブラ互換の一覧。タップしやすい行間だけ足す */
+body > font {
+  display: block;
+  max-width: 720px;
+  margin: 0 auto;
+  font-size: 14px;
+}
+
+body > font[hidden] {
+  display: none;
+}
+
+body > font a {
+  display: inline-block;
+  padding: 2px 0;
+}
+
+a {
+  color: #06f;
+}
+
+a:hover {
+  color: #2464b5;
+}
+
+#bbsmenu-root {
+  max-width: 720px;
+  margin: 0 auto;
+  font-size: 14px;
+}
+
+.bbsmenu-tools {
+  display: -webkit-flex;
+  display: flex;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+
+.bbsmenu-search {
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  -webkit-flex: 1 1 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid #aaa;
+  border-radius: 0;
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+}
+
+.bbsmenu-all {
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid #aaa;
+  border-radius: 0;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bbsmenu-all:hover {
+  color: #2464b5;
+}
+
+.bbsmenu-status {
+  min-height: 1.6em;
+  margin: 0;
+  color: #697785;
+  font-size: 12px;
+}
+
+.bbsmenu-lead,
+.bbsmenu-category {
+  margin: 0 0 8px;
+}
+
+.bbsmenu-category h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.bbsmenu-heading {
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 1px solid #ddd;
+  background: transparent;
+  color: #cc3300;
+  font: inherit;
+  font-weight: bold;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bbsmenu-caret {
+  display: inline-block;
+  width: 1.2em;
+}
+
+.bbsmenu-count {
+  margin-left: 6px;
+  color: #697785;
+  font-size: 12px;
+  font-weight: normal;
+}
+
+.bbsmenu-boards {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 4px 0 0 1.2em;
+  list-style: none;
+}
+
+.bbsmenu-boards[hidden] {
+  display: none;
+}
+
+.bbsmenu-boards li {
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  width: 50%;
+  padding: 3px 8px 3px 0;
+}
+
+.bbsmenu-lead .bbsmenu-boards {
+  padding-left: 0;
+}
+
+.bbsmenu-lead .bbsmenu-boards li {
+  width: auto;
+  padding-right: 16px;
+}
+
+.bbsmenu-notice {
+  margin: 16px 0 0;
+  color: #697785;
+  font-size: 12px;
+}
+
+@media (max-width: 480px) {
+  .bbsmenu-boards li {
+    width: 100%;
+  }
+}
+
+@media (min-width: 900px) {
+  body > font,
+  #bbsmenu-root {
+    max-width: 960px;
+  }
+
+  .bbsmenu-boards li {
+    width: 33.333%;
+  }
+}

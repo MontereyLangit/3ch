@@ -36,12 +36,12 @@ Hono の API は [render / setRenderer](https://hono.dev/docs/api/context#render
 
 ## Shift_JIS の応答
 
-専ブラ向けの画面（BBSMENU・bbs.cgi の結果）は、`bbs/.../views/monazilla/` の View（scalajs-react の VDOM DSL）を
-`io._3ch.bbs.rendering.MonazillaRenderer` で応答にする。通常画面の `c.render`（`reactRenderer`）は Shift_JIS に対応しないので通さない。
+専ブラ向けの画面は、`bbs/.../views/monazilla/`（bbs.cgi の結果）と `bbs/.../views/`（Web と共有する BBSMENU）の View（scalajs-react の VDOM DSL）を
+`io._3ch.bbs.rendering.MonazillaRenderer` で応答にする。HTML4 時代のタグと属性は `LegacyHtml` を import すると `<.font` や `^.bgcolor` のように書ける。通常画面の `c.render`（`reactRenderer`）は Shift_JIS に対応しないので通さない。
 
 ```scala
 import io._3ch.bbs.rendering.MonazillaRenderer
-import io._3ch.bbs.views.monazilla.BbsMenuView
+import io._3ch.bbs.views.BbsMenuView
 
 MonazillaRenderer.respond(BbsMenuView(boards, updated), modified = modified, since = ifModifiedSince)
 MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encoding = "UTF-8")
@@ -51,6 +51,18 @@ MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encodin
 どちらも `Responses.plain` で文字コード（既定は Shift_JIS。Web 投稿は UTF-8）・Content-Length・追加ヘッダー・条件付き 304 を処理する。
 通常画面のレイアウト・doctype・クライアントスクリプトは付けない。
 投稿フォームの値とエラー文はエスケープ済みの HTML 断片なので、View は `dangerouslySetInnerHTML` で差し込む。それ以外（ホストなど）は VDOM のエスケープに任せる。
+
+## BBSMENU（Web と専ブラの共用）
+
+`/bbsmenu.html` は User-Agent で分けず、専ブラ互換の HTML 1 つを Web ブラウザにも返す。専ブラは CSS と JS を使わないので、
+見出し（`<b>`）・板リンク（`<a>` と `<br>`）・改行は従来のまま、head に viewport の meta、`/static/assets/bbsmenu.css`、`/static/bbsmenu.js` だけを足している。
+DOCTYPE は付けないので、CSS は quirks mode で動くように書く（`app/bbsmenu.css`）。
+
+- `bbsmenu.js` は `app/bbsmenu.ts` を入口に Vite が出力する専用バンドルで、`client.js` を読み込まない。ロジックは `bbs-client/.../bbsmenu/`（Scala.js）にあり、
+  サーバーの `body > font` を読み取って検索ボックスとカテゴリの開閉つきの一覧に置き換え、元の一覧は `hidden` にして残す。JS が無ければ元の一覧がそのまま使える。
+- 絞り込みと開閉の規則は `BbsMenuModel` の純粋関数。開閉の状態は localStorage（`3ch:bbsmenu:collapsed`）に保存する。
+- JS と CSS は URL 固定で、Workers Static Assets が ETag で再検証する。HTML のキャッシュ（`max-age` / `s-maxage` 60・304）は従来どおり。
+- React 19 の静的出力は viewport の meta を head の先頭に移す。
 
 ## Islands
 

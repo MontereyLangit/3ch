@@ -19,7 +19,7 @@ object PostingSuccessView {
         "書きこみが終わりました。", <.br, <.br,
         "\n画面を切り替えるまでしばらくお待ち下さい。",
         <.br, <.br, <.br, <.br, <.br, <.br, <.br,
-        center
+        <.center
       )
     )
   }

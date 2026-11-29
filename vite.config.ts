@@ -11,7 +11,12 @@ export default defineConfig(({ mode }) => {
     mode,
     sbt: { cwd: import.meta.dirname },
     server: { projectID: "bbs" },
-    client: { projectID: "bbsClient" },
+    client: {
+      projectID: "bbsClient",
+      // client.js は island 用、bbsmenu.js は /bbsmenu.html 専用で、互いを読み込まない
+      entry: ["./app/client.ts", "./app/bbsmenu.ts"],
+      output: { entryFileNames: "static/[name].js" },
+    },
   });
   if (mode === "client") {
     return { plugins: [tailwindcss(), ...plugins] };

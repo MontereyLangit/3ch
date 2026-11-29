@@ -1,7 +1,7 @@
 package io._3ch.bbs.rendering
 
 import io._3ch.bbs.handler.HandlerTestKit.*
-import io._3ch.bbs.views.monazilla.BbsMenuView
+import io._3ch.bbs.views.BbsMenuView
 import japgolly.scalajs.react.vdom.html_<^.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
@@ -9,7 +9,8 @@ import scala.scalajs.js
 class MonazillaRendererSuite extends munit.FunSuite {
 
   private val MenuHtml =
-    "<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"/><title>BBS MENU for 3ch</title></head>" +
+    "<html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>" +
+      "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"/><title>BBS MENU for 3ch</title><link rel=\"stylesheet\" href=\"/static/assets/bbsmenu.css\"/><script type=\"module\" src=\"/static/bbsmenu.js\"></script></head>" +
       "<body text=\"#CC3300\" bgcolor=\"#FFFFFF\" link=\"#0000FF\" alink=\"#ff0000\" vlink=\"#660099\"><font size=\"2\">" +
       "<a href=\"https://www.3ch.io/\" target=\"_blank\">3chの入口</a><br/>" +
       "<a href=\"https://www.3ch.io/html/guide/\" target=\"_blank\">3ch総合案内</a><br/>" +
@@ -30,6 +31,25 @@ class MonazillaRendererSuite extends munit.FunSuite {
       assertEquals(header(res, "s-maxage"), Option("60"))
       assertEquals(header(res, "cache-control"), None)
       assertEquals(header(res, "last-modified"), None)
+    }
+  }
+
+  test("BBSMENUを専ブラと同じ正規表現で読むと、見出しと板リンクが従来と同じ並びで取れる") {
+    val boards = Seq("sample" -> "日本語 & 案内", "sample2" -> "次の板")
+    val res = MonazillaRenderer.respond(BbsMenuView(boards, "2026/10/5")).asInstanceOf[js.Dynamic]
+    sjisText(res).map { html =>
+      val tokens = new js.RegExp("<b>([^<]*)</b><br/>|<a href=\"([^\"]*)\"[^>]*>([^<]*)</a><br/>", "gi")
+      val parsed = Iterator.continually(tokens.exec(html)).takeWhile(_ != null).map { m =>
+        m(1).toOption.map(h => s"[$h]").getOrElse(s"${m(2).get} ${m(3).get}")
+      }.toList
+      assertEquals(parsed, List(
+        "https://www.3ch.io/ 3chの入口", "https://www.3ch.io/html/guide/ 3ch総合案内", "https://wiki.3chbbs.com/ 3ch Wiki",
+        "[３ちゃんねる]", "https://www.3ch.io/sample/ 日本語 &amp; 案内", "https://www.3ch.io/sample2/ 次の板", "[他のサイト]"))
+      // 追加した要素は head の中だけで、body の前に収まる
+      val head = html.substring(html.indexOf("<head>"), html.indexOf("</head>"))
+      assert(head.contains("bbsmenu.css") && head.contains("bbsmenu.js"))
+      assert(!html.substring(html.indexOf("<body")).contains("<script"))
+      assert(!html.toLowerCase.contains("<!doctype"))
     }
   }
 

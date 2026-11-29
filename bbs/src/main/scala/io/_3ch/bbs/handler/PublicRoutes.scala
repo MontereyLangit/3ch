@@ -6,7 +6,7 @@ import io._3ch.bbs.external.web.{Request, Response}
 import io._3ch.bbs.domain.posting.GlobalThread
 import io._3ch.bbs.rendering.MonazillaRenderer
 import io._3ch.bbs.repository.BoardRepository
-import io._3ch.bbs.views.monazilla.BbsMenuView
+import io._3ch.bbs.views.BbsMenuView
 import io._3ch.common.domain.BoardId
 import io._3ch.common.routes.RouteTable
 import scala.scalajs.js

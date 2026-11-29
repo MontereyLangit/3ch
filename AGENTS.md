@@ -45,7 +45,7 @@ Within `bbs/src/main/scala/io/_3ch/bbs/`:
 
 - Main.scala: current Scala.js server exports and annotated routes.
 - handler/: HTTP/protocol adapters, including PublicRoutes, Posting, AdminHandler and auth/.
-- views/monazilla/, rendering/: Monazilla-facing static HTML views (scalajs-react VDOM DSL) and the renderer that turns them into Shift_JIS/UTF-8 responses; ordinary Web pages use hx4s c.render.
+- views/, views/monazilla/, rendering/: static HTML views (scalajs-react VDOM DSL) and the renderer that turns them into Shift_JIS/UTF-8 responses. BbsMenuView is shared by Web and Monazilla clients (Web enhances it with bbsmenu.css / bbsmenu.js); ordinary Web pages use hx4s c.render.
 - service/: use-case orchestration; service/*/ports defines external capabilities.
 - domain/: typed domain models and rules, including posting-specific rules; platform-independent rules belong in common/.
 - repository/: persistence and external service adapters implementing ports.
