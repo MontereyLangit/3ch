@@ -36,17 +36,21 @@ Hono の API は [render / setRenderer](https://hono.dev/docs/api/context#render
 
 ## Shift_JIS の応答
 
-```scala
-import io._3ch.bbs.handler.RendererShell.createSjisResponse
+専ブラ向けの画面（BBSMENU・bbs.cgi の結果）は、`bbs/.../views/monazilla/` の View（scalajs-react の VDOM DSL）を
+`io._3ch.bbs.rendering.MonazillaRenderer` で応答にする。通常画面の `c.render`（`reactRenderer`）は Shift_JIS に対応しないので通さない。
 
-js.Promise.resolve(createSjisResponse(page.rawElement, "text/html"))
-js.Promise.resolve(createSjisResponse("<html><!-- 2ch_X:error -->本文</html>", "text/html"))
+```scala
+import io._3ch.bbs.rendering.MonazillaRenderer
+import io._3ch.bbs.views.monazilla.BbsMenuView
+
+MonazillaRenderer.respond(BbsMenuView(boards, updated), modified = modified, since = ifModifiedSince)
+MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encoding = "UTF-8")
 ```
 
-`contentType` は charset を含まない MIME 型を渡す。Shift_JIS の charset とバイト長を設定する。
-React 要素は `renderToStaticMarkup` で HTML 化し、文字列はそのままエンコードする。
-レイアウトや doctype は自動では加えない。既存の Range / 304 / 投稿文字コード選択が必要な経路は
-`Responses.plain` / `RendererShell.legacyHtml` / `legacyReact` を引き続き使う。
+`respond` は View を `renderToStaticMarkup` で HTML 化し、`respondHtml` は完成済みの文字列をそのまま使う。
+どちらも `Responses.plain` で文字コード（既定は Shift_JIS。Web 投稿は UTF-8）・Content-Length・追加ヘッダー・条件付き 304 を処理する。
+通常画面のレイアウト・doctype・クライアントスクリプトは付けない。
+投稿フォームの値とエラー文はエスケープ済みの HTML 断片なので、View は `dangerouslySetInnerHTML` で差し込む。それ以外（ホストなど）は VDOM のエスケープに任せる。
 
 ## Islands
 
