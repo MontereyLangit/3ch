@@ -74,6 +74,8 @@ class BoardIndexSuite extends munit.FunSuite {
     assert(html.contains(s" ver ${BuildInfo.version} ${BuildInfo.updatedDate} "))
     assert(html.contains("text-decoration:none;color:rgb(254, 100, 46);font-weight:700"))
     assert(html.contains("†Monterey Langit ★"))
+    assert(html.contains("class=\"source-code-link text-[#06f] hover:underline\""))
+    assert(html.contains(BuildInfo.sourceRepositoryUrl))
     assert(html.contains("aria-controls=\"board-new-thread\""))
   }
 
