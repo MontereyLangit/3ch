@@ -11,7 +11,7 @@ import scala.util.control.NonFatal
 enum GoogleOutcome {
   case Success(account: AccountDescription)
 
-  /** 未登録の Google アカウントで、ユーザー ID か同意が無い */
+  /** 未登録の Google アカウントで、ユーザー ID または同意が欠けている */
   case Registration
 
   /** 指定したユーザー ID が使えない */
@@ -28,7 +28,7 @@ final class GoogleAuthentication(
   private val registration = new AccountRegistration(accounts, keys)
   private val stale = new StaleIndex(accounts)
 
-  /** requestedUid は登録用に検証済みの ID。agreed は開始時に同意を確認したか */
+  /** requestedUid は登録用に検証した ID、agreed は開始時に同意を確認したかどうか */
   def signIn(
       identity: GoogleIdentity,
       requestedUid: Option[LoginId],

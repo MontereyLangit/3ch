@@ -19,7 +19,7 @@ final case class AccountTokenPostView(t: Double, bbs: String, key: String, title
 /** 別の UA からキーが使われようとした時刻と専ブラ表示名 */
 final case class AccountTokenWarningView(t: Double, uaLabel: String)
 
-/** キーの使用状況と履歴。キー平文・照合ハッシュ・生 UA は含めない */
+/** キーの使用状況と履歴。キーの平文、照合ハッシュ、生の UA は含めない */
 final case class AccountTokenView(
     id: String,
     label: String,

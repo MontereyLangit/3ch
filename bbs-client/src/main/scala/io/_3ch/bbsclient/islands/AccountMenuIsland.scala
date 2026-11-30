@@ -64,7 +64,7 @@ object AccountMenuIsland {
               ^.key := s"${t.id}:$index",
               ^.role := "alert",
               ^.className := "my-2 border border-[#e2c17a] bg-[#fff8e7] p-3",
-              s"${time(warning.t)}に、別の専用ブラウザ（${warning.uaLabel}）から、${t.label}のキーが使われそうになりました（拒否済み）。心当たりが無ければキーを無効にしてください。"
+              s"${time(warning.t)}に、別の専用ブラウザ（${warning.uaLabel}）から、${t.label}のキーが使われそうになりました（使用は拒否しました）。心当たりが無ければキーを無効にしてください。"
             )
           }
         ).toVdomArray,
@@ -113,7 +113,7 @@ object AccountMenuIsland {
             <.b("未使用のキー"),
             " ",
             t.label,
-            s" 発行 ${time(t.issuedAt)}・${time(t.expiresAt)}まで有効$remaining ",
+            s" ${time(t.issuedAt)}に発行。${time(t.expiresAt)}まで有効です$remaining ",
             <.button(
               ^.`type` := "button",
               ^.className := button,

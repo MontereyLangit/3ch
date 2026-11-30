@@ -5,6 +5,6 @@ final case class ThreadCommand(text: String, label: String, field: String, descr
 
 object ThreadCommand {
 
-  /** サーバーがコマンドを解釈するようになるまで空 */
+  /** サーバーがコマンドを解釈するようになるまでは空にしておく */
   val all: Seq[ThreadCommand] = Nil
 }
