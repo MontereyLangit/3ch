@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler.monazilla
 
+import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.handler.{DomainMigration, PublicRequest, PublicSupport, Responses}
 import io._3ch.bbs.handler.PublicSupport.*
@@ -11,8 +12,10 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
 /** `/{bbs}/subject.txt` と `/headline/subject.txt` の配信 */
-private[handler] object SubjectHandler {
-  def board(req: PublicRequest, bbs: String): Future[Response] = guard(s"/$bbs/subject.txt") {
+private[bbs] object SubjectHandler {
+  def board(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveBoard)
+
+  private def serveBoard(req: PublicRequest, bbs: String): Future[Response] = guard(s"/$bbs/subject.txt") {
     BoardId.create(bbs).fold(
       _ => Future.successful(notFound(req.path)),
       boardId => BoardRepository.getMergedSubjects(boardId, req.env).map { subjects =>
@@ -22,7 +25,9 @@ private[handler] object SubjectHandler {
     )
   }
 
-  def headline(req: PublicRequest): Future[Response] = guard("headline.txt") {
+  def headline(c: HonoContextFacade): js.Promise[Response] = serveHeadline(PublicRequest.from(c)).toJSPromise
+
+  private def serveHeadline(req: PublicRequest): Future[Response] = guard("headline.txt") {
     read(req.env, "headline.txt").flatMap {
       case None => Future.successful(notFound("headline.txt"))
       case Some(text) =>

@@ -1,17 +1,21 @@
 package io._3ch.bbs.handler.monazilla
 
+import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.handler.PublicRequest
 import io._3ch.bbs.handler.PublicSupport.*
 import io._3ch.bbs.rendering.MonazillaRenderer
 import io._3ch.bbs.views.BbsMenuView
 import scala.scalajs.js
+import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
 /** `/bbsmenu.html` の配信。エッジキャッシュに保存する */
-private[handler] object BbsMenuHandler {
-  def handle(req: PublicRequest): Future[Response] = req.cached {
+private[bbs] object BbsMenuHandler {
+  def handle(c: HonoContextFacade): js.Promise[Response] = serve(PublicRequest.from(c)).toJSPromise
+
+  private def serve(req: PublicRequest): Future[Response] = req.cached {
     guard("/bbsmenu.html") {
       // v5 captures `lastModified = new Date()` before the R2 fetch below (main.js); mirror that timing.
       val fallback = new js.Date()

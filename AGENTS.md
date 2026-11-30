@@ -44,7 +44,7 @@ Scala packages use `io._3ch.*`.
 Within `bbs/src/main/scala/io/_3ch/bbs/`:
 
 - Main.scala: current Scala.js server exports and annotated routes.
-- handler/: HTTP/protocol adapters, including PublicRoutes (dispatch only), Posting, AdminHandler, LegacyFrontend (3chiko.html delivery) and auth/; handler/monazilla/ holds the Monazilla endpoint handlers (dat, subject.txt, kako, head.txt, SETTING.TXT, BBSMENU).
+- handler/: HTTP/protocol adapters, including PublicRoutes (fallback for requests no file route matched), Posting, AdminHandler, LegacyFrontend (3chiko.html delivery) and auth/; handler/monazilla/ holds the Monazilla endpoint handlers (dat, subject.txt, kako, head.txt, SETTING.TXT, BBSMENU), routed by the @route declarations in Main.
 - views/, views/monazilla/, rendering/: static HTML views (scalajs-react VDOM DSL) and the renderer that turns them into Shift_JIS/UTF-8 responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in bbs-client); ordinary Web pages use hx4s c.render.
 - service/: use-case orchestration; service/*/ports defines external capabilities.
 - domain/: typed domain models and rules, including posting-specific rules; platform-independent rules belong in common/.

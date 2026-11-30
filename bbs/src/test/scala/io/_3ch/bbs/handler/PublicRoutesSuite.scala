@@ -8,7 +8,7 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
-/** 公開ルート（`PublicRoutes.fetch`）の現仕様固定。KB-nn は docs/既知不具合台帳.md を参照 */
+/** 公開ルート（専ブラ向けの route と `PublicRoutes` のフォールバック）の現仕様固定。KB-nn は docs/既知不具合台帳.md を参照 */
 class PublicRoutesSuite extends FunSuite {
 
   override def beforeEach(context: BeforeEach): Unit = installCaches()
@@ -24,7 +24,7 @@ class PublicRoutesSuite extends FunSuite {
   )
 
   private def get(env: Env, path: String, headers: (String, String)*): Future[js.Dynamic] =
-    fut[js.Dynamic](PublicRoutes.fetch(request(s"http://x$path", headers), env.worker, ctx))
+    fetchPublic(request(s"http://x$path", headers), env.worker)
 
   private def createThread(env: Env, bbs: String, key: String, title: String = "title", message: String = "hello", date: String = "2026/09/22(火) 12:00:00"): Future[Unit] =
     env.thread(s"$bbs/$key").addRes(s"name<><>$date<>$message<>$title", "1<>log",
@@ -41,9 +41,9 @@ class PublicRoutesSuite extends FunSuite {
     for {
       _ <- createThread(env, "board1", "1800000200", message = " hello ")
       original <- env.thread("board1/1800000200").getDat().toFuture
-      old <- fut[js.Dynamic](PublicRoutes.fetch(request("https://www.3chbbs.com/board1/dat/1800000200.dat", Seq("range" -> "bytes=5-", "if-modified-since" -> "Wed, 01 Jan 2100 00:00:00 GMT")), env.worker, ctx))
+      old <- fetchPublic(request("https://www.3chbbs.com/board1/dat/1800000200.dat", Seq("range" -> "bytes=5-", "if-modified-since" -> "Wed, 01 Jan 2100 00:00:00 GMT")), env.worker)
       oldBody <- sjisText(old)
-      current <- fut[js.Dynamic](PublicRoutes.fetch(request("https://www.3ch.io/board1/dat/1800000200.dat", Nil), env.worker, ctx))
+      current <- fetchPublic(request("https://www.3ch.io/board1/dat/1800000200.dat", Nil), env.worker)
       currentBody <- sjisText(current)
       stored <- env.thread("board1/1800000200").getDat().toFuture
     } yield {
@@ -65,13 +65,13 @@ class PublicRoutesSuite extends FunSuite {
   test("旧ドメインのsubject先頭告知は有効なdatを持ち、新ドメインには追加しない") {
     val env = DurableTestKit.newEnv()
     for {
-      old <- fut[js.Dynamic](PublicRoutes.fetch(request("https://www.3chbbs.com/board1/subject.txt", Nil), env.worker, ctx))
+      old <- fetchPublic(request("https://www.3chbbs.com/board1/subject.txt", Nil), env.worker)
       oldBody <- sjisText(old)
-      notice <- fut[js.Dynamic](PublicRoutes.fetch(request("https://www.3chbbs.com/board1/dat/0000000000.dat", Nil), env.worker, ctx))
+      notice <- fetchPublic(request("https://www.3chbbs.com/board1/dat/0000000000.dat", Nil), env.worker)
       noticeBody <- sjisText(notice)
-      current <- fut[js.Dynamic](PublicRoutes.fetch(request("https://www.3ch.io/board1/subject.txt", Nil), env.worker, ctx))
+      current <- fetchPublic(request("https://www.3ch.io/board1/subject.txt", Nil), env.worker)
       currentBody <- sjisText(current)
-      currentNotice <- fut[js.Dynamic](PublicRoutes.fetch(request("https://www.3ch.io/board1/dat/0000000000.dat", Nil), env.worker, ctx))
+      currentNotice <- fetchPublic(request("https://www.3ch.io/board1/dat/0000000000.dat", Nil), env.worker)
     } yield {
       assert(oldBody.startsWith("0000000000.dat<>"))
       assertEquals(status(notice), 200)
@@ -611,7 +611,7 @@ class PublicRoutesSuite extends FunSuite {
       bbs = "board1", key = "", MESSAGE = "hi", FROM = "a", mail = "", subject = "t", time = "1", submit = "書き込む"
     )).asInstanceOf[js.Any]
     def post(path: String): Future[js.Dynamic] =
-      fut[js.Dynamic](PublicRoutes.fetch(request(s"http://x$path", method = "POST", body = body()), env.worker, ctx))
+      fetchPublic(request(s"http://x$path", method = "POST", body = body()), env.worker)
     for {
       res1 <- post("/test/bbs.cgi")
       _ = assertEquals(status(res1), 200)

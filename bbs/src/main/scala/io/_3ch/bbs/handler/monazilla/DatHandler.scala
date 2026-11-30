@@ -2,6 +2,7 @@ package io._3ch.bbs.handler.monazilla
 
 import io._3ch.bbs.domain.posting.GlobalThread
 import io._3ch.bbs.external.web.Response
+import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.handler.{DomainMigration, PublicRequest, Responses}
 import io._3ch.bbs.handler.PublicSupport.*
 import scala.scalajs.js
@@ -10,8 +11,11 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
 /** `/{bbs}/dat/{key}.dat` の配信 */
-private[handler] object DatHandler {
-  def handle(req: PublicRequest, bbs: String, key: String): Future[Response] = {
+private[bbs] object DatHandler {
+  /** パスの file は `{key}.dat`（key は数字 10 桁）。形式が違えば 404 */
+  def handle(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoardAnd(c, "file", "^[0-9]{10}\\.dat$") { (req, bbs, file) => serve(req, bbs, file.dropRight(4)) }
+
+  private def serve(req: PublicRequest, bbs: String, key: String): Future[Response] = {
     val canonical = s"/$bbs/dat/$key.dat"
     // 全板共通スレ(924/900始まり)はどの板のURLからでも板924のThread DOを読む。
     val owner = if GlobalThread.kindOf(key).isDefined then GlobalThread.board else bbs
