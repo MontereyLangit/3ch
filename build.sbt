@@ -12,6 +12,29 @@ val munitVersion = "1.0.0"
 ThisBuild / scalaVersion := scala3Version
 ThisBuild / organization := "io._3ch"
 ThisBuild / version := "1.2.1"
+ThisBuild / licenses := Seq("AGPL-3.0-only" -> url("https://www.gnu.org/licenses/agpl-3.0.txt"))
+
+// AGPL-3.0 第13条: 稼働インスタンスの利用者へ、そのインスタンスに対応するソースの場所を示すための情報。
+// SOURCE_REPOSITORY_URL（既定は本家）と SOURCE_VERSION（コミット SHA。省略時は git の HEAD）をビルド時の環境変数で指定する。
+// 戻り値は (リポジトリ URL, コミット SHA または空文字列, 未コミットの変更の有無)
+def sourceCodeInfo(baseDir: File): (String, String, Boolean) = {
+  def git(args: String*): Option[String] =
+    scala.util.Try(scala.sys.process.Process("git" +: args, baseDir).!!(scala.sys.process.ProcessLogger(_ => ())).trim).toOption
+  val repositoryUrl = sys.env.getOrElse("SOURCE_REPOSITORY_URL", "https://github.com/MontereyLangit/3ch").trim
+  require(
+    """https?://[^\s"\\$]+""".r.pattern.matcher(repositoryUrl).matches(),
+    s"SOURCE_REPOSITORY_URL must be an http(s) URL: $repositoryUrl"
+  )
+  sys.env.get("SOURCE_VERSION").map(_.trim).filter(_.nonEmpty) match {
+    case Some(version) =>
+      require("[0-9a-f]{7,40}".r.pattern.matcher(version).matches(), s"SOURCE_VERSION must be a lowercase hex commit SHA: $version")
+      (repositoryUrl, version, false)
+    case None =>
+      val head = git("rev-parse", "HEAD").filter("[0-9a-f]{40}".r.pattern.matcher(_).matches()).getOrElse("")
+      val modified = head.nonEmpty && git("status", "--porcelain").exists(_.nonEmpty)
+      (repositoryUrl, head, modified)
+  }
+}
 
 val wartsForTest: Seq[wartremover.Wart] = Seq(
   Wart.ArrayEquals,
@@ -122,12 +145,16 @@ lazy val bbs = project
     Compile / sourceGenerators += Def.task {
       val output = (Compile / sourceManaged).value / "io" / "_3ch" / "bbs" / "BuildInfo.scala"
       val updatedDate = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Tokyo")).toString
+      val (sourceUrl, sourceVersion, sourceModified) = sourceCodeInfo((ThisBuild / baseDirectory).value)
       IO.write(
         output,
         s"""package io._3ch.bbs
                          |object BuildInfo {
                          |  val version = "${version.value}"
                          |  val updatedDate = "$updatedDate"
+                         |  val sourceRepositoryUrl = "$sourceUrl"
+                         |  val sourceVersion = "$sourceVersion"
+                         |  val sourceModified = $sourceModified
                          |}
                          |""".stripMargin
       )

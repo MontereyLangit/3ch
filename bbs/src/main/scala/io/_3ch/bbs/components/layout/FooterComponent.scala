@@ -17,7 +17,9 @@ object FooterComponent {
         ^.color := "rgb(254, 100, 46)",
         ^.fontWeight := "700",
         "†Monterey Langit ★"
-      )
+      ),
+      " ",
+      SourceCodeLink.Component()
     )
   }
 }
