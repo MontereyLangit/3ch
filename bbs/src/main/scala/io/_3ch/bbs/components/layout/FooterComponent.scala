@@ -8,7 +8,7 @@ import japgolly.scalajs.react.vdom.html_<^.*
 object FooterComponent {
   final val Component = ScalaFnComponent[Unit] { _ =>
     <.footer(
-      ^.className := "site-footer px-2 py-3 text-center text-xs",
+      ^.className := "site-footer px-2 py-3 text-xs",
       <.a(^.className := "text-[#06f] hover:underline", ^.href := "https://github.com/MontereyLangit/3ch", "3ch"),
       s" ver ${BuildInfo.version} ${BuildInfo.updatedDate} ",
       <.a(
