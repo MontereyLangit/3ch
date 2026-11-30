@@ -151,15 +151,15 @@ npm run hx4s:setup
 npm run v6:build
 npm run v6:typecheck
 sbt test
-sbt scalafmtAll scalafmtSbt
 npm test
+sbt scalafmtAll scalafmtSbt   # Scala と sbt ファイルの整形（CI は scalafmtCheckAll scalafmtSbtCheck で確かめる。docs/development.md）
 ```
 
 - hx4s:setup verifies the pinned commit/version and local artifacts, publishes as necessary, installs npm dependencies and the local hx4s-vite tarball. Running npm ci alone removes hx4s-vite; use the setup script instead.
 - v6:generate generates route/island files and DO TypeScript declarations; v6:build runs generation followed by client and server Vite builds.
 - npm run dev builds and starts local Wrangler (normally http://127.0.0.1:8787). Use local settings according to docs/auth-integration.md and docs/admin.md.
 - sbt test runs munit unit tests across the Scala modules, including golden fixtures. Add domain unit tests for changed rules, boundary values, rejection precedence and compatibility.
-- sbt scalafmtAll scalafmtSbt formats Scala and sbt files (.scalafmt.conf). WartRemover runs as part of compilation; the enabled rules are wartsForMain / wartsForTest in build.sbt. Fix the code rather than suppressing a wart. See docs/development.md.
+- WartRemover runs as part of compilation; the enabled rules are wartsForMain / wartsForTest in build.sbt. Fix the code rather than suppressing a wart (docs/development.md).
 - npm test runs pretest (Scala.js test/client linking and generatedAppCheck), followed by Node tests. Workerd integration tests require built dist/; they cover HTTP, DO RPC, posting, auth and storage atomicity. Other tests verify SSR, hydration and generated files.
 - generatedAppCheck writes temporary output under target/generated-app-check, not app/. It changes sbt session settings, so keep it last in that invocation. After #43, follow the replacement generation tests.
 - CI currently checks formatting (scalafmtCheckAll / scalafmtSbtCheck), builds, typechecks, runs pretest and Node tests, and checks development startup on Ubuntu/Windows. Do not assume it runs the full sbt test task or Playwright; E2E coverage is tracked in #53.
