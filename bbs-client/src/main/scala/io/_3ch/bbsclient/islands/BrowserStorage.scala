@@ -8,7 +8,7 @@ import scala.util.Try
  * localStorage を読み書きする。
  * ブラウザ設定で無効にされていても例外にしない
  */
-private[islands] object BrowserStorage {
+private[bbsclient] object BrowserStorage {
   def read(key: String): Option[String] = Try(Option(dom.window.localStorage.getItem(key))).toOption.flatten
 
   def write(key: String, value: String): Unit = {

@@ -1,0 +1,34 @@
+package io._3ch.bbs.handler
+
+import io._3ch.bbs.external.cloudflare.*
+import io._3ch.bbs.external.web.Response
+import scala.scalajs.js
+import scala.scalajs.js.JSConverters.*
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.concurrent.Future
+
+/** 公開エンドポイントに共通する応答・R2 読み出し・JS 値の変換 */
+private[handler] object PublicSupport {
+  def str(v: js.Any): String = js.Dynamic.global.String(v).asInstanceOf[String]
+  def truth(v: js.Any): Boolean = js.Dynamic.global.Boolean(v).asInstanceOf[Boolean]
+  def trim(v: String): String = v.asInstanceOf[js.Dynamic].trim().asInstanceOf[String]
+  def error(e: Throwable): String = e match {
+    case x: js.JavaScriptException => str(x.exception.asInstanceOf[js.Any])
+    case _ => e.toString
+  }
+  def notFound(path: String): Response = Responses.response(PublicText.respond404(path), 404, js.Dictionary("content-type" -> "text/html;charset=UTF-8"))
+  def failed(message: String): Response = Responses.response(PublicText.respond500(message), 500, js.Dictionary("content-type" -> "text/html;charset=UTF-8"))
+
+  /** 処理中の例外を 500 の応答に変える */
+  def guard(path: String)(f: => Future[Response]): Future[Response] = Future.unit.flatMap(_ => f).recover { case e => failed(s"$path Error -> ${error(e)}") }
+  def board(e: WorkerEnv, bbs: String): BoardDoStub = e.BOARD_DO.get(e.BOARD_DO.idFromName(bbs))
+
+  /** headline.txt の 1 行として使えるか（5 項目以上で、板 ID の形式と板名の有無を見る） */
+  def validHead(f: Array[String]): Boolean = f.length >= 5 && f(0).matches("^[a-zA-Z0-9\\-_]+$") && f(1).nonEmpty
+
+  /** R2 のテキストを読む。無ければ None */
+  def read(e: WorkerEnv, file: String): Future[Option[String]] = e.ch3www.get(file).toFuture.flatMap(o => if o == null then Future.successful(None) else o.text().toFuture.map(Option(_)))
+
+  /** 秒単位の文字列から日時を作る。parse が真なら parseInt、偽なら Number で数値にする */
+  def date(s: String, parse: Boolean = false): js.Date = new js.Date((if parse then js.Dynamic.global.parseInt(s).asInstanceOf[Double] else js.Dynamic.global.Number(s).asInstanceOf[Double]) * 1000)
+}

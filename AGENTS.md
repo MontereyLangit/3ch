@@ -44,7 +44,8 @@ Scala packages use `io._3ch.*`.
 Within `bbs/src/main/scala/io/_3ch/bbs/`:
 
 - Main.scala: current Scala.js server exports and annotated routes.
-- handler/: HTTP/protocol adapters, including PublicRoutes, Posting, AdminHandler and auth/.
+- handler/: HTTP/protocol adapters, including PublicRoutes (fallback for requests no file route matched), Posting, AdminHandler, LegacyFrontend (3chiko.html delivery) and auth/; handler/monazilla/ holds the Monazilla endpoint handlers (dat, subject.txt, kako, head.txt, SETTING.TXT, BBSMENU), routed by the @route declarations in Main.
+- views/, views/monazilla/, rendering/: static HTML views (scalajs-react VDOM DSL) and the renderer that turns them into Shift_JIS/UTF-8 responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in bbs-client); ordinary Web pages use hx4s c.render.
 - service/: use-case orchestration; service/*/ports defines external capabilities.
 - domain/: typed domain models and rules, including posting-specific rules; platform-independent rules belong in common/.
 - repository/: persistence and external service adapters implementing ports.
@@ -195,5 +196,7 @@ Read only the task-relevant documents, then verify against source, tests and new
 3. Make the smallest coherent change that meets the requirements. Preserve unrelated changes. Avoid scope creep and do not add features merely because they appear in the roadmap.
 4. Verify the design and implementation, including UI design before coding. Review layer boundaries, Scala idioms, immutability, typed interfaces, auth/privacy, storage invariants, Monazilla compatibility, SSR/hydration, UI consistency, unused or speculative code (including exports and TODOs for unimplemented features, which belong in issues and docs/) and test coverage.
 5. Run appropriate checks, inspect the final diff, and update relevant docs and issue references. Report outstanding risks, decisions and unrun tests. Use reviewable commits/PRs; do not merge or deploy unless authorized.
+
+6. Do not add AI `Co-authored-by` trailers to commits, and do not add boilerplate AI-generated credits (such as "Generated with ...") to commit messages, pull requests or issues. Design decisions, review, testing and maintenance responsibility rest with the developer. Keep attribution for human co-authors, third-party license and copyright notices, and any AI-use disclosure that is actually required. Do not rewrite existing history.
 
 Keep this guide focused on stable instructions and the high-level roadmap. Do not turn it into a duplicate issue tracker, a detailed schema specification, or a chronological implementation log.

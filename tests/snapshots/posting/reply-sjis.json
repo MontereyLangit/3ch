@@ -5,7 +5,7 @@
     "headers": [
       [
         "content-length",
-        "414"
+        "359"
       ],
       [
         "content-type",
@@ -24,8 +24,8 @@
         "1699990000"
       ]
     ],
-    "bodyBase64": "PGh0bWwgbGFuZz0iamEiPjxoZWFkPjx0aXRsZT6PkYKrgrGC3YLcgrWCvYFCPC90aXRsZT48bWV0YSBodHRwLWVxdWl2PSJDb250ZW50LVR5cGUiIGNvbnRlbnQ9InRleHQvaHRtbDsgY2hhcnNldD1TaGlmdF9KSVMiLz48bWV0YSBjb250ZW50PSI1O1VSTD0vdGVzdC9yZWFkLmNnaS9zYW1wbGUvMTY5OTk5MDAwMC8iIGh0dHAtZXF1aXY9InJlZnJlc2giLz48c2NyaXB0IHR5cGU9Im1vZHVsZSIgc3JjPSIvc3RhdGljL2NsaWVudC5qcyI+PC9zY3JpcHQ+PC9oZWFkPjxib2R5Po+RgquCsYLdgqqPSYLtguiC3IK1gr2BQjxici8+PGJyLz4KieaWyoLwkNiC6JHWgqaC6YLcgsWCtYLOgueCrYKokdKCv4m6grOCooFCPGJyLz48YnIvPjxici8+PGJyLz48YnIvPjxici8+PGJyLz48Y2VudGVyPjwvY2VudGVyPjwvYm9keT48L2h0bWw+",
-    "bodyText": "<html lang=\"ja\"><head><title>書きこみました。</title><meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"/><meta content=\"5;URL=/test/read.cgi/sample/1699990000/\" http-equiv=\"refresh\"/><script type=\"module\" src=\"/static/client.js\"></script></head><body>書きこみが終わりました。<br/><br/>\n画面を切り替えるまでしばらくお待ち下さい。<br/><br/><br/><br/><br/><br/><br/><center></center></body></html>"
+    "bodyBase64": "PGh0bWwgbGFuZz0iamEiPjxoZWFkPjx0aXRsZT6PkYKrgrGC3YLcgrWCvYFCPC90aXRsZT48bWV0YSBodHRwLWVxdWl2PSJDb250ZW50LVR5cGUiIGNvbnRlbnQ9InRleHQvaHRtbDsgY2hhcnNldD1TaGlmdF9KSVMiLz48bWV0YSBjb250ZW50PSI1O1VSTD0vdGVzdC9yZWFkLmNnaS9zYW1wbGUvMTY5OTk5MDAwMC8iIGh0dHAtZXF1aXY9InJlZnJlc2giLz48L2hlYWQ+PGJvZHk+j5GCq4Kxgt2Cqo9Jgu2C6ILcgrWCvYFCPGJyLz48YnIvPgqJ5pbKgvCQ2ILokdaCpoLpgtyCxYK1gs6C54KtgqiR0oK/ibqCs4KigUI8YnIvPjxici8+PGJyLz48YnIvPjxici8+PGJyLz48YnIvPjxjZW50ZXI+PC9jZW50ZXI+PC9ib2R5PjwvaHRtbD4=",
+    "bodyText": "<html lang=\"ja\"><head><title>書きこみました。</title><meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"/><meta content=\"5;URL=/test/read.cgi/sample/1699990000/\" http-equiv=\"refresh\"/></head><body>書きこみが終わりました。<br/><br/>\n画面を切り替えるまでしばらくお待ち下さい。<br/><br/><br/><br/><br/><br/><br/><center></center></body></html>"
   },
   "threads": {
     "sample/1700000000": {

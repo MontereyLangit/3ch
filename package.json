@@ -1,5 +1,6 @@
 {
   "name": "3ch",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "hx4s:setup": "node scripts/setup-hx4s.mjs",

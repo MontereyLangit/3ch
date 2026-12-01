@@ -1,9 +1,11 @@
 package io._3ch.bbs.handler
 
+import hx4s.hono.ExecutionContext
 import io._3ch.bbs.Main
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{Request, Response}
+import io._3ch.bbs.rendering.MonazillaRenderer
 import japgolly.scalajs.react.facade.React
 import japgolly.scalajs.react.vdom.html_<^.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -37,6 +39,8 @@ private object ReactRendererMiddleware extends js.Function1[js.Function1[ReactRe
 private class RenderApp() extends js.Object {
   def use(path: String, middleware: RenderMiddleware): RenderApp = js.native
   def get(path: String, handler: js.Function1[HonoContextFacade, js.Promise[Response]]): RenderApp = js.native
+  def all(path: String, handler: js.Function1[HonoContextFacade, js.Promise[Response]]): RenderApp = js.native
+  def fetch(request: Request, env: js.Object, ctx: ExecutionContext): js.Promise[Response] = js.native
   def request(path: String): js.Promise[Response] = js.native
   def request(path: String, init: js.Object, env: js.Object): js.Promise[Response] = js.native
 }
@@ -51,12 +55,12 @@ class HonoRenderSuite extends munit.FunSuite {
     context.setRenderer((element, receivedProps) => {
       assert(element eq page)
       assertEquals(receivedProps.flatMap(_.title).toOption, Some("題名"))
-      RendererShell.createSjisResponse(element, "text/html")
+      MonazillaRenderer.respondHtml(MonazillaRenderer.markup(element))
     })
     context.renderPage(page, props).toFuture.flatMap { response =>
       val res = response.asInstanceOf[js.Dynamic]
       bytes(res).map { body =>
-        assertEquals(body, sjisBytes("<!DOCTYPE html><main>日本語 &lt;&amp;&gt;</main>"))
+        assertEquals(body, sjisBytes("<main>日本語 &lt;&amp;&gt;</main>"))
         assertEquals(header(res, "content-type"), Some("text/html;charset=Shift_JIS"))
         assertEquals(header(res, "content-length"), Some(body.length.toString))
       }
@@ -103,17 +107,6 @@ class HonoRenderSuite extends munit.FunSuite {
     context.renderPage(<.main("本文").rawElement).toFuture.failed.map {
       case js.JavaScriptException(error) => assert(error == failure)
       case error => fail(s"Unexpected rejection: $error")
-    }
-  }
-
-  test("createSjisResponseは生文字列を保持し、完全なMIMEタイプを受け付ける") {
-    val content = "<!-- 2ch_X:error -->本文 <&>"
-    val res = RendererShell.createSjisResponse(content, "application/x-example").asInstanceOf[js.Dynamic]
-    bytes(res).map { body =>
-      assertEquals(body, sjisBytes(content))
-      assertEquals(header(res, "content-type"), Some("application/x-example;charset=Shift_JIS"))
-      assertEquals(header(res, "content-length"), Some(body.length.toString))
-      assertEquals(status(res), 200)
     }
   }
 }
