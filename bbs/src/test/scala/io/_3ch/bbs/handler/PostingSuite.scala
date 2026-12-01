@@ -108,29 +108,6 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("React版確認画面はcookieマーカー・Shift_JIS・エスケープ済みフォーム断片を保持する") {
-    val g = js.Dynamic.literal(form =
-      js.Dynamic.literal(
-        subject = "題名 &lt;test&gt;",
-        FROM = "名前 &amp;",
-        mail = "a&amp;b",
-        MESSAGE = "本文 &lt;script&gt;<br>次行"
-      )
-    )
-    val res = RendererShell.legacyReact(PostingPages.respondConfirmationPhase(g, "Shift_JIS")).asInstanceOf[js.Dynamic]
-    sjisText(res).map { body =>
-      assertEquals(status(res), 200)
-      assertEquals(header(res, "content-type"), Some("text/html;charset=Shift_JIS"))
-      assert(body.contains("<!-- 2ch_X:cookie -->"))
-      assert(body.contains("題名 &lt;test&gt;"))
-      assert(body.contains("本文 &lt;script&gt;<br>次行"))
-      assert(!body.contains("&amp;lt;"))
-      assert(body.contains("投稿確認"))
-      assert(body.contains("各掲示板の規定が優先されることを承諾します。"))
-      assert(body.contains("<script type=\"module\" src=\"/static/client.js\"></script>"))
-    }
-  }
-
   private def threadKey(p: Posted): String = header(p.res, "x-threadkey").get
 
   test("新旧ドメインの投稿を許可しPONを応答hostに保存、偽装ホストは拒否する") {

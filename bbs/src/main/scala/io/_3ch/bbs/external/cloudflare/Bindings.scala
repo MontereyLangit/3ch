@@ -104,7 +104,7 @@ trait KVNamespace extends js.Object {
   def delete(key: String): js.Promise[Unit] = js.native
 }
 
-/** Workers Static Assets バインディング（`env.ASSETS`）。3chiko.html の配信に使う（PublicRoutes を参照） */
+/** Workers Static Assets バインディング（`env.ASSETS`）。3chiko.html の配信に使う（LegacyFrontend を参照） */
 @js.native
 trait Fetcher extends js.Object {
   def fetch(request: Request): js.Promise[Response] = js.native

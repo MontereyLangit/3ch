@@ -1,6 +1,8 @@
 package io._3ch.bbs.handler
 
 import hx4s.hono.ExecutionContext
+import io._3ch.bbs.Main
+import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.{Request, TextEncoder}
 import io._3ch.bbs.util.SjisEncoding
 import scala.collection.mutable
@@ -119,6 +121,22 @@ object HandlerTestKit {
     )
     savedCaches = None
   }
+
+  /** app/server.ts と同じ構成の Hono。専ブラ向けの route（Main の @route と同じパターン）を先に、残りを PublicRoutes で受ける */
+  private[handler] def publicApp(): RenderApp = new RenderApp()
+    .get("/bbsmenu.html", c => Main.bbsMenuHandler(c))
+    .get("/headline/subject.txt", c => Main.headlineSubjectHandler(c))
+    .get("/:bbs/subject.txt", c => Main.boardSubjectHandler(c))
+    .get("/:bbs/dat/:file", c => Main.datHandler(c))
+    .get("/:bbs/kako/subject.txt", c => Main.archiveYearsHandler(c))
+    .get("/:bbs/kako/:year/subject.txt", c => Main.archiveYearHandler(c))
+    .get("/:bbs/head.txt", c => Main.boardHeadHandler(c))
+    .get("/:bbs/SETTING.TXT", c => Main.boardSettingsHandler(c))
+    .all("*", c => Main.publicHandler(c))
+
+  /** 本番と同じ順の route で要求を処理する（キャッシュ用の ExecutionContext 付き） */
+  private[handler] def fetchPublic(req: Request, env: WorkerEnv): Future[js.Dynamic] =
+    fut[js.Dynamic](publicApp().fetch(req, env.asInstanceOf[js.Object], ctx))
 
   def sleep(ms: Int): Future[Unit] = {
     val p = Promise[Unit]()

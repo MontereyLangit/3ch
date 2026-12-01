@@ -216,7 +216,7 @@ class AdminHandlerSuite extends FunSuite {
     val authorization = basic("admin:test")
     def post(headers: (String, String)*): Future[Int] =
       admin(
-        request("https://example.test/admin/menu", Seq("authorization" -> authorization) ++ headers, method = "POST", body = "html=menu"),
+        request("https://example.test/admin/access", Seq("authorization" -> authorization) ++ headers, method = "POST", body = "rules="),
         env
       ).map(status)
     for {
@@ -233,7 +233,7 @@ class AdminHandlerSuite extends FunSuite {
       _ = assertEquals(fetchMetadata, 303)
       origin <- post("origin" -> "https://example.test")
       _ = assertEquals(origin, 303)
-      _ = assertEquals(writes.toList, List.fill(6)("bbsmenu.html"))
+      _ = assertEquals(writes.toList, List.fill(6)("deny.cgi"))
     } yield ()
   }
 
@@ -256,17 +256,16 @@ class AdminHandlerSuite extends FunSuite {
       }
     for {
       _ <- check("/admin", "/admin/")
-      _ <- check("/admin/menu", "/admin/menu/")
       _ <- check("/admin/access", "/admin/access/")
       _ <- check("/admin/ngwords", "/admin/ngwords/")
       _ <- check("/admin/board?bbs=sample", "/admin/board/?bbs=sample")
       post <- admin(
-        request("https://example.test/admin/menu/?x=1", Seq("authorization" -> authorization), method = "POST", body = "html=slash"),
+        request("https://example.test/admin/access/?x=1", Seq("authorization" -> authorization), method = "POST", body = "rules="),
         env
       )
       _ = assertEquals(status(post), 303)
-      _ = assertEquals(header(post, "location"), Some("/admin/menu?x=1"))
-      _ = assertEquals(kit.r2Text("bbsmenu.html"), Some("slash"))
+      _ = assertEquals(header(post, "location"), Some("/admin/access?x=1"))
+      _ = assertEquals(kit.r2Text("deny.cgi"), Some(""))
     } yield ()
   }
 }

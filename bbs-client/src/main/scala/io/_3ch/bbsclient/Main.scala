@@ -2,6 +2,7 @@ package io._3ch.bbsclient
 
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
+import io._3ch.bbsclient.client.BbsMenuClient
 import io._3ch.bbsclient.islands.*
 import io._3ch.common.islands.{
   AccountCapProps, AccountCredentialsProps, AccountLogoutProps, AccountMenuProps, AccountNavProps, AuthFormProps,
@@ -83,4 +84,11 @@ object AccountCredentialsEntry {
   @JSExportTopLevel("AccountCredentialsJs", "island-account-credentials")
   def accountCredentials(): IslandExport[AccountCredentialsProps] =
     IslandExport("AccountCredentialsJs", AccountCredentialsProps.fields)(AccountCredentialsIsland.Component(_))
+}
+
+object BbsMenuEntry {
+  @islands[scala.scalajs.js.Object]("bbs-menu")
+  @JSExportTopLevel("BbsMenuJs", "island-bbs-menu")
+  def bbsMenu(): IslandExport[scala.scalajs.js.Object] =
+    BbsMenuClient.Component.toJsComponent.raw.asInstanceOf[IslandExport[scala.scalajs.js.Object]]
 }

@@ -10,6 +10,9 @@ import io._3ch.bbs.external.web.{Request, Response}
 import io._3ch.bbs.handler.auth.{AuthEnv, SessionCredentials}
 import io._3ch.bbs.hash.WebHasher
 import io._3ch.common.domain.account.AccountRejection
+import io._3ch.bbs.rendering.MonazillaRenderer
+import io._3ch.bbs.views.monazilla.{PostingErrorView, PostingSuccessView}
+import japgolly.scalajs.react.vdom.html_<^.VdomElement
 import io._3ch.bbs.repository.{
   AccountRepository, ArchiveIndexRepository, BoardRepository, CapRepository, ModerationRuleRepository, ThreadRepository,
   UserAgentTableRepository, EdgeRuleRepository, PhoebeRuleRepository
@@ -62,7 +65,21 @@ object Posting {
       case PostingOutcome.Rejected(error, rejected, _) => if (authenticated) rejectionHeaders(error, rejected.form.bbs) else Nil
       case _                                           => Seq("x-threadkey" -> context.form.key, "x-resnum" -> context.number.toString)
     }
-    RendererShell.legacyReact(PostingPages.render(outcome, charset), encoding = charset, extra = outcome.headers ++ result)
+    MonazillaRenderer.respond(view(outcome, charset), encoding = charset, extra = outcome.headers ++ result)
+  }
+
+  /** 投稿処理の結果を画面にする。拒否ならその時点のフォームとホストを出す */
+  private def view(outcome: PostingOutcome, charset: String): VdomElement = outcome match {
+    case PostingOutcome.Rejected(error, context, _) =>
+      PostingErrorView(context.form, context.identity.host, errorMessage(error, context.form.bbs), charset)
+    case done => PostingSuccessView(done.context.form, charset)
+  }
+
+  /** エラー文の HTML 断片。認証が要る拒否には認証画面へのリンクを添える */
+  private def errorMessage(error: PostingError, bbs: String): String = error match {
+    case PostingError.Authentication(_) | PostingError.AuthenticationLevel(_) =>
+      PostingText.message(error) + "<br><a href=\"/auth/?return=/" + bbs + "/\">認証・登録</a>"
+    case _ => PostingText.message(error)
   }
 
   /** 認証を有効にした環境で拒否したときに付ける追加ヘッダ。ログインと再同意の拒否はモーダルで処理し、Lv 不足の拒否は必要な Lv を返す */

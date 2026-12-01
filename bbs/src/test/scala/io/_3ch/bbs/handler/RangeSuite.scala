@@ -20,7 +20,7 @@ class RangeSuite extends FunSuite {
   private final class Dat(env: Env, val full: List[Int]) {
     def total: Int = full.length
     def fetchDat(headers: (String, String)*): Future[js.Dynamic] =
-      fut[js.Dynamic](PublicRoutes.fetch(request(s"http://x/board1/dat/$Key.dat", headers), env.worker, ctx))
+      fetchPublic(request(s"http://x/board1/dat/$Key.dat", headers), env.worker)
   }
 
   private def datWith(message: String): Future[Dat] = {
@@ -32,7 +32,7 @@ class RangeSuite extends FunSuite {
         "1<>log",
         js.Dynamic.literal(bbs = "board1", key = Key, title = "title", resNum = 1, sage = false, maxThreads = 700, create = true)
       ).toFuture
-      res <- fut[js.Dynamic](PublicRoutes.fetch(request(s"http://x/board1/dat/$Key.dat"), env.worker, ctx))
+      res <- fetchPublic(request(s"http://x/board1/dat/$Key.dat"), env.worker)
       full <- bytes(res)
     } yield new Dat(env, full)
   }

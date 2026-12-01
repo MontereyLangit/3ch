@@ -46,7 +46,7 @@ hx4s を更新するときは、hx4s 側で commit してから `hx4s.lock` の 
 
 `npm test` の pretest は、最後に sbt のコマンド `generatedAppCheck`（`build.sbt`）で 3ch の設定のまま route / island を `target/generated-app-check/` に生成する。
 `tests/generated-app.test.js` はそれとコミット済みの `app/routes`・`app/islands` を比べ、生成マーカーのあるファイルが過不足なく同じ内容であること、
-手書きの route 5 件（`_renderer.tsx`・`admin/index.ts`・`auth.js.ts`・`bbsmenu.html.ts`・`index.ts`）が生成対象にならないことを確かめる。
+手書きの route 4 件（`_renderer.tsx`・`admin/index.ts`・`auth.js.ts`・`index.ts`）が生成対象にならないことを確かめる。
 `app/` は書き換えない。`generatedAppCheck` は `set` でその sbt の実行の出力先を変えるので、同じ実行の中では最後に置く。
 
 本番デプロイ（`npm run deploy`）も、ローカル依存の間は hx4s を公開した手元の環境からだけ行える。

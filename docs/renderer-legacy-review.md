@@ -1,5 +1,13 @@
 # 専ブラ用画面と通常画面の出し分け
 
+> 2026-11-29 の見直しで次を変えた（#7）。以下の本文は 2026-10-05 時点の記録。
+>
+> - 専ブラ向けの画面は VDOM DSL の View（書き込み結果の `views/monazilla/PostingSuccessView`・`PostingErrorView` と、Web と共有する `views/BbsMenuView`）と `rendering/MonazillaRenderer` に移した。`BbsMenuPage`・`PostingPages`・`RendererShell.legacyReact` / `legacyHtml` / `createSjisResponse` は無い。
+> - R2 の手動 BBSMENU（`bbsmenu.html`）を優先する処理と、管理画面の「板一覧編集」を削除した。BBSMENU は常に `headline.txt` から生成する。
+> - `/static/client.js` の script は書き込み完了とエラーの画面から外した（island も hydration も無いため）。BBSMENU は island を使うので読み込む。
+> - 使われていなかった書き込み確認画面（`respondConfirmationPhase`）を削除した。
+> - エラー画面のホストと、エラー文に入るリクエストヘッダー由来の値（Referer・User-Agent・Content-Type・Client-IP）は、未加工の値なので HTML にエスケープして出す。
+
 2026-10-05。利用者の指示により、画面の処理で応答方式を明示する。
 利用者は専ブラ向け画面のタグ全体の React 化と、属性の引用符・タグ表記・改行の変更を許容した。
 追加指示により、専ブラ用画面にも通常画面と同じクライアント JS を付加する。

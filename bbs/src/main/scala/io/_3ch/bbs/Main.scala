@@ -7,6 +7,7 @@ import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{Request, Response, ResponseInit}
 import io._3ch.bbs.handler.{BoardHandler, RendererShell}
+import io._3ch.bbs.handler.monazilla.{ArchiveHandler, BbsMenuHandler, BoardFileHandler, DatHandler, SubjectHandler}
 import io._3ch.bbs.util.SjisEncoding
 import japgolly.scalajs.react.facade.React
 
@@ -47,6 +48,46 @@ object Main {
   @JSExportTopLevel("boardIndexHandler", "server")
   def boardIndexHandler(c: js.Any): js.Promise[Response] =
     BoardHandler.index(c.asInstanceOf[HonoContextFacade])
+
+  /** BBSMENU（Web と専ブラ共用） */
+  @route("bbsmenu.html")
+  @JSExportTopLevel("bbsMenuHandler", "server")
+  def bbsMenuHandler(c: HonoContextFacade): js.Promise[Response] = BbsMenuHandler.handle(c)
+
+  /** 全板の新着一覧 */
+  @route("headline/subject.txt")
+  @JSExportTopLevel("headlineSubjectHandler", "server")
+  def headlineSubjectHandler(c: HonoContextFacade): js.Promise[Response] = SubjectHandler.headline(c)
+
+  /** 板のスレ一覧 */
+  @route("[bbs]/subject.txt")
+  @JSExportTopLevel("boardSubjectHandler", "server")
+  def boardSubjectHandler(c: HonoContextFacade): js.Promise[Response] = SubjectHandler.board(c)
+
+  /** スレの dat（`{key}.dat`） */
+  @route("[bbs]/dat/[file]")
+  @JSExportTopLevel("datHandler", "server")
+  def datHandler(c: HonoContextFacade): js.Promise[Response] = DatHandler.handle(c)
+
+  /** 過去ログの年の一覧 */
+  @route("[bbs]/kako/subject.txt")
+  @JSExportTopLevel("archiveYearsHandler", "server")
+  def archiveYearsHandler(c: HonoContextFacade): js.Promise[Response] = ArchiveHandler.years(c)
+
+  /** 年ごとの過去ログ一覧 */
+  @route("[bbs]/kako/[year]/subject.txt")
+  @JSExportTopLevel("archiveYearHandler", "server")
+  def archiveYearHandler(c: HonoContextFacade): js.Promise[Response] = ArchiveHandler.year(c)
+
+  /** 板の head.txt */
+  @route("[bbs]/head.txt")
+  @JSExportTopLevel("boardHeadHandler", "server")
+  def boardHeadHandler(c: HonoContextFacade): js.Promise[Response] = BoardFileHandler.head(c)
+
+  /** 板の SETTING.TXT */
+  @route("[bbs]/SETTING.TXT")
+  @JSExportTopLevel("boardSettingsHandler", "server")
+  def boardSettingsHandler(c: HonoContextFacade): js.Promise[Response] = BoardFileHandler.settings(c)
 
   /** 認証・登録画面を描画する */
   @route("auth/index")
