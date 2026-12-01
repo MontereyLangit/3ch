@@ -119,7 +119,6 @@ object AdminHandler {
                 case "/admin/access" | "/admin/ngwords" =>
                   ModerationRuleSet.parse(blank(data.rules)).left.foreach(error => fail(AdminText.ruleError(error)))
                   e.ch3www.put(if path.endsWith("access") then "deny.cgi" else "ngwords.cgi", blank(data.rules)).toFuture.map(_ => ())
-                case "/admin/menu" => e.ch3www.put("bbsmenu.html", blank(data.html)).toFuture.map(_ => ())
                 case "/admin/thread" =>
                   val bbs = board(url.searchParams.get("bbs")); val k = key(url.searchParams.get("key"))
                   if str(data.action) == "move" then { board(data.targetBoard); key(data.targetKey) }
@@ -190,7 +189,6 @@ object AdminHandler {
       case "/admin/access" | "/admin/ngwords" =>
         val access = path.endsWith("access")
         text(e, if access then "deny.cgi" else "ngwords.cgi").map(rules => AdminText.rules(access) + form(area("rules", rules, "規制ルール"), "save"))
-      case "/admin/menu" => text(e, "bbsmenu.html").map(html => "<h1>板一覧（bbsmenu.html）編集</h1><p>公開するHTMLを入力してください。保存後はこの内容を使用します。</p>" + form(area("html", html, "bbsmenu.html"), "save"))
       case _ => return Future.successful(("<h1>ページがありません。</h1>", 404))
     }
     html.map(_ -> 200)

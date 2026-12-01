@@ -49,7 +49,7 @@ clone 直後には無いので、先に `npm run v6:generate`（`sbt bbs/hx4sGen
 生成を含まない個別の script は `v6:build:client`・`v6:build:server`・`v6:tsc`・`test:prepare`（CI が使う）。
 
 - 生成物は直接編集しない。`bbs/Main.scala` の `@route`、`bbs-client/Main.scala` の `@islands`、DO の宣言を直して生成し直す。
-- `app/` の手書きファイル（`client.ts`・`renderer.d.ts`・`scalajs-server.d.ts`・`server.ts`・`style.css`・`routes/_renderer.tsx`・`routes/index.ts`・`routes/auth.js.ts`・`routes/bbsmenu.html.ts`・`routes/admin/index.ts`）だけを追跡する。
+- `app/` の手書きファイル（`client.ts`・`renderer.d.ts`・`scalajs-server.d.ts`・`server.ts`・`style.css`・`routes/_renderer.tsx`・`routes/index.ts`・`routes/auth.js.ts`・`routes/admin/index.ts`）だけを追跡する。
   `.gitignore` は `app/*` を除外し、これらを例外にしている。手書きファイルを足すときは `.gitignore` に `!` の例外を足し、`tests/generated-app.test.js` の手書き一覧にも足す（足さないと無視されて追跡されない）。
 - 古い生成物（宣言を消した route・island）が `app/` に残ると失敗する。`git clean -xdf app` で生成物を消してから `npm run v6:generate` で作り直す。
 
@@ -57,7 +57,7 @@ clone 直後には無いので、先に `npm run v6:generate`（`sbt bbs/hx4sGen
 
 `npm test` の pretest は、生成の後、最後に sbt のコマンド `generatedAppCheck`（`build.sbt`）で 3ch の設定のまま route / island を `target/generated-app-check/` に生成し直す。
 `tests/generated-app.test.js` はそれと `app/routes`・`app/islands` の生成物を比べ、生成マーカーのあるファイルが過不足なく同じ内容であること（再現性・古い生成物が余らないこと）、
-手書きの route 5 件が生成対象にならず生成マーカーを持たないこと、手書きのファイルが `.gitignore` で除外されず生成物が除外されていることを確かめる。
+手書きの route 4 件が生成対象にならず生成マーカーを持たないこと、手書きのファイルが `.gitignore` で除外されず生成物が除外されていることを確かめる。
 `app/` は書き換えない。`generatedAppCheck` は `set` でその sbt の実行の出力先を変えるので、同じ実行の中では最後に置く。
 CI は clean checkout で 1 度だけ生成し、最後に `git status --porcelain` が空であること（追跡対象の差分も意図しない未追跡ファイルも無いこと）を確かめる。
 

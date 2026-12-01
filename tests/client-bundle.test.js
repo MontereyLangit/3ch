@@ -22,3 +22,18 @@ test('KB-27: ブラウザ向け JS にサーバ処理を含めない', {
   }
   assert.ok(islandsBundled, 'ブラウザ向け JS に bbs-client の island が含まれていません');
 });
+
+test('BBSMENU の island は client.js から読み込まれ、Tailwind が Scala のクラスを検出している', {
+  skip: built ? false : 'dist/static/client.js がありません（npm run v6:build を先に実行）',
+}, () => {
+  const files = readdirSync(path.join(staticDir, 'assets'));
+  assert.ok(files.some(file => /^bbs-menu-.*\.js$/.test(file)), 'bbs-menu の island チャンクが出力されていません');
+  assert.equal(existsSync(path.join(staticDir, 'bbsmenu.js')), false, '専用の JS エントリは作らない');
+  const css = readFileSync(path.join(staticDir, 'assets', 'client.css'), 'utf8');
+  const classes = ['min-[900px]:max-w-[960px]', 'max-[480px]:grid-cols-1', 'text-[#cc3300]', 'border-[#dcdcdc]'];
+  for (const name of classes) {
+    // Tailwind は [ ] : # をバックスラッシュでエスケープしたセレクターを出力する
+    const selector = '.' + name.replace(/[[\]:#]/g, ch => `\\${ch}`);
+    assert.ok(css.includes(selector), `client.css に ${name} がありません`);
+  }
+});

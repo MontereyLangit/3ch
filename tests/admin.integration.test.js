@@ -67,8 +67,8 @@ test('Wrangler: 管理画面と公開投稿の統合検証', {
   }
   assert.equal((await fetch(origin + '/admin/')).status, 401);
   assert.equal((await get('/admin/')).status, 200);
-  assert.equal((await save('/admin/menu', {html: 'cross-origin menu'}, {origin: 'https://other.example'})).status, 303);
-  assert.equal(await publicText('/bbsmenu.html'), 'cross-origin menu');
+  assert.equal((await save('/admin/access', {rules: ''}, {origin: 'https://other.example'})).status, 303);
+  assert.equal((await save('/admin/menu', {html: 'ignored'})).status, 400, '手動の BBSMENU 編集は廃止した');
   assert.equal((await get('/admin/board?bbs=../private')).status, 400);
   for (const bbs of ['sandbox', 'destination']) assert.equal((await save(`/admin/board?bbs=${bbs}`, {
     action: 'save',
@@ -78,11 +78,6 @@ test('Wrangler: 管理画面と公開投稿の統合検証', {
   })).status, 303);
   assert.match(await publicText('/sandbox/head.txt'), /<b>rules<\/b>/);
   assert.match(await publicText('/sandbox/SETTING.TXT'), /BBS_TITLE=sandbox/);
-  const legacyMenu = '<HTML><BODY><!-- menu -->板一覧 &amp; custom menu</BODY></HTML>';
-  assert.equal((await save('/admin/menu/', {html: legacyMenu})).status, 303);
-  const menuResponse = await fetch(origin + '/bbsmenu.html');
-  assert.equal(menuResponse.headers.get('content-type'), 'text/html;charset=Shift_JIS');
-  assert.equal(new TextDecoder('shift_jis').decode(await menuResponse.arrayBuffer()), legacyMenu);
   const boardResponse = await fetch(origin + '/sandbox/');
   assert.equal(boardResponse.status, 200);
   assert.match(boardResponse.headers.get('content-type'), /text\/html;?\s*charset=UTF-8/i);
@@ -110,7 +105,7 @@ test('Wrangler: 管理画面と公開投稿の統合検証', {
   const rejectedHtml = await rejectedPost.text();
   assert.match(rejectedHtml, /アクセス規制/);
   assert.match(rejectedHtml, /<!-- 2ch_X:error -->/);
-  assert.match(rejectedHtml, /<script type="module" src="\/static\/client\.js"><\/script>/);
+  assert.doesNotMatch(rejectedHtml, /static\/client\.js/, '専ブラ向けの画面にクライアントスクリプトは要らない');
   const monazillaResponse = await fetch(origin + '/test/bbs.cgi', {
     method: 'POST',
     headers: {
@@ -141,6 +136,12 @@ test('Wrangler: 管理画面と公開投稿の統合検証', {
   assert.ok(listHtml.includes(`/test/read.cgi/sandbox/${key}/`));
   assert.match(listHtml, /https:\/\/github.com\/MontereyLangit\/3ch/);
   assert.match(await (await fetch(origin + '/sandbox/')).text(), /thread title/, '既定はスレ一覧');
+  const menuResponse = await fetch(origin + '/bbsmenu.html');
+  assert.equal(menuResponse.status, 200);
+  assert.equal(menuResponse.headers.get('content-type'), 'text/html;charset=Shift_JIS');
+  const menuHtml = new TextDecoder('shift_jis').decode(await menuResponse.arrayBuffer());
+  assert.match(menuHtml, /<a href="https:\/\/www\.3ch\.io\/sandbox\/">sandbox<\/a><br\/>/, 'BBSMENU は headline.txt から生成する');
+  assert.match(menuHtml, /<script type="module" src="\/static\/client\.js"><\/script><\/head><body[^>]*><honox-island component-name="\/app\/islands\/bbs-menu\.tsx"[^>]*><\/honox-island><font/, 'BBSMENU は island の入口だけを足す');
   const feedResponse = await fetch(origin + '/sandbox/?type=feed');
   assert.equal(feedResponse.status, 200);
   assert.match(await feedResponse.text(), /Coming Soon…/);

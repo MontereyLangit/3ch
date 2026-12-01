@@ -3,7 +3,9 @@
 ルートの TS は `bbs/.../Main.scala` の `@route` から codegen が生成し、`export default createRoute((c) => handler(c));`
 の形になる（規則は `docs/codegen.md`）。データ取得、パラメータ解釈、描画方式の選択は Scala.js の handler が担当する。
 `IslandRender` は廃止し、`app/routes/**/_middleware.ts` は手動管理する。
-ファイルルートに一致しないリクエストは、`app/server.ts` の `app.all("*")` が既存の公開ハンドラ `publicHandler` に渡す。
+専ブラ向けのエンドポイント（`/bbsmenu.html`、`/headline/subject.txt`、`/{bbs}/subject.txt`、`/{bbs}/dat/{key}.dat`、`/{bbs}/kako/subject.txt`、`/{bbs}/kako/{kako}/subject.txt`、`/{bbs}/head.txt`、`/{bbs}/SETTING.TXT`）も `Main.scala` の `@route`（GET のみ）から生成する。
+処理は `handler/monazilla/` の handler が持ち、`bbs` やファイル名などのパスパラメータは handler が検証して、形式が違えば未定義のパスと同じ404にする（HonoX のパラメータは任意の1セグメントに一致するため）。
+ファイルルートに一致しないリクエスト（GET 以外の上記パス、前方一致だけで届いていた `/board1/subject.txtX` など、管理画面、3chiko.html、`/test/bbs.cgi`、`/auth.js`）は、`app/server.ts` の `app.all("*")` が既存の公開ハンドラ `publicHandler`（`PublicRoutes`）に渡す。
 
 ## 通常画面
 
@@ -36,17 +38,39 @@ Hono の API は [render / setRenderer](https://hono.dev/docs/api/context#render
 
 ## Shift_JIS の応答
 
-```scala
-import io._3ch.bbs.handler.RendererShell.createSjisResponse
+専ブラ向けの画面は `bbs/.../views/monazilla/`（bbs.cgi の結果）と `bbs/.../views/`（Web と共有する BBSMENU）の View（scalajs-react の VDOM DSL）を
+`io._3ch.bbs.rendering.MonazillaRenderer` で応答にする。HTML4 時代のタグと属性は `LegacyHtml` を import すると `<.font` や `^.bgcolor` のように書ける。
+`size` と `color` は標準の属性・スタイルと名前が重なるので、`^.sizeAttr` と `^.colorAttr` にした。
+通常画面の `c.render`（`reactRenderer`）は Shift_JIS に対応しないので、専ブラ向けの画面はこれを通さない。
 
-js.Promise.resolve(createSjisResponse(page.rawElement, "text/html"))
-js.Promise.resolve(createSjisResponse("<html><!-- 2ch_X:error -->本文</html>", "text/html"))
+```scala
+import io._3ch.bbs.rendering.MonazillaRenderer
+import io._3ch.bbs.views.BbsMenuView
+
+MonazillaRenderer.respond(BbsMenuView(boards, updated), modified = modified, since = ifModifiedSince)
+MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encoding = "UTF-8")
 ```
 
-`contentType` は charset を含まない MIME 型を渡す。Shift_JIS の charset とバイト長を設定する。
-React 要素は `renderToStaticMarkup` で HTML 化し、文字列はそのままエンコードする。
-レイアウトや doctype は自動では加えない。既存の Range / 304 / 投稿文字コード選択が必要な経路は
-`Responses.plain` / `RendererShell.legacyHtml` / `legacyReact` を引き続き使う。
+`respond` は View を `renderToStaticMarkup` で HTML 化し、`respondHtml` は完成済みの文字列をそのまま使う。
+どちらも `Responses.plain` で文字コード（既定は Shift_JIS。Web 投稿は UTF-8）・Content-Length・追加ヘッダー・条件付き 304 を処理する。
+通常画面のレイアウト・doctype・クライアントスクリプトは付けない。
+投稿フォームの値とエラー文はエスケープ済みの HTML 断片なので、View は `dangerouslySetInnerHTML` で差し込む。それ以外（ホストなど）は VDOM のエスケープに任せる。
+
+## BBSMENU（Web と専ブラの共用）
+
+`/bbsmenu.html` は User-Agent で分けず、専ブラ互換の HTML 1 つを Web ブラウザにも返す。専ブラは CSS と JS を使わないので、
+見出し（`<b>`）・板リンク（`<a>` と `<br>`）・改行は従来のまま、head に viewport の meta と `/static/client.js`、body の先頭に空の island（`<honox-island>`）だけを足している。
+DOCTYPE は付けない。サーバーの HTML には Tailwind のクラスを付けず、スタイルシートも載せない。
+
+Web ブラウザでは `bbs-menu` island（`@islands` で宣言、`bbs-client/.../client/BbsMenuClient.scala`）が次のように動く。
+
+- サーバー描画では何も描かない（空の island）。hydration 後に `body > font` から板の一覧を読み取り、`/static/assets/client.css`（他の Web 画面と同じ Tailwind）を読み込んでから、
+  `components/bbsmenu/` の関数コンポーネント（`BbsMenuApp`・`BoardSearch`・`BoardCategory`・`BoardItem`）で一覧を描き直す。元の一覧は DOM に残して `hidden` にする
+- 読み取れる板が無ければ何もしない。JS が無ければスタイルシートも読み込まれず、元の一覧がブラウザの既定の見た目で使える。Tailwind の Preflight は元の一覧に当たらない
+- 検索、カテゴリの開閉、すべて開く／閉じるの判定は、`BbsMenuModel` の純粋関数で決める。検索は大文字小文字・全角半角・ひらがなカタカナを区別せず、
+  空白区切りの複数語を板名と板のパスに照らす。開閉の状態は `localStorage` の `3ch:bbsmenu:collapsed` に保存し、検索中は閉じたカテゴリも開く
+- 専用の JS・CSS・手書きのエントリは持たない。island の配線は `app/islands/bbs-menu.tsx`（生成）で、`/static/client.js` が island を読み込む（このページでは `client.css` はリンクせず island が足す）
+- HTML のキャッシュ（`max-age` / `s-maxage` 60・304）は従来どおり。React 19 の静的出力は viewport の meta を head の先頭に移す
 
 ## Islands
 

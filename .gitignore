@@ -35,7 +35,6 @@ metals.sbt
 !/app/routes/_renderer.tsx
 !/app/routes/index.ts
 !/app/routes/auth.js.ts
-!/app/routes/bbsmenu.html.ts
 !/app/routes/admin/
 /app/routes/admin/*
 !/app/routes/admin/index.ts
