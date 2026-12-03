@@ -20,7 +20,7 @@ lock の版が commit の先頭 10 桁で終わることを確かめ、食い違
 git clone <hx4s のリポジトリ> ../hx4s          # 3ch の親をたどった兄弟の hx4s を探す。別の場所なら HX4S_DIR で指定する
 git -C ../hx4s checkout <hx4s.lock の commit>
 npm run hx4s:setup                              # = node scripts/setup-hx4s.mjs
-npm run v6:build
+npm run v6:build                                # 生成（app/ の route・island・DO の TS 型）と Vite のビルド
 ```
 
 `scripts/setup-hx4s.mjs` は次を順に行う。どれかが失敗したら止まる。
@@ -42,12 +42,24 @@ npm・publish-local はシェルを介さずに起動する（npm は実行中�
 hx4s を更新するときは、hx4s 側で commit してから `hx4s.lock` の `commit` と `version`（`<版>-local.g<新しい commit の先頭 10 桁>`）を書き換える。
 照合が通らなくなるので公開し直される。その後 `npm run v6:build` → `sbt test` → `npm test`。
 
+### 生成物（Git 管理外）
+
+`app/` の route・island（`app/routes/[bbs]/` など生成マーカーのあるもの、`app/islands/`）と `app/scalajs-durable-objects.generated.d.ts` は Git 管理しない。
+clone 直後には無いので、先に `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`）で作る。`v6:build`・`v6:typecheck`・`dev`・`deploy`・`npm test`（pretest）は、生成を含む。
+生成を含まない個別の script は `v6:build:client`・`v6:build:server`・`v6:tsc`・`test:prepare`（CI が使う）。
+
+- 生成物は直接編集しない。`bbs/Main.scala` の `@route`、`bbs-client/Main.scala` の `@islands`、DO の宣言を直して生成し直す。
+- `app/` の手書きファイル（`client.ts`・`renderer.d.ts`・`scalajs-server.d.ts`・`server.ts`・`style.css`・`routes/_renderer.tsx`・`routes/index.ts`・`routes/auth.js.ts`・`routes/admin/index.ts`）だけを追跡する。
+  `.gitignore` は `app/*` を除外し、これらを例外にしている。手書きファイルを足すときは `.gitignore` に `!` の例外を足し、`tests/generated-app.test.js` の手書き一覧にも足す（足さないと無視されて追跡されない）。
+- 古い生成物（宣言を消した route・island）が `app/` に残ると失敗する。`git clean -xdf app` で生成物を消してから `npm run v6:generate` で作り直す。
+
 ### 生成物の照合
 
-`npm test` の pretest は、最後に sbt のコマンド `generatedAppCheck`（`build.sbt`）で 3ch の設定のまま route / island を `target/generated-app-check/` に生成する。
-`tests/generated-app.test.js` はそれとコミット済みの `app/routes`・`app/islands` を比べ、生成マーカーのあるファイルが過不足なく同じ内容であること、
-手書きの route 4 件（`_renderer.tsx`・`admin/index.ts`・`auth.js.ts`・`index.ts`）が生成対象にならないことを確かめる。
+`npm test` の pretest は、生成の後、最後に sbt のコマンド `generatedAppCheck`（`build.sbt`）で 3ch の設定のまま route / island を `target/generated-app-check/` に生成し直す。
+`tests/generated-app.test.js` はそれと `app/routes`・`app/islands` の生成物を比べ、生成マーカーのあるファイルが過不足なく同じ内容であること（再現性・古い生成物が余らないこと）、
+手書きの route 4 件が生成対象にならず生成マーカーを持たないこと、手書きのファイルが `.gitignore` で除外されず生成物が除外されていることを確かめる。
 `app/` は書き換えない。`generatedAppCheck` は `set` でその sbt の実行の出力先を変えるので、同じ実行の中では最後に置く。
+CI は clean checkout で 1 度だけ生成し、最後に `git status --porcelain` が空であること（追跡対象の差分も意図しない未追跡ファイルも無いこと）を確かめる。
 
 本番デプロイ（`npm run deploy`）も、ローカル依存の間は hx4s を公開した手元の環境からだけ行える。
 

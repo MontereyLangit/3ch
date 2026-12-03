@@ -11,7 +11,7 @@
 
 | 生成物 | きっかけ | 備考 |
 | --- | --- | --- |
-| `app/routes/**/*.ts`, `app/islands/**/*.tsx` | `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`） | Git 管理する。内容が同じなら書き直さない |
+| `app/routes/**/*.ts`, `app/islands/**/*.tsx` | `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`） | Git 管理しない（`.gitignore`。docs/development.md の「生成物」）。内容が同じなら書き直さない |
 | `app/scalajs-durable-objects.generated.d.ts` | 同上（`codegen/run` = `GenerateDurableObjectTypesMain`） | DO の TS 型 |
 | `bbs/target/scala-3.3.8/src_managed/main/io/_3ch/bbs/generated/IslandComponents.scala` | bbs のコンパイル（`Hx4sPlugin` が `Compile / sourceGenerators` に登録） | クリーンな checkout でも `sbt test` だけで通る |
 | `.../io/_3ch/bbs/external/cloudflare/DurableObjectStubs.scala`（src_managed） | bbs のコンパイル（`generateDurableObjectStubs`） | DO の RPC スタブ |
