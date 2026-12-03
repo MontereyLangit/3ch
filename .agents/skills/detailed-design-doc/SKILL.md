@@ -9,12 +9,13 @@ description: "Issueの詳細設計書を日本語で作成・修正するとき�
 - 該当しない節は削除せず「該当なし（理由）」と書く。
 - Issue・機能要件・外部設計に無い仕様を追加・変更しない。曖昧・矛盾・判断が必要な点は 7.3 に「質問／選択肢／推奨案と理由」の形で書く。
 - 型・シグネチャは対象リポジトリの言語と規約（AGENTS.md、CONTRIBUTING.md など）に従う。
+- テンプレート内のコード例は書式を示す疑似コード（Scala 3 風）。設計書に書くコードは対象リポジトリの構文規約に従う（例：インデント構文を禁止するリポジトリでは `{}` で書く）。
 - §8 のチェックボックスは人間のレビュアーが埋める。AI は埋めず、「レビュー指摘・対応記録」にAIレビューの指摘と対応を書く。
 - 機密情報（パスワード、トークン、秘匿設定値、個人情報）を書かない。
 
 # テンプレート
 
-```markdown
+````markdown
 詳細設計書：［機能名］
 
 - 設計者：
@@ -61,12 +62,14 @@ description: "Issueの詳細設計書を日本語で作成・修正するとき�
 
 Repository、DAO、Storage等の関数について、シグネチャとDocを記述する。
 
+```scala
 /**
  * 関数の責務・契約。
  */
 def functionName(
     arg: InputType
 ): ReturnType
+```
 
 必要に応じて、以下の事項をDocに記述する。
 
@@ -101,12 +104,14 @@ DTO、Entity、Value Object、状態型、エラー型等を定義する。
 
 クラス・モジュール単位で、関数のシグネチャとDocを記述する。
 
+```scala
 /**
  * 関数の責務・契約。
  */
 def functionName(
     arg: InputType
 ): ReturnType
+```
 
 型や命名から自明な情報はDocに記述しない。
 
@@ -116,12 +121,14 @@ def functionName(
 
 対象言語のコードまたは疑似コードで表現する。
 
+```scala
 def execute(input: Input): Either[Error, Output] =
   for
     a <- functionA(input)
     b <- functionB(a)
     c <- functionC(b)
   yield c
+```
 
 必要に応じて、条件分岐・並列処理・非同期処理・副作用の実行タイミングを記述する。
 
@@ -253,4 +260,4 @@ def execute(input: Input): Either[Error, Output] =
 - [ ] 設計者が設計判断とその理由を説明できる。
 
 レビュー指摘・対応記録
-```
+````
