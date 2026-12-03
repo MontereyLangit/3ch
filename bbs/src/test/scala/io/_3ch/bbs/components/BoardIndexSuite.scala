@@ -1,6 +1,10 @@
 package io._3ch.bbs.components
 
 import io._3ch.bbs.BuildInfo
+import io._3ch.bbs.views.{
+  AccountPostProps, AccountProps, AccountTokenProps, AccountTokenWarningProps, AccountView, AuthProps, AuthView, BoardIndexProps,
+  BoardIndexView
+}
 import io._3ch.common.domain.{BbsSubjects, BoardId, ThreadCommand, ThreadKey}
 import japgolly.scalajs.react.facade.React
 
@@ -27,10 +31,10 @@ class BoardIndexSuite extends munit.FunSuite {
 
   private def renderForm(props: PostingFormProps): String = visible(BoardMarkup(PostingFormComponent.Component(props).rawElement))
 
-  private def render(props: BoardIndexProps): String = visible(BoardMarkup(BoardIndexComponent.Component(props).rawElement))
+  private def render(props: BoardIndexProps): String = visible(BoardMarkup(BoardIndexView.Component(props).rawElement))
 
   test("BoardDetailsJs の data-serialized-props は書き込みフォームの props を postingForm に入れ子で持つ") {
-    val html = BoardMarkup(BoardIndexComponent.Component(props).rawElement)
+    val html = BoardMarkup(BoardIndexView.Component(props).rawElement)
     val attribute = "component-name=\"/app/islands/board-details.tsx\"[^>]*data-serialized-props=\"([^\"]*)\"".r
       .findFirstMatchIn(html).map(_.group(1)).getOrElse(fail(html))
     val json = js.JSON.parse(attribute.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
@@ -168,24 +172,23 @@ class BoardIndexSuite extends munit.FunSuite {
   }
 
   test("認証ページのSSRには秘密や発行済みのキーを含めない") {
-    val html =
-      BoardMarkup(AuthComponent.Component(AuthProps("public-site-key", "/sample/", embed = true, agreementVersion = "v2")).rawElement)
+    val html = BoardMarkup(AuthView.Component(AuthProps("public-site-key", "/sample/", embed = true, agreementVersion = "v2")).rawElement)
     assert(html.contains("public-site-key"))
     assert(html.contains("利用規約を読み"))
     assert(!html.contains("<header"))
     assert(!html.contains("<footer"))
     assert(!html.contains("challenges.cloudflare.com/turnstile/v0/api.js"))
-    val account = BoardMarkup(AccountComponent.Component(AccountProps("member", 1, Seq(AccountTokenProps("opaque-id", "Jane")))).rawElement)
+    val account = BoardMarkup(AccountView.Component(AccountProps("member", 1, Seq(AccountTokenProps("opaque-id", "Jane")))).rawElement)
     assert(account.contains("Jane"))
     assert(!account.contains("!#"))
     assert(!account.contains("発行したキー（今だけ表示されます）"))
   }
   test("認証ページは ID・パスワードを選べ、Google はクライアント未設定なら準備中にする") {
-    val off = BoardMarkup(AuthComponent.Component(AuthProps("public-site-key", "/sample/", agreementVersion = "v2")).rawElement)
+    val off = BoardMarkup(AuthView.Component(AuthProps("public-site-key", "/sample/", agreementVersion = "v2")).rawElement)
     assert(off.contains("ID・パスワード"))
     assert(off.contains("Googleで続ける（準備中）"))
     assert(off.contains("新しく登録する"))
-    val on = BoardMarkup(AuthComponent.Component(AuthProps(
+    val on = BoardMarkup(AuthView.Component(AuthProps(
       "public-site-key",
       "/sample/",
       agreementVersion = "v2",
@@ -194,7 +197,7 @@ class BoardIndexSuite extends munit.FunSuite {
     )).rawElement)
     assert(!on.contains("準備中"))
     assert(on.contains("Googleでのログインを中止しました。"))
-    val login = BoardMarkup(AuthComponent.Component(AuthProps("public-site-key", "/sample/", login = true)).rawElement)
+    val login = BoardMarkup(AuthView.Component(AuthProps("public-site-key", "/sample/", login = true)).rawElement)
     assert(login.contains("autoComplete=\"current-password\"") || login.contains("autocomplete=\"current-password\""))
   }
   test("アカウント画面は専ブラの使用枠・履歴・不一致・期限・失効理由を公開情報から描く") {
@@ -218,13 +221,8 @@ class BoardIndexSuite extends munit.FunSuite {
         recentPosts = Seq(recent)
       )
     )
-    val html = visible(BoardMarkup(AccountComponent.Component(AccountProps(
-      "member",
-      3,
-      tokens,
-      activeCount = 1,
-      nowSeconds = 1800000100
-    )).rawElement))
+    val html =
+      visible(BoardMarkup(AccountView.Component(AccountProps("member", 3, tokens, activeCount = 1, nowSeconds = 1800000100)).rawElement))
     assert(html.contains("専用ブラウザ 1 / 5"))
     assert(html.contains("前のキーを置き換え"))
     assert(html.contains("別の専用ブラウザ（別のブラウザ）"))
@@ -238,7 +236,7 @@ class BoardIndexSuite extends munit.FunSuite {
   }
 
   test("アカウント画面は登録方法・有効期限（日本時間）・この端末とログアウトの注意を出す") {
-    val html = visible(BoardMarkup(AccountComponent.Component(AccountProps(
+    val html = visible(BoardMarkup(AccountView.Component(AccountProps(
       "member",
       1,
       kind = io._3ch.common.domain.account.AccountKind.Client,
@@ -251,7 +249,7 @@ class BoardIndexSuite extends munit.FunSuite {
     assert(html.contains("準個体（p）"))
     assert(html.contains("登録した端末2台"))
     assert(html.contains("ログアウトするとこの端末から戻せません"))
-    val password = visible(BoardMarkup(AccountComponent.Component(AccountProps(
+    val password = visible(BoardMarkup(AccountView.Component(AccountProps(
       "member",
       3,
       kind = io._3ch.common.domain.account.AccountKind.Password

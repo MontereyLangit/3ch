@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler.auth
 
+import hx4s.annotation.route
 import io._3ch.bbs.domain.account.{SignInResult, TokenProof, AccountStoreException}
 import io._3ch.bbs.service.auth.{
   AccountUpgrade, AccountWithdrawal, UpgradeOutcome, AuthServiceException, AuthServiceFailure, AuthSettings, CapIssuing, CapNameException,
@@ -7,9 +8,9 @@ import io._3ch.bbs.service.auth.{
 }
 import io._3ch.bbs.service.auth.ports.{AuthenticationKeys, PasswordHashing}
 import io._3ch.bbs.service.posting.CapKey
-import io._3ch.bbs.components.{
-  AccountCapProps, AccountComponent, AccountProps, AccountTokenProps, AccountPostProps, AccountTokenWarningProps, AuthComponent, AuthProps,
-  AuthTokenComponent, AuthTokenProps
+import io._3ch.bbs.views.{
+  AccountCapProps, AccountPostProps, AccountProps, AccountTokenProps, AccountTokenWarningProps, AccountView, AuthProps, AuthTokenProps,
+  AuthTokenView, AuthView
 }
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
@@ -25,6 +26,7 @@ import io._3ch.bbs.domain.posting.KeyIp
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
+import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.*
 import scala.util.Try
 import scala.util.control.NonFatal
@@ -283,8 +285,28 @@ object AuthHandler {
     case _                        => None
   }
 
+  /** 認証・登録画面を描画する */
+  @route("auth/index")
+  @JSExportTopLevel("authPageHandler", "server")
+  def authPageHandler(c: HonoContextFacade): js.Promise[Response] = page(c)
+
+  /** 本人のアカウント設定画面を描画する */
+  @route("auth/account/index")
+  @JSExportTopLevel("authAccountHandler", "server")
+  def authAccountHandler(c: HonoContextFacade): js.Promise[Response] = page(c, accountPage = true)
+
+  /** メールアドレスの確認リンクの画面を描画する */
+  @route("auth/email/verify/index")
+  @JSExportTopLevel("authEmailVerifyHandler", "server")
+  def authEmailVerifyHandler(c: HonoContextFacade): js.Promise[Response] = tokenPage(c, reset = false)
+
+  /** パスワードの再設定リンクの画面を描画する */
+  @route("auth/reset/index")
+  @JSExportTopLevel("authResetHandler", "server")
+  def authResetHandler(c: HonoContextFacade): js.Promise[Response] = tokenPage(c, reset = true)
+
   /** 認証画面と本人向け設定画面を SSR する。未ログインでアカウント設定を開いたら認証画面へ送る */
-  def page(c: HonoContextFacade, accountPage: Boolean = false): js.Promise[Response] = {
+  private def page(c: HonoContextFacade, accountPage: Boolean = false): js.Promise[Response] = {
     val request = c.request
     AuthEnv.settings(c.env) match {
       case None         => js.Promise.resolve[Response](notFound(request))
@@ -295,7 +317,7 @@ object AuthHandler {
         val rendered = Future.unit.flatMap { _ =>
           if (accountPage) account(c, config, props)
           else c.renderPage(
-            AuthComponent.Component(AuthProps(
+            AuthView.Component(AuthProps(
               config.turnstileSiteKey,
               safeReturn(c.req.query("return").getOrElse("/"), request.url),
               c.req.query("embed").contains("1"),
@@ -318,7 +340,7 @@ object AuthHandler {
   }
 
   /** メールのリンクの画面。トークンの消費は画面のボタンからの POST で行う */
-  def tokenPage(c: HonoContextFacade, reset: Boolean): js.Promise[Response] = {
+  private def tokenPage(c: HonoContextFacade, reset: Boolean): js.Promise[Response] = {
     val request = c.request
     AuthEnv.settings(c.env) match {
       case None         => js.Promise.resolve[Response](notFound(request))
@@ -336,7 +358,7 @@ object AuthHandler {
         target.flatMap { found =>
           val token = if (found.isDefined || MailSenders.from(c.env).isEmpty) link.map(_.text).getOrElse("") else ""
           c.renderPage(
-            AuthTokenComponent.Component(AuthTokenProps(
+            AuthTokenView.Component(AuthTokenProps(
               reset,
               token,
               MailSenders.from(c.env).isDefined,
@@ -382,7 +404,7 @@ object AuthHandler {
           )
         )
         c.renderPage(
-          AccountComponent.Component(AccountProps(
+          AccountView.Component(AccountProps(
             account.uid,
             account.lv,
             tokens,

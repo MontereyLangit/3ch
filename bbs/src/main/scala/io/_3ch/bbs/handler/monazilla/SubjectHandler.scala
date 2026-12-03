@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler.monazilla
 
+import hx4s.annotation.route
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.handler.{DomainMigration, PublicRequest, PublicSupport, Responses}
@@ -7,12 +8,15 @@ import io._3ch.bbs.handler.PublicSupport.*
 import io._3ch.bbs.repository.BoardRepository
 import io._3ch.common.domain.BoardId
 import scala.scalajs.js
+import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
 /** `/{bbs}/subject.txt` と `/headline/subject.txt` の配信 */
 private[bbs] object SubjectHandler {
+  @route("[bbs]/subject.txt")
+  @JSExportTopLevel("boardSubjectHandler", "server")
   def board(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveBoard)
 
   private def serveBoard(req: PublicRequest, bbs: String): Future[Response] = guard(s"/$bbs/subject.txt") {
@@ -32,6 +36,8 @@ private[bbs] object SubjectHandler {
     )
   }
 
+  @route("headline/subject.txt")
+  @JSExportTopLevel("headlineSubjectHandler", "server")
   def headline(c: HonoContextFacade): js.Promise[Response] = serveHeadline(PublicRequest.from(c)).toJSPromise
 
   private def serveHeadline(req: PublicRequest): Future[Response] = guard("headline.txt") {

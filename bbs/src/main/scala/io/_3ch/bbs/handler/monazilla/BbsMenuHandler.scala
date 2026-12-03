@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler.monazilla
 
+import hx4s.annotation.route
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.handler.PublicRequest
@@ -7,12 +8,15 @@ import io._3ch.bbs.handler.PublicSupport.*
 import io._3ch.bbs.rendering.MonazillaRenderer
 import io._3ch.bbs.views.BbsMenuView
 import scala.scalajs.js
+import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
 /** `/bbsmenu.html` の配信。エッジキャッシュに保存する */
 private[bbs] object BbsMenuHandler {
+  @route("bbsmenu.html")
+  @JSExportTopLevel("bbsMenuHandler", "server")
   def handle(c: HonoContextFacade): js.Promise[Response] = serve(PublicRequest.from(c)).toJSPromise
 
   private def serve(req: PublicRequest): Future[Response] = req.cached {

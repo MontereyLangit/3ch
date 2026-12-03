@@ -1,6 +1,6 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.components.{BoardIndexComponent, BoardIndexProps}
+import io._3ch.bbs.views.{BoardIndexProps, BoardIndexView}
 import io._3ch.common.domain.{BbsSubjects, BoardId}
 import japgolly.scalajs.react.ReactDOMServer
 import scala.scalajs.js
@@ -31,6 +31,6 @@ object IslandTestExports {
       text("imgurClientId"),
       o.selectDynamic("now").asInstanceOf[Double]
     )
-    ReactDOMServer.renderToString(BoardIndexComponent.Component(props))
+    ReactDOMServer.renderToString(BoardIndexView.Component(props))
   }
 }

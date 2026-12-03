@@ -1,4 +1,4 @@
-package io._3ch.bbs.handler
+package io._3ch.bbs.components.layout
 
 import io._3ch.bbs.generated.IslandComponents
 import japgolly.scalajs.react.facade.React

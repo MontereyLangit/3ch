@@ -1,4 +1,4 @@
-package io._3ch.bbs.components
+package io._3ch.bbs.views
 
 import io._3ch.bbs.components.layout.{FooterComponent, HeaderComponent, HeaderProps}
 import io._3ch.bbs.generated.IslandComponents
@@ -58,7 +58,7 @@ final case class AccountProps(
 )
 
 /** アカウントの表示情報を示し、専ブラ用キーとログアウトを操作する画面 */
-object AccountComponent {
+object AccountView {
   private def postProps(p: AccountPostProps): islands.AccountPostItemProps = new islands.AccountPostItemProps {
     val t = p.t
     val bbs = p.bbs
