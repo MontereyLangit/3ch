@@ -92,7 +92,7 @@ const click = (element, init = {}) => act(async () => {
 // ---------------------------------------------------------------- スレ一覧（ThreadListJs）
 
 const subjectText = '1800000001.dat<>実スレ &amp; <b> (3)\n1800000002.dat<>次の話題 (7)\n9240000001.dat<>共通のお知らせ (12)\n';
-const listProps = { bbs: 'sample', type: 'subback', subjectText, query: '', sort: 'new', now: 1800000100000 };
+const listProps = { bbs: 'sample', subjectText, query: '', sort: 'new', now: 1800000100000 };
 
 function sjis(...parts) {
   return Buffer.concat(parts.map(part => (typeof part === 'string' ? Buffer.from(part, 'latin1') : Buffer.from(part))));
@@ -118,10 +118,9 @@ test('スレ一覧: subject を描画し、全板共通スレとエスケープ�
   assert.equal(icon.getAttribute('alt'), '');
 });
 
-test('スレ一覧: feed は準備中表示、検索とレス数順を適用する', async () => {
-  await mount(client.ThreadListJs, { ...listProps, type: 'feed', subjectText: '' });
-  assert.match(query('#thread-list').textContent, /Coming Soon…/);
-  assert.equal(query('[data-thread-key]'), null);
+test('スレ一覧: 未実装の表示を出さず、検索とレス数順を適用する', async () => {
+  await mount(client.ThreadListJs, listProps);
+  assert.doesNotMatch(query('#thread-list').textContent, /Coming Soon…|最終更新/);
   document.body.innerHTML = '';
   await mount(client.ThreadListJs, { ...listProps, sort: 'res' });
   const keys = [...document.querySelectorAll('.thread-list [data-thread-key]')].map(row => row.dataset.threadKey);
@@ -254,7 +253,7 @@ const detailsProps = { bbs: 'sample', headText: '<b>ルール</b>', settingsText
 test('パネルのボタンは開閉と aria-expanded・矢印を切り替える', async () => {
   await mount(client.BoardDetailsJs, detailsProps);
   const buttons = [...document.querySelectorAll('[data-board-panel]')];
-  assert.deepEqual(buttons.map(button => button.dataset.boardPanel), ['board-rules', 'board-settings', 'board-headline', 'board-new-thread']);
+  assert.deepEqual(buttons.map(button => button.dataset.boardPanel), ['board-rules', 'board-settings', 'board-new-thread']);
   for (const button of buttons) {
     assert.equal(button.getAttribute('aria-expanded'), 'false');
     assert.equal(button.getAttribute('aria-controls'), button.dataset.boardPanel);
@@ -802,7 +801,6 @@ test('SSR の描画と最初のクライアント描画が一致する（保存�
     [client.PostingFormJs, formProps],
     [client.PostingFormJs, { ...formProps, threadKey: '1800000001' }],
     [client.ThreadListJs, listProps],
-    [client.ThreadListJs, { ...listProps, type: 'feed' }],
   ];
   for (const [Component, props] of cases) {
     const container = document.body.appendChild(document.createElement('div'));
@@ -944,7 +942,7 @@ test('アカウント設定のログアウト: かんたん登録には戻せな
   assert.doesNotMatch(other.textContent, /戻せません/);
 });
 
-// サーバーの AccountComponent と同じく、省けるのは boundAt などの時刻と revokeReason だけ
+// サーバーの AccountView と同じく、省けるのは boundAt などの時刻と revokeReason だけ
 const tokenProps = token => ({ issuedAt: 0, expiresAt: 0, recentPosts: [], warnings: [], ...token });
 const menuProps = ({ tokens, ...rest }) => ({ activeCount: 0, nowSeconds: 1800000100, ...rest, tokens: tokens.map(tokenProps) });
 const issueMenuProps = menuProps({ activeCount: 1, tokens: [{ id: 'bound-id', label: 'Jane', boundAt: 1800000000 },

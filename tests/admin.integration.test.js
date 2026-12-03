@@ -142,9 +142,11 @@ test('Wrangler: 管理画面と公開投稿の統合検証', {
   const menuHtml = new TextDecoder('shift_jis').decode(await menuResponse.arrayBuffer());
   assert.match(menuHtml, /<a href="https:\/\/www\.3ch\.io\/sandbox\/">sandbox<\/a><br\/>/, 'BBSMENU は headline.txt から生成する');
   assert.match(menuHtml, /<script type="module" src="\/static\/client\.js"><\/script><\/head><body[^>]*><honox-island component-name="\/app\/islands\/bbs-menu\.tsx"[^>]*><\/honox-island><font/, 'BBSMENU は island の入口だけを足す');
-  const feedResponse = await fetch(origin + '/sandbox/?type=feed');
+  const feedResponse = await fetch(origin + '/sandbox/?type=feed&sort=new');
   assert.equal(feedResponse.status, 200);
-  assert.match(await feedResponse.text(), /Coming Soon…/);
+  const feedHtml = await feedResponse.text();
+  assert.match(feedHtml, /thread title/, '?type=feed はスレ一覧にフォールバックする');
+  assert.doesNotMatch(feedHtml, /Coming Soon…/);
   const path = `/admin/thread?bbs=sandbox&key=${key}`;
   const creationSettings = {
     action: 'saveCreationLimit', BBS_THREAD_TATESUGI: '3', BBS_THREAD_TATESUGI_RESET: '180000',

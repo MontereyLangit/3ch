@@ -1,4 +1,4 @@
-package io._3ch.bbs.components
+package io._3ch.bbs.views
 
 import io._3ch.bbs.components.layout.{FooterComponent, HeaderComponent, HeaderProps}
 import io._3ch.bbs.generated.IslandComponents
@@ -26,7 +26,7 @@ final case class AccountProps(uid: String, lv: Int, tokens: Seq[AccountTokenProp
   notice: String = "", google: Boolean = false)
 
 /** アカウントの表示情報を示し、専ブラ用キーとログアウトを操作する画面 */
-object AccountComponent {
+object AccountView {
   private def postProps(p: AccountPostProps): islands.AccountPostItemProps = new islands.AccountPostItemProps {
     val t = p.t
     val bbs = p.bbs
@@ -75,7 +75,7 @@ object AccountComponent {
   private val term = "font-bold text-[#697785]"
   final val Component = ScalaFnComponent[AccountProps] { props =>
     <.div(^.className := "min-h-screen bg-[#fafafa] text-sm text-[#333]",
-      HeaderComponent.AuthComponent(HeaderProps(true, Some(SessionView(props.uid, props.lv)), "/auth/account")),
+      HeaderComponent.Component(HeaderProps(true, Some(SessionView(props.uid, props.lv)), "/auth/account")),
       <.main(^.className := "mx-auto max-w-3xl p-4", <.h1(^.className := "mb-3 text-lg font-bold", "アカウント設定"),
         if props.notice.nonEmpty then <.p(^.role := "alert", ^.className := "mb-3 text-[#f00]", props.notice) else EmptyVdom,
         <.section(^.className := "border border-[#d6dce3] bg-white p-4", <.h2(^.className := "mb-2 font-bold", "■ アカウント"),

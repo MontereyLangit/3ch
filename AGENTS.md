@@ -43,9 +43,9 @@ Scala packages use `io._3ch.*`.
 
 Within `bbs/src/main/scala/io/_3ch/bbs/`:
 
-- Main.scala: current Scala.js server exports and annotated routes.
-- handler/: HTTP/protocol adapters, including PublicRoutes (fallback for requests no file route matched), Posting, AdminHandler, LegacyFrontend (3chiko.html delivery) and auth/; handler/monazilla/ holds the Monazilla endpoint handlers (dat, subject.txt, kako, head.txt, SETTING.TXT, BBSMENU), routed by the @route declarations in Main.
-- views/, views/monazilla/, rendering/: static HTML views (scalajs-react VDOM DSL) and the renderer that turns them into Shift_JIS/UTF-8 responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in bbs-client); ordinary Web pages use hx4s c.render.
+- Main.scala: Scala.js server exports used by handwritten wiring and diagnostics.
+- handler/: HTTP/protocol adapters and their @route declarations, including auth/ and monazilla/. PublicRoutes handles requests that match no file route.
+- views/, components/, rendering/: page and protocol views, reusable UI and layouts, and the renderer for Shift_JIS/UTF-8 protocol responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in bbs-client).
 - service/: use-case orchestration; service/*/ports defines external capabilities.
 - domain/: typed domain models and rules, including posting-specific rules; platform-independent rules belong in common/.
 - repository/: persistence and external service adapters implementing ports.
@@ -101,6 +101,7 @@ Prefer FP > OOP > DDD. Use functional programming for domain rules, object-orien
 - Use explicit types at external boundaries. Avoid TypeScript any, untyped Scala structures, unchecked casts and spreading js.Dynamic through the application. Decode dynamic inputs into typed models at the boundary.
 - Use braces for multiline Scala blocks by default. Scala 3 if/then and while/do are allowed; optional-braces indentation syntax is reserved for clearly more readable cases. Ordinary match case bodies need not be braced. Do not enforce -no-indent globally; the previous migration check was `sbt 'set ThisBuild / scalacOptions += "-no-indent"' Test/compile`.
 - Keep comments and Scaladoc/JSDoc concise and useful, normally in Japanese to match existing code, without a final Japanese full stop in Scaladoc. Document public APIs and constraints; put rationale, benchmarks and migration history in docs/ rather than lengthy code comments or task-number annotations. Avoid unnatural generated prose.
+- Write only code that the current task uses. Do not add unused or speculative code: components, exports, routes, props, parameters, configuration, placeholder screens or "for later" hooks for features that are not implemented yet. Record designs, ideas and TODOs for unimplemented features in a GitHub issue and, where the design needs detail, in docs/ (linking the issue), not as dormant code or TODO comments. Remove code that becomes unused in the same change, after confirming it is not referenced through generated code, RPC, exports or tests.
 - Fix compiler/typecheck/lint warnings at their source; do not hide them or weaken compiler/test settings merely to pass. Scalafmt/WartRemover adoption is tracked in #68; follow the actual configured tools.
 
 ### Durable Objects and persistence
@@ -115,7 +116,7 @@ DOs are infrastructure boundaries, not the home of business rules.
 
 ### hx4s, HonoX and generated code
 
-- Current build.sbt restricts hx4sServerSources and hx4sClientSources to the two Main.scala files. Route annotations and island declarations therefore live there today. Moving routes to handlers (#73) requires updating generation configuration, not just moving annotations. Authentication still has manual dispatch in app/server.ts and AuthHandler (#76).
+- build.sbt scans handler/ recursively for @route declarations and the client Main.scala for @islands declarations. Authentication API dispatch is handled in app/server.ts and AuthHandler (#76).
 - Use supported @route / @islands[P] declarations and @JSExportTopLevel exports. Route/island extensions are optional in current hx4s. Preserve public paths, HTTP methods, trailing-slash and fallback semantics during migration.
 - Declare island props as shared typed JS traits in common/src/main/scala-js/io/_3ch/common/islands/. Use the shared fields/validation contract, typed IslandExport[P] and generated IslandComponents. Props must be serializable; use js.UndefOr only for truly optional fields, and do not pass functions, Scala collections or private server data across hydration. Verify SSR and hydration compatibility. Do not claim that runtime descriptors remove every possible schema drift.
 - Generated app/routes/, app/islands/, app/scalajs-durable-objects.generated.d.ts and managed Scala sources must never be edited by hand. Modify source declarations and regenerate instead. The current repository tracks generated app files and tests them against regenerated output; #43 proposes changing this. Until that issue is implemented, commit regenerated tracked files when applicable. Do not broadly ignore app/ or remove handwritten files.
@@ -127,7 +128,7 @@ DOs are infrastructure boundaries, not the home of business rules.
 - Use HonoX SSR and scalajs-react for interactive islands; avoid turning the public site into a full SPA by default. The admin UI is intended to be a scalajs-react SPA.
 - Prefer ScalaFnComponent/function components, hooks for state and effects, and final val for component definitions. Keep effects and cleanup explicit. Reuse existing layouts and components; avoid duplicate client-side and server-side business logic.
 - Follow current UI conventions and docs/ui/ mockups where applicable. Use square corners rather than border-radius unless a design explicitly changes this. Use natural Japanese UI text, consistent spacing, responsive CSS, and preserve accessibility and basic non-JS functionality where supported.
-- Do not expose unimplemented features as public placeholders. Do not add speculative components, exports or routes. Verify references through generated code, RPC and tests before removing apparently unused code.
+- Do not expose unimplemented features as public placeholders such as empty sections, dummy lists or disabled links (see the unused-code rule in Design principles).
 - Preserve compatibility and avoid duplicate submissions, stale hydration and unnecessary client/server bundle growth.
 
 ## 5. Compatibility, security and privacy
@@ -193,7 +194,7 @@ Read only the task-relevant documents, then verify against source, tests and new
 1. Inspect the relevant issue, requirements, existing code, tests and git status. Identify compatibility constraints and proposed versus confirmed decisions.
 2. Break implementation into reviewable tasks. Delegate implementation to subagents when supported, unless instructed otherwise; provide self-contained scope, file paths, specifications and acceptance criteria. The orchestrator owns integration and review. If delegation is unavailable, perform the work directly and report that limitation when relevant.
 3. Make the smallest coherent change that meets the requirements. Preserve unrelated changes. Avoid scope creep and do not add features merely because they appear in the roadmap.
-4. Verify the design and implementation, including UI design before coding. Review layer boundaries, Scala idioms, immutability, typed interfaces, auth/privacy, storage invariants, Monazilla compatibility, SSR/hydration, UI consistency, unnecessary exports and test coverage.
+4. Verify the design and implementation, including UI design before coding. Review layer boundaries, Scala idioms, immutability, typed interfaces, auth/privacy, storage invariants, Monazilla compatibility, SSR/hydration, UI consistency, unused or speculative code (including exports and TODOs for unimplemented features, which belong in issues and docs/) and test coverage.
 5. Run appropriate checks, inspect the final diff, and update relevant docs and issue references. Report outstanding risks, decisions and unrun tests. Use reviewable commits/PRs; do not merge or deploy unless authorized.
 
 6. Do not add AI `Co-authored-by` trailers to commits, and do not add boilerplate AI-generated credits (such as "Generated with ...") to commit messages, pull requests or issues. Design decisions, review, testing and maintenance responsibility rest with the developer. Keep attribution for human co-authors, third-party license and copyright notices, and any AI-use disclosure that is actually required. Do not rewrite existing history.

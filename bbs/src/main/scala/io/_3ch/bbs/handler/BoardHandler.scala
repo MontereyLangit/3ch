@@ -1,6 +1,7 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.components.{BoardIndexComponent, BoardIndexProps}
+import hx4s.annotation.route
+import io._3ch.bbs.views.{BoardIndexProps, BoardIndexView}
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.Response
@@ -10,6 +11,7 @@ import io._3ch.common.domain.BoardId
 
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.scalajs.js
+import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.JSRichFutureNonThenable
 
 /**
@@ -23,6 +25,8 @@ object BoardHandler {
     * @param c Honoコンテキスト
     * @return レンダリング結果(Promise)
     */
+  @route("[bbs]/index")
+  @JSExportTopLevel("boardIndexHandler", "server")
   def index(c: HonoContextFacade): js.Promise[Response] = {
     val raw = c.req.param("bbs").toString
     BoardId.create(raw).fold(_ => js.Promise.resolve[Response](notFound(s"/$raw/")), board => render(c, board))
@@ -54,11 +58,10 @@ object BoardHandler {
         props.title = title
         props.authModal = authEnabled
 
-        val viewType = if c.req.query("type").contains("feed") then "feed" else "subback"
         val sort = c.req.query("sort").filter(Set("new", "speed", "res")).getOrElse("new")
         c.renderPage(
-          BoardIndexComponent.Component(BoardIndexProps(
-            title, headText, board, viewType, subjects, boardSettings.value,
+          BoardIndexView.Component(BoardIndexProps(
+            title, headText, board, subjects, boardSettings.value,
             c.req.query("q").getOrElse(""), sort, math.floor(js.Date.now() / 1000).toLong.toString,
             c.env.IMGUR_CLIENT_ID.getOrElse(""),
             authEnabled = authEnabled, session = session.map(_.view), returnPath = s"/$bbs/"

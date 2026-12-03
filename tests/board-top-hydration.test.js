@@ -16,7 +16,7 @@ const clientOutput = path.join(root, 'bbs-client/target/scala-3.3.8/bbsclient-fa
 
 const subjectText = '1800000001.dat<>実スレ &amp; <b> (3)\n1800000002.dat<>次の話題 (7)\n9240000001.dat<>共通のお知らせ (12)\n';
 const sample = {
-  title: 'テスト板', headText: '<b>ローカルルール</b>', bbs: 'sample', type: 'subback', subjectText,
+  title: 'テスト板', headText: '<b>ローカルルール</b>', bbs: 'sample', subjectText,
   time: '1800000100', imgurClientId: 'cid', now: 1800000100000, settings: { BBS_TITLE: 'テスト' },
 };
 
