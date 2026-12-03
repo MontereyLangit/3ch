@@ -32,6 +32,7 @@
   - 過去ログ倉庫の一覧は R2 の `{bbs}/thread/subject.txt`、帯ごとの一覧は `{bbs}/thread/{band}/subject.txt` を読む。帯ごとの一覧からは Board DO `getRemoved()` に含まれるスレッドを除く（`ArchiveHandler.year` の現行規則）。
   - 投稿は既存の `/test/bbs.cgi` に POST する（変更しない）。read.cgi の書き込み欄は既存の `PostingFormJs` 島（`threadKey` 指定）を使う。書き込み欄に出す必要 Lv は、`docs/auth-phoebe-rate-limit-design.md` §3.8 と `PostingService` のとおりスレ設定の `BBS_PHOEBE` を板設定より優先する。
   - 旧ドメイン（`www.3chbbs.com`。`PublicRequest` と同じ判定）での表示は、`docs/ドメイン移行.md`「3chiko の旧ホスト表示では第1レス本文末尾にも案内を表示する」を維持する。すなわち dat 配信と同じく `DomainMigration.annotateDat` を適用し、`DomainMigration.key`（`0000000000`）のスレッドは移行案内の dat（`DomainMigration.dat`）を表示する。
+  - 板 top の未読表示との連携（PR #100 の利用者コメント）：板 top の `ThreadListIsland` は、スレッドごとの既読レス数を localStorage の `3ch:threadSeen:{板}/{key}`（全板共通スレは板を `924`）に保存し、subject.txt のレス数との差を「新着」に表示している。現在この値はスレ一覧のリンクを押したときにしか更新されず、旧 3chiko.html の read.cgi は更新しないため、スレ側で再読み込みしてレスが増えると板 top で未読のままになる。新しい read.cgi は、表示したレスのうち最大の番号で、この既読レス数を更新する（保存済みの値より大きいときだけ）。
 - 制約事項
   - Monazilla 互換（dat・subject.txt・SETTING.TXT・BBSMENU・bbs.cgi の応答、Shift_JIS、Range、304）を変更しない。
   - 保存形式（DO・R2・KV）を変更しない。読み取りのみ。
@@ -361,6 +362,45 @@ object TopPageHandler {
 @route("[bbs]/kako/[year]/index")                 // → ArchivePageHandler.threads（既存 route と引数名を揃える）
 ```
 
+- 既読レス数を保存する島（新規。`bbs-client`）
+
+```scala
+// common/src/main/scala-js/io/_3ch/common/islands/ThreadSeenProps.scala
+/** ThreadSeenJs の props。board は読み出し先の板（全板共通スレは 924）、count は表示したレスの最大番号 */
+trait ThreadSeenProps extends js.Object {
+  val board: String
+  val key: String
+  val count: Int
+}
+object ThreadSeenProps {
+  val fields: List[JsField]                                  // board・key は Str、count は Int、すべて required
+  def validate(raw: js.Any): Either[String, ThreadSeenProps]
+}
+
+// bbs-client/.../islands/ThreadSeenStore.scala（ThreadListIsland から SeenPrefix と行のキーの組み立てを移す）
+object ThreadSeenStore {
+  /** localStorage のキー `3ch:threadSeen:{board}/{key}` */
+  def storageKey(board: String, key: String): String
+  /** 保存済みの既読レス数（数値として読めなければ None） */
+  def read(board: String, key: String): Option[Int]
+  /** count が保存済みの値より大きいときだけ保存する。localStorage が使えなければ何もしない */
+  def markSeen(board: String, key: String, count: Int): Unit
+}
+
+// bbs-client/.../islands/ThreadSeenIsland.scala
+/** 何も描画せず、マウント時に一度だけ ThreadSeenStore.markSeen を呼ぶ */
+object ThreadSeenIsland {
+  def render(props: ThreadSeenProps): VdomNode
+}
+
+// bbs-client/.../Main.scala
+@islands[ThreadSeenProps]("thread-seen")
+@JSExportTopLevel("ThreadSeenJs", "island-thread-seen")
+def threadSeen(): IslandExport[ThreadSeenProps]
+```
+
+- `ThreadListIsland` は `ThreadSeenStore.storageKey/read` を使うよう変更する（キーの形式と保存値は変えない。既存の利用者の既読情報はそのまま使える）。スレ一覧のリンクを押したときの保存（`markSeen(key, resNum)`）は従来どおり上書きで行う。
+
 - コンポーネントの props（Scala の case class。SSR 専用で島には渡さない）
 
 ```scala
@@ -523,6 +563,7 @@ ThreadPageComponent
   HeaderComponent / Breadcrumbs（内部関数） / ThreadActions（内部関数）
   PostList → PostItem（DatPost）→ PostBodyView（BodyToken）
   PostingFormJs（島。既存）
+  ThreadSeenJs（島。新規。何も描画しない。DomainMigration の移行案内スレでは出さない）
   FooterComponent
 ArchivePageComponent（bands / threads の 2 関数）
 TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼できる定数 HTML。7.2）
@@ -603,6 +644,12 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 - 画面への反映：SSR の新しいページ、または該当レスへのスクロール
 - 画面遷移：read.cgi（範囲違い）、外部 URL
 
+［既読レス数の更新］
+- 発生条件：read.cgi の表示（`ThreadSeenJs` のマウント時。JS が無効なら何もしない）
+- 呼び出す関数・API：`ThreadSeenStore.markSeen(owner, key, max(visible の番号))`
+- 画面への反映：read.cgi には無し。同じブラウザの板 top は、別タブで開いていれば既存の `storage` イベントで、そうでなければ次の表示時に新着表示が更新される
+- 画面遷移：なし
+
 ［書き込み］
 - 発生条件：書き込み欄の送信
 - 呼び出す関数・API：既存 `PostingFormJs` → `/test/bbs.cgi`
@@ -673,7 +720,7 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 性能・スケーラビリティ
 - read.cgi は 1 要求につき Thread DO 2 回（`getPublicData`、`getSettings`。同じ DO インスタンス）・R2（SETTING.TXT）1 回・（認証有効時）セッション読み取り。過去ログ倉庫は R2 1 回（帯ごとの一覧は Board DO `getRemoved` も 1 回）。現在の `/{bbs}/kako/subject.txt` はエッジキャッシュ（86400 秒）されるが、SSR ページはヘッダーのログイン表示を含むため共有キャッシュしない（7.3 Q8）。旧 3chiko.html はブラウザが dat を別要求で取得していたので、DO の読み取り回数は同じ。並行に開始する（3.4）。
 - 大きなスレッド（1000 レス超もあり得る。自動 dat 落ちは無い方針）では HTML が大きくなる。既定は全件表示（旧画面と同じ）とし、範囲指定で軽くできるようにする（7.3 Q3）。
-- 新しい島は追加しないため、クライアントバンドルは増えない。サーバーバンドルの増分は解析とコンポーネントのみ（#59 の観点で、ビルド後の `dist/index.js` のサイズ差を PR に記録する）。
+- 島は既読レス数の保存用の小さな島（`thread-seen`）を 1 つだけ追加する。localStorage の読み書きのみで、追加の通信は無い。クライアントバンドルの増分は PR に記録する。サーバーバンドルの増分は解析とコンポーネントのみ（#59 の観点で、ビルド後の `dist/index.js` のサイズ差を PR に記録する）。
 
 可用性・信頼性
 - 読み取りのみで、失敗時は 500。部分的な失敗（SETTING.TXT）は既存の既定値。
@@ -711,7 +758,8 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   - `ReadRange.parse/select`：`5`、`1-100`、`50-`、`-10`、`l50`（第 1 レスを含み重複しない）、全件。
   - `ArchiveListing`：帯一覧、帯ごと（削除済みの除外、6 フィールド未満の除外）。
   - ハンドラ（`DurableTestKit`・`HandlerTestKit` を使う Scala テスト）：read.cgi の 200・タイトル・レス・アンカーのリンク先、全板共通スレを他板 URL で表示、過去ログ 2 画面、トップページ。
-  - SSR・hydration：`IslandTestExports` に read.cgi の描画を追加し、`tests/board-top-hydration.test.js` と同じ方法で `PostingFormJs` が hydration エラー無しで動くことを確認する。
+  - SSR・hydration：`IslandTestExports` に read.cgi の描画を追加し、`tests/board-top-hydration.test.js` と同じ方法で `PostingFormJs`・`ThreadSeenJs` が hydration エラー無しで動くことを確認する。
+  - 既読レス数（jsdom）：read.cgi の表示で `3ch:threadSeen:{板}/{key}` が表示した最大番号になる。保存済みの値が大きければ変えない（`/1-10/` を見ても減らない）。全板共通スレは板が `924`。数値でない保存値・localStorage が使えない環境でも例外にならない。板 top の `ThreadListIsland` が同じキーを読み、既存の板 top のテストが変わらず成功する。
   - ルート解決：workerd の統合テスト（`tests/monazilla-routing.integration.test.js` と同じ形）で、`/`、`/test/read.cgi/{bbs}/{key}/`、`.../l50/`、`/{bbs}/kako/`、`/{bbs}/kako/{band}/` が新しいハンドラに届き、`/{bbs}/kako/subject.txt`・`/{bbs}/kako/{band}/subject.txt`・`/{bbs}/dat/{key}.dat`・`/test/bbs.cgi`・板 top が従来どおりであること。末尾スラッシュ無しがリダイレクトされること。
 - 異常系
   - 不正な板名・key（9 桁、11 桁、英字、新ドメインでの `0000000000`）・band（3 桁）・範囲（`0`、`5-3`、`abc`、`l0`、`999999`、`99999999999`）→ 404。本文の `>>99999999999` は例外にならずテキストになる。
@@ -744,6 +792,10 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   - 採用案：リンク一覧と見出しは VDOM、規約・ガイドライン本文は現行の HTML 断片を定数として生 HTML で挿入。
   - 代替案：全文を VDOM DSL に書き直す。
   - 採用理由：約 30KB の旧式 HTML（`font`・`table` 等）を手で変換すると誤りが入りやすく、文面を変えない要件の確認が難しい。定数で利用者入力を含まないため安全性は保てる。文面の整理・再デザインは別途判断（7.3 Q6）。
+- 検討事項：板 top の既読レス数の更新方法
+  - 採用案：read.cgi に何も描画しない小さな島を置き、マウント時に localStorage を更新する。保存値は「表示したレスの最大番号」で、保存済みより大きいときだけ書く。
+  - 代替案：(1) `PostingFormJs` 島に更新処理を足す。(2) インラインの `<script>` で書く。(3) dat の全レス数で常に上書きする。
+  - 採用理由：(1) は書き込み欄と無関係な責務が混ざり、書き込み欄の props に表示範囲を渡すことになる。(2) は Scala.js・型付き props の方針（AGENTS.md）から外れ、キー形式を二重に持つ。(3) は `/l50/` 等の範囲表示で読んでいないレスまで既読にする。キー形式は `ThreadSeenStore` に一本化し、板 top と共有する。
 - 検討事項：ポートの再利用
   - 採用案：過去ログの読み取りは既存の `ArchiveIndexStore` を使い、dat・スレ設定・削除済み一覧だけ小さなポートを足す。
   - 代替案：画面用にすべて新しいポートを作る／ハンドラからリポジトリを直接呼ぶ（板 top の現状）。
@@ -802,7 +854,7 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 
 - 実装は次の単位で分割し、それぞれビルド・テストを通してから push する。
   1. common の解析（`DatThread`、`PostBody`、`ReadRange`、`ArchiveListing`）と単体テスト
-  2. read.cgi（ポート・リポジトリ・サービス・ハンドラ・コンポーネント・ルート、`DatHandler` の読み出し共通化、hydration テスト）
+  2. read.cgi（ポート・リポジトリ・サービス・ハンドラ・コンポーネント・ルート、`DatHandler` の読み出し共通化、既読レス数の島と `ThreadSeenStore` の抽出、hydration テスト）
   3. 過去ログ倉庫の 2 画面
   4. トップページ（`/` の生成ルート化）
   5. 3chiko.html・`LegacyFrontend`・`PublicRoutes` の分岐・`ThreadComponent` の削除、`PublicRoutesSuite`・`scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/monazilla-routing.integration.test.js` の更新、ドキュメント更新（AGENTS.md のレイアウト表と §3 の記述、`docs/handler-rendering.md`、`docs/global-thread.md`、`docs/現行システム仕様書.md` の注記、`wrangler.jsonc` のコメント）
@@ -828,6 +880,8 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 
 - セルフレビュー（self-review-checklist A・G・H・J・E・K・L）
   - サービスの依存を given のポートで受ける形を明記するため、`ReadingSources`（ポート実装の生成）を 3.3 に追加した。
+- 利用者コメント（PR #100、2026-12-03「板 top でやっている未読表示用の、スレ毎閲覧レス数の更新はしている？」）への対応
+  - 更新していなかった（SSR のみの設計だったため）。read.cgi の表示時に `3ch:threadSeen:{板}/{key}` を更新する `thread-seen` 島を追加し、キーの扱いを `ThreadSeenStore` として板 top と共有するよう 1.1・3.3・4.1・4.3・6・7.1・7.2・7.4 を変更した。
 - 利用者コメント（PR #100、2026-12-03「Issue 更新したので内容反映させる」）への対応
   - #17 の 2026-12-03 のコメント（read.cgi は仮実装でよい、UI は ver 06 系、delightly v1 の便利機能）を関連要件に追加し、7.3 Q15・7.4 に反映した。添付ファイルは取得できなかったため、UI の書き直しは添付の確認後とした。
 - サブエージェントレビュー（2026-12-03、16 件。主な指摘と対応）
