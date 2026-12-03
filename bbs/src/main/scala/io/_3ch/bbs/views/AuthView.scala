@@ -1,4 +1,4 @@
-package io._3ch.bbs.components
+package io._3ch.bbs.views
 
 import io._3ch.bbs.components.layout.{FooterComponent, HeaderComponent, HeaderProps}
 import io._3ch.bbs.generated.IslandComponents
@@ -10,7 +10,7 @@ final case class AuthProps(turnstileSiteKey: String, returnPath: String = "/", e
   googleEnabled: Boolean = false, notice: String = "", mailEnabled: Boolean = false, upgrade: Boolean = false)
 
 /** 通常表示とモーダル内で共通の認証画面 */
-object AuthComponent {
+object AuthView {
   final val Component = ScalaFnComponent[AuthProps] { props =>
     <.div(^.className := "min-h-screen bg-[#fafafa] text-sm text-[#333]",
       if props.embed then EmptyVdom else HeaderComponent.AuthComponent(HeaderProps(authEnabled = true, returnPath = props.returnPath)),
