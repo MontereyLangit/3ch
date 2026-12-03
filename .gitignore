@@ -20,7 +20,7 @@ dist/
 metals.sbt
 
 # .agents/skills/ から scripts/sync-skills.mjs が写す（docs/ai-skills.md）
-/.claude/skills/yomiyasu/
+/.claude/skills/
 
 # 自動生成物（npm run v6:generate。docs/ 開発手順）。app/ は手書きの例外だけ追跡する。
 # app/ に手書きファイルを足すときは、ここに例外（!）を足すこと
