@@ -13,4 +13,3 @@ app/routes/_renderer.tsx -linguist-generated
 app/routes/index.ts -linguist-generated
 app/routes/admin/index.ts -linguist-generated
 app/routes/auth.js.ts -linguist-generated
-app/routes/bbsmenu.html.ts -linguist-generated
