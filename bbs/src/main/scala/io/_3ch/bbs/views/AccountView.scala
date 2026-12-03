@@ -75,7 +75,7 @@ object AccountView {
   private val term = "font-bold text-[#697785]"
   final val Component = ScalaFnComponent[AccountProps] { props =>
     <.div(^.className := "min-h-screen bg-[#fafafa] text-sm text-[#333]",
-      HeaderComponent.AuthComponent(HeaderProps(true, Some(SessionView(props.uid, props.lv)), "/auth/account")),
+      HeaderComponent.Component(HeaderProps(true, Some(SessionView(props.uid, props.lv)), "/auth/account")),
       <.main(^.className := "mx-auto max-w-3xl p-4", <.h1(^.className := "mb-3 text-lg font-bold", "アカウント設定"),
         if props.notice.nonEmpty then <.p(^.role := "alert", ^.className := "mb-3 text-[#f00]", props.notice) else EmptyVdom,
         <.section(^.className := "border border-[#d6dce3] bg-white p-4", <.h2(^.className := "mb-2 font-bold", "■ アカウント"),
