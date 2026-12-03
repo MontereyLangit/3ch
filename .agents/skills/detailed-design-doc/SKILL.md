@@ -12,6 +12,28 @@ description: "Issueの詳細設計書を日本語で作成・修正するとき�
 - テンプレート内のコード例は書式を示す疑似コード（Scala 3 風）。設計書に書くコードは対象リポジトリの構文規約に従う（例：インデント構文を禁止するリポジトリでは `{}` で書く）。
 - §8 のチェックボックスは人間のレビュアーが埋める。AI は埋めず、「レビュー指摘・対応記録」にAIレビューの指摘と対応を書く。
 - 機密情報（パスワード、トークン、秘匿設定値、個人情報）を書かない。
+- 画面を伴う機能では、§4.1 の画面イメージを AA（文字）だけで済ませず、モック HTML とそのスクリーンショットを作って `docs/ui/` に置き、設計書から参照する（下の「画面モックの作り方」）。
+
+# 画面モックの作り方
+
+§4 で画面を新設・変更する場合に作る。画面を伴わない機能では §4 に「該当なし（理由）」と書き、モックは作らない。
+
+- 置き場所と名前：`docs/ui/<画面名>.html` と `docs/ui/<画面名>.png`（英小文字・ハイフン区切り。例 `thread-feed.html`）。状態違いは `<画面名>-<状態>.html`／`.png`（例 `-empty`・`-error`・`-mobile`）。既存モックを変更する場合はそのファイルを更新し、別名で複製しない。
+- モック HTML：
+  - 1 ファイルで開ける静的 HTML（`<!doctype html>`、`lang="ja"`、charset と viewport を指定）。JavaScript は使わないか、表示状態の切り替え程度にとどめる。外部 CDN を読まない。
+  - 見た目は現行画面と `docs/ui/` の既存モックに揃える。既存の共通 CSS・画像（3ch では `style.css`・`s.css`・`auth-admin.css`・`3ch_logo.png` 等）は相対パスで再利用し、足りない分だけ `<style>` で追加する。対象リポジトリの UI 規約（3ch では角丸を使わない等）に従い、UI 文言は自然な日本語にする。
+  - 先頭に `<!-- モック: <パス>（<設計書名> §4.x） 想定する状態 -->` の形でコメントを書く。
+  - 表示するデータは架空のものにし、実在の利用者情報・ID・機密値を入れない。Issue・外部設計に無い項目やボタンを追加しない。
+  - §4.4 の画面状態のうち見た目が大きく変わるもの（データなし・エラー等）とスマートフォン幅は、必要に応じて別ファイルにする。
+- スクリーンショット：Playwright（Chromium）で撮る。PC 幅は viewport 1280×800、スマートフォン幅は 390×844、`deviceScaleFactor: 2`、`fullPage: true`。例：
+
+  ```bash
+  node -e "const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1280,height:800},deviceScaleFactor:2});await p.goto('file://'+require('path').resolve('docs/ui/thread-feed.html'));await p.screenshot({path:'docs/ui/thread-feed.png',fullPage:true});await b.close()})()"
+  ```
+
+  撮った画像は自分で開いて、崩れ・文字化け・はみ出しが無いことを確認する。
+- 設計書への記載：§4.1 に AA のワイヤーフレーム（構成の要約）に加えて、モック HTML とスクリーンショットへのリンクを書く（例 `![スレッド一覧](ui/thread-feed.png)`、`[モック HTML](ui/thread-feed.html)`。リンクは設計書の置き場所からの相対パスにする）。§4.2 の画面項目名はモック上の表示と一致させる。
+- モックは設計のための参考であり、実装済みの画面ではない。設計書と既存ドキュメントで「実装済み」と書かない。
 
 # テンプレート
 
@@ -146,7 +168,7 @@ def execute(input: Input): Either[Error, Output] =
 
 4.1 UI
 
-- 画面イメージ・ワイヤーフレーム
+- 画面イメージ・ワイヤーフレーム（AA による構成の要約と、モック HTML `docs/ui/<画面名>.html`・スクリーンショット `docs/ui/<画面名>.png` へのリンク）
 - レイアウト
 - コンポーネント構成
 - レスポンシブ対応
