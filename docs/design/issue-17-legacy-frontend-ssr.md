@@ -29,7 +29,8 @@
   - スレッドの本文は Thread DO の公開データ（`getPublicData`）から取得する。専ブラ向け `/{bbs}/dat/{key}.dat` と同じデータ源とし、非表示（hidden）・削除済みで dat が空のスレッドは 404 とする。
   - 全板共通スレ（`GlobalThread.kindOf(key).isDefined`。924/900 始まり）は、どの板の URL からでも板 `924` の Thread DO を読む（`docs/global-thread.md` と `DatHandler` の現行規則）。
   - 過去ログ倉庫の一覧は R2 の `{bbs}/thread/subject.txt`、帯ごとの一覧は `{bbs}/thread/{band}/subject.txt` を読む。帯ごとの一覧からは Board DO `getRemoved()` に含まれるスレッドを除く（`ArchiveHandler.year` の現行規則）。
-  - 投稿は既存の `/test/bbs.cgi` に POST する（変更しない）。read.cgi の書き込み欄は既存の `PostingFormJs` 島（`threadKey` 指定）を使う。
+  - 投稿は既存の `/test/bbs.cgi` に POST する（変更しない）。read.cgi の書き込み欄は既存の `PostingFormJs` 島（`threadKey` 指定）を使う。書き込み欄に出す必要 Lv は、`docs/auth-phoebe-rate-limit-design.md` §3.8 と `PostingService` のとおりスレ設定の `BBS_PHOEBE` を板設定より優先する。
+  - 旧ドメイン（`www.3chbbs.com`。`PublicRequest` と同じ判定）での表示は、`docs/ドメイン移行.md`「3chiko の旧ホスト表示では第1レス本文末尾にも案内を表示する」を維持する。すなわち dat 配信と同じく `DomainMigration.annotateDat` を適用し、`DomainMigration.key`（`0000000000`）のスレッドは移行案内の dat（`DomainMigration.dat`）を表示する。
 - 制約事項
   - Monazilla 互換（dat・subject.txt・SETTING.TXT・BBSMENU・bbs.cgi の応答、Shift_JIS、Range、304）を変更しない。
   - 保存形式（DO・R2・KV）を変更しない。読み取りのみ。
@@ -58,18 +59,26 @@
   - `handler/monazilla/ArchiveHandler.scala`：`years`（`[bbs]/kako/subject.txt`。エッジキャッシュ 86400 秒）と `year`（`[bbs]/kako/[year]/subject.txt`。`getRemoved()` で除外し、先頭 6 フィールドに絞る。`no-store`）。どちらも処理は private で `Response` を返す。
   - `repository/ArchiveIndexRepository.scala`：`subjectFile`、`archiveListFile`、`read(file, e): Future[Option[StoredIndex]]`。
   - `repository/ThreadRepository.scala`：`stub(board, key, e)` 等。公開データ取得の関数は無い。
-  - `common/.../domain/ThreadKey.scala`（`parse`）、`common/.../domain/BoardId`（`create`）、`common/.../domain/BbsSubjects.scala`（subject.txt の解析）。dat の解析は common・bbs のどちらにも無い（書き出しの `DatLineFormatter` のみ）。
+  - `common/.../domain/ThreadKey.scala`（`parse`。正規の十進表記のみで、`0000000000` は受け付けない）、`common/.../domain/BoardId`（`create`。英数字 1〜16 文字）、`common/.../domain/BbsSubjects.scala`（subject.txt の解析）、`common/.../domain/SubjectText.decode`（実体参照の復元。板 top の `ThreadListIsland` がタイトルに使う）。dat の解析は common・bbs のどちらにも無い（書き出しの `DatLineFormatter` のみ）。
+  - `service/posting/ports/ArchiveIndexStore`（`read(ArchiveIndexFile)`。`ArchiveIndexFile.ThreadIndex(bbs, key)` は key の先頭 4 桁で帯ごとの一覧、`BandList` は帯一覧を指す）と `ArchiveIndexRepository.store(e)`（その実装）。
+  - `ThreadRepository.getSettings`（スレ設定。`BBS_PHOEBE` を含む）。
+  - 板名の検証：既存の公開ルート（`PublicRequest.BoardPattern`、`PublicRoutes` の正規表現）は `[a-zA-Z0-9\-_]+` を受け付けるが、板 top（`BoardHandler`）は `BoardId.create`（英数字 1〜16 文字）を使う。
 - 現状の実装・仕様
-  - read.cgi は範囲指定（`l50`、`1-100`、`{n}` 等）を受け付けない。一方、`components/AccountPostView.scala` は `/test/read.cgi/{bbs}/{key}/{resNum}` 形式のリンクを生成しており、現在 404 になる。
+  - read.cgi は範囲指定（`l50`、`1-100`、`{n}` 等）を受け付けない。一方、`bbs-client/.../islands/AccountPostView.scala` は `/test/read.cgi/{bbs}/{key}/{resNum}` 形式のリンクを生成しており、現在 404 になる。
   - `webclient=3chiko` の切り替えは TODO コメントのみで実装は無い。
 - 再利用する処理
-  - `BoardId.create`、`ThreadKey.parse`、`GlobalThread.kindOf/board`、`BoardRepository.getBoardSettings`、`SessionReader.fromRequest`、`ArchiveIndexRepository.read/archiveListFile`、`PublicSupport.board(e, bbs).getRemoved()`、`PublicText.respond404`、`HeaderComponent`・`FooterComponent`、`PostingFormJs` 島と `BoardIndexComponent` 内の `PostingFormProps` 組み立て、`DomainMigration`。
+  - `BoardId.create`、`ThreadKey.parse`、`SubjectText.decode`、`ArchiveIndexStore`、`ThreadRepository.getSettings`、`GlobalThread.kindOf/board`、`BoardRepository.getBoardSettings`、`SessionReader.fromRequest`、`ArchiveIndexRepository.read/archiveListFile`、`PublicSupport.board(e, bbs).getRemoved()`、`PublicText.respond404`、`HeaderComponent`・`FooterComponent`、`PostingFormJs` 島と `BoardIndexComponent` 内の `PostingFormProps` 組み立て、`DomainMigration`。
 - 変更・削除する処理
-  - 追加：common の解析（`DatThread`、`PostBody`、`ReadRange`、`ArchiveListing`）、`service/reading/`、`handler/ThreadPageHandler`・`ArchivePageHandler`・`TopPageHandler`、`components/ThreadPageComponent`・`ArchivePageComponent`・`TopPageComponent`、`Main.scala` の `@route` 5 件、`ThreadRepository.publicDat`。
+  - 追加：common の解析（`DatThread`、`PostBody`、`ReadRange`、`ArchiveListing`）、`service/reading/`、`handler/ThreadPageHandler`・`ArchivePageHandler`・`TopPageHandler`、`components/ThreadPageComponent`・`ArchivePageComponent`・`TopPageComponent`、`Main.scala` の `@route` 5 件、`ThreadRepository.publicDat`、旧ドメイン判定の共通関数 `DomainMigration.isOldHost(hostname)`（`PublicRequest.from` もこれを使う）。
   - 変更：`DatHandler` の Thread DO 読み出しを `ThreadRepository.publicDat` 経由にする（応答は不変）。`BoardIndexComponent` の `PostingFormProps` 組み立てを共通関数へ抽出（出力不変）。
   - 削除：`public/3chiko.html`、`handler/LegacyFrontend.scala`、`PublicRoutes` の `/`・read.cgi・kako 分岐と TODO、手書きの `app/routes/index.ts`（生成ルートに置き換え。7.3 Q7）、未使用の `components/ThreadComponent.scala`（`ThreadPageComponent` に置き換え）。
 - 既存機能への影響
   - `PublicRoutesSuite` の 3chiko.html を期待するテスト（4 件）を新しい期待値に置き換える。
+  - 3chiko.html の削除で次が壊れるため、同じ区切り（7.4 の 5）で直す。
+    - `scripts/ci-dev-smoke.mjs`：`/3chiko.html` が 200 であることを確認している → `/` が 200 で SSR の HTML（例：`<title>[3ch] ３ちゃんねる掲示板へようこそ</title>`）を返すことの確認に置き換える。
+    - `bbs/src/test/.../durable/DurableTestKit.scala`（`publicDir()`）：リポジトリルートを `public/3chiko.html` の有無で探している → `public/` に残る別のファイル（実装時に選ぶ。例：`package.json` と `public/` ディレクトリの組）で探すよう変更する。`ASSETS` のテストダブルも合わせて見直す。
+    - `tests/generated-app.test.js`：`app/routes/index.ts` を手書きのルートとして扱っている → 生成ルートとして扱うよう更新する（7.3 Q7）。
+    - `tests/monazilla-routing.integration.test.js`：フォールバックの判定に `<!-- 3chiko.html -->` を使っている → 新しいハンドラの応答（または 404）で判定するよう更新する。
   - 専ブラ向けの応答は変えない（`DatHandler` は内部の読み出し経路のみ変更）。
   - `/` の応答が静的ファイルから SSR になるため、Workers の CPU 時間がわずかに増える（6 章）。
 
@@ -79,10 +88,11 @@
 
 - 取得
   - Thread DO（`THREAD_DO`、名前 `{owner}/{key}`）：`getPublicData(owner, key)` の `dat`（Shift_JIS 変換前の文字列）・`modifiedAt`。owner は全板共通スレなら `924`、それ以外は要求の板。
-  - R2 `ch3www`：`{bbs}/SETTING.TXT`（板名・書き込み欄の設定。`BoardRepository.getBoardSettings` 経由）、`{bbs}/thread/subject.txt`（帯一覧）、`{bbs}/thread/{band}/subject.txt`（帯ごとのスレッド一覧）。
+  - Thread DO：`getSettings`（スレ設定の `BBS_PHOEBE`。read.cgi の書き込み欄の必要 Lv 表示のみ。`ThreadRepository.getSettings` 経由）。
+  - R2 `ch3www`：`{bbs}/SETTING.TXT`（read.cgi の板名・書き込み欄の設定。`BoardRepository.getBoardSettings` 経由。過去ログ倉庫の画面は旧画面と同じく板名に `{bbs}` を使い、SETTING.TXT を読まない）、`{bbs}/thread/subject.txt`（帯一覧）、`{bbs}/thread/{band}/subject.txt`（帯ごとのスレッド一覧）。
   - Board DO：`getRemoved()`（削除済みスレッド番号）。
   - Account 系 DO：`SessionReader.fromRequest`（認証有効時のみ。既存処理）。
-- 取得条件：パスの `bbs` が `BoardId.create` に、`key` が数字 10 桁かつ `ThreadKey.parse` に、`band` が数字 4 桁に一致すること。一致しなければストレージを読まずに 404。
+- 取得条件：パスの `bbs` が `BoardId.create` に、`key` が数字 10 桁かつ `ThreadKey.parse` に、`band` が数字 4 桁に一致すること。一致しなければストレージを読まずに 404（例外：旧ドメインかつ key が `DomainMigration.key` のときは移行案内を表示）。
 - 書き込み：なし。
 - データ間の関連：帯ごとの一覧の各行の `key` が read.cgi の `{key}` になる。Thread DO は帯ごとの一覧に載っていない番号でも（旧データの遅延取り込みを含めて）dat を返し得る。read.cgi は一覧への掲載を条件にしない（現行 3chiko.html と同じ）。
 
@@ -115,22 +125,18 @@ object ThreadRepository {
       env: WorkerEnv
   ): Future[Option[PublicThreadDat]]
 }
-
-object ArchiveIndexRepository {
-  /** `{board}/thread/{band}/subject.txt` のパス。既存の subjectFile(board, key) は key の先頭 4 桁を使うので、帯を直接受ける版を足す */
-  def bandSubjectFile(board: String, band: String): String
-}
 ```
 
-- 帯一覧・帯ごとの一覧の取得は既存の `ArchiveIndexRepository.read(file, e)` を使う（新しい関数は作らない）。
-- `getRemoved()` は既存の `PublicSupport.board(e, bbs).getRemoved()` と同じ呼び出しを `service/reading` のポート実装（3.3）から行う。
+- 帯一覧・帯ごとの一覧の取得は既存のポート `ArchiveIndexStore.read`（`ArchiveIndexFile.BandList`、`ArchiveIndexFile.ThreadIndex(bbs, band)`。key の先頭 4 桁を取る規則なので 4 桁の帯をそのまま渡せる）を使い、新しい関数は作らない。
+- `getRemoved()` は既存の `PublicSupport.board(e, bbs).getRemoved()` と同じ呼び出しを新しいポート `RemovedThreadSource`（3.3）の実装から行う。
+- `ThreadRepository.publicDat` は Thread DO の `getPublicData` を呼ぶ。既存の `ThreadStore.datBeforeCreation`（投稿処理用。`getDat`）は「スレ立て前の存在確認」という別の契約で、全板共通スレの読み出し先の切り替えや `modifiedAt` を持たないため流用しない。
 
 2.4 データ整合性
 
 - トランザクション境界：読み取りのみで、DO・R2 をまたぐ原子性は不要。帯ごとの一覧と `getRemoved()` は別々に読むため、削除直後に一瞬だけ削除済みスレが一覧に出る（または逆）可能性があるが、現行 `ArchiveHandler.year` と同じ性質であり許容する。
 - 排他制御：不要（DO 側の既存の直列化に従う）。
 - 不変条件：Web 画面に出すスレッドの内容は、同じ時点の `/{bbs}/dat/{key}.dat` と同じデータ源から作る。
-- 冪等性：GET のみ。副作用は無い（Thread DO の旧データ遅延取り込みは既存の `getPublicData` の挙動であり、dat 配信と同じ）。
+- 冪等性：GET のみ。アプリケーションとしての副作用は無い。ただし Thread DO の `getPublicData` は、旧データ範囲（key < 1762009199）の未取り込みスレッドについて R2 から遅延取り込みし、R2 に無い場合も空の dat を保存する（`durable/Thread.scala` の既存挙動）。現在 read.cgi は静的ファイルで DO に届くのはブラウザが dat を取得したときだけだが、SSR 化後はクローラー・リンクプレビューを含むすべての GET/HEAD が DO に届く。存在しない板・番号の組でも DO のストレージが作られ得る点は `/{bbs}/dat/{key}.dat` で既に起こり得るものと同じ性質だが、到達経路が増える（7.3 Q12）。
 - キャッシュとの整合性：エッジキャッシュは使わない（6 章、7.3 Q8）。
 
 # 3. 内部関数インターフェース
@@ -214,7 +220,7 @@ package io._3ch.bbs.service.reading
 final case class ThreadPage(
     board: BoardId,
     owner: BoardId,
-    key: ThreadKey,
+    key: String,          // 表示・リンク用の 10 桁。移行案内の 0000000000 を含むため ThreadKey ではなく文字列
     thread: DatThread,
     range: ReadRange,
     visible: Vector[DatPost]
@@ -230,6 +236,9 @@ enum ReadingResult[+A] {
 3.3 インターフェース
 
 ```scala
+// bbs/.../handler/DomainMigration.scala に旧ドメイン判定を足す（PublicRequest.from もこれを使う）
+// def isOldHost(hostname: String): Boolean   // == "www.3chbbs.com"
+
 // common/.../domain/thread/DatThread.scala
 object DatThread {
   /**
@@ -274,22 +283,29 @@ trait ThreadDatSource {
   def publicDat(board: BoardId, key: ThreadKey): Future[Option[String]]
 }
 
-// bbs/.../service/reading/ports/ArchiveIndexSource.scala
-trait ArchiveIndexSource {
-  /** 帯一覧の本文。ファイルが無ければ None */
-  def bandList(board: BoardId): Future[Option[String]]
-  /** 帯ごとの一覧の本文。ファイルが無ければ None */
-  def bandThreads(board: BoardId, band: String): Future[Option[String]]
+// bbs/.../service/reading/ports/ThreadSettingsSource.scala
+trait ThreadSettingsSource {
+  /** スレ設定の BBS_PHOEBE（未設定なら None） */
+  def phoebe(owner: BoardId, key: ThreadKey): Future[Option[String]]
+}
+
+// bbs/.../service/reading/ports/RemovedThreadSource.scala
+trait RemovedThreadSource {
   /** 削除済みスレッド番号 */
   def removed(board: BoardId): Future[Set[String]]
 }
+
+// 帯一覧・帯ごとの一覧は既存ポート service/posting/ports/ArchiveIndexStore の read を使う
 
 // bbs/.../repository/ReadingSources.scala（ハンドラが given として渡す）
 object ReadingSources {
   /** ThreadRepository.publicDat を使う実装 */
   def threadDat(env: WorkerEnv): ThreadDatSource
-  /** ArchiveIndexRepository.read と Board DO getRemoved() を使う実装 */
-  def archiveIndex(env: WorkerEnv): ArchiveIndexSource
+  /** ThreadRepository.getSettings を使う実装 */
+  def threadSettings(env: WorkerEnv): ThreadSettingsSource
+  /** Board DO getRemoved() を使う実装 */
+  def removedThreads(env: WorkerEnv): RemovedThreadSource
+  // ArchiveIndexStore は既存の ArchiveIndexRepository.store(env) を使う
 }
 
 // bbs/.../service/reading/ReadingService.scala
@@ -297,11 +313,18 @@ object ReadingService {
   /** 全板共通スレの読み出し先の板 */
   def ownerOf(board: BoardId, key: ThreadKey): BoardId
 
-  def thread(board: BoardId, key: ThreadKey, range: ReadRange)(using ThreadDatSource): Future[ReadingResult[ThreadPage]]
+  /** dat を取得して解析する。transform は解析前に dat へ適用する（旧ドメインでの DomainMigration.annotateDat。通常は identity） */
+  def thread(board: BoardId, key: ThreadKey, range: ReadRange, transform: String => String)(using ThreadDatSource): Future[ReadingResult[ThreadPage]]
 
-  def archiveBands(board: BoardId)(using ArchiveIndexSource): Future[ReadingResult[Vector[ArchiveBand]]]
+  /** 移行案内の dat（DomainMigration.dat）など、ストレージを読まずに渡された dat から ThreadPage を作る */
+  def fromDat(board: BoardId, keyText: String, dat: String, range: ReadRange): ReadingResult[ThreadPage]
 
-  def archiveThreads(board: BoardId, band: String)(using ArchiveIndexSource): Future[ReadingResult[Vector[ArchivedThread]]]
+  /** 書き込み欄に出す必要 Lv の元になる BBS_PHOEBE。スレ設定を板設定より優先する */
+  def requiredPhoebe(owner: BoardId, key: ThreadKey, boardSettings: BbsSettings)(using ThreadSettingsSource): Future[Option[String]]
+
+  def archiveBands(board: BoardId)(using ArchiveIndexStore): Future[ReadingResult[Vector[ArchiveBand]]]
+
+  def archiveThreads(board: BoardId, band: String)(using ArchiveIndexStore, RemovedThreadSource): Future[ReadingResult[Vector[ArchivedThread]]]
 }
 
 // bbs/.../handler/ThreadPageHandler.scala
@@ -316,7 +339,7 @@ object ThreadPageHandler {
 object ArchivePageHandler {
   /** `/{bbs}/kako/` */
   def bands(c: HonoContextFacade): js.Promise[Response]
-  /** `/{bbs}/kako/{band}/` */
+  /** `/{bbs}/kako/{year}/`（パス引数名は既存の `[bbs]/kako/[year]/subject.txt` と揃えて year。値は帯） */
   def threads(c: HonoContextFacade): js.Promise[Response]
 }
 
@@ -334,7 +357,7 @@ object TopPageHandler {
 @route("test/read.cgi/[bbs]/[key]/index")         // → ThreadPageHandler.index
 @route("test/read.cgi/[bbs]/[key]/[range]/index") // → ThreadPageHandler.range
 @route("[bbs]/kako/index")                        // → ArchivePageHandler.bands
-@route("[bbs]/kako/[band]/index")                 // → ArchivePageHandler.threads
+@route("[bbs]/kako/[year]/index")                 // → ArchivePageHandler.threads（既存 route と引数名を揃える）
 ```
 
 - コンポーネントの props（Scala の case class。SSR 専用で島には渡さない）
@@ -347,8 +370,8 @@ final case class ThreadPageProps(
     session: Option[SessionView],
     authEnabled: Boolean
 )
-final case class ArchiveBandsProps(board: BoardId, boardTitle: String, bands: Vector[ArchiveBand])
-final case class ArchiveThreadsProps(board: BoardId, boardTitle: String, band: String, threads: Vector[ArchivedThread])
+final case class ArchiveBandsProps(board: BoardId, bands: Vector[ArchiveBand])
+final case class ArchiveThreadsProps(board: BoardId, band: String, threads: Vector[ArchivedThread])
 ```
 
 3.4 関数の組み合わせ
@@ -369,38 +392,53 @@ def thread(board: BoardId, key: ThreadKey, range: ReadRange)(using src: ThreadDa
 def render(c: HonoContextFacade, rawBbs: String, rawKey: String, range: Option[ReadRange]): js.Promise[Response] = {
   val parsed = for {
     board <- BoardId.create(rawBbs).toOption
-    key   <- Option.when(rawKey.matches("^[0-9]{10}$"))(rawKey).flatMap(ThreadKey.parse(_).toOption)
     r     <- range
-  } yield (board, key, r)
+  } yield (board, r)
+  val oldDomain = DomainMigration.isOldHost(hostnameOf(c))
   parsed match {
     case None => notFound(path)
-    case Some((board, key, r)) =>
-      // 以下 3 つは並行に開始する
-      val pageF     = ReadingService.thread(board, key, r)
-      val settingsF = BoardRepository.getBoardSettings(board, c.env)
-      val sessionF  = SessionReader.fromRequest(c)
-      for {
-        page     <- pageF
-        settings <- settingsF
-        session  <- sessionF
-        res      <- page match {
-          case ReadingResult.NotFound => migrationOrNotFound(...)   // 旧ドメインかつ DomainMigration.key なら移行案内の dat を DatThread.parse して表示（DatHandler と同じ条件）
-          case ReadingResult.Found(p) => c.renderPage(ThreadPageComponent(...).rawElement, RenderProps(title = p.thread.title, authModal = ...)).toFuture
-        }
-      } yield withCacheHeaders(res, authEnabled)   // BoardHandler と同じ
+    // 旧ドメインの移行案内スレ（ThreadKey.parse の前に判定する。DatHandler と同じ条件）
+    case Some((board, r)) if oldDomain && rawKey == DomainMigration.key =>
+      renderPage(ReadingService.fromDat(board, rawKey, DomainMigration.dat(board.value), r), ...)
+    case Some((board, r)) =>
+      Option.when(rawKey.matches("^[0-9]{10}$"))(rawKey).flatMap(ThreadKey.parse(_).toOption) match {
+        case None => notFound(path)
+        case Some(key) =>
+          val transform: String => String = if oldDomain then DomainMigration.annotateDat(_, board.value, rawKey) else identity
+          // 以下は並行に開始する
+          val owner     = ReadingService.ownerOf(board, key)
+          val pageF     = ReadingService.thread(board, key, r, transform)
+          val settingsF = BoardRepository.getBoardSettings(board, c.env)
+          val phoebeF   = settingsF.flatMap(s => ReadingService.requiredPhoebe(owner, key, s))
+          val sessionF  = SessionReader.fromRequest(c)
+          for {
+            page     <- pageF
+            settings <- settingsF
+            phoebe   <- phoebeF
+            session  <- sessionF
+            res      <- page match {
+              case ReadingResult.NotFound => Future.successful(notFound(path))
+              case ReadingResult.Found(p) => c.renderPage(ThreadPageComponent(...).rawElement, RenderProps(title = p.thread.title, authModal = ...)).toFuture
+            }
+          } yield withCacheHeaders(res, authEnabled)   // BoardHandler と同じ
+      }
   }
 }
 
 // ReadingService.archiveThreads
-def archiveThreads(board: BoardId, band: String)(using src: ArchiveIndexSource) =
+def archiveThreads(board: BoardId, band: String)(using store: ArchiveIndexStore, src: RemovedThreadSource) = {
+  val removedF = src.removed(board)
+  val indexF   = store.read(ArchiveIndexFile.ThreadIndex(board.value, band))
   for {
-    removed <- src.removed(board)
-    text    <- src.bandThreads(board, band)
-  } yield text.fold(ReadingResult.NotFound)(t => ReadingResult.Found(ArchiveListing.threads(t, removed)))
+    removed <- removedF
+    index   <- indexF
+  } yield index.fold(ReadingResult.NotFound)(i => ReadingResult.Found(ArchiveListing.threads(i.value, removed)))
+}
 ```
 
 - `ArchivePageHandler.bands/threads`・`TopPageHandler.index` も同じ形（パス検証 → サービス → `c.renderPage` → キャッシュヘッダー）。`TopPageHandler` はストレージを読まず、`SessionReader` のみ使う（ヘッダーのログイン表示のため）。
-- 板名（`BBS_TITLE`）は `BoardRepository.getBoardSettings` の既存の既定値（`???＠3ch掲示板`）をそのまま使う。
+- read.cgi の板名（`BBS_TITLE`）は板 top と同じ取得方法（`SETTING.TXT`。未設定時は `BbsSettings.defaultText` の `<DIR_NAME>＠3ch掲示板` を板名で置換したもの、取得できなければ `BoardHandler` と同じフォールバック）を使う。
+- `StoredIndex` の本文フィールド名は既存の定義に従う（上の `i.value` は仮の名前）。
 
 3.5 業務ロジック
 
@@ -409,11 +447,11 @@ def archiveThreads(board: BoardId, band: String)(using src: ArchiveIndexSource) 
   - title は第 1 行のもののみ使う。
   - 行番号はファイル中の行の順（1 始まり）。旧データ取り込み時の「あぼーん」行も 1 行として数える（番号を詰めない）。
 - 本文の変換（`PostBody.parse`）。dat の本文は投稿時に `FormSanitizer` で HTML エスケープされ、改行が `<br>` になっている。旧データには他のタグが含まれ得る。
-  1. `<br>`（大文字小文字・`<br/>`・`<br />` を含む）で分割し、間に `LineBreak` を入れる。
+  1. `<br>`（大文字小文字・`<br/>`・`<br />` を含む）で分割し、間に `LineBreak` を入れる。dat は ` <br> ` のように前後に空白を含むことが多いため、各行の先頭・末尾の半角空白 1 つずつを除く。表示側で `white-space: pre-wrap` は使わない。
   2. 各断片から `<...>` のタグを除去する（タグの中身は捨て、表示しない）。
-  3. 実体参照を復元する：`&lt;` `&gt;` `&amp;` `&quot;` `&#39;` `&apos;` と数値参照（`&#NNN;`、`&#xHH;`。サロゲート・制御文字・範囲外は復元せずそのまま）。それ以外の名前付き参照はそのまま残す。
+  3. 実体参照を既存の `SubjectText.decode` で復元する（板 top のタイトル表示と同じ規則。新しい復元処理は作らない）。
   4. 復元後の文字列から、旧 3chiko.html と同じ規則でトークンを切り出す。
-     - アンカー：`>>` の直後に数字 1 桁以上（`>>([0-9]+)`）。`number` が 1 以上のときだけ `Anchor`。
+     - アンカー：`>>` の直後に数字 1 桁以上（`>>([0-9]+)`）。数字が 5 桁以下で 1〜99999 のときだけ `Anchor`（`toIntOption` を使い例外にしない）。それ以外は `Text`。
      - URL：`https?://[\w!?/+\-_~;.,*&@#$%()'\[\]]+`（旧画面の正規表現と同じ文字クラス）。
      - それ以外は `Text`。
   - 表示側は `Text` を React のテキストとして出す（再エスケープされる）。`dangerouslySetInnerHTML` は使わない。
@@ -423,9 +461,9 @@ def archiveThreads(board: BoardId, band: String)(using src: ArchiveIndexSource) 
 - URL のリンク：`<a href={href} rel="nofollow ugc noopener noreferrer">`。`target` は付けない（旧画面と同じく同じタブ）。
 - 範囲の解析（`ReadRange.parse`）。2ch 系 read.cgi の慣例のうち次の形だけ受け付ける（7.3 Q2）。
   - `{n}` → `Single(n)`、`{a}-{b}` → `Between(a, Some(b))`、`{a}-` → `Between(a, None)`、`-{b}` → `Between(1, Some(b))`、`l{n}` → `Latest(n)`。
-  - 数値は 1〜99999 の十進。`a > b` は None。それ以外の形（`n` 接尾辞、カンマ区切り等）は None（404）。
-- 範囲の適用（`ReadRange.select`）：`Latest(n)` は第 1 レスと最後の n 件（重複なし、番号順）。それ以外は番号の範囲で絞り込む。結果が空でも 200 とし、「該当するレスはありません」を表示する（4.4）。
-- 帯一覧（`ArchiveListing.bands`）：先頭行を除き、`^[0-9]{4}<>` で始まる行のみ。並び順はファイルの順。
+  - 数値は 1〜5 桁かつ 1〜99999 の十進（桁数を先に確かめ、`toIntOption` で変換する）。`a > b` は None。それ以外の形（`n` 接尾辞、カンマ区切り等）は None（404）。
+- 範囲の適用（`ReadRange.select`）：2ch 系 read.cgi の慣例に合わせ、`Latest(n)` と `Between` は第 1 レスを常に含める（重複なし、番号順）。`Single(n)` は n のみ。`All` は全件。結果が空でも 200 とし、「該当するレスはありません」を表示する（4.4）。
+- 帯一覧（`ArchiveListing.bands`）：先頭行を除き、`ArchiveHandler.years` と同じ条件（第 1 フィールドが数字 4 桁、第 2 フィールドが数字 10 桁）の行のみ。並び順はファイルの順。
 - 帯ごとの一覧（`ArchiveListing.threads`）：`ArchiveHandler.year` と同じ条件（6 フィールド以上、key が 10 桁、`removed` に含まれない）。
 
 # 4. UI・画面項目
@@ -457,17 +495,20 @@ def archiveThreads(board: BoardId, band: String)(using src: ArchiveIndexSource) 
 - 過去ログ倉庫の一覧
 
 ```text
-３ちゃんねる 過去ログ倉庫 / {板名}
-[{板名}に戻る] [板一覧に戻る]
-┌ 倉庫番号 ┬ 初スレ ┬ subject.txt ┐
-│ {band}（/{bbs}/kako/{band}/ へのリンク） │ {firstKey} │ subject.txt へのリンク │
+３ちゃんねる 過去ログ倉庫 / {bbs}＠3ch掲示板        （旧画面と同じく板名は {bbs}）
+[３ちゃんねるに戻る] [板一覧に戻る] [{bbs}＠3ch掲示板に戻る]
+┌ 倉庫番号 ┬ 初スレ ┬ subject.txt ┐            （旧画面の「格納数」列は常に「-」のため出さない。7.3 Q13）
+│ #{bbs}/{band}（/{bbs}/kako/{band}/ へのリンク） │ {firstKey} │ subject.txt へのリンク │
+[倉庫一覧（/{bbs}/kako/subject.txt）]
+問題等がありましたら運用情報板へ（旧画面と同じリンク）
 ```
 
 - 帯ごとのスレッド一覧
 
 ```text
-３ちゃんねる 過去ログ倉庫 ({板名}) {band}
-[掲示板に戻る] [板一覧に戻る] [過去ログ倉庫に戻る]
+３ちゃんねる 過去ログ倉庫 ({bbs}) {band}           （<title> は旧画面と同じ「３ちゃんねる　過去ログ倉庫 ({bbs})」）
+[掲示板に戻る] [板一覧に戻る] [過去ログめにゅーに戻る]
+※新しいデータ形式(teriのタイプ)のスレッド
 {key} {タイトル（read.cgi へのリンク）}
 ...
 スレッド数 = {件数}
@@ -532,7 +573,8 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 - 表示・入力形式：`details`/`summary`（「レスを書き込む」）内の `PostingFormJs` 島
 - データ型：`PostingFormProps`（`threadKey` = key、`returnPath` = `/test/read.cgi/{bbs}/{key}/`、`bbs` = 要求の板）
 - データ取得元・設定先：送信先は既存の `/test/bbs.cgi`
-- 表示・入力条件：常時（書き込み可否はサーバーの投稿処理が判定する。画面で可否を判定しない）
+- 表示・入力条件：常時（書き込み可否はサーバーの投稿処理が判定する。画面で可否を判定しない）。全板共通スレ（924/900）でも同じ（★のみ書き込めるスレでもフォームは出し、拒否は bbs.cgi のエラーで返す）。未使用の `ThreadComponent` にあった「全板共通スレの名前を『３ちゃんねる運営 ★』に置き換える」処理は引き継がず、dat の名前をそのまま表示する
+- 必要 Lv：`ReadingService.requiredPhoebe`（スレ設定の `BBS_PHOEBE` を優先）から `requiredLevel` を作る
 - 初期値：島の既存挙動
 - 入力制約：島・サーバーの既存の検証
 
@@ -628,7 +670,7 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 # 6. 非機能要件
 
 性能・スケーラビリティ
-- read.cgi は 1 要求につき Thread DO 1 回・R2（SETTING.TXT）1 回・（認証有効時）セッション読み取り。旧 3chiko.html はブラウザが dat を別要求で取得していたので、DO の読み取り回数は同じ。並行に開始する（3.4）。
+- read.cgi は 1 要求につき Thread DO 2 回（`getPublicData`、`getSettings`。同じ DO インスタンス）・R2（SETTING.TXT）1 回・（認証有効時）セッション読み取り。過去ログ倉庫は R2 1 回（帯ごとの一覧は Board DO `getRemoved` も 1 回）。現在の `/{bbs}/kako/subject.txt` はエッジキャッシュ（86400 秒）されるが、SSR ページはヘッダーのログイン表示を含むため共有キャッシュしない（7.3 Q8）。旧 3chiko.html はブラウザが dat を別要求で取得していたので、DO の読み取り回数は同じ。並行に開始する（3.4）。
 - 大きなスレッド（1000 レス超もあり得る。自動 dat 落ちは無い方針）では HTML が大きくなる。既定は全件表示（旧画面と同じ）とし、範囲指定で軽くできるようにする（7.3 Q3）。
 - 新しい島は追加しないため、クライアントバンドルは増えない。サーバーバンドルの増分は解析とコンポーネントのみ（#59 の観点で、ビルド後の `dist/index.js` のサイズ差を PR に記録する）。
 
@@ -646,7 +688,7 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 - ポートを介すため、Phase 2 の SQLite Thread DO への移行（#72）時はポート実装の差し替えで済む。
 
 互換性
-- URL・末尾スラッシュの扱いを維持。`/{n}/` 形式（`AccountPostView` が生成）は 404 から表示可能になる。
+- URL・末尾スラッシュの扱いを維持。`/{n}/` 形式（`bbs-client` の `AccountPostView` が生成）は 404 から表示可能になる。
 - Monazilla 向けの応答は不変（`DatHandler` の既存テストで確認）。
 
 アクセシビリティ
@@ -671,8 +713,9 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   - SSR・hydration：`IslandTestExports` に read.cgi の描画を追加し、`tests/board-top-hydration.test.js` と同じ方法で `PostingFormJs` が hydration エラー無しで動くことを確認する。
   - ルート解決：workerd の統合テスト（`tests/monazilla-routing.integration.test.js` と同じ形）で、`/`、`/test/read.cgi/{bbs}/{key}/`、`.../l50/`、`/{bbs}/kako/`、`/{bbs}/kako/{band}/` が新しいハンドラに届き、`/{bbs}/kako/subject.txt`・`/{bbs}/kako/{band}/subject.txt`・`/{bbs}/dat/{key}.dat`・`/test/bbs.cgi`・板 top が従来どおりであること。末尾スラッシュ無しがリダイレクトされること。
 - 異常系
-  - 不正な板名・key（9 桁、11 桁、英字）・band（3 桁）・範囲（`0`、`5-3`、`abc`、`l0`）→ 404。
-  - dat が空・Thread DO が非表示 → 404。旧ドメインの `DomainMigration.key` → 移行案内。
+  - 不正な板名・key（9 桁、11 桁、英字、新ドメインでの `0000000000`）・band（3 桁）・範囲（`0`、`5-3`、`abc`、`l0`、`999999`、`99999999999`）→ 404。本文の `>>99999999999` は例外にならずテキストになる。
+  - dat が空・Thread DO が非表示 → 404。旧ドメインの `DomainMigration.key` → 移行案内、旧ドメインの通常スレ → 第 1 レス末尾に案内（`annotateDat`）。新ドメインでは案内が出ない。
+  - スレ設定の `BBS_PHOEBE` が板設定と異なるスレで、書き込み欄の必要 Lv がスレ設定の値になる。
   - subject.txt が無い → 404。DO・R2 の失敗 → 500。
 - 境界値：範囲の上限 99999、`l` の件数がレス数以上、レス 1 件のスレッド、空の本文、フィールド不足行。
 - 業務ルール：XSS（本文・名前・メール・タイトルに `<script>`、`&lt;script&gt;`、`javascript:` を含む mail、`"` を含む URL）が実行可能な HTML にならない。二重エスケープ（`&amp;lt;`）が出ない。
@@ -680,7 +723,7 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 - 状態遷移：該当なし。
 - データ整合性：read.cgi の内容が同じ `getPublicData` の dat と一致する。
 - 並行実行：該当なし（読み取りのみ）。
-- 既存機能への影響：`sbt test` 全体、`npm test`（pretest・生成物チェック含む）、`PublicRoutesSuite` の書き換え、`DatHandler` の既存テストが変わらず成功、`app/` の再生成差分の確認（手書きファイルの保全）。
+- 既存機能への影響：`scripts/ci-dev-smoke.mjs`・`DurableTestKit`・`tests/generated-app.test.js`・`tests/monazilla-routing.integration.test.js` の更新（1.2）、`sbt test` 全体、`npm test`（pretest・生成物チェック含む）、`PublicRoutesSuite` の書き換え、`DatHandler` の既存テストが変わらず成功、`app/` の再生成差分の確認（手書きファイルの保全）。
 
 7.2 設計上の判断
 
@@ -700,6 +743,10 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   - 採用案：リンク一覧と見出しは VDOM、規約・ガイドライン本文は現行の HTML 断片を定数として生 HTML で挿入。
   - 代替案：全文を VDOM DSL に書き直す。
   - 採用理由：約 30KB の旧式 HTML（`font`・`table` 等）を手で変換すると誤りが入りやすく、文面を変えない要件の確認が難しい。定数で利用者入力を含まないため安全性は保てる。文面の整理・再デザインは別途判断（7.3 Q6）。
+- 検討事項：ポートの再利用
+  - 採用案：過去ログの読み取りは既存の `ArchiveIndexStore` を使い、dat・スレ設定・削除済み一覧だけ小さなポートを足す。
+  - 代替案：画面用にすべて新しいポートを作る／ハンドラからリポジトリを直接呼ぶ（板 top の現状）。
+  - 採用理由：重複を避けつつ、サービスを DO 無しで単体テストできるようにするため。既存 `ThreadStore.datBeforeCreation` は契約が異なる（2.3）。
 - 検討事項：`components/ThreadComponent.scala` の扱い
   - 採用案：`ThreadPageComponent` に置き換えて削除する。
   - 代替案：拡張して使う。
@@ -712,7 +759,7 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   - 推奨：A。Issue の題名が「3chiko.html全廃」であり、`webclient` の分岐は現在どこにも実装されていない。B は旧クライアントの保守（inline script・同期 XHR）を残すことになる。
 - Q2. read.cgi の範囲指定の受け付け：
   - 選択肢：A. 範囲指定を受け付けない（旧画面と同じ。全件のみ）。B. 3.5 の 5 形式（`{n}`、`{a}-{b}`、`{a}-`、`-{b}`、`l{n}`）を受け付ける。C. B に加えて `n` 接尾辞（第 1 レスを除く）なども受け付ける。
-  - 推奨：B。`AccountPostView` が既に `/{n}` 形式のリンクを生成しており現在 404 になっていること、モックの「最新50」を JS 無しで実現できること、大きなスレッドの負荷を下げられること。C は使われている根拠が無い。
+  - 推奨：B。`bbs-client` の `AccountPostView` が既に `/{n}` 形式のリンクを生成しており現在 404 になっていること、モックの「最新50」を JS 無しで実現できること、大きなスレッドの負荷を下げられること。C は使われている根拠が無い。
 - Q3. 既定の表示件数：
   - 選択肢：A. 全件（旧画面と同じ）。B. 第 1 レス＋最新 50 件などに制限する（モックは最新 30 件＋追加読み込み）。
   - 推奨：A。追加読み込みは JS の島が必要で本 Issue の範囲外。範囲リンクで軽い表示に切り替えられる。B は #12（スレッドフィード流用）の検討と合わせて決めるのがよい。
@@ -729,10 +776,19 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   - 推奨：板 top と同じ（認証有効時のみ `private, no-cache` と `Vary: Cookie`、それ以外はヘッダー無し）。エッジキャッシュ（`s-maxage`）は、ログイン表示と書き込み直後の反映に影響するため本 Issue では入れない。性能改善は #14・#59 で扱う。
 - Q9. 配色：#17 コメントの「ヘッダーの赤系の下線を `#646464` の 0.5px にする」は全画面共通の `HeaderComponent` の変更になる。また「（スレの背景を）角丸くして囲う？」は AGENTS.md の角丸を使わない方針と異なる。
   - 推奨：本 Issue では背景色（全体 `#fafafa`、スレッド本文 `#EFEFEF`）のみ反映し、角丸は使わない。ヘッダーの下線は全画面に影響するため、承認があれば本 Issue で変更する（承認が無ければ変更しない）。
-- Q10. read.cgi の UI の参照先：#17 コメントは「UI は（hayabusa4.3chan.jp の）read.cgi に合わせる」、#12 コメントは「スレッドフィード UI は `3ch-board-thread-v2.html` のとおり」、#31 は「スレッドフィード流用」としている。
+- Q10. read.cgi の UI の参照先：#17 コメントは「全体的に操作性を delightly v2 のスマホ版（や専ブラ）に寄せる？」「UI は（hayabusa4.3chan.jp の）read.cgi に合わせる」、#12 コメントは「スレッドフィード UI は `3ch-board-thread-v2.html` のとおり」、#31 は「スレッドフィード流用」としている。
   - 推奨：レスの行の構成（番号・名前・日付の 1 行目、本文）は従来の read.cgi に合わせ、余白・文字サイズ・範囲リンクの配置はモックに合わせる（4.1 の図）。細部は実装後のスクリーンショットで確認する。
+- Q2 補足（範囲の意味）：`{a}-{b}`・`{a}-`・`-{b}`・`l{n}` では第 1 レスを常に含め（2ch の慣例。除外する `n` 接尾辞は受け付けない）、`{n}` は第 n レスのみとする案を推奨する。
 - Q11. `wrangler.jsonc` の `assets`（`binding: "ASSETS"`、`html_handling: "none"`）：
   - 推奨：静的ファイル（`/static/*`）の配信に必要なため `assets` は残し、3chiko.html に関するコメントのみ更新する。`ASSETS` binding・`Fetcher` 型・`html_handling` の整理は、他に使っていないことを確認したうえで別 Issue とする（設定変更を本 Issue に混ぜない）。
+
+- Q12. SSR 化で Thread DO への到達経路が増える（2.4）：存在しない板・番号の組への GET でも Thread DO が作られ、旧データ範囲では空の dat が保存され得る。
+  - 選択肢：A. 現状の dat 配信と同じ性質として受け入れる。B. read.cgi では先に板の存在（SETTING.TXT や BBSMENU）を確認してから DO を読む。C. Thread DO の遅延取り込みで、R2 に無い場合は保存しないよう変える。
+  - 推奨：A（本 Issue では保存形式・DO の挙動を変えない）。B は R2 の読み取りが増え、板の存在の定義も決まっていない。C は DO の挙動変更のため別 Issue とする。
+- Q13. 過去ログ倉庫の旧画面との差：「格納数」列（旧画面では常に「-」）を出さない。旧画面の「旧倉庫。No2（index3.html）」「999999999 以前（index9.html）」のリンクは、現在どちらも 3chiko.html の 404 表示になるため出さない。「※新しいデータ形式(teriのタイプ)のスレッド」の注記は残す。
+  - 推奨：上記のとおり。旧リンクの復活が必要なら別途指定してほしい。
+- Q14. 板名の検証：新しいハンドラは板 top と同じ `BoardId.create`（英数字 1〜16 文字）を使うため、現在の read.cgi・過去ログの正規表現（`[a-zA-Z0-9\-_]+`）より厳しい。`-`・`_` を含む、または 17 文字以上の板名があると、dat は読めるのに read.cgi・過去ログが 404 になる。
+  - 推奨：板 top と揃えて `BoardId.create` を使う（そのような板があれば板 top も既に 404 のため）。実装時に確認できる範囲で確認し、PR に記録する。
 
 7.4 特記事項
 
@@ -741,7 +797,7 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   2. read.cgi（ポート・リポジトリ・サービス・ハンドラ・コンポーネント・ルート、`DatHandler` の読み出し共通化、hydration テスト）
   3. 過去ログ倉庫の 2 画面
   4. トップページ（`/` の生成ルート化）
-  5. 3chiko.html・`LegacyFrontend`・`PublicRoutes` の分岐・`ThreadComponent` の削除、`PublicRoutesSuite` の更新、ドキュメント更新（AGENTS.md のレイアウト表と §3 の記述、`docs/handler-rendering.md`、`docs/global-thread.md`、`docs/現行システム仕様書.md` の注記、`wrangler.jsonc` のコメント）
+  5. 3chiko.html・`LegacyFrontend`・`PublicRoutes` の分岐・`ThreadComponent` の削除、`PublicRoutesSuite`・`scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/monazilla-routing.integration.test.js` の更新、ドキュメント更新（AGENTS.md のレイアウト表と §3 の記述、`docs/handler-rendering.md`、`docs/global-thread.md`、`docs/現行システム仕様書.md` の注記、`wrangler.jsonc` のコメント）
 - 専ブラの実機確認は不要（Monazilla 向け応答を変更しないため）。Web 画面は wrangler dev で PC・スマートフォン幅のスクリーンショットを PR に添付する。
 - 設計からの差分・実装進捗はここに追記する。
 
@@ -761,4 +817,21 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 
 レビュー指摘・対応記録
 
-（セルフレビュー・サブエージェントレビュー後に追記）
+- セルフレビュー（self-review-checklist A・G・H・J・E・K・L）
+  - サービスの依存を given のポートで受ける形を明記するため、`ReadingSources`（ポート実装の生成）を 3.3 に追加した。
+- サブエージェントレビュー（2026-12-03、16 件。主な指摘と対応）
+  - [高] 3chiko.html の削除で `scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/monazilla-routing.integration.test.js` が壊れる → 1.2・7.1・7.4 に追加。
+  - [高] `DomainMigration.key`（`0000000000`）は `ThreadKey.parse` で弾かれ、移行案内の分岐に到達しない。旧ドメイン判定の手段も無い → `ThreadKey.parse` の前に判定し、`DomainMigration.isOldHost` を追加。`docs/ドメイン移行.md` の要件に合わせ `annotateDat` も適用（1.1・3.3・3.4）。
+  - [中] `>>` の数字や範囲の `toInt` が長い数字で例外になる → 桁数を制限し `toIntOption` を使う（3.5）。
+  - [中] SSR 化でクローラーの要求が Thread DO に届き、遅延取り込みで空 dat が保存され得る → 2.4 に記載し 7.3 Q12 に。
+  - [中] 必要 Lv はスレ設定の `BBS_PHOEBE` を優先する（§3.8）→ `ThreadSettingsSource` と `requiredPhoebe` を追加。
+  - [中] 実体参照の復元は既存の `SubjectText.decode` を使う → 3.5 を変更。
+  - [中] `BoardId.create` は既存の板名の正規表現より厳しい → 7.3 Q14。
+  - [中] #17 コメントの delightly v2 への言及が Q10 に無い → 追加。
+  - [低] `AccountPostView` の場所、板名の既定値の記述の誤り → 修正。
+  - [低] 新しいポート・`bandSubjectFile` が既存の `ArchiveIndexStore` と重複 → 既存ポートを使う。`ThreadStore.datBeforeCreation` は契約が異なるため流用しない理由を 2.3 に記載。
+  - [低] 帯一覧の行の条件を `ArchiveHandler.years` と揃える、過去ログ画面の旧画面との差（板名、格納数、旧リンク、キャッシュ）を明記 → 3.5・4.1・6・7.3 Q13。
+  - [低] `Between` が第 1 レスを含むかを明示 → 3.5・Q2 補足（2ch の慣例どおり含める）。
+  - [低] ルートの引数名を既存の `[year]` に揃える → 3.3。
+  - [低] dat の ` <br> ` 前後の空白の扱い → 3.5。
+  - [低] 全板共通スレの書き込み欄と名前表示 → 4.2 に明記。
