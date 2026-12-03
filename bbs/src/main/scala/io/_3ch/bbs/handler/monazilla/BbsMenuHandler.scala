@@ -24,13 +24,18 @@ private[bbs] object BbsMenuHandler {
       // v5 captures `lastModified = new Date()` before the R2 fetch below (main.js); mirror that timing.
       val fallback = new js.Date()
       read(req.env, "headline.txt").map {
-        case None => notFound("/bbsmenu.html")
+        case None       => notFound("/bbsmenu.html")
         case Some(text) =>
           val rows = text.split("\n", -1)
           val modified = if rows.length > 1 then date(rows(0), true) else fallback
           val boards = rows.drop(1).map(row => trim(row).split("<>", -1)).filter(validHead).map(f => f(0) -> f(1)).toSeq
           val view = BbsMenuView(boards, modified.asInstanceOf[js.Dynamic].toLocaleString("ja-JP").asInstanceOf[String])
-          MonazillaRenderer.respond(view, modified = modified, since = req.header("if-modified-since"), extra = Seq("max-age" -> "60", "s-maxage" -> "60"))
+          MonazillaRenderer.respond(
+            view,
+            modified = modified,
+            since = req.header("if-modified-since"),
+            extra = Seq("max-age" -> "60", "s-maxage" -> "60")
+          )
       }
     }
   }

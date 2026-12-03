@@ -66,6 +66,9 @@ jobs:
         env:
           HX4S_DIR: ${{ github.workspace }}/target/hx4s
 
+      - name: sbt scalafmtCheckAll scalafmtSbtCheck
+        run: sbt scalafmtCheckAll scalafmtSbtCheck
+
       # app/ の route・island と DO の TS 型は Git 管理外の生成物。clean checkout にはないので、最初に 1 度だけ生成する
       - name: npm run v6:generate
         run: npm run v6:generate

@@ -20,23 +20,40 @@ object BbsMenuApp {
       val searching = BbsMenuModel.normalize(query.value).trim.nonEmpty
       val titles = props.menu.categories.flatMap(_.title).toSet
       val allCollapsed = titles.nonEmpty && titles.subsetOf(collapsed.value)
-      def save(next: Set[String]): Callback = collapsed.setState(next) >> Callback(BrowserStorage.write(StorageKey, BbsMenuModel.encode(next)))
+      def save(next: Set[String]): Callback = collapsed.setState(next) >>
+        Callback(BrowserStorage.write(StorageKey, BbsMenuModel.encode(next)))
       val status = if !searching then "" else if shown.boardCount == 0 then "該当する板がありません" else s"${shown.boardCount} 件"
 
-      <.div(^.className := "mx-auto max-w-[720px] px-4 py-3 text-sm min-[900px]:max-w-[960px]",
-        BoardSearch.Component(BoardSearch.Props(query.value, query.setState(_), allCollapsed, titles.nonEmpty,
-          save(if allCollapsed then Set.empty[String] else titles), status)),
+      <.div(
+        ^.className := "mx-auto max-w-[720px] px-4 py-3 text-sm min-[900px]:max-w-[960px]",
+        BoardSearch.Component(BoardSearch.Props(
+          query.value,
+          query.setState(_),
+          allCollapsed,
+          titles.nonEmpty,
+          save(if allCollapsed then Set.empty[String] else titles),
+          status
+        )),
         shown.categories.zipWithIndex.toVdomArray { case (category, index) =>
           category.title match {
             case None =>
-              <.ul(^.key := "lead", ^.className := "m-0 mb-2 flex list-none flex-wrap p-0 pt-1",
-                category.boards.toVdomArray(board => BoardItem.Component.withKey(board.href)(BoardItem.Props(board, external = true))))
+              <.ul(
+                ^.key := "lead",
+                ^.className := "m-0 mb-2 flex list-none flex-wrap p-0 pt-1",
+                category.boards.toVdomArray(board => BoardItem.Component.withKey(board.href)(BoardItem.Props(board, external = true)))
+              )
             case Some(title) =>
-              BoardCategory.Component.withKey(title)(BoardCategory.Props(s"bbsmenu-category-$index", title, category.boards,
-                BbsMenuModel.isOpen(collapsed.value, category.title, query.value), save(BbsMenuModel.toggle(collapsed.value, title))))
+              BoardCategory.Component.withKey(title)(BoardCategory.Props(
+                s"bbsmenu-category-$index",
+                title,
+                category.boards,
+                BbsMenuModel.isOpen(collapsed.value, category.title, query.value),
+                save(BbsMenuModel.toggle(collapsed.value, title))
+              ))
           }
         },
-        if props.menu.notice.isEmpty then TagMod.empty else <.p(^.className := "mt-4 text-xs text-[#697785]", props.menu.notice))
+        if props.menu.notice.isEmpty then TagMod.empty else <.p(^.className := "mt-4 text-xs text-[#697785]", props.menu.notice)
+      )
     }
   }
 }

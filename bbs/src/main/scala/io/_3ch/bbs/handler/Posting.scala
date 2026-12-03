@@ -13,7 +13,10 @@ import io._3ch.common.domain.account.AccountRejection
 import io._3ch.bbs.rendering.MonazillaRenderer
 import io._3ch.bbs.views.monazilla.{PostingErrorView, PostingSuccessView}
 import japgolly.scalajs.react.vdom.html_<^.VdomElement
-import io._3ch.bbs.repository.{AccountRepository, ArchiveIndexRepository, BoardRepository, CapRepository, ModerationRuleRepository, ThreadRepository, UserAgentTableRepository, EdgeRuleRepository, PhoebeRuleRepository}
+import io._3ch.bbs.repository.{
+  AccountRepository, ArchiveIndexRepository, BoardRepository, CapRepository, ModerationRuleRepository, ThreadRepository,
+  UserAgentTableRepository, EdgeRuleRepository, PhoebeRuleRepository
+}
 
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
@@ -21,7 +24,11 @@ import scala.scalajs.js.JSConverters.*
 
 /** bbs.cgi の書き込みを受け付ける。リクエストを PostingRequest にしてサービスに渡し、結果を画面にする */
 object Posting {
-  def entry(request: Request, env: WorkerEnv, resolveUser: PostingUserResolver.Resolver = PostingUserResolver.unresolved): js.Promise[Response] = {
+  def entry(
+      request: Request,
+      env: WorkerEnv,
+      resolveUser: PostingUserResolver.Resolver = PostingUserResolver.unresolved
+  ): js.Promise[Response] = {
     val settings = AuthEnv.settings(env)
     val ports = PostingPorts(
       threads = ThreadRepository.store(env),
@@ -34,13 +41,21 @@ object Posting {
       clock = Clock.system,
       random = Random.system,
       rateLog = PostRateLog.console,
-      accounts = settings.map(config => new PostingAccountService(new AccountRepository(env), new SessionCredentials(config.secret, request.url),
-        config.agreementVersion, _ => js.Dynamic.global.console.warn("account post recording failed"))),
+      accounts = settings.map(config =>
+        new PostingAccountService(
+          new AccountRepository(env),
+          new SessionCredentials(config.secret, request.url),
+          config.agreementVersion,
+          _ => js.Dynamic.global.console.warn("account post recording failed")
+        )
+      ),
       agents = UserAgentTableRepository.store(env),
       edge = EdgeRuleRepository.store(env),
       phoebe = PhoebeRuleRepository.store(env)
     )
-    new PostingService(ports, String.valueOf(env.salt)).post(PostingRequest.from(request)).map(outcome => respond(outcome, settings.isDefined)).toJSPromise
+    new PostingService(ports, String.valueOf(env.salt)).post(PostingRequest.from(request)).map(outcome =>
+      respond(outcome, settings.isDefined)
+    ).toJSPromise
   }
 
   private def respond(outcome: PostingOutcome, authenticated: Boolean): Response = {
@@ -48,14 +63,15 @@ object Posting {
     val charset = if (context.form.isSJIS) "Shift_JIS" else "UTF-8"
     val result = outcome match {
       case PostingOutcome.Rejected(error, rejected, _) => if (authenticated) rejectionHeaders(error, rejected.form.bbs) else Nil
-      case _ => Seq("x-threadkey" -> context.form.key, "x-resnum" -> context.number.toString)
+      case _                                           => Seq("x-threadkey" -> context.form.key, "x-resnum" -> context.number.toString)
     }
     MonazillaRenderer.respond(view(outcome, charset), encoding = charset, extra = outcome.headers ++ result)
   }
 
   /** 投稿処理の結果を画面にする。拒否ならその時点のフォームとホストを出す */
   private def view(outcome: PostingOutcome, charset: String): VdomElement = outcome match {
-    case PostingOutcome.Rejected(error, context, _) => PostingErrorView(context.form, context.identity.host, errorMessage(error, context.form.bbs), charset)
+    case PostingOutcome.Rejected(error, context, _) =>
+      PostingErrorView(context.form, context.identity.host, errorMessage(error, context.form.bbs), charset)
     case done => PostingSuccessView(done.context.form, charset)
   }
 

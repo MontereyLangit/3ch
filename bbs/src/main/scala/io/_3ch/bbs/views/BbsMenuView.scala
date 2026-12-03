@@ -28,16 +28,33 @@ object BbsMenuView {
         <.meta(^.name := "viewport", ^.contentAttr := "width=device-width, initial-scale=1"),
         <.script(^.`type` := "module", ^.src := ScriptSrc)
       ),
-      <.body(^.text := "#CC3300", ^.bgcolor := "#FFFFFF", ^.link := "#0000FF", ^.alink := "#ff0000", ^.vlink := "#660099",
+      <.body(
+        ^.text := "#CC3300",
+        ^.bgcolor := "#FFFFFF",
+        ^.link := "#0000FF",
+        ^.alink := "#ff0000",
+        ^.vlink := "#660099",
         VdomElement(IslandComponents.BbsMenuJs(new js.Object).rawElement),
-        <.font(^.sizeAttr := "2",
-          <.a(^.href := "https://www.3ch.io/", ^.target := "_blank", "3chの入口"), <.br,
-          <.a(^.href := "https://www.3ch.io/html/guide/", ^.target := "_blank", "3ch総合案内"), <.br,
-          <.a(^.href := "https://wiki.3chbbs.com/", ^.target := "_blank", "3ch Wiki"), <.br,
-          <.br, <.br, <.b("３ちゃんねる"), <.br, "\n",
+        <.font(
+          ^.sizeAttr := "2",
+          <.a(^.href := "https://www.3ch.io/", ^.target := "_blank", "3chの入口"),
+          <.br,
+          <.a(^.href := "https://www.3ch.io/html/guide/", ^.target := "_blank", "3ch総合案内"),
+          <.br,
+          <.a(^.href := "https://wiki.3chbbs.com/", ^.target := "_blank", "3ch Wiki"),
+          <.br,
+          <.br,
+          <.br,
+          <.b("３ちゃんねる"),
+          <.br,
+          "\n",
           entries.toTagMod,
-          <.br, <.br, <.b("他のサイト"), <.br,
-          <.br, s"更新日 $updated"
+          <.br,
+          <.br,
+          <.b("他のサイト"),
+          <.br,
+          <.br,
+          s"更新日 $updated"
         )
       )
     )
