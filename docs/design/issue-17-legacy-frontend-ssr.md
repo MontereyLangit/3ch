@@ -511,6 +511,13 @@ def archiveThreads(board: BoardId, band: String)(using store: ArchiveIndexStore,
 
 4.1 UI
 
+- 画面モック（利用者の依頼で作成。PR #100、2026-12-03）。画面の見た目はこれを正とし、下の図は構成の要約とする。
+  - read.cgi：`docs/ui/issue-17-read-cgi.html`、スクリーンショット `docs/ui/issue-17-read-cgi-pc.png`（幅 1280px）・`docs/ui/issue-17-read-cgi-sp.png`（iPhone 13 相当）
+  - 過去ログ倉庫の一覧：`docs/ui/issue-17-kako.html`、`docs/ui/issue-17-kako-pc.png`
+  - 帯ごとのスレッド一覧：`docs/ui/issue-17-kako-band.html`、`docs/ui/issue-17-kako-band-pc.png`
+  - トップページ：`docs/ui/issue-17-top.html`、`docs/ui/issue-17-top-pc.png`
+  - 共通の CSS：`docs/ui/issue-17-mock.css`（モック専用。実装は Tailwind で同じ見た目を作る）
+  - read.cgi の構成は `docs/ui/read.cgi_UI仮_ヘッダなど2026-10-26 170814.png`（従来の read.cgi 型）と #17 コメントの配色に合わせた。その画像にある「★スマホ版★」「人気レス一覧」「画像一覧」、レスごとの (0) 表示、右端の ▼ ボタン、1000 レス到達の帯は、現在の機能に無いか未決（Q4）のため出していない。ヘッダーは現行の `SiteHeaderJs` の見た目のまま（Q9）。
 - 共通
   - 板 top と同じ `HeaderComponent`（`SiteHeaderJs` 島。ログイン表示）と `FooterComponent` を使う。右サイドバー（`RightSidebarComponent`）は使わない（「新着レス一覧」が ComingSoon のプレースホルダーであるため。7.3 Q5）。
   - Tailwind のクラスで書き、角丸は使わない（AGENTS.md）。全体の背景は `#fafafa`、スレッド本文の領域は `#EFEFEF`（#17 コメント）。
@@ -523,7 +530,7 @@ def archiveThreads(board: BoardId, band: String)(using store: ArchiveIndexStore,
 │ 3ちゃんねる › {板名}                         （パンくず） │
 │ {スレッドタイトル}                               (h1)     │
 │ {板名} · {レス数}レス                                    │
-│ [← スレ一覧] [全部] [最新50] [1-100]        （リンク）   │
+│ [■掲示板に戻る■] [全部] [1-] [101-] [201-] … [最新50]（リンク）│
 ├ 本文（#EFEFEF）────────────────────────────────────┤
 │ 1 名前：{名前(mail があれば mailto リンク)} ：{日付・ID} │
 │   {本文（改行・>>n・URL リンク）}                        │
@@ -595,10 +602,10 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 - 初期値：なし
 - 入力制約：該当なし
 
-［表示範囲リンク（全部・最新50・1-100・スレ一覧へ）］
-- 表示・入力形式：リンク
+［表示範囲リンク（掲示板に戻る・全部・100 件ごと・最新50）］
+- 表示・入力形式：リンク。「■掲示板に戻る■」「全部」、100 件ごとのリンク（表示は `1-`・`101-`・`201-` …。レス数を超えない分だけ並べる）、「最新50」
 - データ型：URL
-- データ取得元・設定先：`/test/read.cgi/{bbs}/{key}/`、`.../l50/`、`.../1-100/`、`/{bbs}/`
+- データ取得元・設定先：`/{bbs}/`、`/test/read.cgi/{bbs}/{key}/`、`.../1-100/`・`.../101-200/` …、`.../l50/`
 - 表示・入力条件：常時。現在の範囲に対応するリンクは `aria-current="page"`
 - 初期値：なし
 - 入力制約：該当なし
@@ -822,7 +829,7 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   - 質問：
     - (a) 添付の 2 ファイルを `docs/ui/`（例：`docs/ui/read-cgi-v6.html`、`docs/ui/delightly-v1-thread.js`）にコミットしてもらえるか。次回の実行でそれを読み、4.1 と Q4・Q10 を書き直す。
     - (b) delightly v1 の便利機能は、仮実装の read.cgi に含めるか、別 Issue（read.cgi の本実装）に分けるか。
-  - 利用者の回答（PR #100、2026-12-03）：「画面 UI について、新 UI のモック HTML とそのスクリーンショットを docs/ui に置く」。→ 4.1 の画面イメージは、`docs/ui/` に置かれるモック HTML とスクリーンショットを正とし、配置後に 4.1・Q4・Q10 をそれに合わせて書き直す。それまで 4.1 の図は暫定とする。
+  - 利用者の回答（PR #100、2026-12-03）：「画面 UI について、新 UI のモック HTML とそのスクリーンショットを docs/ui に置く」、続けて「create the mock HTML and screenshots」。→ AI がモックとスクリーンショットを作成し、4.1 に追加した（`docs/ui/issue-17-*`）。添付の `v6.html`・`thread.js` は引き続き取得できていないため、それらとの違いがあれば指摘してほしい。
   - 推奨：(a) コミットしてもらう。(b) 仮実装には含めず、本実装の Issue に分ける。便利機能の多くはクライアント側の処理（新しい島）が必要と考えられ、人が書き直す予定の UI に先に機能を足すと手戻りになるため。仮実装は SSR だけで閲覧・書き込みできる範囲に留める。
 - Q4. モックのクライアント側機能（スレ内検索、表示設定、返信・番号コピー、さらに古いレス、おすすめサイドバー、1000 レス到達の注意）：
   - 推奨：本 Issue では実装しない（新しい島とバンドル増を伴うため）。必要なら別 Issue に分ける。1000 レス到達の注意は書き込み可否の方針（自動 dat 落ち無し）と関わるため、文言を決めてから追加する。
@@ -881,6 +888,8 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 
 - セルフレビュー（self-review-checklist A・G・H・J・E・K・L）
   - サービスの依存を given のポートで受ける形を明記するため、`ReadingSources`（ポート実装の生成）を 3.3 に追加した。
+- 利用者コメント（PR #100、2026-12-03「create the mock HTML and screenshots」）への対応
+  - read.cgi・過去ログ倉庫 2 画面・トップページのモック HTML と、Playwright で撮ったスクリーンショット（read.cgi は PC とスマートフォン幅）を `docs/ui/issue-17-*` に追加し、4.1 から参照した。read.cgi の範囲リンクを既存の read.cgi 画像に合わせて 100 件ごとに並べる形にし、4.1 の図と 4.2 を更新した。
 - 利用者コメント（PR #100、2026-12-03「画面 UI について、新 UI のモック HTML とそのスクリーンショットを docs/ui に置く」）への対応
   - 7.3 Q15 に回答として記録し、4.1 は `docs/ui/` のモックの配置後に書き直すこととした（現時点の 4.1 は暫定）。
 - 利用者コメント（PR #100、2026-12-03「板 top でやっている未読表示用の、スレ毎閲覧レス数の更新はしている？」）への対応
