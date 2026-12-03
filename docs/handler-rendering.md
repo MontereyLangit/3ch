@@ -1,13 +1,16 @@
 # Scala.js handler からの描画
 
-ルートの TS は `bbs/.../Main.scala` の `@route` から codegen が生成し、`export default createRoute((c) => handler(c));`
+ルートの TS は `bbs/.../handler/` の `@route` から codegen が生成し、`export default createRoute((c) => handler(c));`
 の形になる（規則は `docs/codegen.md`）。データ取得、パラメータ解釈、描画方式の選択は Scala.js の handler が担当する。
 `IslandRender` は廃止し、`app/routes/**/_middleware.ts` は手動管理する。
-専ブラ向けのエンドポイント（`/bbsmenu.html`、`/headline/subject.txt`、`/{bbs}/subject.txt`、`/{bbs}/dat/{key}.dat`、`/{bbs}/kako/subject.txt`、`/{bbs}/kako/{kako}/subject.txt`、`/{bbs}/head.txt`、`/{bbs}/SETTING.TXT`）も `Main.scala` の `@route`（GET のみ）から生成する。
+専ブラ向けのエンドポイント（`/bbsmenu.html`、`/headline/subject.txt`、`/{bbs}/subject.txt`、`/{bbs}/dat/{key}.dat`、`/{bbs}/kako/subject.txt`、`/{bbs}/kako/{kako}/subject.txt`、`/{bbs}/head.txt`、`/{bbs}/SETTING.TXT`）も、各 handler の `@route`（GET のみ）から生成する。
 処理は `handler/monazilla/` の handler が持ち、`bbs` やファイル名などのパスパラメータは handler が検証して、形式が違えば未定義のパスと同じ404にする（HonoX のパラメータは任意の1セグメントに一致するため）。
 ファイルルートに一致しないリクエスト（GET 以外の上記パス、前方一致だけで届いていた `/board1/subject.txtX` など、管理画面、3chiko.html、`/test/bbs.cgi`、`/auth.js`）は、`app/server.ts` の `app.all("*")` が既存の公開ハンドラ `publicHandler`（`PublicRoutes`）に渡す。
 
 ## 通常画面
+
+ページ単位の描画は `views/`、複数の画面で使う UI とレイアウトは `components/` と `components/layout/` に置く。
+handler は取得したデータを view に渡し、操作の進行は `service/`、業務ルールは `domain/`、ストレージとの接続は `repository/` が担当する。
 
 `VdomElement.rawElement` は scalajs-react の `React.Element`（実体は React の要素）を返す。
 文字列化や JSON 変換は不要。`HonoContextFacade`（`hx4s.hono.Context[WorkerEnv, RenderProps]` の別名）の `render` にそのまま渡せる。

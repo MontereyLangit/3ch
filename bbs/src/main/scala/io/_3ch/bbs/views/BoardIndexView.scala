@@ -1,5 +1,6 @@
-package io._3ch.bbs.components
+package io._3ch.bbs.views
 
+import io._3ch.bbs.components.{PostingFormComponent, PostingFormProps}
 import io._3ch.bbs.components.layout.{FooterComponent, HeaderComponent, RightSidebarComponent, RightSidebarProps, HeaderProps}
 import io._3ch.bbs.generated.IslandComponents
 import io._3ch.common.domain.account.{Phoebe, SessionView}
@@ -28,7 +29,7 @@ case class BoardIndexProps(
 )
 
 /** 板top */
-object BoardIndexComponent {
+object BoardIndexView {
   final val Component = ScalaFnComponent[BoardIndexProps] { props =>
     val details = new islands.BoardDetailsProps {
       val bbs = props.bbs.value

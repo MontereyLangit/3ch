@@ -1,10 +1,11 @@
 package io._3ch.bbs.handler.auth
 
+import hx4s.annotation.route
 import io._3ch.bbs.domain.account.{SignInResult, TokenProof, AccountStoreException}
 import io._3ch.bbs.service.auth.{AccountUpgrade, AccountWithdrawal, UpgradeOutcome, AuthServiceException, AuthServiceFailure, AuthSettings, CapIssuing, CapNameException, ClientAuthentication, DeviceEvidence, LoginOutcome, PasswordAuthentication, TokenIssuing}
 import io._3ch.bbs.service.auth.ports.{AuthenticationKeys, PasswordHashing}
 import io._3ch.bbs.service.posting.CapKey
-import io._3ch.bbs.components.{AccountCapProps, AccountComponent, AccountProps, AccountTokenProps, AccountPostProps, AccountTokenWarningProps, AuthComponent, AuthProps, AuthTokenComponent, AuthTokenProps}
+import io._3ch.bbs.views.{AccountCapProps, AccountPostProps, AccountProps, AccountTokenProps, AccountTokenWarningProps, AccountView, AuthProps, AuthTokenProps, AuthTokenView, AuthView}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
@@ -19,6 +20,7 @@ import io._3ch.bbs.domain.posting.KeyIp
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
+import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.*
 import scala.util.Try
 import scala.util.control.NonFatal
@@ -230,8 +232,28 @@ object AuthHandler {
     case _ => None
   }
 
+  /** 認証・登録画面を描画する */
+  @route("auth/index")
+  @JSExportTopLevel("authPageHandler", "server")
+  def authPageHandler(c: HonoContextFacade): js.Promise[Response] = page(c)
+
+  /** 本人のアカウント設定画面を描画する */
+  @route("auth/account/index")
+  @JSExportTopLevel("authAccountHandler", "server")
+  def authAccountHandler(c: HonoContextFacade): js.Promise[Response] = page(c, accountPage = true)
+
+  /** メールアドレスの確認リンクの画面を描画する */
+  @route("auth/email/verify/index")
+  @JSExportTopLevel("authEmailVerifyHandler", "server")
+  def authEmailVerifyHandler(c: HonoContextFacade): js.Promise[Response] = tokenPage(c, reset = false)
+
+  /** パスワードの再設定リンクの画面を描画する */
+  @route("auth/reset/index")
+  @JSExportTopLevel("authResetHandler", "server")
+  def authResetHandler(c: HonoContextFacade): js.Promise[Response] = tokenPage(c, reset = true)
+
   /** 認証画面と本人向け設定画面を SSR する。未ログインでアカウント設定を開いたら認証画面へ送る */
-  def page(c: HonoContextFacade, accountPage: Boolean = false): js.Promise[Response] = {
+  private def page(c: HonoContextFacade, accountPage: Boolean = false): js.Promise[Response] = {
     val request = c.request
     AuthEnv.settings(c.env) match {
       case None => js.Promise.resolve[Response](notFound(request))
@@ -241,7 +263,7 @@ object AuthHandler {
         props.title = if (accountPage) "アカウント設定" else if (upgrade) "登録方法の切り替え" else "認証・登録"
         val rendered = Future.unit.flatMap { _ =>
           if (accountPage) account(c, config, props)
-          else c.renderPage(AuthComponent.Component(AuthProps(config.turnstileSiteKey, safeReturn(c.req.query("return").getOrElse("/"), request.url),
+          else c.renderPage(AuthView.Component(AuthProps(config.turnstileSiteKey, safeReturn(c.req.query("return").getOrElse("/"), request.url),
             c.req.query("embed").contains("1"), c.req.query("mode").contains("login"), config.agreementVersion,
             AuthEnv.google(c.env).isDefined, notice(c.req.query("error").getOrElse("")).getOrElse(""), MailSenders.from(c.env).isDefined, upgrade)).rawElement, props).toFuture
         }
@@ -254,7 +276,7 @@ object AuthHandler {
   }
 
   /** メールのリンクの画面。トークンの消費は画面のボタンからの POST で行う */
-  def tokenPage(c: HonoContextFacade, reset: Boolean): js.Promise[Response] = {
+  private def tokenPage(c: HonoContextFacade, reset: Boolean): js.Promise[Response] = {
     val request = c.request
     AuthEnv.settings(c.env) match {
       case None => js.Promise.resolve[Response](notFound(request))
@@ -270,7 +292,7 @@ object AuthHandler {
           .getOrElse(Future.successful(None)).recover { case NonFatal(_) => None }
         target.flatMap { found =>
           val token = if (found.isDefined || MailSenders.from(c.env).isEmpty) link.map(_.text).getOrElse("") else ""
-          c.renderPage(AuthTokenComponent.Component(AuthTokenProps(reset, token, MailSenders.from(c.env).isDefined,
+          c.renderPage(AuthTokenView.Component(AuthTokenProps(reset, token, MailSenders.from(c.env).isDefined,
             found.fold("")(_._1), found.fold("")(_._2))).rawElement, props).toFuture
         }.map(secure).recover { case error => failure(error) }.toJSPromise
     }
@@ -287,7 +309,7 @@ object AuthHandler {
         val device = DeviceHashRef.parse(session.device).map(_.granularity)
         val caps = panel.caps.map(cap => AccountCapProps(cap.id, cap.name, cap.strong, cap.issuedAt, cap.revokedAt,
           cap.recentPosts.map(post => AccountPostProps(post.t, post.bbs, post.key, post.title, post.resNum, post.excerpt, post.network))))
-        c.renderPage(AccountComponent.Component(AccountProps(account.uid, account.lv, tokens, panel.activeCount,
+        c.renderPage(AccountView.Component(AccountProps(account.uid, account.lv, tokens, panel.activeCount,
           kind = account.kind, expiresAt = account.expiresAt, device = device, deviceCount = panel.deviceCount, caps = caps, roles = account.roles,
           email = panel.email, pendingEmail = panel.pendingEmail, mailEnabled = MailSenders.from(c.env).isDefined,
           notice = notice(c.req.query("error").getOrElse("")).getOrElse(""), google = AuthEnv.google(c.env).isDefined)).rawElement, props).toFuture
