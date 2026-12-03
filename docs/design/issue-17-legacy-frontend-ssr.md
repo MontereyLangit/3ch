@@ -5,6 +5,8 @@
 - 関連する機能要件・外部設計：
   - #17 本文「板topおよびMonazilla系画面は移行終わっている段階のはず。残るはトップページ, スレ, 過去ログ周り」、同コメント（2026-11-19：read.cgi の UI、配色）
   - #17 コメント（2026-12-03）「read.cgi は人力で書きたいが、一旦仮実装でも良いか」「UI は ver 06 系で」「delightly v1 時代の便利機能も付けたい」（添付 `v6.html`・`thread.js`。7.3 Q15）
+  - #17 コメント（2026-12-03 07:53）「UI については考え直すので一旦止める」、同（07:56）「read.cgi：v6 スマホ版・delightly v2 系 UI と v6 PC 版のクラシックで切り替えられるようにする。スマホ・PC 関係なく。どちらを標準とするかは未定（個人的にはクラシック寄り）」（7.3 Q16）
+  - #17 コメント（2026-12-03 08:32）「View や Route 周り変えたので、反映させる」（develop の PR #101「handler-owned routes・page views の分離」と PR #93「未使用コードの削除」。1.2・3.1・3.3・7.2・7.4 に反映）
   - #31 コメント（2026-11-03）「read.cgi もほぼ確定（v6 ベースでスレッドフィード流用）」
   - `docs/ui/3ch-board-thread-v2.html`（スレッド画面のモック。`page='thread'`）
   - `docs/ui/板top_書き込み欄と投稿後更新の方針.md`（書き込み欄と投稿後の更新）
@@ -32,6 +34,7 @@
   - 過去ログ倉庫の一覧は R2 の `{bbs}/thread/subject.txt`、帯ごとの一覧は `{bbs}/thread/{band}/subject.txt` を読む。帯ごとの一覧からは Board DO `getRemoved()` に含まれるスレッドを除く（`ArchiveHandler.year` の現行規則）。
   - 投稿は既存の `/test/bbs.cgi` に POST する（変更しない）。read.cgi の書き込み欄は既存の `PostingFormJs` 島（`threadKey` 指定）を使う。書き込み欄に出す必要 Lv は、`docs/auth-phoebe-rate-limit-design.md` §3.8 と `PostingService` のとおりスレ設定の `BBS_PHOEBE` を板設定より優先する。
   - 旧ドメイン（`www.3chbbs.com`。`PublicRequest` と同じ判定）での表示は、`docs/ドメイン移行.md`「3chiko の旧ホスト表示では第1レス本文末尾にも案内を表示する」を維持する。すなわち dat 配信と同じく `DomainMigration.annotateDat` を適用し、`DomainMigration.key`（`0000000000`）のスレッドは移行案内の dat（`DomainMigration.dat`）を表示する。
+  - read.cgi の UI 切り替え（#17 コメント 2026-12-03 07:56）：v6 スマホ版・delightly v2 系の UI と v6 PC 版のクラシック UI を、端末（スマホ・PC）に関係なく切り替えられるようにする。誰が切り替えるか（閲覧者・板設定など）、標準をどちらにするか、切り替えの手段・保存先、本 Issue の範囲に含めるかは未定（7.3 Q16）。画面の見た目（4 章）はオーナーが再検討中で、それまで 4 章は暫定とする（7.3 Q17）。
   - 板 top の未読表示との連携（PR #100 の利用者コメント）：板 top の `ThreadListIsland` は、スレッドごとの既読レス数を localStorage の `3ch:threadSeen:{板}/{key}`（全板共通スレは板を `924`）に保存し、subject.txt のレス数との差を「新着」に表示している。現在この値はスレ一覧のリンクを押したときにしか更新されず、旧 3chiko.html の read.cgi は更新しないため、スレ側で再読み込みしてレスが増えると板 top で未読のままになる。新しい read.cgi は、表示したレスのうち最大の番号で、この既読レス数を更新する（保存済みの値より大きいときだけ）。
 - 制約事項
   - Monazilla 互換（dat・subject.txt・SETTING.TXT・BBSMENU・bbs.cgi の応答、Shift_JIS、Range、304）を変更しない。
@@ -54,11 +57,13 @@
   - `handler/LegacyFrontend.scala`：`env.ASSETS.fetch("/3chiko.html")` で静的ファイルを返すだけ。
   - `app/routes/index.ts`（手書き）：`app.all('/', (c) => publicHandler(c))`。
   - `public/3chiko.html`：トップページ（リンク一覧、利用規約、削除ガイドライン等の静的 HTML）、read.cgi（dat を正規表現で解析。名前はメール欄があれば `mailto:` リンク、無ければ緑の太字。`&gt;&gt;n` を `#n` へのリンク、`https?://` を自動リンク）、板 top（v6 では板 top が先に一致するので未使用）、過去ログ倉庫の一覧・帯一覧。
-  - 板 top の SSR：`Main.boardIndexHandler`（`@route("[bbs]/index")`）→ `handler/BoardHandler.index/render` → `BoardRepository.getBoardSettings/getHeadText/getMergedSubjects`・`SessionReader.fromRequest` → `components/BoardIndexComponent`（島：`SiteHeaderJs`、`BoardDetailsJs`、`ThreadListJs`）→ `c.renderPage(element.rawElement, RenderProps)`。認証有効時のみ `Cache-Control: private, no-cache` と `Vary: Cookie`。
-  - `components/ThreadComponent.scala`：`ThreadPost`・`ThreadProps` を持つスレッド表示部品。どこからも使われていない。本文をプレーンテキストとして表示するため dat 中の `<br>` 等を正しく表示できず、アンカー・自動リンク・メール欄も無い。
-  - `components/layout/`：`HeaderComponent`（`SiteHeaderJs` 島）、`FooterComponent`、`RightSidebarComponent`（「新着レス一覧」は `ComingSoon.notice`）。
-  - `handler/monazilla/DatHandler.scala`：`THREAD_DO.get(idFromName(s"$owner/$key")).getPublicData(owner, key)` を直接呼ぶ。owner は全板共通スレなら `GlobalThread.board`。旧ドメインかつ `DomainMigration.key` のときは移行案内の dat を返す。
-  - `handler/monazilla/ArchiveHandler.scala`：`years`（`[bbs]/kako/subject.txt`。エッジキャッシュ 86400 秒）と `year`（`[bbs]/kako/[year]/subject.txt`。`getRemoved()` で除外し、先頭 6 フィールドに絞る。`no-store`）。どちらも処理は private で `Response` を返す。
+  - ルート宣言の置き場所（PR #101 で変更）：`@route` は要求を受ける handler のトップレベルオブジェクトに `@JSExportTopLevel("<名前>", "server")` と並べて置く。`build.sbt` の `hx4sServerSources` は `handler/**/*.scala` を再帰的に走査する（`docs/codegen.md`）。`Main.scala` は手書きの配線（`renderShell`・`publicHandler`・`admin`・`authApi` 等）の export だけを持ち、ルートは持たない。
+  - 表示の置き場所（PR #101 で変更）：ページ単位の描画は `views/`（`XxxView` と `XxxProps`。例：`views/BoardIndexView`）、複数画面で使う UI は `components/`、レイアウトは `components/layout/`（`HeaderComponent`・`FooterComponent`・`RightSidebarComponent`・`RendererShell`）に置く（`docs/handler-rendering.md`「通常画面」）。
+  - 板 top の SSR：`handler/BoardHandler.index`（`@route("[bbs]/index")`、`@JSExportTopLevel("boardIndexHandler", "server")`）→ `render` → `BoardRepository.getBoardSettings/getHeadText/getMergedSubjects`・`SessionReader.fromRequest` → `views/BoardIndexView.Component(BoardIndexProps(...))`（島：`SiteHeaderJs`、`BoardDetailsJs`、`ThreadListJs`）→ `c.renderPage(element.rawElement, RenderProps)`。認証有効時のみ `Cache-Control: private, no-cache` と `Vary: Cookie`。
+  - `components/PostingFormComponent.islandProps(PostingFormProps)`：`PostingFormJs` 島の props の組み立て（板 top の `BoardIndexView` が使う）。read.cgi の書き込み欄もこれを使う。
+  - 旧 `components/ThreadComponent.scala`（未使用のスレッド表示部品）と `ComingSoon` は PR #93 で削除済み。右サイドバー（`RightSidebarComponent`）は「板概要・ローカルルール」（head.txt）と「板設定」だけを表示する（プレースホルダーは無くなった）。
+  - `handler/monazilla/DatHandler.scala`（`@route("[bbs]/dat/[file]")` を自身で宣言）：`THREAD_DO.get(idFromName(s"$owner/$key")).getPublicData(owner, key)` を直接呼ぶ。owner は全板共通スレなら `GlobalThread.board`。旧ドメインかつ `DomainMigration.key` のときは移行案内の dat を返す。
+  - `handler/monazilla/ArchiveHandler.scala`（`@route` を自身で宣言）：`years`（`[bbs]/kako/subject.txt`。エッジキャッシュ 86400 秒）と `year`（`[bbs]/kako/[year]/subject.txt`。`getRemoved()` で除外し、先頭 6 フィールドに絞る。`no-store`）。どちらも処理は private で `Response` を返す。
   - `repository/ArchiveIndexRepository.scala`：`subjectFile`、`archiveListFile`、`read(file, e): Future[Option[StoredIndex]]`。
   - `repository/ThreadRepository.scala`：`stub(board, key, e)` 等。公開データ取得の関数は無い。
   - `common/.../domain/ThreadKey.scala`（`parse`。正規の十進表記のみで、`0000000000` は受け付けない）、`common/.../domain/BoardId`（`create`。英数字 1〜16 文字）、`common/.../domain/BbsSubjects.scala`（subject.txt の解析）、`common/.../domain/SubjectText.decode`（実体参照の復元。板 top の `ThreadListIsland` がタイトルに使う）。dat の解析は common・bbs のどちらにも無い（書き出しの `DatLineFormatter` のみ）。
@@ -69,11 +74,11 @@
   - read.cgi は範囲指定（`l50`、`1-100`、`{n}` 等）を受け付けない。一方、`bbs-client/.../islands/AccountPostView.scala` は `/test/read.cgi/{bbs}/{key}/{resNum}` 形式のリンクを生成しており、現在 404 になる。
   - `webclient=3chiko` の切り替えは TODO コメントのみで実装は無い。
 - 再利用する処理
-  - `BoardId.create`、`ThreadKey.parse`、`SubjectText.decode`、`ArchiveIndexStore`、`ThreadRepository.getSettings`、`GlobalThread.kindOf/board`、`BoardRepository.getBoardSettings`、`SessionReader.fromRequest`、`ArchiveIndexRepository.read/archiveListFile`、`PublicSupport.board(e, bbs).getRemoved()`、`PublicText.respond404`、`HeaderComponent`・`FooterComponent`、`PostingFormJs` 島と `BoardIndexComponent` 内の `PostingFormProps` 組み立て、`DomainMigration`。
+  - `BoardId.create`、`ThreadKey.parse`、`SubjectText.decode`、`ArchiveIndexStore`、`ThreadRepository.getSettings`、`GlobalThread.kindOf/board`、`BoardRepository.getBoardSettings`、`SessionReader.fromRequest`、`ArchiveIndexRepository.read/archiveListFile`、`PublicSupport.board(e, bbs).getRemoved()`、`PublicText.respond404`、`HeaderComponent`・`FooterComponent`、`PostingFormJs` 島と `PostingFormComponent.islandProps`、`DomainMigration`。
 - 変更・削除する処理
-  - 追加：common の解析（`DatThread`、`PostBody`、`ReadRange`、`ArchiveListing`）、`service/reading/`、`handler/ThreadPageHandler`・`ArchivePageHandler`・`TopPageHandler`、`components/ThreadPageComponent`・`ArchivePageComponent`・`TopPageComponent`、`Main.scala` の `@route` 5 件、`ThreadRepository.publicDat`、旧ドメイン判定の共通関数 `DomainMigration.isOldHost(hostname)`（`PublicRequest.from` もこれを使う）。
-  - 変更：`DatHandler` の Thread DO 読み出しを `ThreadRepository.publicDat` 経由にする（応答は不変）。`BoardIndexComponent` の `PostingFormProps` 組み立てを共通関数へ抽出（出力不変）。
-  - 削除：`public/3chiko.html`、`handler/LegacyFrontend.scala`、`PublicRoutes` の `/`・read.cgi・kako 分岐と TODO、手書きの `app/routes/index.ts`（生成ルートに置き換え。7.3 Q7）、未使用の `components/ThreadComponent.scala`（`ThreadPageComponent` に置き換え）。
+  - 追加：common の解析（`DatThread`、`PostBody`、`ReadRange`、`ArchiveListing`）、`service/reading/`、`handler/ThreadPageHandler`・`ArchivePageHandler`・`TopPageHandler`（各 handler に `@route` 計 5 件）、`views/ThreadPageView`・`ArchivePageView`・`TopPageView`、`ThreadRepository.publicDat`、旧ドメイン判定の共通関数 `DomainMigration.isOldHost(hostname)`（`PublicRequest.from` もこれを使う）。
+  - 変更：`DatHandler` の Thread DO 読み出しを `ThreadRepository.publicDat` 経由にする（応答は不変）。
+  - 削除：`public/3chiko.html`、`handler/LegacyFrontend.scala`、`PublicRoutes` の `/`・read.cgi・kako 分岐と TODO、手書きの `app/routes/index.ts`（生成ルートに置き換え。7.3 Q7）。
 - 既存機能への影響
   - `PublicRoutesSuite` の 3chiko.html を期待するテスト（4 件）を新しい期待値に置き換える。
   - 3chiko.html の削除で次が壊れるため、同じ区切り（7.4 の 5）で直す。
@@ -154,8 +159,8 @@ object ThreadRepository {
 | `bbs/.../service/reading/ReadingService` | 画面ごとのデータ取得と解析の組み合わせ。結果を型で返す | サービス | `reading/ports` のポート、上記ドメイン |
 | `bbs/.../service/reading/ports/*` | `ThreadDatSource`、`ArchiveIndexSource` | サービス（ポート） | なし |
 | `bbs/.../repository/ReadingSources` | ポートの実装（Thread DO・R2・Board DO） | リポジトリ | `ThreadRepository`、`ArchiveIndexRepository`、`PublicSupport.board` |
-| `bbs/.../handler/ThreadPageHandler`・`ArchivePageHandler`・`TopPageHandler` | パスの検証、サービス呼び出し、結果から HTTP 応答への変換（404・500・キャッシュヘッダー） | ハンドラ | サービス、`SessionReader`、`BoardRepository.getBoardSettings`、コンポーネント |
-| `bbs/.../components/ThreadPageComponent`・`ArchivePageComponent`・`TopPageComponent` | SSR の表示（scalajs-react VDOM DSL） | 表示 | layout、`IslandComponents.PostingFormJs` |
+| `bbs/.../handler/ThreadPageHandler`・`ArchivePageHandler`・`TopPageHandler` | パスの検証、サービス呼び出し、結果から HTTP 応答への変換（404・500・キャッシュヘッダー） | ハンドラ | サービス、`SessionReader`、`BoardRepository.getBoardSettings`、`views/*View` |
+| `bbs/.../views/ThreadPageView`・`ArchivePageView`・`TopPageView` | ページ単位の SSR の表示（scalajs-react VDOM DSL）。props は同じファイルの `XxxProps`（`BoardIndexView` と同じ形） | 表示（views） | `components/layout`、`PostingFormComponent`、`IslandComponents.PostingFormJs`・`ThreadSeenJs` |
 
 - `PublicRequest`・`PublicSupport.guard` は `PublicRoutes` 由来の補助であり、新しいハンドラは板 top（`BoardHandler`）と同じく `HonoContextFacade` を直接受ける。
 
@@ -332,37 +337,41 @@ object ReadingService {
 // bbs/.../handler/ThreadPageHandler.scala
 object ThreadPageHandler {
   /** `/test/read.cgi/{bbs}/{key}/` */
+  @route("test/read.cgi/[bbs]/[key]/index")
+  @JSExportTopLevel("threadPageHandler", "server")
   def index(c: HonoContextFacade): js.Promise[Response]
+
   /** `/test/read.cgi/{bbs}/{key}/{range}/` */
+  @route("test/read.cgi/[bbs]/[key]/[range]/index")
+  @JSExportTopLevel("threadRangePageHandler", "server")
   def range(c: HonoContextFacade): js.Promise[Response]
 }
 
 // bbs/.../handler/ArchivePageHandler.scala
 object ArchivePageHandler {
   /** `/{bbs}/kako/` */
+  @route("[bbs]/kako/index")
+  @JSExportTopLevel("archiveBandsPageHandler", "server")
   def bands(c: HonoContextFacade): js.Promise[Response]
+
   /** `/{bbs}/kako/{year}/`（パス引数名は既存の `[bbs]/kako/[year]/subject.txt` と揃えて year。値は帯） */
+  @route("[bbs]/kako/[year]/index")
+  @JSExportTopLevel("archiveThreadsPageHandler", "server")
   def threads(c: HonoContextFacade): js.Promise[Response]
 }
 
 // bbs/.../handler/TopPageHandler.scala
 object TopPageHandler {
   /** `/` */
+  @route("index")
+  @JSExportTopLevel("topPageHandler", "server")
   def index(c: HonoContextFacade): js.Promise[Response]
 }
 ```
 
-- `Main.scala` に追加するルート（`docs/handler-rendering.md` の形式。ルート名は生成規則に合わせて実装時に確定）
+- ルートは PR #101 以降の規則（`docs/codegen.md`・`docs/handler-rendering.md`）どおり、各 handler のオブジェクトに `@route` と `@JSExportTopLevel` を並べて宣言する（`BoardHandler.index` と同じ形）。`Main.scala` には何も足さない。export 名（上の `threadPageHandler` 等）は既存の export と重ならない名前として仮に付けたもので、実装時に生成ルートの差分を見て確定する（命名だけの変更は 7.4 に記録する）。
 
-```scala
-@route("index")                                   // → TopPageHandler.index
-@route("test/read.cgi/[bbs]/[key]/index")         // → ThreadPageHandler.index
-@route("test/read.cgi/[bbs]/[key]/[range]/index") // → ThreadPageHandler.range
-@route("[bbs]/kako/index")                        // → ArchivePageHandler.bands
-@route("[bbs]/kako/[year]/index")                 // → ArchivePageHandler.threads（既存 route と引数名を揃える）
-```
-
-- 既読レス数を保存する島（新規。`bbs-client`）
+- 既読レス数を保存する島（新規。`bbs-client`。島の宣言は従来どおり client の `Main.scala` に集約する）
 
 ```scala
 // common/src/main/scala-js/io/_3ch/common/islands/ThreadSeenProps.scala
@@ -401,18 +410,37 @@ def threadSeen(): IslandExport[ThreadSeenProps]
 
 - `ThreadListIsland` は `ThreadSeenStore.storageKey/read` を使うよう変更する（キーの形式と保存値は変えない。既存の利用者の既読情報はそのまま使える）。スレ一覧のリンクを押したときの保存（`markSeen(key, resNum)`）は従来どおり上書きで行う。
 
-- コンポーネントの props（Scala の case class。SSR 専用で島には渡さない）
+- view と props（`views/` に置く。props は Scala の case class で SSR 専用、島には渡さない。島の props は `PostingFormComponent.islandProps` 等で組み立てる）
 
 ```scala
+// bbs/.../views/ThreadPageView.scala
 final case class ThreadPageProps(
     boardTitle: String,
     page: ThreadPage,
-    postingForm: PostingFormProps,   // threadKey = key、returnPath = /test/read.cgi/{bbs}/{key}/
+    postingForm: PostingFormProps,   // components.PostingFormProps。threadKey = key、returnPath = /test/read.cgi/{bbs}/{key}/
     session: Option[SessionView],
     authEnabled: Boolean
 )
+/** read.cgi（仮実装。7.3 Q15〜Q17） */
+object ThreadPageView {
+  final val Component: ScalaFnComponent[ThreadPageProps, ...]
+}
+
+// bbs/.../views/ArchivePageView.scala
 final case class ArchiveBandsProps(board: BoardId, bands: Vector[ArchiveBand])
 final case class ArchiveThreadsProps(board: BoardId, band: String, threads: Vector[ArchivedThread])
+/** 過去ログ倉庫の一覧と帯ごとのスレッド一覧 */
+object ArchivePageView {
+  final val Bands: ScalaFnComponent[ArchiveBandsProps, ...]
+  final val Threads: ScalaFnComponent[ArchiveThreadsProps, ...]
+}
+
+// bbs/.../views/TopPageView.scala
+final case class TopPageProps(authEnabled: Boolean, session: Option[SessionView])
+/** トップページ */
+object TopPageView {
+  final val Component: ScalaFnComponent[TopPageProps, ...]
+}
 ```
 
 3.4 関数の組み合わせ
@@ -459,7 +487,7 @@ def render(c: HonoContextFacade, rawBbs: String, rawKey: String, range: Option[R
             session  <- sessionF
             res      <- page match {
               case ReadingResult.NotFound => Future.successful(notFound(path))
-              case ReadingResult.Found(p) => c.renderPage(ThreadPageComponent(...).rawElement, RenderProps(title = p.thread.title, authModal = ...)).toFuture
+              case ReadingResult.Found(p) => c.renderPage(ThreadPageView.Component(ThreadPageProps(...)).rawElement, RenderProps(title = p.thread.title, authModal = ...)).toFuture
             }
           } yield withCacheHeaders(res, authEnabled)   // BoardHandler と同じ
       }
@@ -511,7 +539,8 @@ def archiveThreads(board: BoardId, band: String)(using store: ArchiveIndexStore,
 
 4.1 UI
 
-- 画面モック（利用者の依頼で作成。PR #100、2026-12-03）。画面の見た目はこれを正とし、下の図は構成の要約とする。
+- **暫定**：#17 コメント（2026-12-03 07:53）「UI については考え直すので一旦止める」により、本章の画面の見た目は利用者の再検討待ちとする（7.3 Q17）。下のモックと図は再検討前の案として残し、再検討の結果が出たら書き直す。read.cgi の UI 切り替え（クラシック／v6 スマホ版・delightly v2 系）は 7.3 Q16。
+- 画面モック（利用者の依頼で作成。PR #100、2026-12-03。再検討前の案）。下の図は構成の要約とする。
   - read.cgi：`docs/ui/issue-17-read-cgi.html`、スクリーンショット `docs/ui/issue-17-read-cgi-pc.png`（幅 1280px）・`docs/ui/issue-17-read-cgi-sp.png`（iPhone 13 相当）
   - 過去ログ倉庫の一覧：`docs/ui/issue-17-kako.html`、`docs/ui/issue-17-kako-pc.png`
   - 帯ごとのスレッド一覧：`docs/ui/issue-17-kako-band.html`、`docs/ui/issue-17-kako-band-pc.png`
@@ -519,7 +548,7 @@ def archiveThreads(board: BoardId, band: String)(using store: ArchiveIndexStore,
   - 共通の CSS：`docs/ui/issue-17-mock.css`（モック専用。実装は Tailwind で同じ見た目を作る）
   - read.cgi の構成は `docs/ui/read.cgi_UI仮_ヘッダなど2026-10-26 170814.png`（従来の read.cgi 型）と #17 コメントの配色に合わせた。その画像にある「★スマホ版★」「人気レス一覧」「画像一覧」、レスごとの (0) 表示、右端の ▼ ボタン、1000 レス到達の帯は、現在の機能に無いか未決（Q4）のため出していない。ヘッダーは現行の `SiteHeaderJs` の見た目のまま（Q9）。
 - 共通
-  - 板 top と同じ `HeaderComponent`（`SiteHeaderJs` 島。ログイン表示）と `FooterComponent` を使う。右サイドバー（`RightSidebarComponent`）は使わない（「新着レス一覧」が ComingSoon のプレースホルダーであるため。7.3 Q5）。
+  - 板 top と同じ `HeaderComponent`（`SiteHeaderJs` 島。ログイン表示）と `FooterComponent` を使う。右サイドバー（`RightSidebarComponent`）は使わない（7.3 Q5）。
   - Tailwind のクラスで書き、角丸は使わない（AGENTS.md）。全体の背景は `#fafafa`、スレッド本文の領域は `#EFEFEF`（#17 コメント）。
   - レスポンシブ：本文領域は `max-w-[960px]` の中央寄せ 1 カラム。幅 480px 以下では余白を詰める（板 top の既存の区切りに合わせる）。
   - JavaScript が無くても閲覧できる（SSR のみで本文・リンク・範囲切り替えが動く）。書き込み欄は板 top と同じく `details`/`summary` の SSR 表示で、JS 無しでもフォーム送信できる（`PostingFormJs` の既存挙動）。
@@ -566,14 +595,14 @@ def archiveThreads(board: BoardId, band: String)(using store: ArchiveIndexStore,
 - コンポーネント構成
 
 ```text
-ThreadPageComponent
+ThreadPageView（views/）
   HeaderComponent / Breadcrumbs（内部関数） / ThreadActions（内部関数）
   PostList → PostItem（DatPost）→ PostBodyView（BodyToken）
   PostingFormJs（島。既存）
   ThreadSeenJs（島。新規。何も描画しない。DomainMigration の移行案内スレでは出さない）
   FooterComponent
-ArchivePageComponent（bands / threads の 2 関数）
-TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼できる定数 HTML。7.2）
+ArchivePageView（views/。Bands / Threads の 2 コンポーネント）
+TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼できる定数 HTML。7.2）
 ```
 
 4.2 画面項目
@@ -622,7 +651,7 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 - 表示・入力形式：`details`/`summary`（「レスを書き込む」）内の `PostingFormJs` 島
 - データ型：`PostingFormProps`（`threadKey` = key、`returnPath` = `/test/read.cgi/{bbs}/{key}/`、`bbs` = 要求の板）
 - データ取得元・設定先：送信先は既存の `/test/bbs.cgi`
-- 表示・入力条件：常時（書き込み可否はサーバーの投稿処理が判定する。画面で可否を判定しない）。全板共通スレ（924/900）でも同じ（★のみ書き込めるスレでもフォームは出し、拒否は bbs.cgi のエラーで返す）。未使用の `ThreadComponent` にあった「全板共通スレの名前を『３ちゃんねる運営 ★』に置き換える」処理は引き継がず、dat の名前をそのまま表示する
+- 表示・入力条件：常時（書き込み可否はサーバーの投稿処理が判定する。画面で可否を判定しない）。全板共通スレ（924/900）でも同じ（★のみ書き込めるスレでもフォームは出し、拒否は bbs.cgi のエラーで返す）。未使用の `ThreadComponent`（PR #93 で削除済み）にあった「全板共通スレの名前を『３ちゃんねる運営 ★』に置き換える」処理は引き継がず、dat の名前をそのまま表示する
 - 必要 Lv：`ReadingService.requiredPhoebe`（スレ設定の `BBS_PHOEBE` を優先）から `requiredLevel` を作る
 - 初期値：島の既存挙動
 - 入力制約：島・サーバーの既存の検証
@@ -792,9 +821,9 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   - 代替案：bbs の `domain/` または components 内。
   - 採用理由：プラットフォームに依存しない規則であり、将来クライアント側（投稿後の追記・#12）でも使う見込みがあるため（AGENTS.md「platform-independent rules belong in common/」）。
 - 検討事項：ルーティング
-  - 採用案：`Main.scala` の `@route` で生成ルートにする（`/` も含む）。
+  - 採用案：各 handler のオブジェクトに `@route` を宣言して生成ルートにする（`/` も含む。PR #101 以降の規則）。
   - 代替案：`PublicRoutes` の分岐から新しいハンドラを呼ぶ。
-  - 採用理由：#73・#76 の宣言的ルーティングの方針に沿い、`PublicRoutes` の手動分岐を減らす。
+  - 採用理由：#73・#76 の宣言的ルーティングの方針（handler-owned routes）に沿い、`PublicRoutes` の手動分岐を減らす。
 - 検討事項：トップページの長文
   - 採用案：リンク一覧と見出しは VDOM、規約・ガイドライン本文は現行の HTML 断片を定数として生 HTML で挿入。
   - 代替案：全文を VDOM DSL に書き直す。
@@ -807,10 +836,10 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   - 採用案：過去ログの読み取りは既存の `ArchiveIndexStore` を使い、dat・スレ設定・削除済み一覧だけ小さなポートを足す。
   - 代替案：画面用にすべて新しいポートを作る／ハンドラからリポジトリを直接呼ぶ（板 top の現状）。
   - 採用理由：重複を避けつつ、サービスを DO 無しで単体テストできるようにするため。既存 `ThreadStore.datBeforeCreation` は契約が異なる（2.3）。
-- 検討事項：`components/ThreadComponent.scala` の扱い
-  - 採用案：`ThreadPageComponent` に置き換えて削除する。
-  - 代替案：拡張して使う。
-  - 採用理由：本文をプレーンテキストとして扱う前提が dat の形式と合わず、`more` 等の未使用の項目がある。#45 と重複しないよう、本 Issue で置き換えと同時に削除する。
+- 検討事項：表示の置き場所と名前
+  - 採用案：ページ単位の表示を `views/ThreadPageView`・`ArchivePageView`・`TopPageView` とし、レイアウトと書き込み欄は `components/` の既存部品を使う。
+  - 代替案：`components/` に `XxxComponent` として置く（PR #101 より前の形）。
+  - 採用理由：PR #101 で「ページ単位は `views/`、共有 UI は `components/`」に分けられ、板 top も `views/BoardIndexView` になったため。旧 `components/ThreadComponent.scala` は PR #93 で削除済みで、置き換え・削除の作業は不要になった。
 
 7.3 未決事項・確認事項
 
@@ -824,7 +853,7 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   - 選択肢：A. 全件（旧画面と同じ）。B. 第 1 レス＋最新 50 件などに制限する（モックは最新 30 件＋追加読み込み）。
   - 推奨：A。追加読み込みは JS の島が必要で本 Issue の範囲外。範囲リンクで軽い表示に切り替えられる。B は #12（スレッドフィード流用）の検討と合わせて決めるのがよい。
 - Q15. #17 コメント（2026-12-03）への対応：
-  - 「read.cgi は人力で書きたいが、一旦仮実装でも良いか」→ 本設計の read.cgi は**仮実装**とする。人が書き直しやすいよう、表示（`ThreadPageComponent`）は 1 ファイルにまとめ、解析（`DatThread`・`PostBody`・`ReadRange`）・取得（`ReadingService`）・ルートとは分ける。書き直すときは表示だけ差し替えればよく、3chiko.html の削除（7.4 の 5）は read.cgi の UI の完成を待たずに進められる。
+  - 「read.cgi は人力で書きたいが、一旦仮実装でも良いか」→ 本設計の read.cgi は**仮実装**とする。人が書き直しやすいよう、表示（`views/ThreadPageView`）は 1 ファイルにまとめ、解析（`DatThread`・`PostBody`・`ReadRange`）・取得（`ReadingService`）・ルートとは分ける。書き直すときは表示だけ差し替えればよく、3chiko.html の削除（7.4 の 5）は read.cgi の UI の完成を待たずに進められる（ただし UI の方向性の決定（Q16・Q17）の後に行う）。
   - 「UI は ver 06 系で」「delightly v1 時代の便利機能も付けたい」→ 添付の `v6.html`・`thread.js` は、夜間タスクの実行環境から取得できなかった（GitHub の添付ファイル URL への接続が拒否された）。このため、本設計の UI（4.1）は暫定として `3ch-board-thread-v2.html` を参照したままにしている。
   - 質問：
     - (a) 添付の 2 ファイルを `docs/ui/`（例：`docs/ui/read-cgi-v6.html`、`docs/ui/delightly-v1-thread.js`）にコミットしてもらえるか。次回の実行でそれを読み、4.1 と Q4・Q10 を書き直す。
@@ -834,13 +863,13 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 - Q4. モックのクライアント側機能（スレ内検索、表示設定、返信・番号コピー、さらに古いレス、おすすめサイドバー、1000 レス到達の注意）：
   - 推奨：本 Issue では実装しない（新しい島とバンドル増を伴うため）。必要なら別 Issue に分ける。1000 レス到達の注意は書き込み可否の方針（自動 dat 落ち無し）と関わるため、文言を決めてから追加する。
 - Q5. 右サイドバー：
-  - 推奨：read.cgi・過去ログ・トップページでは使わない。「新着レス一覧」が ComingSoon のプレースホルダーであり、新しい公開ページにプレースホルダーを増やさないため。板 top と見た目を揃えたい場合は、#12 の実装後に追加する。
+  - 推奨：read.cgi・過去ログ・トップページでは使わない。PR #93 でプレースホルダー（「新着レス一覧」）は無くなったが、現在の右サイドバーは板 top 用の内容（head.txt の板概要・ローカルルールと板設定）で、read.cgi で使うには head.txt の読み出しが増える。旧 read.cgi にも無い。必要なら UI の再検討（Q17）の中で決めてほしい。
 - Q6. トップページの内容：
   - 選択肢：A. 旧画面の文面・リンクをそのまま移す（リンク先 `https://www.3ch.io/html/...` 等も変えない）。B. 新しいポータル（板一覧・新着スレ等）にする。
   - 推奨：A。Issue にトップページの新しい内容の指定が無い。リンク先の一部（`/html/` 配下）がこの Worker で配信されていない可能性があるが、変更は別途判断とし、実装時に存在を確認して PR に記録する。
 - Q7. `/` のルーティング：手書きの `app/routes/index.ts`（`app.all('/')`）を削除し、`@route("index")` の生成ルートに置き換えてよいか。
   - 推奨：置き換える。生成ルートは GET のみになるが、`/` への GET 以外は現在も 3chiko.html を返しているだけで、置き換え後は `app.all("*")` → `PublicRoutes` の 404 になる。手書きファイルの削除は生成マーカーを確認して行う（AGENTS.md）。
-- Q8. キャッシュ：
+- Q8. キャッシュ（Q16 (a) で Cookie による UI 切り替えを選んだ場合は、認証の有無にかかわらず `Vary: Cookie` を付けるよう変わる）：
   - 推奨：板 top と同じ（認証有効時のみ `private, no-cache` と `Vary: Cookie`、それ以外はヘッダー無し）。エッジキャッシュ（`s-maxage`）は、ログイン表示と書き込み直後の反映に影響するため本 Issue では入れない。性能改善は #14・#59 で扱う。
 - Q9. 配色：#17 コメントの「ヘッダーの赤系の下線を `#646464` の 0.5px にする」は全画面共通の `HeaderComponent` の変更になる。また「（スレの背景を）角丸くして囲う？」は AGENTS.md の角丸を使わない方針と異なる。
   - 推奨：本 Issue では背景色（全体 `#fafafa`、スレッド本文 `#EFEFEF`）のみ反映し、角丸は使わない。ヘッダーの下線は全画面に影響するため、承認があれば本 Issue で変更する（承認が無ければ変更しない）。
@@ -857,17 +886,31 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   - 推奨：上記のとおり。旧リンクの復活が必要なら別途指定してほしい。
 - Q14. 板名の検証：新しいハンドラは板 top と同じ `BoardId.create`（英数字 1〜16 文字）を使うため、現在の read.cgi・過去ログの正規表現（`[a-zA-Z0-9\-_]+`）より厳しい。`-`・`_` を含む、または 17 文字以上の板名があると、dat は読めるのに read.cgi・過去ログが 404 になる。
   - 推奨：板 top と揃えて `BoardId.create` を使う（そのような板があれば板 top も既に 404 のため）。実装時に確認できる範囲で確認し、PR に記録する。
+- Q16. read.cgi の UI 切り替え（#17 コメント 2026-12-03 07:56「v6 スマホ版・delightly v2 系 UI と v6 PC 版のクラシックで切り替えられるようにする。スマホ PC 関係なく。どちらを標準とするかは未定」）：
+  - 質問 (0) 「v6 スマホ版・delightly v2 系 UI」は 1 つの UI か（v6 スマホ版を delightly v2 系に寄せたもの）、別々の 2 つか。本設計は 1 つ（クラシックと合わせて 2 種類）と仮定している。
+  - 質問 (a) 誰が・どう切り替えるか（手段と保存先）：
+    - 選択肢：A. 閲覧者が選び、Cookie（UI 種別だけを持つ値）に保存して、サーバーが SSR で選んだ UI を描く。B. 閲覧者が選び、localStorage に保存して、クライアントの島が描き替える。C. 閲覧者が URL のクエリ（`?ui=...`）で指定する（保存しない）。D. 板ごとの標準を板設定（SETTING.TXT）で決め、A〜C のいずれかで閲覧者が上書きする。
+    - 推奨：A（標準を板ごとに変える必要があれば D と A の組み合わせ）。JS 無しでも選んだ UI で表示でき、B のような描画後の切り替わり（ちらつき・hydration の不一致）が無い。C は範囲リンクやアンカーのたびにクエリを引き継ぐ必要がある。ただし A では応答が Cookie で変わるため、認証の有無にかかわらず `Vary: Cookie` が必要になり、将来 read.cgi にエッジキャッシュを入れにくくなる（#14・#59 に関係。Q8）。
+    - 実装の形（A または B を選んだ場合）：UI 種別は型（例：`enum ReadUi { case Classic, Modern }`）にし、handler で Cookie 等から一度だけ解釈して（読めなければ標準の値。純粋関数）、パターンマッチで view を選ぶ。view に文字列のフラグは渡さない。両 UI とも `ThreadPage` と解析処理を共有し、`ThreadSeenJs`・`PostingFormJs` の props は UI によらず同じにする。A ではクライアント側で Cookie を読み直して描き替えない（hydration の不一致を避ける）。
+  - 質問 (b) 標準の UI：クラシックと v6 スマホ版・delightly v2 系のどちらにするか（利用者の意向は「クラシック寄り」）。
+    - 推奨：決まるまではクラシックを標準として設計する（利用者の意向に合わせる）。
+  - 質問 (c) 本 Issue の範囲：切り替えと v6 スマホ版・delightly v2 系 UI を本 Issue（3chiko.html の全廃）に含めるか、別 Issue に分けるか。
+    - 推奨：別 Issue に分ける。本 Issue はクラシック UI 1 種類の仮実装で 3chiko.html を置き換え、切り替えと 2 つ目の UI は、UI の再検討（Q17）と delightly v1 の便利機能（Q15 (b)）と合わせて read.cgi 本実装の Issue で扱う。解析（`DatThread`・`PostBody`・`ReadRange`）と取得（`ReadingService`）は UI に依存しないので、そのまま両方の UI で使える。
+- Q17. UI の再検討中（#17 コメント 2026-12-03 07:53「一旦止める」）の進め方：
+  - 選択肢：A. UI が決まるまで本 Issue 全体を止める。B. UI に依存しない部分（7.4 の 1：common の解析と単体テスト、7.4 の 2 のうちポート・リポジトリ・サービス）だけ先に承認・実装し、画面（views）・ルート・3chiko.html の削除は UI の決定後にする。C. 4 章の暫定 UI のまま全体を承認する。
+  - 推奨：B。UI の決定を待つあいだも手戻りの無い部分を進められる。どちらに決まっても使う処理で、見た目を含まない。ただし「一旦止める」が Issue 全体の停止の意味であれば A とし、回答があるまで何も実装しない。
 
 7.4 特記事項
 
 - 実装は次の単位で分割し、それぞれビルド・テストを通してから push する。
   1. common の解析（`DatThread`、`PostBody`、`ReadRange`、`ArchiveListing`）と単体テスト
-  2. read.cgi（ポート・リポジトリ・サービス・ハンドラ・コンポーネント・ルート、`DatHandler` の読み出し共通化、既読レス数の島と `ThreadSeenStore` の抽出、hydration テスト）
+  2. read.cgi（ポート・リポジトリ・サービス・ハンドラ（`@route` を含む）・`views/ThreadPageView`、`DatHandler` の読み出し共通化、既読レス数の島と `ThreadSeenStore` の抽出、hydration テスト）
   3. 過去ログ倉庫の 2 画面
   4. トップページ（`/` の生成ルート化）
-  5. 3chiko.html・`LegacyFrontend`・`PublicRoutes` の分岐・`ThreadComponent` の削除、`PublicRoutesSuite`・`scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/monazilla-routing.integration.test.js` の更新、ドキュメント更新（AGENTS.md のレイアウト表と §3 の記述、`docs/handler-rendering.md`、`docs/global-thread.md`、`docs/現行システム仕様書.md` の注記、`wrangler.jsonc` のコメント）
+  5. 3chiko.html・`LegacyFrontend`・`PublicRoutes` の分岐の削除、`PublicRoutesSuite`・`scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/monazilla-routing.integration.test.js` の更新、ドキュメント更新（AGENTS.md のレイアウト表と §3 の記述、`docs/handler-rendering.md`、`docs/global-thread.md`、`docs/現行システム仕様書.md` の注記、`wrangler.jsonc` のコメント）
 - 専ブラの実機確認は不要（Monazilla 向け応答を変更しないため）。Web 画面は wrangler dev で PC・スマートフォン幅のスクリーンショットを PR に添付する。
-- read.cgi は仮実装（7.3 Q15）。UI の最終形は人が書く。
+- read.cgi は仮実装（7.3 Q15）。UI の最終形は人が書く。画面の見た目はオーナーが再検討中（7.3 Q16・Q17）。`design-approved` と 7.3 Q17 の回答があるまで何も実装しない。Q17 で B が選ばれた場合は、上の 1 と 2 のうち UI に依存しない部分（common の解析、ポート・リポジトリ・サービス）を先に実装する。
+- develop の PR #101（handler-owned routes・`views/` の分離）と PR #93（未使用コードの削除）を作業ブランチに取り込み済み（2026-12-03）。
 - 設計からの差分・実装進捗はここに追記する。
 
 # 8. 詳細設計レビュー
@@ -886,6 +929,21 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 
 レビュー指摘・対応記録
 
+- 利用者コメント（#17、2026-12-03 08:32「View や Route 周り変えたので、反映させる」）への対応
+  - develop（PR #101・#93）を作業ブランチにマージし、設計を新しい構成に合わせた。`@route` を `Main.scala` ではなく各 handler（`ThreadPageHandler`・`ArchivePageHandler`・`TopPageHandler`）に `@JSExportTopLevel` と並べて置く形に、表示を `components/XxxComponent` から `views/XxxView`（props は `XxxProps`）に変更した（1.2・3.1・3.3・3.4・4.1・7.2・7.4）。
+  - PR #93 で削除済みの `ThreadComponent` を削除対象から外し、PR #101 で共通化済みの `PostingFormComponent.islandProps` を再利用する処理に変えた（1.2・7.2・7.4）。右サイドバーのプレースホルダーが無くなったため Q5 の理由を書き直した。
+- 利用者コメント（#17、2026-12-03 07:53「UI については考え直すので一旦止める」・07:56「read.cgi はクラシックと v6 スマホ版・delightly v2 系 UI を切り替えられるようにする」）への対応
+  - 4.1 を「再検討待ちの暫定」と明記し、モックは再検討前の案として残した。切り替えの手段・標準・範囲を 7.3 Q16、再検討中の進め方を 7.3 Q17 として質問にした。1.1 に切り替えの要件を追加した（詳細は未決のため仕様は足していない）。
+- セルフレビュー（2026-12-03 夜間、self-review-checklist A・G・H・J・L）
+  - export 名が既存の `@JSExportTopLevel`（`archiveYearHandler`・`archiveYearsHandler` 等）と重ならないことを確認した。生成ルートのパスも既存の `app/routes` と重ならない（`index` は手書きの `app/routes/index.ts` の置き換え。Q7）。
+- サブエージェントレビュー（2026-12-03 夜間、12 件。主な指摘と対応）
+  - [高] 1.1 で UI 切り替えを業務ルールとして範囲に入れつつ、Q16 (c) で別 Issue を推奨していて矛盾 → 1.1 を「範囲は Q16 で確認中」に変更。
+  - [高] Q15 に `ThreadPageComponent` が残っていた → `views/ThreadPageView` に修正。3.1 の表の依存先「コンポーネント」も `views/*View` に修正。
+  - [高] Q15「3chiko.html の削除は UI の完成を待たない」と Q17 B「UI 決定後」が矛盾 → Q15 に「UI の方向性の決定後」を追記。
+  - [中] 「利用者」が閲覧者とオーナーの両方を指して曖昧 → 書き分け、誰が切り替えるかを Q16 (a) に含めた。
+  - [中] Q16 (a) の選択肢不足（板設定による標準、UI が 1 つか 2 つか、常時 `Vary: Cookie` の影響）→ 選択肢 D、質問 (0)、#14・#59 への影響を追加し、Q8 に条件を追記。
+  - [中] 「一旦止める」が Issue 全体の停止の可能性 → Q17 の推奨に A の場合を明記し、7.4 に「回答まで実装しない」を追記。
+  - [低] Q16・Q17 の位置 → 7.3 の末尾に移動。UI 種別を型で表し handler で一度だけ解釈する形、両 UI で島の props を揃えること・hydration の注意を Q16 に追記。4.2 の旧 `ThreadComponent` の記述に「PR #93 で削除済み」を追記。
 - セルフレビュー（self-review-checklist A・G・H・J・E・K・L）
   - サービスの依存を given のポートで受ける形を明記するため、`ReadingSources`（ポート実装の生成）を 3.3 に追加した。
 - 利用者コメント（PR #100、2026-12-03「create the mock HTML and screenshots」）への対応
