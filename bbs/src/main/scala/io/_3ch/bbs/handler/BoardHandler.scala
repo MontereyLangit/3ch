@@ -62,14 +62,12 @@ object BoardHandler {
         props.title = title
         props.authModal = authEnabled
 
-        val viewType = if c.req.query("type").contains("feed") then "feed" else "subback"
         val sort = c.req.query("sort").filter(Set("new", "speed", "res")).getOrElse("new")
         c.renderPage(
           BoardIndexView.Component(BoardIndexProps(
             title,
             headText,
             board,
-            viewType,
             subjects,
             boardSettings.value,
             c.req.query("q").getOrElse(""),

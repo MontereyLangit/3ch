@@ -11,20 +11,20 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.scalajs.js.URIUtils
 
-/** 板topのスレ一覧（subback）とスレッドフィードの枠 */
+/** 板topのスレ一覧（subback） */
 object ThreadListIsland {
 
   /**
    * ThreadListIslandコンポーネントのprops
    * subjectText は Board DO の subject、now はサーバー描画時のミリ秒UNIXTIME
    */
-  final case class Props(bbs: BoardId, viewType: String, subjectText: String, query: String, sort: String, now: Double)
+  final case class Props(bbs: BoardId, subjectText: String, query: String, sort: String, now: Double)
 
   object Props {
 
     /** 板名が不正なら None を返す */
     def fromJs(raw: ThreadListProps): Option[Props] =
-      BoardId.create(raw.bbs).toOption.map(bbs => Props(bbs, raw.`type`, raw.subjectText, raw.query, raw.sort, raw.now))
+      BoardId.create(raw.bbs).toOption.map(bbs => Props(bbs, raw.subjectText, raw.query, raw.sort, raw.now))
   }
 
   /** seen は板/スレキーごとに localStorage から読んだ既読レス数 */
@@ -33,7 +33,7 @@ object ThreadListIsland {
   private val SeenPrefix = "3ch:threadSeen:"
 
   private val rowGrid =
-    """grid grid-cols-[minmax(0,1fr)_110px_85px_60px_50px_60px] items-center gap-2.5 border-b border-[#dce1e6]
+    """grid grid-cols-[minmax(0,1fr)_110px_60px_50px_60px] items-center gap-2.5 border-b border-[#dce1e6]
       | max-[660px]:grid-cols-[minmax(0,1fr)_40px_50px] max-[660px]:gap-2 max-[660px]:px-[9px]""".stripMargin.replace("\n", "")
 
   private def isCommon(thread: BbsSubject): Boolean = {
@@ -75,7 +75,6 @@ object ThreadListIsland {
       ^.className := s"list-head $rowGrid px-4 py-3 text-xs",
       <.span("スレッド名"),
       <.span(^.className := "max-[660px]:hidden", "スレ立て"),
-      <.span(^.className := "when max-[660px]:hidden", "最終更新"),
       <.span(^.className := "speed numeric text-right max-[660px]:hidden", "勢い"),
       <.span(^.className := "numeric text-right", "新着"),
       <.span(^.className := "numeric text-right", "レス")
@@ -116,7 +115,6 @@ object ThreadListIsland {
         <.div(^.className := "sub hidden text-xs text-[#697785] max-[660px]:block", s"勢い $rate")
       ),
       <.span(^.className := "created tabular-nums text-[#aaa] max-[660px]:hidden", if common then "—" else created(thread)),
-      <.span(^.className := "when modified text-[#ff9025] max-[660px]:hidden", "—"),
       <.span(^.className := "speed numeric text-right tabular-nums text-[#cc3d3d] max-[660px]:hidden", rate),
       <.span(^.className := newClass, badge(state.seen.get(key), thread.resNum)),
       <.span(^.className := "numeric text-right tabular-nums", thread.resNum)
@@ -159,8 +157,7 @@ object ThreadListIsland {
         ),
         threads.toVdomArray(row(_, props, state, false, markSeen)),
         if threads.isEmpty then <.p(^.className := "empty-state m-2 text-xs text-[#697785]", "該当するスレッドはありません。") else EmptyVdom
-      ),
-      <.p(^.className := "list-note m-2 text-xs text-[#697785]", "(最終更新日時は準備中)")
+      )
     )
   }
 
@@ -254,8 +251,7 @@ object ThreadListIsland {
             state.value.status
           )
         ),
-        if props.viewType == "subback" then subback(props, state.value, markSeen)
-        else <.div(^.className := "thread-feed", <.p(^.className := "coming-soon m-2 py-6 text-center text-[#697785]", "Coming Soon…"))
+        subback(props, state.value, markSeen)
       )
     }
   }

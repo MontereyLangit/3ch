@@ -22,7 +22,6 @@ object PostingOutcome {
 
   /**
    * ＥＲＲＯＲ！
-   * TODO: 認証実装時、認証要求エラーは分離（Webは強制で認証させるため） -> 認証画面モーダル
    * @param message エラーメッセージ。エラー画面h1タグの中に入っている
    */
   final case class Rejected(message: String) extends PostingOutcome

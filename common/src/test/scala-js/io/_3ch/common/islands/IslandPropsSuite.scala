@@ -177,14 +177,13 @@ class IslandPropsSuite extends FunSuite {
   test("ThreadListProps は必須キーが欠けると拒否する") {
     val list = new ThreadListProps {
       val bbs = "sample"
-      val `type` = "subback"
       val subjectText = "1800000001.dat<>スレ (3)\n"
       val query = ""
       val sort = "new"
       val now = 1800000100000d
     }
     assert(ThreadListProps.validate(roundTrip(list)).isRight)
-    val missing = js.JSON.parse("""{"bbs":"sample","type":"subback","subjectText":"","query":"","sort":"new"}""")
+    val missing = js.JSON.parse("""{"bbs":"sample","subjectText":"","query":"","sort":"new"}""")
     assertEquals(ThreadListProps.validate(missing), Left("props.now: missing"))
   }
 }

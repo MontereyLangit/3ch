@@ -46,28 +46,24 @@ class BoardIndexSuite extends munit.FunSuite {
     assertEquals(form("time").asInstanceOf[String], "1800000100")
   }
 
-  test("feed と新着レス一覧は準備中表示、subback は実際の subject を描画する") {
-    val feed = render(props.copy(`type` = "feed"))
-    assert(feed.contains("Coming Soon…"))
-    assert(!feed.contains("data-feed-source"))
-    assert(!feed.contains("ダミーデータ"))
-    assert(!feed.contains("実スレ"))
-    val subback = render(props.copy(`type` = "subback"))
-    assert(subback.contains("Coming Soon…"))
-    assert(!subback.contains("ダミーデータ"))
+  test("実際の subject を描画し、未実装の表示は出さない") {
+    val subback = render(props)
+    for (unimplemented <- List("Coming Soon…", "新着レス一覧", "board-headline", "スレッドフィード", "おすすめ3ちゃんねる", "最終更新", "ダミーデータ")) {
+      assert(!subback.contains(unimplemented), unimplemented)
+    }
     assert(subback.contains("実スレ &amp; &lt;script&gt;"))
     assert(!subback.contains("実スレ &amp;amp;"))
     assert(subback.contains("href=\"/test/read.cgi/sample/1800000001/\""))
     assert(subback.contains("href=\"/test/read.cgi/924/9240000001/\""))
   }
 
-  test("検索とレス数順を適用し、表示切り替えでも条件を維持する") {
-    val sorted = render(props.copy(`type` = "subback", sort = "res"))
+  test("検索とレス数順を適用する") {
+    val sorted = render(props.copy(sort = "res"))
     assert(sorted.indexOf("次の話題") < sorted.indexOf("実スレ"))
-    val filtered = render(props.copy(`type` = "subback", query = "実スレ &", sort = "res"))
+    val filtered = render(props.copy(query = "実スレ &", sort = "res"))
     assert(filtered.contains("実スレ &amp; &lt;script&gt;"))
     assert(!filtered.contains("次の話題"))
-    assert(filtered.contains("?type=feed&amp;q=%E5%AE%9F%E3%82%B9%E3%83%AC%20%26&amp;sort=res"))
+    assert(!filtered.contains("?type="))
   }
 
   test("共通レイアウトと指定フッターを表示する") {
@@ -133,7 +129,7 @@ class BoardIndexSuite extends munit.FunSuite {
 
   test("板名（BoardId は英数字のみ）は URL のパス要素とクエリ値にそのまま出る") {
     for (bbs <- List("news4test", "A1b2C3d4E5f6G7h8")) {
-      val html = render(props.copy(bbs = BoardId.create(bbs).toOption.get, `type` = "subback"))
+      val html = render(props.copy(bbs = BoardId.create(bbs).toOption.get))
       val encoded = js.URIUtils.encodeURIComponent(bbs)
       assert(html.contains(s"href=\"/$encoded/SETTING.TXT\""))
       assert(html.contains(s"href=\"/$encoded/kako/\""))
@@ -147,7 +143,7 @@ class BoardIndexSuite extends munit.FunSuite {
   test("勢い順でも全板共通スレの順序はレス数に影響されない") {
     val data =
       BbsSubjects.create("9000000001.dat<>共通少レス (1)\n1800000001.dat<>通常少レス (3)\n9240000001.dat<>共通多レス (999)\n1800000002.dat<>通常多レス (30)\n")
-    val html = render(props.copy(`type` = "subback", subjects = data, sort = "speed"))
+    val html = render(props.copy(subjects = data, sort = "speed"))
     assert(html.indexOf("共通少レス") < html.indexOf("共通多レス"))
     assert(html.indexOf("通常多レス") < html.indexOf("通常少レス"))
   }

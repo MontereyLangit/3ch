@@ -7,7 +7,7 @@ import japgolly.scalajs.react.vdom.html_<^.*
 
 import scala.scalajs.js.URIUtils
 
-/** 板概要、板設定、新着レス一覧、新規スレッド作成を開閉するボタンとパネル */
+/** 板概要、板設定、新規スレッド作成を開閉するボタンとパネル */
 object BoardDetailsIsland {
 
   final case class Props(bbs: BoardId, headText: String, settingsText: String, posting: PostingFormIsland.Props)
@@ -28,7 +28,6 @@ object BoardDetailsIsland {
   private val buttons = List(
     "board-rules" -> "板概要・ローカルルール",
     "board-settings" -> "板設定",
-    "board-headline" -> "新着レス一覧",
     "board-new-thread" -> "新規スレッド作成"
   )
 
@@ -76,12 +75,6 @@ object BoardDetailsIsland {
               "SETTING.TXT"
             )
           )
-        ),
-        <.div(
-          ^.id := "board-headline",
-          ^.className := panelClass,
-          ^.hidden := closed("board-headline"),
-          <.div(^.className := "side-headline", <.p(^.className := "coming-soon m-2 py-6 text-center text-[#697785]", "Coming Soon…"))
         ),
         <.div(
           ^.id := "board-new-thread",

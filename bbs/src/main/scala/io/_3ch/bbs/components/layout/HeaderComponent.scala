@@ -16,6 +16,5 @@ object HeaderComponent {
     val returnPath = props.returnPath
     val session = props.session.map(PostingFormComponent.sessionProps).orUndefined
   }
-  final val AuthComponent = ScalaFnComponent[HeaderProps] { props => IslandComponents.SiteHeaderJs(islandProps(props)) }
-  final val Component = ScalaFnComponent[Unit] { _ => AuthComponent(HeaderProps()) }
+  final val Component = ScalaFnComponent[HeaderProps] { props => IslandComponents.SiteHeaderJs(islandProps(props)) }
 }

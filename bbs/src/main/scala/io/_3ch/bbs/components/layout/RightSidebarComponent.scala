@@ -1,6 +1,6 @@
 package io._3ch.bbs.components.layout
 
-import io._3ch.bbs.components.{BoardSettingsComponent, HeadlineComponent}
+import io._3ch.bbs.components.BoardSettingsComponent
 import japgolly.scalajs.react.ScalaFnComponent
 import japgolly.scalajs.react.vdom.html_<^.*
 
@@ -23,8 +23,7 @@ object RightSidebarComponent {
           <.h2("■ 板概要・ローカルルール"),
           <.div(^.className := "[&_a]:text-[#06f] [&_a:hover]:underline", ^.dangerouslySetInnerHtml := props.headText)
         ),
-        <.section(<.h2("■ 板設定"), BoardSettingsComponent.content(props.bbs, props.settings)),
-        <.section(<.h2("■ 新着レス一覧"), HeadlineComponent.content(props.bbs))
+        <.section(<.h2("■ 板設定"), BoardSettingsComponent.content(props.bbs, props.settings))
       )
     )
   }

@@ -16,7 +16,6 @@ final case class BoardIndexProps(
     title: String,
     headText: String,
     bbs: BoardId,
-    `type`: String = "subback",
     subjects: BbsSubjects = BbsSubjects(Nil),
     settings: Map[String, String] = Map.empty,
     query: String = "",
@@ -32,20 +31,6 @@ final case class BoardIndexProps(
 /** 板top */
 object BoardIndexView {
   final val Component = ScalaFnComponent[BoardIndexProps] { props =>
-    def tab(kind: String, label: String) = {
-      val active = props.`type` == kind
-      val href = s"?type=$kind&q=${URIUtils.encodeURIComponent(props.query)}&sort=${props.sort}"
-      val tabClass =
-        """tab mr-2.5 border-b-2 py-1 text-[#333] no-underline hover:border-[#f66] hover:no-underline max-[660px]:px-[9px]
-          | max-[660px]:py-[7px] max-[660px]:text-xs """.stripMargin
-      <.a(
-        ^.href := href,
-        ^.className := s"$tabClass${if active then "active border-[#f66] font-bold" else "border-transparent"}",
-        VdomAttr("aria-current") := (if active then "page" else "false"),
-        label
-      )
-    }
-
     val details = new islands.BoardDetailsProps {
       val bbs = props.bbs.value
       val headText = props.headText
@@ -63,8 +48,7 @@ object BoardIndexView {
 
     val list = new islands.ThreadListProps {
       val bbs = props.bbs.value
-      val `type` = props.`type`
-      val subjectText = if props.`type` == "subback" then props.subjects.toString else ""
+      val subjectText = props.subjects.toString
       val query = props.query
       val sort = props.sort
       val now = props.now
@@ -73,7 +57,7 @@ object BoardIndexView {
     <.div(
       ^.className :=
         "board-ui min-h-screen bg-[#fafafa] text-sm text-[#333] wrap-anywhere [--header-height:64px] [&_summary]:cursor-pointer",
-      HeaderComponent.AuthComponent(HeaderProps(props.authEnabled, props.session, props.returnPath)),
+      HeaderComponent.Component(HeaderProps(props.authEnabled, props.session, props.returnPath)),
       <.div(
         ^.className := "board-layout grid p-2 grid-cols-[minmax(0,3fr)_minmax(0,1fr)] items-start max-[767px]:block",
         <.main(
@@ -86,21 +70,9 @@ object BoardIndexView {
           ),
           <.div(
             ^.className := "toolbar flex flex-wrap gap-2 p-[13px] max-[660px]:p-[9px]",
-            <.nav(
-              ^.className := "tabs flex min-w-0 flex-wrap gap-[3px]",
-              ^.aria.label := "表示切り替え",
-              tab("feed", "スレッドフィード"),
-              tab("subback", "スレ一覧"),
-              <.span(
-                ^.className :=
-                  "tab unavailable mr-2.5 cursor-default py-1 text-[#777] max-[660px]:px-[9px] max-[660px]:py-[7px] max-[660px]:text-xs",
-                "おすすめ3ちゃんねる"
-              )
-            ),
             <.form(
               ^.className := "right-controls ml-auto flex flex-wrap items-center gap-[7px] max-[660px]:ml-0 max-[660px]:w-full",
               ^.method := "get",
-              <.input(^.`type` := "hidden", ^.name := "type", ^.value := props.`type`),
               <.input(
                 ^.id := "board-search",
                 ^.className :=

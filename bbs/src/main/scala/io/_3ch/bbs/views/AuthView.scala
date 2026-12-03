@@ -23,7 +23,7 @@ object AuthView {
   final val Component = ScalaFnComponent[AuthProps] { props =>
     <.div(
       ^.className := "min-h-screen bg-[#fafafa] text-sm text-[#333]",
-      if props.embed then EmptyVdom else HeaderComponent.AuthComponent(HeaderProps(authEnabled = true, returnPath = props.returnPath)),
+      if props.embed then EmptyVdom else HeaderComponent.Component(HeaderProps(authEnabled = true, returnPath = props.returnPath)),
       <.main(
         ^.className := "mx-auto max-w-3xl p-4",
         <.h1(^.className := "mb-3 text-lg font-bold", if props.upgrade then "登録方法の切り替え" else "認証・登録"),
