@@ -106,7 +106,7 @@ object HandlerTestKit {
     savedCaches = None
   }
 
-  /** app/server.ts と同じ構成の Hono。専ブラ向けの route（Main の @route と同じパターン）を先に、残りを PublicRoutes で受ける */
+  /** app/server.ts と同じ構成の Hono。各ハンドラーの @route に対応する専ブラ向けルートを先に登録し、残りを PublicRoutes で受ける */
   private[handler] def publicApp(): RenderApp = new RenderApp()
     .get("/bbsmenu.html", c => BbsMenuHandler.handle(c))
     .get("/headline/subject.txt", c => SubjectHandler.headline(c))
