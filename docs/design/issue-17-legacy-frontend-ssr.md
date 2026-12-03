@@ -4,6 +4,7 @@
 - 関連Issue：#17（本 Issue）、#31（新 UI 検討）、#12（スレッドフィード）、#7（Monazilla View 移行。PR #94 で実装済み）、#45（未使用実装の削除）、#73・#76（宣言的ルーティング・層分け）、#53（E2E）、#59（バンドルサイズ）
 - 関連する機能要件・外部設計：
   - #17 本文「板topおよびMonazilla系画面は移行終わっている段階のはず。残るはトップページ, スレ, 過去ログ周り」、同コメント（2026-11-19：read.cgi の UI、配色）
+  - #17 コメント（2026-12-03）「read.cgi は人力で書きたいが、一旦仮実装でも良いか」「UI は ver 06 系で」「delightly v1 時代の便利機能も付けたい」（添付 `v6.html`・`thread.js`。7.3 Q15）
   - #31 コメント（2026-11-03）「read.cgi もほぼ確定（v6 ベースでスレッドフィード流用）」
   - `docs/ui/3ch-board-thread-v2.html`（スレッド画面のモック。`page='thread'`）
   - `docs/ui/板top_書き込み欄と投稿後更新の方針.md`（書き込み欄と投稿後の更新）
@@ -763,6 +764,13 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 - Q3. 既定の表示件数：
   - 選択肢：A. 全件（旧画面と同じ）。B. 第 1 レス＋最新 50 件などに制限する（モックは最新 30 件＋追加読み込み）。
   - 推奨：A。追加読み込みは JS の島が必要で本 Issue の範囲外。範囲リンクで軽い表示に切り替えられる。B は #12（スレッドフィード流用）の検討と合わせて決めるのがよい。
+- Q15. #17 コメント（2026-12-03）への対応：
+  - 「read.cgi は人力で書きたいが、一旦仮実装でも良いか」→ 本設計の read.cgi は**仮実装**とする。人が書き直しやすいよう、表示（`ThreadPageComponent`）は 1 ファイルにまとめ、解析（`DatThread`・`PostBody`・`ReadRange`）・取得（`ReadingService`）・ルートとは分ける。書き直すときは表示だけ差し替えればよく、3chiko.html の削除（7.4 の 5）は read.cgi の UI の完成を待たずに進められる。
+  - 「UI は ver 06 系で」「delightly v1 時代の便利機能も付けたい」→ 添付の `v6.html`・`thread.js` は、夜間タスクの実行環境から取得できなかった（GitHub の添付ファイル URL への接続が拒否された）。このため、本設計の UI（4.1）は暫定として `3ch-board-thread-v2.html` を参照したままにしている。
+  - 質問：
+    - (a) 添付の 2 ファイルを `docs/ui/`（例：`docs/ui/read-cgi-v6.html`、`docs/ui/delightly-v1-thread.js`）にコミットしてもらえるか。次回の実行でそれを読み、4.1 と Q4・Q10 を書き直す。
+    - (b) delightly v1 の便利機能は、仮実装の read.cgi に含めるか、別 Issue（read.cgi の本実装）に分けるか。
+  - 推奨：(a) コミットしてもらう。(b) 仮実装には含めず、本実装の Issue に分ける。便利機能の多くはクライアント側の処理（新しい島）が必要と考えられ、人が書き直す予定の UI に先に機能を足すと手戻りになるため。仮実装は SSR だけで閲覧・書き込みできる範囲に留める。
 - Q4. モックのクライアント側機能（スレ内検索、表示設定、返信・番号コピー、さらに古いレス、おすすめサイドバー、1000 レス到達の注意）：
   - 推奨：本 Issue では実装しない（新しい島とバンドル増を伴うため）。必要なら別 Issue に分ける。1000 レス到達の注意は書き込み可否の方針（自動 dat 落ち無し）と関わるため、文言を決めてから追加する。
 - Q5. 右サイドバー：
@@ -799,6 +807,7 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
   4. トップページ（`/` の生成ルート化）
   5. 3chiko.html・`LegacyFrontend`・`PublicRoutes` の分岐・`ThreadComponent` の削除、`PublicRoutesSuite`・`scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/monazilla-routing.integration.test.js` の更新、ドキュメント更新（AGENTS.md のレイアウト表と §3 の記述、`docs/handler-rendering.md`、`docs/global-thread.md`、`docs/現行システム仕様書.md` の注記、`wrangler.jsonc` のコメント）
 - 専ブラの実機確認は不要（Monazilla 向け応答を変更しないため）。Web 画面は wrangler dev で PC・スマートフォン幅のスクリーンショットを PR に添付する。
+- read.cgi は仮実装（7.3 Q15）。UI の最終形は人が書く。
 - 設計からの差分・実装進捗はここに追記する。
 
 # 8. 詳細設計レビュー
@@ -819,6 +828,8 @@ TopPageComponent（リンク一覧は VDOM、規約等の長文は信頼でき�
 
 - セルフレビュー（self-review-checklist A・G・H・J・E・K・L）
   - サービスの依存を given のポートで受ける形を明記するため、`ReadingSources`（ポート実装の生成）を 3.3 に追加した。
+- 利用者コメント（PR #100、2026-12-03「Issue 更新したので内容反映させる」）への対応
+  - #17 の 2026-12-03 のコメント（read.cgi は仮実装でよい、UI は ver 06 系、delightly v1 の便利機能）を関連要件に追加し、7.3 Q15・7.4 に反映した。添付ファイルは取得できなかったため、UI の書き直しは添付の確認後とした。
 - サブエージェントレビュー（2026-12-03、16 件。主な指摘と対応）
   - [高] 3chiko.html の削除で `scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/monazilla-routing.integration.test.js` が壊れる → 1.2・7.1・7.4 に追加。
   - [高] `DomainMigration.key`（`0000000000`）は `ThreadKey.parse` で弾かれ、移行案内の分岐に到達しない。旧ドメイン判定の手段も無い → `ThreadKey.parse` の前に判定し、`DomainMigration.isOldHost` を追加。`docs/ドメイン移行.md` の要件に合わせ `annotateDat` も適用（1.1・3.3・3.4）。
