@@ -944,7 +944,7 @@ test('アカウント設定のログアウト: かんたん登録には戻せな
   assert.doesNotMatch(other.textContent, /戻せません/);
 });
 
-// サーバーの AccountComponent と同じく、省けるのは boundAt などの時刻と revokeReason だけ
+// サーバーの AccountView と同じく、省けるのは boundAt などの時刻と revokeReason だけ
 const tokenProps = token => ({ issuedAt: 0, expiresAt: 0, recentPosts: [], warnings: [], ...token });
 const menuProps = ({ tokens, ...rest }) => ({ activeCount: 0, nowSeconds: 1800000100, ...rest, tokens: tokens.map(tokenProps) });
 const issueMenuProps = menuProps({ activeCount: 1, tokens: [{ id: 'bound-id', label: 'Jane', boundAt: 1800000000 },

@@ -1,11 +1,13 @@
 package io._3ch.bbs.handler.monazilla
 
+import hx4s.annotation.route
 import io._3ch.bbs.domain.posting.GlobalThread
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.handler.{DomainMigration, PublicRequest, Responses}
 import io._3ch.bbs.handler.PublicSupport.*
 import scala.scalajs.js
+import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
@@ -13,6 +15,8 @@ import scala.concurrent.Future
 /** `/{bbs}/dat/{key}.dat` の配信 */
 private[bbs] object DatHandler {
   /** パスの file は `{key}.dat`（key は数字 10 桁）。形式が違えば 404 */
+  @route("[bbs]/dat/[file]")
+  @JSExportTopLevel("datHandler", "server")
   def handle(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoardAnd(c, "file", "^[0-9]{10}\\.dat$") { (req, bbs, file) => serve(req, bbs, file.dropRight(4)) }
 
   private def serve(req: PublicRequest, bbs: String, key: String): Future[Response] = {

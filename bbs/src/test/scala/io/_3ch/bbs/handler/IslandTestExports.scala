@@ -1,6 +1,6 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.components.{BoardIndexComponent, BoardIndexProps}
+import io._3ch.bbs.views.{BoardIndexProps, BoardIndexView}
 import io._3ch.common.domain.{BbsSubjects, BoardId}
 import japgolly.scalajs.react.ReactDOMServer
 import scala.scalajs.js
@@ -19,6 +19,6 @@ object IslandTestExports {
     val settings = o.selectDynamic("settings").asInstanceOf[js.UndefOr[js.Dictionary[String]]].toOption.map(_.toMap).getOrElse(Map.empty)
     val props = BoardIndexProps(text("title"), text("headText"), BoardId.create(text("bbs")).fold(message => throw new IllegalArgumentException(message), identity), text("type"), BbsSubjects.create(text("subjectText")), settings,
       text("query"), text("sort"), text("time"), text("imgurClientId"), o.selectDynamic("now").asInstanceOf[Double])
-    ReactDOMServer.renderToString(BoardIndexComponent.Component(props))
+    ReactDOMServer.renderToString(BoardIndexView.Component(props))
   }
 }
