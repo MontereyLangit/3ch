@@ -18,11 +18,14 @@
   - 検証対象は今までどおり、hx4s の生成・Scala.js リンク・HonoX/Vite の production build を経た `dist/index.js`（と `dist/` の Static Assets）を、ローカル workerd で実行したもの。Hono の `app.request()` や Node.js 上のモックに置き換えない。
   - 統合テストの実行コマンドを用意し、ビルドが無い・失敗したときは「skip」ではなく失敗にする。CI でも同じコマンドを実行する。
 - 入出力
-  - 入力：ビルド済み `dist/`、`wrangler.jsonc`、テスト専用の Wrangler 設定（`tests/integration/support/wrangler.*.jsonc`）とテスト専用 Worker（同 `*-worker.mjs`）。
+  - 入力：ビルド済み `dist/`、`wrangler.jsonc`（DO のクラス・binding・migration・`compatibility_date`・Static Assets をここから読む）、テスト専用 Worker（`tests/integration/support/*-worker.mjs`）、本番と無関係な原子性検証用の設定（`tests/integration/support/wrangler.storage-probe.jsonc`）。
   - 出力：Vitest のテスト結果（終了コード、標準出力。CI では GitHub Actions の注釈）。
 - 業務ルール（テスト基盤としての決まり）
   - 既存のアサーション・負のケース・RPC・競合・永続化の検証を減らさない。テストの意味を変える書き換えはしない（構文の置き換えに限る）。
-  - 本番リソースに接続しない：`persist` は使わずメモリ上の一時ストレージ、外部サービス（Turnstile・メール）はテスト専用 Worker で差し替え、秘密値は固定のテスト値を明示的に渡す。開発者の `.dev.vars` で認証等が有効になり外部へ実リクエストが出る経路は、5 章と 7.3 Q7 の対策で塞ぐ。
+  - 本番リソースに接続しない：`persist` は使わずメモリ上の一時ストレージ、外部サービス（Turnstile・メール）はテスト専用 Worker で差し替え、秘密値は固定のテスト値を明示的に渡す。さらに次の 3 つを全 Worker 共通の既定にする（5 章、7.3 Q7）。
+    - 開発者の `.dev.vars`／`.env` を読み込まない（設定の基準ディレクトリをテスト専用にする）。
+    - Worker からの外向き通信は、ループバック（テスト自身の Worker）以外をすべて拒否する。
+    - `remote` 指定のバインディングを含む設定では起動しない。
   - 初期データの投入は現行どおり各テストの中で HTTP（管理画面・bbs.cgi）とテスト専用 Worker の RPC で行い、共通の投入処理は作らない（現行のテストに共有すべき投入処理が無いため）。
   - テスト専用の経路（`/__test/*`）は `tests/` のテスト専用 Worker にだけ置き、本番ビルド（`dist/index.js`）に入れない（現状どおり）。
 - 制約事項
@@ -51,7 +54,8 @@
   - `dist/` が無いと統合テストが skip され、`node --test` は成功で終わる（#25「統合テスト未実行が成功として扱われない」に反する）。
   - `admin`・`post-rate` は `vars: {ADMIN_PASSWORD: ...}` を `unstable_dev` に渡している。ルートの `wrangler.jsonc` を使うテストは、開発者の `.dev.vars`（git 管理外。`docs/auth-integration.md` の認証設定等）も読み込むため、手元と CI で条件が変わりうる。
 - 再利用する処理
-  - テスト専用 Worker 3 本と設定 3 本は、配置を移すだけで中身はそのまま使う（7.2 D3）。
+  - テスト専用 Worker 3 本は配置を移して使う。`dist/index.js` を指す相対 import は 1 階層深くなるので直す（`../../dist/index.js` → `../../../dist/index.js`）。それ以外の中身は変えない（7.2 D3）。
+  - 設定は `wrangler.auth.jsonc`・`wrangler.rpc.jsonc` を廃止し、`wrangler.jsonc` から作るインライン設定に置き換える（本番と同じ DO クラス・migration・binding・`compatibility_date` を使うため。7.2 D3）。`wrangler.storage-probe.jsonc` は本番と無関係な検証用なのでそのまま移す。
   - 各テストの HTTP 呼び出し・アサーション（`node:assert/strict`）はそのまま使う（7.2 D4）。
 - 変更・削除する処理
   - `tests/*.integration.test.js` → `tests/integration/*.test.js` に移し、`node:test` と `unstable_dev` を Vitest と共通ハーネスに置き換える。
@@ -59,7 +63,7 @@
   - `dist` の有無による skip を削除し、Vitest の globalSetup で失敗させる。
 - 既存機能への影響
   - アプリケーションのコード（`bbs/`・`app/`・`common/` 等）、`wrangler.jsonc`、本番ビルドの内容は変更しない。
-  - `npm test` の実行範囲は変わらない（Node のテスト＋統合テスト）。統合テストは dist が無いと失敗するようになる（意図した変更）。
+  - `npm test` の実行範囲は変わらない（Node のテスト＋統合テスト）。統合テストの前に `v6:build` を実行するようになる（古い `dist/` で成功しないため。3.3）。
   - `node --test tests/*.test.js` は `tests/integration/` 配下を拾わない（サブディレクトリはグロブの対象外）ため、二重実行にならない。
 
 # 2. データストレージ層インターフェース
@@ -91,8 +95,9 @@
 | --- | --- | --- | --- |
 | `vitest.config.ts` | 統合テストの対象、timeout、並列化、globalSetup、レポーター | テスト基盤（ルート） | `vitest/config` |
 | `tests/integration/support/global-setup.js` | 実行前に `dist/index.js` と `dist/static/client.js` の存在を確かめ、無ければ失敗させる | テスト基盤 | `node:fs` |
-| `tests/integration/support/harness.js` | テスト用 Worker の起動・URL 取得・終了、失敗時の診断出力をまとめる | テスト基盤 | `wrangler`（`createTestHarness`）、`vitest` |
-| `tests/integration/support/*-worker.mjs`、`wrangler.*.jsonc` | テスト専用 Worker と設定（既存のまま移動） | テスト専用 Worker | `dist/index.js`、`cloudflare:workers` |
+| `tests/integration/support/harness.js` | テスト用 Worker の設定組み立て（`wrangler.jsonc` からのインライン設定、`remote` の拒否）、起動・URL 取得・終了、失敗時の診断出力 | テスト基盤 | `wrangler`（`createTestHarness`・`experimental_readRawConfig`）、`vitest` |
+| `tests/integration/support/deny-outbound.js` | Vitest の setupFiles。Node の `globalThis.fetch` を包み、ループバック以外への通信を拒否して記録する | テスト基盤 | なし |
+| `tests/integration/support/*-worker.mjs`、`wrangler.storage-probe.jsonc`、`wrangler.outbound-probe.jsonc` | テスト専用 Worker（既存 3 本を移動）と、外向き通信の遮断を確かめる `outbound-probe-worker.mjs` とその設定（新規。バインディングなし） | テスト専用 Worker | `dist/index.js`、`cloudflare:workers` |
 | `tests/integration/*.test.js` | 各統合テスト | テスト | `harness.js`、`vitest`、`node:assert/strict` |
 
 3.2 データ型
@@ -100,21 +105,28 @@
 ```ts
 // tests/integration/support/harness.js の JSDoc 型（JS のまま。7.2 D5）
 
-/** 起動するテスト用 Worker の指定 */
-type WorkerSpec = {
-  /** リポジトリルートからの Wrangler 設定のパス */
-  configPath: string;
-  /** 設定の vars を上書きするテスト値 */
-  vars?: Record<string, string>;
-  /** `.dev.vars` を上書きするテスト用の秘密値 */
-  secrets?: Record<string, string>;
-};
+/** 起動するテスト用 Worker の指定。どちらの形も基準ディレクトリは tests/integration/support */
+type WorkerSpec =
+  | {
+      /** wrangler.jsonc から作る。main だけを差し替える（既定は dist/index.js） */
+      kind: 'production';
+      /** tests/integration/support からの Worker のパス（テスト専用 Worker を使うとき） */
+      main?: string;
+      /** wrangler.jsonc の vars に重ねるテスト値（ADMIN_PASSWORD・AUTH_SECRET 等） */
+      vars?: Record<string, string>;
+    }
+  | {
+      /** 本番と無関係な Worker（storage-probe・outbound-probe） */
+      kind: 'standalone';
+      /** tests/integration/support からの Wrangler 設定のパス */
+      configPath: string;
+    };
 
 /** 起動済みの Worker */
 type StartedWorker = {
-  /** `http://127.0.0.1:{port}` 形式。末尾の `/` は付けない */
+  /** 接続先。`http://127.0.0.1:{port}` 形式で、末尾の `/` は付けない */
   origin: string;
-  /** 下層の TestHarness（reset・getLogs・debug 用） */
+  /** 下層の TestHarness。server.fetch(絶対 URL) で Worker が見るホスト名を指定できる */
   server: import('wrangler').TestHarness;
 };
 ```
@@ -132,13 +144,43 @@ type StartedWorker = {
  */
 export function useWorker(spec: WorkerSpec): () => StartedWorker
 
-/** 本番と同じ wrangler.jsonc と dist/index.js を使う Worker の指定 */
-export const productionWorker: (extra?: Pick<WorkerSpec, 'vars' | 'secrets'>) => WorkerSpec
+/**
+ * WorkerSpec を createTestHarness の WorkerInput（インライン設定）にする
+ *
+ * production：wrangler.jsonc を experimental_readRawConfig で読み、main・assets.directory を絶対パスにし、
+ * vars にテスト値を重ねる。standalone：設定ファイルを同じく読み込んでインライン設定にする。
+ * どちらも remote 指定のバインディングがあれば例外を投げる
+ */
+export function toWorkerInput(spec: WorkerSpec): { config: InlineConfig }
 ```
 
 - `useWorker` は Vitest の `beforeAll`／`afterAll`／`afterEach` を登録し、起動後の `StartedWorker` を返す関数（getter）を返す。`beforeAll` が終わるまで値が無いため、テスト本体からは getter 経由で参照する。
-- `productionWorker()` は `configPath: 'wrangler.jsonc'` を返す。`ADMIN_PASSWORD` は現行どおり `vars` で渡す（現行の指定方法を変えない）。
-- `productionWorker()` は、`.dev.vars` から読まれうる認証・外部サービスの設定（`AUTH_SECRET`、`TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY` 等。`docs/auth-integration.md` の一覧に合わせる）を `secrets` で空文字に上書きし、CI（`.dev.vars` が無い）と同じ「認証未設定」の条件にそろえる（5 章、7.3 Q7）。値は空文字だけで、秘密値は書かない。
+- すべての Worker をインライン設定で渡し、`createTestHarness` の `root` を `tests/integration/support` にする。Wrangler はインライン設定の基準を `{root}/wrangler.jsonc` とみなし、`.dev.vars`／`.env` をその基準ディレクトリから読む（Wrangler 4.158.0 の `getVarsForDev` と `normalizeInlineWorkerConfig` で確認）。そのため、開発者がリポジトリのルートに置く `.dev.vars`／`.env` はテストに読み込まれない。キーを列挙して上書きする方式（前版の案）はやめる。
+  - 念のため、`tests/integration/support` に `.dev.vars*`・`.env*` があれば globalSetup で失敗させる。`vitest.config.ts` の `test.env` で `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false` も設定し、`.env` の読み込みを止める。
+- `ADMIN_PASSWORD` は現行どおり `vars` で渡す。`auth` の `AUTH_SECRET`・Turnstile のテスト値・`salt`・`ENVIRONMENT` 等は、廃止する `wrangler.auth.jsonc` の値（固定の公開テスト値）をそのまま `vars` で渡す。
+- `remote` の拒否：インライン設定のバインディング（`durable_objects.bindings`・`r2_buckets`・`kv_namespaces`・`services` 等）に `remote: true` があれば起動前に例外にする。
+
+```js
+// tests/integration/support/deny-outbound.js（vitest.config.ts の setupFiles）
+//
+// ハーネスは Worker の外向き fetch を Node の globalThis.fetch に渡す（outboundService。
+// Wrangler 4.158.0 の実装で確認）。ここで包むと、全 Worker の外向き通信が一か所を通る
+const loopback = new Set(['127.0.0.1', 'localhost', '[::1]']);
+export const deniedRequests = [];   // 拒否した URL（検証用）
+const original = globalThis.fetch;
+globalThis.fetch = (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : String(input));
+  if (!loopback.has(url.hostname)) {
+    deniedRequests.push(url.href);
+    return Promise.reject(new Error(`外部への通信は禁止されています: ${url.origin}`));
+  }
+  return original(input, init);
+};
+```
+
+- `deniedRequests` は、テストファイルが同じモジュールを import して読む。setupFiles とテストが同じモジュールのインスタンスを共有することは、実装の最初の区切りで確かめる。
+- テストから Worker への通信（`127.0.0.1`）はループバックなので通る。`auth-worker.mjs` の Worker 内の差し替え（Turnstile・想定外 fetch の拒否）は現行どおり残す（その手前で止まる）。
+- 遮断の検証：`outbound-probe-worker.mjs`（バインディングなし。`https://example.com/` を fetch して、失敗したかとエラー文を JSON で返す）を `outbound.test.js` で起動し、失敗したこと、`deniedRequests` にその URL があることを確かめる。
 
 ```ts
 // vitest.config.ts
@@ -148,6 +190,8 @@ export default defineConfig({
   test: {
     include: ['tests/integration/**/*.test.js'],
     globalSetup: ['tests/integration/support/global-setup.js'],
+    setupFiles: ['tests/integration/support/deny-outbound.js'],
+    env: { CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false' },
     environment: 'node',
     testTimeout: 120_000,
     hookTimeout: 180_000,
@@ -164,7 +208,7 @@ package.json のスクリプト（名称は 7.3 Q2）：
 ```jsonc
 {
   "pretest": "sbt bbs/Test/fastLinkJS bbsClient/fastLinkJS generatedAppCheck",  // 変更なし
-  "test": "npm run test:node && npm run test:integration:run",
+  "test": "npm run test:node && npm run test:integration",
   "test:node": "node --test tests/*.test.js",
   "test:integration": "npm run v6:build && npm run test:integration:run",
   "test:integration:run": "vitest run"
@@ -173,16 +217,24 @@ package.json のスクリプト（名称は 7.3 Q2）：
 
 - `test:integration`：生成とビルドをしてから統合テストを実行する（#25「必要な生成・ビルドを行ってから Vitest を実行」）。ビルドが失敗すれば `&&` で止まり、失敗で終わる。
 - `test:integration:run`：ビルドせずに実行する。CI のようにビルド済みのときに使う。`dist/` が無ければ globalSetup が失敗させる。古い `dist/` が残っていればそれを対象に実行する（5 章「古いビルド成果物」）。
-- `npm test` は `test:node` が失敗すると統合テストを実行しない（`&&`）。非 0 で終わるので成功扱いにはならない。CI は 2 段に分けるので両方の結果が出る。
+- `npm test`：Node のテストの後に、ビルド込みの `test:integration` を実行する。手元の `npm test` が古い `dist/` で成功することはない（前版は `test:integration:run` を呼んでいたため、古い成果物でも成功し得た）。その分、`npm test` はビルドの時間だけ長くなる（7.3 Q2）。`test:node` が失敗すると統合テストは実行しない（`&&`）が、非 0 で終わるので成功扱いにはならない。
+- ビルドの責任：手元は `test:integration`（または `npm test`）がビルドする。CI は既存の `v6:build` の段がビルドし、統合テストの段は `test:integration:run` で同じ成果物を使う（二重にビルドしない）。
 
-CI（`.github/workflows/ci.yml`）：既存の `npm run test --ignore-scripts` を次の 2 段に分ける（ログの見分けのため。実行範囲は同じ）。
+CI（`.github/workflows/ci.yml`）：既存の `npm run test --ignore-scripts` を次の 2 段に分ける。統合テストの段は、ビルドが成功していれば前の段（型検査・pretest・Node のテスト）の失敗にかかわらず実行し、両方の結果を出す。
 
 ```yaml
+      - name: npm run v6:build
+        id: build                       # 既存の段に id を付ける
+        run: npm run v6:build
+      # （v6:typecheck・pretest は現行どおり）
       - name: npm run test:node
         run: npm run test:node
       - name: npm run test:integration:run（workerd 統合テスト）
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run test:integration:run
 ```
+
+- 統合テストは `pretest`（Scala.js のテスト用リンクと generatedAppCheck）の成果物を使わないので、`pretest` の失敗時にも実行してよい。ジョブ全体は、どれかの段が失敗すれば失敗になる。
 
 3.4 関数の組み合わせ
 
@@ -191,10 +243,10 @@ CI（`.github/workflows/ci.yml`）：既存の `npm run test --ignore-scripts` �
 ```js
 import { describe, test } from 'vitest';
 import assert from 'node:assert/strict';
-import { productionWorker, useWorker } from './support/harness.js';
+import { useWorker } from './support/harness.js';
 
 describe('Wrangler: BBS_FR_LEVEL の無い板は規制モードで、Samba24 が返信を拒否する', () => {
-  const worker = useWorker(productionWorker({ secrets: { ADMIN_PASSWORD: 'local-integration-password' } }));
+  const worker = useWorker({ kind: 'production', vars: { ADMIN_PASSWORD: 'local-integration-password' } });
 
   test('連続した返信を拒否し、dat に残さない', async () => {
     const { origin } = worker();
@@ -208,26 +260,31 @@ describe('Wrangler: BBS_FR_LEVEL の無い板は規制モードで、Samba24 が
 ```js
 export function useWorker(spec) {
   let server;
+  let starting;
   let started;
   beforeAll(async () => {
-    server = createTestHarness({
-      root: repositoryRoot,
-      workers: [{ configPath: spec.configPath, vars: spec.vars, secrets: spec.secrets }],
-    });
     try {
-      const { url } = await server.listen();
+      // 設定の組み立て（remote の拒否を含む）と createTestHarness の同期例外もここで受ける
+      server = createTestHarness({ root: supportDirectory, workers: [toWorkerInput(spec)] });
+      starting = server.listen();
+      const { url } = await starting;
       started = { origin: url.origin, server };
     } catch (error) {
-      // beforeAll の失敗では afterEach が動かないので、ここで診断を出す
-      server.debug();
+      // beforeAll の失敗では afterEach が動かないので、ここで診断を出す。診断の失敗で元のエラーを隠さない
+      try { server?.debug(); } catch { /* 元のエラーを優先する */ }
       throw error;
     }
   });
   afterEach(context => {
     if (context.task.result?.state === 'fail') started?.server.debug();
   });
-  // 起動に失敗した場合も含めて資源を解放する
-  afterAll(async () => { await server?.close(); });
+  // 起動の失敗・timeout の場合も含めて資源を解放する
+  afterAll(async () => {
+    // timeout で beforeAll が打ち切られても listen() は動き続ける。起動途中のセッションは
+    // ハーネスが失敗時に自分で片付けるので、決着を待ってから close() する
+    await starting?.catch(() => {});
+    await server?.close();
+  });
   return () => {
     if (!started) throw new Error('Worker が起動していません（beforeAll の失敗を確認）');
     return started;
@@ -246,6 +303,7 @@ export default function setup() {
 }
 ```
 
+- globalSetup は、`tests/integration/support` に `.dev.vars*`・`.env*` があるときも失敗させる（3.3）。
 - `storage-atomicity` は `dist/` を使わないが、globalSetup は全体に掛かる。統合テストは常にビルド後に実行する前提とし、分岐は作らない（7.2 D6）。
 
 3.5 業務ルール（各テストの置き換え方）
@@ -253,8 +311,8 @@ export default function setup() {
 | ファイル | 現状 | Vitest での形 | 状態の扱い |
 | --- | --- | --- | --- |
 | `admin` | 1 関数の一連のシナリオ（管理画面で板設定 → 投稿 → 移動等） | `describe` 1 つ、`test` 1 つ | 一連のシナリオ（前の手順の結果を使う） |
-| `auth` | `t.test` 10 件 | `describe` 1 つ、`test` 10 件 | 一連のシナリオ。後のテストは前のテストが作ったアカウント（`aaaaaaaaaaaaaaaa` 等）を使う。`describe` の説明に明記する |
-| `monazilla-routing` | `t.test` 7 件 | `describe` 1 つ、`test` 7 件 | 「データが無いとき」を前提にするテストが先、`bbs.cgi` の POST（データを作る）が最後。順序依存を `describe` の説明に明記する |
+| `auth` | `t.test` 10 件 | `describe` 1 つ。前のテストが作ったデータを使うものは 1 つの `test` にまとめ、残りは独立した `test` | 2 件目（アカウント `aaaaaaaaaaaaaaaa` の作成）と 3 件目（同じアカウントの専ブラキー）は 1 つのシナリオ `test` にする。他の 8 件は自分でデータを作っており独立と見込むが、実装時に 1 件ずつ単独実行して確かめ、依存が見つかればシナリオにまとめる（7.1） |
+| `monazilla-routing` | `t.test` 7 件 | 読み取りだけの 6 件の `describe` と、`bbs.cgi` の POST 1 件の `describe` に分け、それぞれ Worker を起動する | 6 件は「データが無いとき」を前提にし、どれも書き込まないので、単独でも順不同でも成り立つ。データを作る POST は別の Worker にして、前提を壊さない |
 | `post-rate` | 1 関数 | `describe` 1 つ、`test` 1 つ | 一連のシナリオ |
 | `rpc` | 1 関数 | `describe` 1 つ、`test` 1 つ | 一連のシナリオ |
 | `storage-atomicity` | 1 関数（同じ DO を 2 回実行） | `describe` 1 つ、`test` 1 つ | 一連のシナリオ（2 回目は「既存の表・キャッシュがあっても同じ」の検証） |
@@ -262,10 +320,14 @@ export default function setup() {
 - 置き換えの対応：
   - `test(name, {timeout, skip}, async t => …)` → `describe(name, …)` ＋ `useWorker`。`timeout` は `vitest.config.ts` の `testTimeout`、`skip` は削除（globalSetup で失敗）。
   - `t.after(() => worker.stop())` → `useWorker` の `afterAll`。
-  - `await t.test(name, fn)` → `test(name, fn)`。Vitest は同じファイル内のテストを宣言順に 1 つずつ実行する（`test.concurrent`・`sequence.shuffle` は使わない）。
-  - `unstable_dev(...)` の `worker.address`・`worker.port` → `worker().origin`。ハーネスは `127.0.0.1` のランダムなポートで待ち受ける（Wrangler 4.158.0 の実装で確認）。`auth` だけは現行が `http://localhost:{port}` を使っている（Cookie の `__Host-` とホスト名の検証のため）ので、同じポートでホスト名を `localhost` に置き換えた origin を使う（7.3 Q4）。
-  - 現行の `auth` は `origin` を閉じ込めたヘルパー（`rpc`・`post`・`session` 等）を外側の関数で作っている。Vitest では `describe` の本体が Worker の起動前（収集時）に動くため、ヘルパーは呼ばれた時点で `worker().origin` を読む形にする。`now`（テスト開始時刻の秒）は現行どおり全テストで共有する 1 つの値とし、`beforeAll` で起動後に決める。
-- 一連のシナリオで前のテストが失敗すると、後のテストも連鎖して失敗する。これは現行の `node:test` と同じで、診断は最初の失敗を見る。分割して独立させることは本 Issue では行わない（#97・#102 で扱う。7.2 D4）。
+  - `await t.test(name, fn)` → `test(name, fn)`。Vitest は同じファイル内のテストを宣言順に 1 つずつ実行する（`test.concurrent`・`sequence.shuffle` は使わない）。ただし `-t` での絞り込みで前のテストが飛ばされても成り立つように、前のテストが作ったデータを使う手順は 1 つの `test` にまとめる（上の表）。シナリオ内の手順は、現行の `t.test` の名前をコメントにして区切る。
+  - 意図的な競合試験（`Promise.all`）と既存のアサーションはそのまま残す。
+  - 接続先とリクエスト上のホスト名を分けて扱う（7.3 Q4）。
+    - `auth` 以外：`unstable_dev(...)` の `worker.address`・`worker.port` → `worker().origin`（接続先もリクエスト上のホストも `127.0.0.1:{port}`）。ハーネスは `127.0.0.1` のランダムなポートで待ち受ける（Wrangler 4.158.0 の実装で確認）。Node の `fetch` でそこへ接続する。
+    - `auth`：現行は `http://localhost:{port}` に接続し、`Origin` ヘッダーにも同じ値を入れている。ハーネスでは、接続は `worker().server.fetch()` に任せ（ハーネスの内部経路で Worker に届き、名前解決をしない）、URL には絶対 URL `http://localhost:{port}{path}` を渡す。これで Worker が見る URL・Host は現行と同じ `localhost:{port}` になり、`localhost` が `::1` に解決される環境でも接続先が変わらない。テストの `Origin` ヘッダーの値も `http://localhost:{port}` のまま。Cookie は現行どおりテストが `set-cookie` を読んで `cookie` ヘッダーに手で入れており、Cookie の保存（ブラウザーの Cookie 管理）には依存しない。
+    - `server.fetch()` が `redirect: 'manual'` と `set-cookie` の取得で Node の `fetch` と同じに振る舞うかは、実装の最初の段階で確かめる（7.4）。違う場合は実装を止め、7.3 に追記する。
+  - 現行の `auth` は `origin` を閉じ込めたヘルパー（`rpc`・`post`・`session` 等）を外側の関数で作っている。Vitest では `describe` の本体が Worker の起動前（収集時）に動くため、ヘルパーは呼ばれた時点で `worker()` を読む形にする。`now`（テスト開始時刻の秒）は現行どおり全テストで共有する 1 つの値とし、`beforeAll` で起動後に決める。
+- 1 つの `test` にまとめたシナリオは、途中で失敗するとそこで止まる。シナリオの分割・独立化（データ投入の共通化を含む）は本 Issue では行わない（#97・#102 で扱う。7.2 D4）。
 
 # 4. UI・画面項目
 
@@ -339,25 +401,35 @@ export default function setup() {
 - データ・システム状態への影響：古い成果物での成功を、変更後の成功と取り違えるおそれ
 - 復旧方法（予防）：手元では `npm run test:integration`（ビルド込み）を使うよう `docs/development.md` に書く。CI は毎回 `v6:build` の後に実行するので影響しない
 
-［開発者の `.dev.vars` が混ざる］
+［開発者の `.dev.vars`／`.env` が混ざる］
 
-- 発生箇所：ハーネスの設定読み込み（Wrangler は設定ファイルと同じ場所の `.dev.vars` を全部読み込み、`secrets` は指定したキーだけを上書きする）
-- 発生条件：開発者の手元のルートに `.dev.vars`（git 管理外。認証や Turnstile の設定を含みうる）がある
-- エラー型・例外：なし（値が変わるだけ）
-- 処理継続・中断：—
-- 利用者への通知：—
-- データ・システム状態への影響：ルートの `wrangler.jsonc` を使う `admin`・`post-rate`・`monazilla-routing` で認証が有効になり、結果が CI と変わる。Turnstile の実キーがあれば外部へ実リクエストが出るおそれ（次の異常系）
-- 復旧方法（予防）：`productionWorker()` が認証・外部サービスの設定キーを `secrets` で空文字に上書きする（3.3）。テスト専用設定（`wrangler.auth.jsonc` 等）は `tests/integration/support/` に置くため、ルートの `.dev.vars` は読まれない。一覧に無いキーが将来増えた場合の取りこぼしは残るため、7.3 Q7 で方式を確認する。実装時に、認証設定を入れた `.dev.vars` がある状態でもテストが通ることを確認する（7.1）
+- 発生箇所：ハーネスの設定読み込み（Wrangler は設定の基準ディレクトリの `.dev.vars` を全部読み込み、無ければ `.env` を読む）
+- 発生条件：開発者が `npm run dev` 用にルートへ `.dev.vars`（git 管理外。認証や Turnstile の設定を含みうる）を置いている
+- エラー型・例外：基準ディレクトリ（`tests/integration/support`）に置かれていれば globalSetup が `Error` で失敗させる
+- 処理継続・中断：ルートのファイルは読まれないので続行。基準ディレクトリにあれば全テストを実行せずに中断
+- 利用者への通知：中断時はファイル名と「テスト用ディレクトリに置かない」旨のエラーメッセージ
+- データ・システム状態への影響：なし
+- 復旧方法（予防）：全 Worker をインライン設定にし、基準ディレクトリを `tests/integration/support` にする。`CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false` で `.env` も読まない（3.3）。実装時に、ルートに認証設定を入れた `.dev.vars`・`.env` を置いた状態でもテストが通ることを確認する（7.1）
 
 ［本番リソースへの接続・外部への実リクエスト］
 
-- 発生箇所：テスト専用 Worker、ハーネス
-- 発生条件：`remote: true` のバインディングや、外部 URL への fetch。ハーネスは Worker からの外部 fetch を Node の `fetch` でそのまま外へ出す
-- エラー型・例外：`auth-worker.mjs` は想定外の外部 fetch で `Error('unexpected external fetch …')` を投げる（現行どおり）。ルートの `wrangler.jsonc` を使うテストには同じ遮断が無い。現行のテストで外部 fetch が起きるのは認証（Turnstile 検証）だけで、前の異常系の対策で認証を未設定にそろえるため発生しない
-- 処理継続・中断：そのテストは失敗
-- 利用者への通知：エラーメッセージ
-- データ・システム状態への影響：なし（接続しないことを保証するための失敗）
-- 復旧方法：テスト専用 Worker で差し替える。リモートのバインディングは使わない（Wrangler 設定に `remote` を書かない）
+- 発生箇所：全 Worker（テスト専用 Worker と本番の `dist/index.js`）
+- 発生条件：Worker からループバック以外への fetch。`remote: true` のバインディング
+- エラー型・例外：外向き fetch は `deny-outbound.js` が `Error('外部への通信は禁止されています: …')` で拒否し、Worker 側には fetch の失敗として届く。`remote` は `toWorkerInput` が起動前に `Error` を投げる。`auth-worker.mjs` の Worker 内の差し替えは現行どおり先に効く
+- 処理継続・中断：外向き fetch を使った処理はその Worker の通常の失敗処理に進み、テストの期待と合わなければテストが失敗する。`remote` はそのファイルのテストを実行しない
+- 利用者への通知：エラーメッセージ。`deniedRequests` に拒否した URL が残る
+- データ・システム状態への影響：なし（外へ出ないことを保証するための失敗）
+- 復旧方法：必要な外部サービスはテスト専用 Worker で差し替える（現行の Turnstile・メールと同じ）
+
+［Worker の終了に失敗した］
+
+- 発生箇所：`useWorker` の `afterAll`（`server.close()`）
+- 発生条件：workerd・プロキシの停止の失敗
+- エラー型・例外：`close()` が投げる例外をそのまま伝える
+- 処理継続・中断：そのファイルは失敗になる。テスト本体の失敗が先にあれば、Vitest はそれも併せて報告する（終了の失敗で隠れない）
+- 利用者への通知：例外のメッセージ
+- データ・システム状態への影響：workerd のプロセスやポートが残るおそれ。Vitest の終了時にプロセスごと終わる
+- 復旧方法：原因を調べる。実装時に、起動の失敗・timeout・正常終了のそれぞれで workerd のプロセスが残らないことを確かめる（7.1）
 
 # 6. 非機能要件
 
@@ -374,6 +446,7 @@ export default function setup() {
 セキュリティ
 
 - テスト用の秘密値は固定の公開テスト値（現行の `local-integration-password` 等）だけを使う。本番の salt・`ADMIN_PASSWORD`・`AUTH_SECRET` 等をテスト・設定・ログに書かない。
+- 外向き通信の既定拒否・`.dev.vars` の切り離し・`remote` の拒否を全 Worker に共通で掛ける（1.1、3.3、5 章）。
 - テスト専用経路は `tests/` のテスト専用 Worker にだけ置き、本番ビルドに入れない。`dist/index.js` に `__test` 経路が無いことは既存の `worker-bundle.test.js` 等の範囲外のため、本 Issue では追加しない（現状どおり、本番コードには最初から存在しない）。
 
 保守性・拡張性
@@ -409,16 +482,23 @@ export default function setup() {
   - 移行前と移行後で、各ファイルのテスト件数（`t.test` → `test`）とアサーションが一致する（差分レビューで確認）。
 - 異常系
   - `dist/` を消して `npm run test:integration:run` を実行すると、テストを実行せずに非 0 で終了する。
+  - `outbound.test.js`：Worker からの `https://example.com/` への fetch が失敗し、`deniedRequests` に記録される。
+  - `remote: true` のバインディングを含む設定を `toWorkerInput` に渡すと、起動前に例外になる（ハーネスの単体の確認。`outbound.test.js` に同居させる）。
+  - 起動に失敗する設定（存在しない main）で、`beforeAll` が元のエラーで失敗し、`debug()` の出力が出て、workerd のプロセスが残らない（手元で確認し、戻す。Linux は `pgrep workerd`、Windows は `tasklist` で確認）。
+  - `hookTimeout` を一時的に短くして起動を timeout させても、workerd のプロセスが残らない（同上）。
+  - CI の統合テストの段の `if:` が、Node のテストや型検査が失敗しても（ビルドが成功していれば）実行する条件になっている（式をレビューで確認する。確認のためにわざと失敗させるコミットは作らない）。
   - `npm run test:integration` でビルドが失敗すると、Vitest を実行せずに非 0 で終了する（意図的にビルドを壊して手元で確認し、確認後に戻す）。
   - テストを 1 件意図的に失敗させると、Vitest が非 0 で終了し、`server.debug()` の出力が出る（手元で確認し、戻す）。
 - 境界値
-  - 認証設定（`AUTH_SECRET`・Turnstile の値。手元のダミー値）を入れた `.dev.vars` がある状態でも結果が変わらない。
+  - 認証設定（`AUTH_SECRET`・Turnstile の値。手元のダミー値）を入れた `.dev.vars`・`.env` をルートに置いた状態でも結果が変わらない。
+  - `tests/integration/support` に `.dev.vars` を置くと globalSetup が失敗する。
 - 業務ルール・不変条件
   - 既存の負のケース（Origin 拒否、設定欠落、外部検証失敗、Samba24 拒否、不正パラメータの 404 等）が残っている。
 - データ整合性・並行実行
   - `auth` の並行 `create`・並行予約・並行計数が、Vitest 上でも 1 件だけ成功する等の期待どおりになる。
   - `storage-atomicity` の結果が現行と同じ。
   - 3 回連続で `npm run test:integration:run` を実行し、すべて成功する。
+  - 各 `test` を `npx vitest run <file> -t <名前>` で 1 件ずつ単独実行しても成功する（順序依存が残っていない）。
 - 既存機能への影響
   - `npm run test:node`（Node/jsdom のテスト）が引き続き成功し、件数が変わらない。
   - `npm test` が Node のテストと統合テストの両方を実行する。
@@ -434,17 +514,19 @@ export default function setup() {
   - 採用案：Node 側の Vitest ＋ハーネスだけにする。
   - 代替案：Worker 内部で動く Vitest project を別に作る。
   - 理由：#25「必要性を確認した上で」。現行の統合テストで Worker 内部から見る必要があるもの（DO の RPC 直呼び、PBKDF2、ストレージの原子性）は、すでにテスト専用 Worker の HTTP 経路で検証しており、プラグインが無くても移行できる。依存を増やさない。必要になったときに別 Issue で導入する。
-- D3：テスト専用 Worker と設定は中身を変えずに `tests/integration/support/` へ移す
-  - 代替案：ハーネスの `getWorker().getEnv()`・`getDurableObjectStorage()` で DO を Node 側から直接呼び、テスト専用 Worker をなくす。
-  - 理由：移行の差分を小さくし、検証内容の同一性をレビューしやすくする。`getEnv()` 経由の RPC は引数・戻り値の直列化経路が現行と異なり、検証の意味が変わるおそれがある。
+- D3：本番の `dist/index.js` を使う Worker の設定は `wrangler.jsonc` から作るインライン設定にし、`wrangler.auth.jsonc`・`wrangler.rpc.jsonc` を廃止する。テスト専用 Worker の中身（import のパス以外）は変えない
+  - 採用案：`experimental_readRawConfig` で `wrangler.jsonc` を読み、`main`・`assets.directory`・`vars` だけを差し替える。
+  - 代替案 1：テスト用の設定ファイルを残し、DO のクラス・binding・migration・`compatibility_date` が `wrangler.jsonc` と一致することを別のテストで確かめる。
+  - 代替案 2：ハーネスの `getWorker().getEnv()`・`getDurableObjectStorage()` で DO を Node 側から直接呼び、テスト専用 Worker をなくす。
+  - 理由：#25「本番と整合する DO クラス・migration・binding・compatibility_date を使用する」を構造で保証でき、`.dev.vars` を読む基準ディレクトリもテスト専用にできる（3.3）。`auth`・`rpc` は現行より binding が増える（本番と同じになる）が、テストが使う binding は変わらない。代替案 2 は RPC の直列化経路が現行と異なり、検証の意味が変わるおそれがある。`experimental_` の API に頼る点は 7.3 Q8。
 - D4：アサーションは `node:assert/strict` のまま、`expect` に書き換えない。一連のシナリオの分割もしない
   - 理由：#25「既存アサーションと負のケースを維持」。構文だけを置き換え、意味の変更を差分に混ぜない。テストの分割・独立化は #97・#102 で扱う。Vitest は `node:assert` の例外もテスト失敗として扱う。
 - D5：テストファイルとハーネスは JavaScript のまま（`vitest.config.ts` だけ TypeScript）
   - 理由：既存の `tests/` はすべて `.js`/`.mjs`。TypeScript 化は本 Issue の範囲外。設定ファイルは Vitest の型（`defineConfig`）で検査できるよう TS にし、`v6:typecheck` の対象にする。
 - D6：dist の有無の確認は globalSetup で一括して行い、`storage-atomicity` も含めて失敗させる
   - 理由：「統合テスト未実行が成功として扱われない」を単純に保証する。統合テストはビルド後に実行するものとし、ファイルごとの条件分岐を作らない。
-- D7：`npm test` から統合テストを外さず、`test:node` と `test:integration:run` の合成にする
-  - 理由：#25「既存 `npm test` の実行範囲を整理し、テストが意図せず除外されないようにする」。AGENTS.md の「`npm test` は Node のテストと workerd 統合テストを実行する」という説明とも合う。
+- D7：`npm test` から統合テストを外さず、`test:node` とビルド込みの `test:integration` の合成にする。CI はビルド済みの成果物で `test:integration:run` を実行し、ビルドが成功していれば Node のテストの結果にかかわらず実行する
+  - 理由：#25「既存 `npm test` の実行範囲を整理し、テストが意図せず除外されないようにする」「生成・ビルドの失敗や統合テスト未実行が成功として扱われない」。手元の `npm test` が古い `dist/` で成功しないようにし、CI では二重ビルドを避けつつ両方の結果を出す。
 - D8：`vitest` は `5.1.2` を固定で追加する
   - 理由：最新の安定版で、公開から 1 週間以上経ち、Vite 8 と Node 22.12 以上に対応する。`package.json` は主要なビルド依存を固定版で書いているため合わせる。実装時点で新しい patch 版があれば、その時点の最新の patch に合わせてよい（PR に記録する）。
 
@@ -458,15 +540,15 @@ export default function setup() {
   - 質問：#25 は `npm run test:integration` を「名称案」としている。
   - 選択肢：A. `test:integration`（ビルド込み）＋`test:integration:run`（ビルドなし）＋`test:node`／B. `test:integration` をビルドなしにし、ビルド込みは `test:integration:build`。
   - 推奨案：A。#25 の「`test:integration` で必要な生成・ビルドを行ってから実行」に合わせる。
+  - 付随：`npm test` はビルド込みの `test:integration` を呼ぶため、手元ではビルドの時間だけ長くなる（3.3、D7）。ビルドを省きたいときは `test:node` と `test:integration:run` を個別に使う。
 - Q3：Node/jsdom のテスト（SSR・hydration・generated-app・bundle）も Vitest に移すか
   - 質問：#25 は「統合テストの移行と分離して判断」としている。
   - 選択肢：A. 本 Issue では移さず、必要なら別 Issue／B. 同時に移す。
   - 推奨案：A。差分を小さくし、統合テストの移行の検証に集中するため。移す場合は Vitest の projects で統合テストと分ける。
-- Q4：`auth` テストの origin のホスト名
-  - 質問：現行は `http://localhost:{port}` で接続している（他は `worker.address`）。ハーネスの `listen()` が返す URL のホスト名によっては、Cookie（`__Host-`）や Origin 検証の結果が変わる可能性がある。
-  - 選択肢：A. ハーネスの URL のホスト名を `localhost` に置き換えて使う／B. ハーネスの URL をそのまま使い、必要ならテストの期待値を見直す。
-  - 補足：ハーネスは `127.0.0.1` で待ち受けることを Wrangler 4.158.0 の実装で確認した。`localhost` が IPv6（`::1`）を先に引く環境（Windows 等）で `127.0.0.1` だけの待ち受けに届くかは実装時に確認する。届かない場合は、ハーネスの `server.fetch()` に `http://localhost:{port}/…` の絶対 URL を渡し、Worker が見るホスト名を `localhost` にする方法を使う。
-  - 推奨案：A。テストの意味を変えないため。期待値の見直しが必要になった場合は実装を止めて確認する。
+- Q4：`auth` テストの接続先とホスト名
+  - 質問：現行は `http://localhost:{port}` に接続している（他は `worker.address`）。ハーネスは `127.0.0.1` だけで待ち受けるため、`localhost` が `::1` に解決される環境（Windows 等）では Node の `fetch` で届かないおそれがある。
+  - 選択肢：A. `server.fetch()` に絶対 URL `http://localhost:{port}{path}` を渡す（接続はハーネスの内部経路、Worker が見るホストは `localhost`）／B. Node の `fetch` で `127.0.0.1` に接続し、`Origin` 等の期待値を `127.0.0.1` に見直す。
+  - 推奨案：A。Worker が見る URL・Host・`Origin` の値が現行と同じで、名前解決にも依存しない（3.5）。`redirect: 'manual'` と `set-cookie` の扱いが Node の `fetch` と同じかを最初に確かめ、Ubuntu・Windows の CI で `auth` が通ることを確認する。同じでなければ実装を止めて確認する（B は期待値の変更になるため）。
 - Q5：ファイル単位の並列実行
   - 質問：workerd を最大でファイル数（6）同時に起動する。Windows CI で資源が足りず不安定になる可能性がある。
   - 選択肢：A. 既定の並列（現行の `node --test` と同等）／B. `fileParallelism: false` で直列（所要時間は増える）。
@@ -474,19 +556,26 @@ export default function setup() {
 - Q6：`vitest` の依存追加の承認
   - 質問：3ch の規約上、依存の追加は設計書の承認が必要。
   - 推奨案：`vitest@5.1.2`（devDependency。D8）の追加を本設計の承認に含める。`@cloudflare/vitest-plugin` は追加しない（D2）。
-- Q7：開発者の `.dev.vars` からの切り離し方
-  - 質問：ルートの `wrangler.jsonc` を使うテストに `.dev.vars` が読まれる（5 章）。どう切り離すか。
-  - 選択肢：A. 認証・外部サービスの設定キーを `secrets` で空文字に上書きする（3.3）／B. ルートに `.dev.vars` か `.env` があれば globalSetup で失敗させ、退避を促す／C. `wrangler.jsonc` を読み込んで `WorkerInput.config`（インライン設定）で渡し、設定ファイルの場所に依存しない形にする（`.dev.vars` が読まれないかは要検証）。
-  - 推奨案：A。`npm run dev` に `.dev.vars` を使う開発者の手間を増やさず、CI と同じ条件にできる。キーの一覧は `docs/auth-integration.md` と合わせて保守する。キーの取りこぼしが問題になる場合は C を検証する。
+- Q7：開発者の `.dev.vars` からの切り離しと外向き通信の遮断
+  - 質問：前版はキーを列挙して空文字で上書きしていたが、未列挙のキーや新しい fetch 経路を防げない（Codex レビュー 1）。
+  - 選択肢：A. 全 Worker をインライン設定にして基準ディレクトリを `tests/integration/support` にし、`.env` の読み込みも止める。外向き通信は Node 側の `globalThis.fetch` で既定拒否する（3.3）／B. ルートに `.dev.vars`・`.env` があれば globalSetup で失敗させる（開発者が `npm run dev` 用のファイルを退避する手間がある）／C. キーを列挙して上書きする（前版）。
+  - 推奨案：A。列挙に頼らずに切り離せ、開発者の手間も増えない。外向き通信の遮断は一か所で全 Worker に掛かる。
+- Q8：`experimental_readRawConfig`（Wrangler の実験的 API）に頼ってよいか
+  - 質問：`wrangler.jsonc` をインライン設定の元にするため、Wrangler が `experimental_` として公開している関数を使う。将来の Wrangler の更新で名前や挙動が変わるおそれがある。
+  - 選択肢：A. 使う（変わった場合は Wrangler の更新時にテストが起動しないので気付ける）／B. JSONC を自前で読み込む（コメント付き JSON の解析を書くことになる）／C. テスト用の設定ファイルを残し、`wrangler.jsonc` との一致を別のテストで確かめる（D3 代替案 1）。
+  - 推奨案：A。Wrangler 自身の解釈で読めるため、自前の解析や設定の二重管理を避けられる。
 
 7.4 特記事項
 
-- `createTestHarness()` の実在と API（`listen`・`fetch`・`getWorker`・`reset`・`close`・`debug`、`WorkerInput` の `configPath`・`vars`・`secrets`）は `wrangler@4.158.0` の型定義で確認した。Static Assets（`wrangler.jsonc` の `assets`）と DO の migration がハーネスでも `unstable_dev` と同じに動くかは未検証で、実装の最初の段階で `admin` テスト 1 本を移して確かめる。動かない場合は実装を止め、7.3 に追記する。
-- 実装の区切り（予定）：
-  1. `vitest` 追加、`vitest.config.ts`、`global-setup.js`、`harness.js`、`storage-atomicity` と `rpc` の移行（dist の有無・テスト専用 Worker の動作を確認）
-  2. `admin`・`post-rate`・`monazilla-routing` の移行（`wrangler.jsonc` と Static Assets）
-  3. `auth` の移行（Cookie・Origin・並行試験）
-  4. npm スクリプト・CI・AGENTS.md §6・`docs/development.md` の更新、旧ファイルの削除
+- `createTestHarness()` の実在と API（`listen`・`fetch`・`getWorker`・`reset`・`close`・`debug`、`WorkerInput` の `configPath`・`config`・`vars`・`secrets`）は `wrangler@4.158.0` の型定義と実装で確認した。実装で確認したこと：待ち受けは `127.0.0.1` のランダムなポート、外向き fetch は Node の `globalThis.fetch` に渡る、インライン設定の `.dev.vars` は `root` から読む、起動途中の失敗ではセッションを自分で片付ける。
+- 実装の区切り（予定）。最初の区切りで、起動条件にかかわる次の点をまとめて確かめる。どれかが成り立たなければ実装を止め、7.3 に追記する。
+  1. 基盤と起動条件の確認：`vitest` 追加、`vitest.config.ts`、`global-setup.js`、`deny-outbound.js`、`harness.js`、`outbound.test.js`。続けて次を移して確かめる。
+     - `auth`（移設した `auth-worker.mjs` が `../../../dist/index.js` を import して起動する、`server.fetch()` の `redirect: 'manual'`・`set-cookie`・`localhost` のホスト）
+     - `admin`（`wrangler.jsonc` の Static Assets が HTTP で返る。`/` と `/static/client.js`）
+     - `rpc`（本番と同じ DO クラス・migration・binding・`compatibility_date` での RPC と保存）
+     - `storage-atomicity`（独立した設定）
+  2. `post-rate`・`monazilla-routing` の移行
+  3. npm スクリプト・CI・AGENTS.md §6・`docs/development.md` の更新、旧ファイル（`tests/*.integration.test.js`・`tests/support/`）の削除
 
 # 8. 詳細設計レビュー
 
@@ -523,3 +612,11 @@ export default function setup() {
   5. 中（§3.2〜§3.5・§7.3 Q4）：共通 getter の `origin` は `127.0.0.1` を返すが、§3.5 は `localhost` を使いつつ `worker().origin` を読むとしており、接続先と検証対象の Origin が区別されていない。`localhost` が `::1` に解決される環境向けの `server.fetch()` 案が、実際の HTTP 経路と同じ Host・Origin・Cookie の検証になるかも未確認。接続先とリクエスト上のホストをどこで決めるかを明記し、Ubuntu／Windows 双方で認証ケースを確認する。
   6. 中（§3.4・§5・§7.1）：`createTestHarness()` の呼び出しが `try` の外にあり、同期例外が診断処理を通らない。タイムアウト後に保留中の `listen()` や HTTP リクエストが止まる保証もない。起動途中の失敗・タイムアウト・終了処理の失敗を検証し、最初のエラーが診断処理に隠れず、プロセスやポートが残らないことを確認する。
   7. 低（§3.3・§3.4・§6・§8）：`ADMIN_PASSWORD` の渡し方が §3.3・§8（`vars`）と §3.4 の `post-rate` 例（`secrets`）で食い違う。コード例を `vars` にそろえ、起動時の上書き優先順位も確認する。
+- 2026-12-04 Codex CLI レビューへの対応（設計を修正）：
+  1. 外向き通信と `.dev.vars` → キー列挙の上書きをやめ、全 Worker をインライン設定（基準ディレクトリ `tests/integration/support`）にし、`.env` の読み込みも止めた。Node 側の `globalThis.fetch` でループバック以外を既定拒否し、`remote` 指定は起動前に拒否する。遮断を確かめる `outbound.test.js` を追加（1.1・3.1〜3.4・5 章・6 章・7.1・7.3 Q7）。Wrangler の実装で、外向き fetch が Node の `globalThis.fetch` を通ること、インライン設定の `.dev.vars` が `root` から読まれることを確認した。
+  2. ビルドの責任と CI の実行条件 → `npm test` はビルド込みの `test:integration` を呼ぶ。CI の統合テストの段は `if: !cancelled() && steps.build.outcome == 'success'` とし、Node のテストが失敗しても実行する（3.3・7.2 D7・7.3 Q2）。
+  3. 移設による相対パスと先行検証の順序 → import のパスの修正を 1.2 に明記。`wrangler.auth.jsonc`・`wrangler.rpc.jsonc` は廃止して `wrangler.jsonc` から作る（D3）。7.4 の最初の区切りで、`auth-worker` の起動・Static Assets の応答・本番と同じ DO 設定での RPC をまとめて確かめる順にそろえた。設定の元に実験的 API を使う点を 7.3 Q8 に追加。
+  4. 順序依存 → `auth` の 2・3 件目を 1 つのシナリオ `test` にまとめ、他は単独実行で独立を確かめる。`monazilla-routing` の POST は別の Worker の `describe` に分けた。単独実行の確認を 7.1 に追加（3.5）。
+  5. 接続先とホスト名 → `auth` は `server.fetch()` に `http://localhost:{port}` の絶対 URL を渡し、接続（ハーネス内部）と Worker が見るホストを分けた。Cookie はテストが手でヘッダーに入れており、保存に依存しないことを確認した（3.5・7.3 Q4）。
+  6. 起動・timeout・終了の失敗 → `createTestHarness` を `try` の中に入れ、診断の失敗で元のエラーを隠さないようにした。`afterAll` は起動途中の `listen()` の決着を待ってから `close()` する。終了の失敗を 5 章に追加し、プロセスが残らないことの確認を 7.1 に追加。
+  7. `ADMIN_PASSWORD` の渡し方 → 3.4 の例を `vars` にそろえた。
