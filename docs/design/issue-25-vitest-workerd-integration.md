@@ -24,8 +24,8 @@
   - 既存のアサーション・負のケース・RPC・競合・永続化の検証を減らさない。テストの意味を変える書き換えはしない（構文の置き換えに限る）。
   - 本番リソースに接続しない：`persist` は使わずメモリ上の一時ストレージ、外部サービス（Turnstile・メール）はテスト専用 Worker で差し替え、秘密値は固定のテスト値を明示的に渡す。さらに次の 3 つを全 Worker 共通の既定にする（5 章、7.3 Q7）。
     - 開発者の `.dev.vars`／`.env` を読み込まない（設定の基準ディレクトリをテスト専用にする）。
-    - Worker からの外向き通信は、ループバック（テスト自身の Worker）以外をすべて拒否する。
-    - `remote` 指定のバインディングを含む設定では起動しない。
+    - Worker からの外向き通信は、ループバック（`127.0.0.1`・`localhost`・`::1`。ポートは問わない）以外をすべて拒否する。ハーネスの内部通信を妨げないため、ポートでは絞らない。
+    - テストが使う種類（vars・KV・R2・Durable Objects・Static Assets）以外のバインディングや、`remote` 指定を含む設定では起動しない。
   - 初期データの投入は現行どおり各テストの中で HTTP（管理画面・bbs.cgi）とテスト専用 Worker の RPC で行い、共通の投入処理は作らない（現行のテストに共有すべき投入処理が無いため）。
   - テスト専用の経路（`/__test/*`）は `tests/` のテスト専用 Worker にだけ置き、本番ビルド（`dist/index.js`）に入れない（現状どおり）。
 - 制約事項
@@ -54,7 +54,7 @@
   - `dist/` が無いと統合テストが skip され、`node --test` は成功で終わる（#25「統合テスト未実行が成功として扱われない」に反する）。
   - `admin`・`post-rate` は `vars: {ADMIN_PASSWORD: ...}` を `unstable_dev` に渡している。ルートの `wrangler.jsonc` を使うテストは、開発者の `.dev.vars`（git 管理外。`docs/auth-integration.md` の認証設定等）も読み込むため、手元と CI で条件が変わりうる。
 - 再利用する処理
-  - テスト専用 Worker 3 本は配置を移して使う。`dist/index.js` を指す相対 import は 1 階層深くなるので直す（`../../dist/index.js` → `../../../dist/index.js`）。それ以外の中身は変えない（7.2 D3）。
+  - テスト専用 Worker 3 本は配置を移して使う。`dist/index.js` を指す相対 import は 1 階層深くなるので直す（`../../dist/index.js` → `../../../dist/index.js`）。`rpc-worker.mjs` は `Thread`・`Board` だけを再 export しているが、`wrangler.jsonc` から作る設定には `Account`・`AccountIndex`・`AuthRate` の binding と migration もあり、再 export が無いと workerd が起動しないため、この 3 つの再 export を足す（`auth-worker.mjs` と同じ形）。それ以外の中身は変えない（7.2 D3）。
   - 設定は `wrangler.auth.jsonc`・`wrangler.rpc.jsonc` を廃止し、`wrangler.jsonc` から作るインライン設定に置き換える（本番と同じ DO クラス・migration・binding・`compatibility_date` を使うため。7.2 D3）。`wrangler.storage-probe.jsonc` は本番と無関係な検証用なのでそのまま移す。
   - 各テストの HTTP 呼び出し・アサーション（`node:assert/strict`）はそのまま使う（7.2 D4）。
 - 変更・削除する処理
@@ -158,7 +158,9 @@ export function toWorkerInput(spec: WorkerSpec): { config: InlineConfig }
 - すべての Worker をインライン設定で渡し、`createTestHarness` の `root` を `tests/integration/support` にする。Wrangler はインライン設定の基準を `{root}/wrangler.jsonc` とみなし、`.dev.vars`／`.env` をその基準ディレクトリから読む（Wrangler 4.158.0 の `getVarsForDev` と `normalizeInlineWorkerConfig` で確認）。そのため、開発者がリポジトリのルートに置く `.dev.vars`／`.env` はテストに読み込まれない。キーを列挙して上書きする方式（前版の案）はやめる。
   - 念のため、`tests/integration/support` に `.dev.vars*`・`.env*` があれば globalSetup で失敗させる。`vitest.config.ts` の `test.env` で `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false` も設定し、`.env` の読み込みを止める。
 - `ADMIN_PASSWORD` は現行どおり `vars` で渡す。`auth` の `AUTH_SECRET`・Turnstile のテスト値・`salt`・`ENVIRONMENT` 等は、廃止する `wrangler.auth.jsonc` の値（固定の公開テスト値）をそのまま `vars` で渡す。
-- `remote` の拒否：インライン設定のバインディング（`durable_objects.bindings`・`r2_buckets`・`kv_namespaces`・`services` 等）に `remote: true` があれば起動前に例外にする。
+- バインディングの許可リスト：インライン設定のうち、テストが使う `vars`・`kv_namespaces`・`r2_buckets`・`durable_objects`・`assets`（と `migrations`）以外のバインディングの種類（`ai`・`vectorize`・`browser`・`services`・`dispatch_namespaces` 等。常にリモートに接続するものを含む）があるか、`remote: true` があれば起動前に例外にする。リモートに接続するとハーネスが開発者の Wrangler のログインを使うおそれがあるため、許可する種類を列挙する方式にする。
+- `toWorkerInput` は `experimental_readRawConfig({ config })` の戻り値の `rawConfig` を使い、`env`（環境ごとの設定）を除いてインライン設定にする（`InlineConfig` は `Omit<RawConfig, 'env'>`）。`main`・`assets.directory` は `root` 基準で解決されるため、絶対パスにする。
+- `vars` の `salt`・`IMGUR_CLIENT_ID` は、全 Worker で固定のテスト値に置き換える（`auth` は現行どおり `local-auth-integration-salt`）。本番の値をテストで使わないため。`admin`・`post-rate` 等で `salt` に依存する期待値があれば、実装を止めて確認する（期待値の変更になるため）。
 
 ```js
 // tests/integration/support/deny-outbound.js（vitest.config.ts の setupFiles）
@@ -275,15 +277,14 @@ export function useWorker(spec) {
       throw error;
     }
   });
-  afterEach(context => {
-    if (context.task.result?.state === 'fail') started?.server.debug();
+  beforeEach(context => {
+    context.onTestFailed(() => started?.server.debug());
   });
-  // 起動の失敗・timeout の場合も含めて資源を解放する
+  // 起動の失敗・timeout の場合も含めて資源を解放する。close() は起動途中なら決着を待ち、
+  // 起動が失敗したセッションはハーネスが自分で片付ける。起動が決着しないまま止まった場合に
+  // afterAll ごと止まらないよう、待ち時間に上限を付ける
   afterAll(async () => {
-    // timeout で beforeAll が打ち切られても listen() は動き続ける。起動途中のセッションは
-    // ハーネスが失敗時に自分で片付けるので、決着を待ってから close() する
-    await starting?.catch(() => {});
-    await server?.close();
+    await withDeadline(server?.close(), closeDeadlineMs, 'Worker の終了が時間内に終わりませんでした');
   });
   return () => {
     if (!started) throw new Error('Worker が起動していません（beforeAll の失敗を確認）');
@@ -311,7 +312,7 @@ export default function setup() {
 | ファイル | 現状 | Vitest での形 | 状態の扱い |
 | --- | --- | --- | --- |
 | `admin` | 1 関数の一連のシナリオ（管理画面で板設定 → 投稿 → 移動等） | `describe` 1 つ、`test` 1 つ | 一連のシナリオ（前の手順の結果を使う） |
-| `auth` | `t.test` 10 件 | `describe` 1 つ。前のテストが作ったデータを使うものは 1 つの `test` にまとめ、残りは独立した `test` | 2 件目（アカウント `aaaaaaaaaaaaaaaa` の作成）と 3 件目（同じアカウントの専ブラキー）は 1 つのシナリオ `test` にする。他の 8 件は自分でデータを作っており独立と見込むが、実装時に 1 件ずつ単独実行して確かめ、依存が見つかればシナリオにまとめる（7.1） |
+| `auth` | `t.test` 10 件 | `describe` 1 つ。前のテストが作ったデータを使うものは 1 つの `test` にまとめ、残りは独立した `test` | 2 件目（アカウント `aaaaaaaaaaaaaaaa` の作成）と 3 件目（同じアカウントの専ブラキー）を 1 つのシナリオ `test` にする。6〜10 件目も 1 つのシナリオ `test` にする（`auth-worker.mjs` の外部呼び出しの記録 `/__test/external-calls` は Worker の起動中ずっと積み上がり、7 件目は 6 件目の Turnstile 呼び出しを含めた件数を確かめているため。8〜10 件目もその後に動く前提）。1・4・5 件目は自分でデータを作っており独立と見込む。実装時に 1 件ずつ単独実行して確かめ、依存が見つかればシナリオにまとめる（7.1） |
 | `monazilla-routing` | `t.test` 7 件 | 読み取りだけの 6 件の `describe` と、`bbs.cgi` の POST 1 件の `describe` に分け、それぞれ Worker を起動する | 6 件は「データが無いとき」を前提にし、どれも書き込まないので、単独でも順不同でも成り立つ。データを作る POST は別の Worker にして、前提を壊さない |
 | `post-rate` | 1 関数 | `describe` 1 つ、`test` 1 つ | 一連のシナリオ |
 | `rpc` | 1 関数 | `describe` 1 つ、`test` 1 つ | 一連のシナリオ |
@@ -421,6 +422,16 @@ export default function setup() {
 - データ・システム状態への影響：なし（外へ出ないことを保証するための失敗）
 - 復旧方法：必要な外部サービスはテスト専用 Worker で差し替える（現行の Turnstile・メールと同じ）
 
+［起動が決着しないまま止まった］
+
+- 発生箇所：`useWorker`（`server.listen()`・`server.close()`）
+- 発生条件：workerd やプロキシの起動が成功も失敗もしないまま止まる
+- エラー型・例外：`beforeAll` は `hookTimeout` で失敗する。`afterAll` の `close()` も起動の決着を待つため、上限（`closeDeadlineMs`。`hookTimeout` より短くする）で打ち切って `Error` にする
+- 処理継続・中断：そのファイルは失敗。他のファイルは続行
+- 利用者への通知：timeout のメッセージと `debug()` の出力
+- データ・システム状態への影響：止まった workerd は、そのテストファイルのプロセス（Vitest のワーカー）が終わるまで残る。これは本設計の限界として受け入れる
+- 復旧方法：`debug()` の出力から原因を調べる
+
 ［Worker の終了に失敗した］
 
 - 発生箇所：`useWorker` の `afterAll`（`server.close()`）
@@ -446,7 +457,7 @@ export default function setup() {
 セキュリティ
 
 - テスト用の秘密値は固定の公開テスト値（現行の `local-integration-password` 等）だけを使う。本番の salt・`ADMIN_PASSWORD`・`AUTH_SECRET` 等をテスト・設定・ログに書かない。
-- 外向き通信の既定拒否・`.dev.vars` の切り離し・`remote` の拒否を全 Worker に共通で掛ける（1.1、3.3、5 章）。
+- 外向き通信の既定拒否・`.dev.vars` の切り離し・バインディングの許可リスト（リモート接続の拒否）を全 Worker に共通で掛ける。`salt` 等の本番の設定値はテスト値に置き換える（1.1、3.3、5 章）。
 - テスト専用経路は `tests/` のテスト専用 Worker にだけ置き、本番ビルドに入れない。`dist/index.js` に `__test` 経路が無いことは既存の `worker-bundle.test.js` 等の範囲外のため、本 Issue では追加しない（現状どおり、本番コードには最初から存在しない）。
 
 保守性・拡張性
@@ -483,7 +494,7 @@ export default function setup() {
 - 異常系
   - `dist/` を消して `npm run test:integration:run` を実行すると、テストを実行せずに非 0 で終了する。
   - `outbound.test.js`：Worker からの `https://example.com/` への fetch が失敗し、`deniedRequests` に記録される。
-  - `remote: true` のバインディングを含む設定を `toWorkerInput` に渡すと、起動前に例外になる（ハーネスの単体の確認。`outbound.test.js` に同居させる）。
+  - `remote: true` のバインディングや、許可していない種類（例：`ai`）のバインディングを含む設定を `toWorkerInput` に渡すと、起動前に例外になる（ハーネスの単体の確認。`outbound.test.js` に同居させる）。
   - 起動に失敗する設定（存在しない main）で、`beforeAll` が元のエラーで失敗し、`debug()` の出力が出て、workerd のプロセスが残らない（手元で確認し、戻す。Linux は `pgrep workerd`、Windows は `tasklist` で確認）。
   - `hookTimeout` を一時的に短くして起動を timeout させても、workerd のプロセスが残らない（同上）。
   - CI の統合テストの段の `if:` が、Node のテストや型検査が失敗しても（ビルドが成功していれば）実行する条件になっている（式をレビューで確認する。確認のためにわざと失敗させるコミットは作らない）。
@@ -620,3 +631,12 @@ export default function setup() {
   5. 接続先とホスト名 → `auth` は `server.fetch()` に `http://localhost:{port}` の絶対 URL を渡し、接続（ハーネス内部）と Worker が見るホストを分けた。Cookie はテストが手でヘッダーに入れており、保存に依存しないことを確認した（3.5・7.3 Q4）。
   6. 起動・timeout・終了の失敗 → `createTestHarness` を `try` の中に入れ、診断の失敗で元のエラーを隠さないようにした。`afterAll` は起動途中の `listen()` の決着を待ってから `close()` する。終了の失敗を 5 章に追加し、プロセスが残らないことの確認を 7.1 に追加。
   7. `ADMIN_PASSWORD` の渡し方 → 3.4 の例を `vars` にそろえた。
+- 2026-12-04 修正後の AI レビュー（サブエージェント）の指摘と対応：
+  1. 必須：`rpc-worker.mjs` は `Thread`・`Board` しか再 export しておらず、`wrangler.jsonc` から作る設定では起動しない → `Account`・`AccountIndex`・`AuthRate` の再 export を足すことを 1.2 に明記。
+  2. 推奨：`remote: true` の確認だけでは、常にリモートに接続する種類（`ai` 等）を防げない → 許可する種類を列挙する方式に変更（1.1・3.3・6 章・7.1）。
+  3. 必須：`auth` の 7 件目は、6 件目の Turnstile 呼び出しを含めて外部呼び出しの記録の件数を数えている → 6〜10 件目を 1 つのシナリオ `test` にまとめた（3.5）。
+  4. 推奨：起動が決着しないまま止まると `close()` も止まる → `close()` の待ち時間に上限を付け、残った workerd がワーカーの終了まで残ることを限界として 5 章に記載。`starting?.catch()` は `close()` が同じことをするので削除した。
+  5. 推奨：外向き通信の許可は、どのポートでもループバックなら通す → ハーネスの内部通信を妨げないためにポートでは絞らないとし、1.1 の記述をコードに合わせた。
+  6. 軽微：`experimental_readRawConfig` の戻り値は `{ rawConfig, … }` → `rawConfig` から `env` を除いて使うことを 3.3 に記載。
+  7. 軽微：`afterEach` で結果を読むより `onTestFailed` が確実 → 3.4 を `onTestFailed` に変更。
+  8. 軽微：`wrangler.jsonc` の `salt`・`IMGUR_CLIENT_ID` を全 Worker が引き継ぐ → テスト値に置き換えることを 3.3 に記載。期待値への影響があれば実装を止めて確認する。
