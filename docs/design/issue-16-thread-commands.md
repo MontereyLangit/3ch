@@ -32,6 +32,7 @@
   - 変更の向きはキーと投稿者で決まる（3.5）。向きに合わない変更（例：スレ立て人が `BBS_PHOEBE` を下げる）はエラーにせず、その項目だけ何もしない。値を明示して書くので、同じ投稿を送り直しても設定は反転しない。
   - コマンドの文字列は本文から取り除かず、そのまま dat に書く（今の `!バルサン` と同じ。7.3 Q5）。
   - コマンドを書いた投稿そのものの受付（Lv・連投規制・sage の判定）は、変更前の設定で判定する。変更は次の投稿から効く（7.3 Q11）。
+  - sage は Thread DO のロックの中で、保存済みの最新のスレ設定（その投稿の変更を当てる前）から判定し直す（7.2 D10）。dat の mail 欄は今も空なので、sage が変えるのは Board DO のスレ一覧の上げ下げと、ヘッドラインの更新だけ。
 - 制約事項
   - 認証を有効にしていない環境では、今と同じくコマンドを読まない（スレ立て人をアカウントで決められないため）。
   - スレ設定の保存形式・Thread DO の保存キー・Monazilla の応答形式は変えない。
@@ -64,7 +65,7 @@
   - `ThreadOwner.ownedBy`、`PostingService` のスレ立て人の照合（`digest(context, user.accountKey)`）、`ThreadSettingsCodec.value` / `updated`、`Phoebe.required`、`PhoebeAdmission`、Thread DO の `locked` と 1 回の `put`、`PostingError` から応答への変換、island の `commandHelper`。
 - 変更・削除する処理
   - 削除：`PhoebeCommand`・`ThreadPhoebeRequest`（新しいパーサーとレジストリに置き換える）、`PhoebeCommandSuite`（新しいテストに移す）、`ThreadPosting.phoebe`、`ThreadCommand.all`（ボタンの定義はサーバー側のレジストリから作る。4.1）。
-  - 変更：`PostingService.phoebeCommand` → `threadCommands`、`ThreadPosting`、`PostingCodec`、`Thread.addRes` のスレ設定の書き換え、`PostRateSettings.from` の `live` の読み方（7.3 Q2）、`BBS_PHOEBE` の実効値（7.3 Q13）、`PostingFormComponent` が渡す `commands`、`PostingError`・`PostingText`。
+  - 変更：`PostingService.phoebeCommand` → `threadCommands`、`ThreadPosting`、`PostingCodec`、`Thread.addRes` のスレ設定の書き換え、`PostRateSettings.from` の `live` の読み方（7.3 Q2）、`BBS_PHOEBE` の実効値（7.3 Q13）、`PostingFormComponent` が渡す `commands`、`PostingError`・`PostingText`、sage の判定の場所（`ThreadPosting.sage`・`ThreadAddResult`。D10）。
 - 既存機能への影響
   - `!バルサン` と `!SETTING:BBS_PHOEBE:n`（0〜10）の振る舞いは変えない。ただし、スレ立て人か staff が書いた次の投稿は、今は普通の本文になるが、本書では投稿ごと拒否する（7.3 Q3）。
     - 範囲外・数字以外の値：`!SETTING:BBS_PHOEBE:11`、`!SETTING:BBS_PHOEBE:3abc`（今は直後が空白・改行でないので本文）
@@ -115,10 +116,15 @@ def encode(posting: ThreadPosting): js.Dynamic
 
 /**
   * commands.settings の各項目を ThreadSettingChange に読む。
-  * key がレジストリに無い、value がそのキーの文法に合わない、rule が知らない値のどれかなら Left を返す（1 項目でも不正なら全体を不正とする）
+  * 次のどれかなら Left を返す（1 項目でも不正なら全体を不正とする）：
+  * settings が配列でない、件数が MaxDirectives を超える、項目がオブジェクトでない、key・value・rule が文字列でない、
+  * board が文字列か undefined でない、key がレジストリに無いか重複している、value がそのキーの文法に合わない、
+  * rule がそのキーで使える向き（レジストリの ownerRule・staffRule・別名の向きのどれか）でない
   */
 private def decodeSettings(value: js.Dynamic): Either[String, List[ThreadSettingChange]]
 ```
+
+`ThreadAddResult`（`PostingCodec.encodeResult`）に、ロックの中で決めた `sage` を足す。投稿処理はこの値でヘッドラインを更新するかを決める（今は投稿処理が決めた値を使っている）。
 
 `PostingCodec.decode` は `Option[ThreadPosting]` を返す今の形のまま、`commands` が不正なら例外にする（Thread DO 内の失敗になり、投稿処理では `PostingStage.ThreadWrite` の内部エラーになる。7.2 D5）。
 
@@ -130,7 +136,7 @@ private def decodeSettings(value: js.Dynamic): Either[String, List[ThreadSetting
   - 保存するスレ設定の値は、レジストリのキーの文法に合う（`<>`・`=`・改行を含まない）。
   - スレ立て人の変更で `BBS_PHOEBE` が下がることはない。スレ立て人の変更で `BBS_FORCE_SAGE` が延びる（sage になるまでの秒数が増える）ことはない。
   - 拒否した投稿・吸い込んだ投稿では、スレ設定は変わらない。
-- 冪等性：変更は「値を指定する」形で、向きに合わなければ何もしないので、同じ投稿を送り直しても結果は同じ（レスは 2 件になるが、これは今の投稿と同じ）。
+- 冪等性：変更は「値を指定する」形なので、同じ変更を続けて 2 回当てても結果は 1 回と同じ（トグルのような反転は起きない）。間に別の変更が入った後に古い投稿を送り直した場合、`Raise` / `Lower` は向きで守られるが、`Assign`（staff と `BBS_LIVE` 以外）は送り直した値に戻る。投稿 ID による重複排除はしない（今の投稿にも無い。レスも 2 件になる）。
 - キャッシュとの整合性：スレ設定のキャッシュは無い。読み出し側（`readForReply`・`getSettings`）は保存後の値を読む。
 
 # 3. 内部関数インターフェース
@@ -217,8 +223,8 @@ final case class CommandActor(owner: Boolean, staff: Boolean, lv: Int)
 final case class ThreadSettingChange(key: ThreadSettingKey, value: ThreadSettingValue, rule: ChangeRule, board: Option[String]) {
 
   /**
-    * ロックの中で、保存されたスレ設定の値（無ければ board）と比べて、書く値を決める。
-    * Assign なら常に Some、Raise は大きくなるときだけ、Lower は小さくなるときだけ Some を返す
+    * ロックの中で、保存されたスレ設定の値 threadValue と board から、書く値を決める（規則は 3.5）。
+    * Assign はスレ設定の保存値と違えば Some（キーが無ければスレの上書きを作る）、Raise は効く値より大きいときだけ、Lower は効く値より小さいときだけ Some を返す
     */
   def next(threadValue: Option[String]): Option[ThreadSettingValue]
 }
@@ -249,12 +255,25 @@ enum CommandRejection(val code: String) {
 `bbs` 側の型の変更：
 
 ```scala
-/** ThreadPosting：phoebe を外し、settingChanges を足す（ほかの項目は今のまま） */
+/** ThreadPosting：phoebe を外し、settingChanges を足す。sage: Boolean を SageInput に替える（ほかの項目は今のまま） */
 final case class ThreadPosting(
-    // ...今の項目（phoebe を除く）
+    // ...今の項目（phoebe・sage を除く）
+    sage: SageInput = SageInput.Raw,
     settingChanges: List[ThreadSettingChange] = Nil,
     admission: Option[PhoebeAdmission] = None
 )
+
+/**
+  * Thread DO がロックの中で sage を判定するための値（common/domain/posting）。mailSage はメール欄に sage があるか、roll は BBS_LIVE の判定に使う 0 以上 1 未満の乱数。
+  * boardForceSage・boardLive はスレ設定に値が無いときの板の値。Raw は付帯情報の無い書き込みで、sage にしない（今の ThreadPosting() の既定 sage = false と同じ。Raw では Board DO を更新しない）
+  */
+enum SageInput {
+  case Raw
+  case Judge(mailSage: Boolean, roll: Double, boardForceSage: Option[String], boardLive: Option[String])
+
+  /** 保存済みのスレ設定（変更を当てる前）と確定したレス番号から判定する。規則は SageRule のまま */
+  def sage(number: Int, key: String, unixtime: String, threadSettings: String): Boolean
+}
 
 /** PostingError に足す */
 case Command(rejection: CommandRejection)
@@ -352,7 +371,7 @@ private def threadCommands(
 
 ```scala
 for {
-  // ...今の段（認証、admit、moderate、サイズ、スレ立て規制、識別子、スレ主、sage、連投規制）
+  // ...今の段（認証、admit、moderate、サイズ、スレ立て規制、識別子、スレ主、連投規制）。sage は SageInput を作るだけにする
   changes <- threadCommands(decided, account, board.settings)
   (written, swallowed) <- updateThread(decided, board, creationLimit, owner, rateLimit, changes, admission, account, userInfo)
   // ...今の段
@@ -379,8 +398,10 @@ Thread DO（`addRes` のロックの中。今の PHOEBE の書き換えを置き
 
 ```scala
 base = if p.create then p.initialSettings.getOrElse("") else settings
+sage = p.sage.sage(count, keyName, unixtime, base)   // 変更を当てる前の最新の設定で判定する（D10）
 _ = if kind != ThreadWriteKind.Raw then
   ThreadSettingChange.applyAll(base, p.settingChanges).foreach(next => update("settings") = next)
+// Board DO の updateThread と PostingCodec.encodeResult には、この sage を渡す
 ```
 
 `PhoebeAdmission` による Lv の判定し直しは今のまま、変更を当てる前の保存済みの設定で行う（その投稿は変更前の設定で受け付ける）。
@@ -397,9 +418,9 @@ _ = if kind != ThreadWriteKind.Raw then
 - 判定の順序（`ThreadCommandPolicy.decide`）
   1. 語が無ければ `Ignored`。
   2. actor が owner でも staff でもなければ `Ignored`（不正な語があっても拒否しない）。owner かつ staff の人は staff の規則を使う。
-  2a. 語が `MaxDirectives`（10）を超えれば `TooMany`（一部だけを当てないため）。
-  3. 語を書かれた順に見て、最初に当たった次の理由で `Rejected`：`Malformed` → キーがレジストリに無い（`UnknownSetting`）→ 値が不正（`InvalidValue`）。P0 の 3 キーはスレ立て人と staff の両方が使えるので、「権限の無いキー」という拒否は作らない（使える人を限るキーは P1 で足すときに足す）。
-  4. 別名を展開し、owner の `BBS_PHOEBE` を自分の Lv に切り詰めた**後の**値で、同じキーに別の値が 2 回以上あれば `Conflict`。別名 `!バルサン` と `!SETTING:BBS_PHOEBE=n` が両方あるときも同じキーとして扱う。同じ値の繰り返しは 1 つにまとめ、そのとき 1 つでも `Raise` / `Lower` があればその向きを使う（`Assign` より安全な側）。
+  2a. 語が `MaxDirectives`（10）を超えれば `TooMany`（一部だけを当てないため）。ほかの誤りより先に判定する。
+  3. 語を**書かれた順**に 1 つずつ見て、最初に誤りのある語について、その語の最初の誤りを `Rejected` で返す（理由の種類で優先しない）。1 つの語の中では次の順に見る：`Malformed` → キーがレジストリに無い（`UnknownSetting`）→ 値が不正（`InvalidValue`）。P0 の 3 キーはスレ立て人と staff の両方が使えるので、「権限の無いキー」という拒否は作らない（使える人を限るキーは P1 で足すときに足す）。
+  4. 3 までに誤りが無ければ、別名を展開し、owner の `BBS_PHOEBE` を自分の Lv に切り詰めた**後の**値で、同じキーに別の値が 2 回以上あれば `Conflict`。別名 `!バルサン` と `!SETTING:BBS_PHOEBE=n` が両方あるときも同じキーとして扱う。同じ値の繰り返しは 1 つにまとめ、そのとき 1 つでも `Raise` / `Lower` があればその向きを使う（`Assign` より安全な側）。
   5. それ以外は `Changes`。
 - キーごとの規則（`ThreadSettingRegistry`）
 
@@ -410,7 +431,10 @@ _ = if kind != ThreadWriteKind.Raw then
 | `BBS_FORCE_SAGE` | `[0-9]{1,10}` | `SageRule` と同じく `BbsSettings.int`（空は 9999999999、`12abc` は 12）で読み、`NaN`（強制 sage が効かない）は無限大として比べる | `Lower`（7.3 Q7） | `Assign` | なし（秒数の入力が要るため） |
 
   - `!バルサン` は `BBS_PHOEBE = Level(3)`・`Raise` に展開する。staff でも `Raise`（今と同じ）。スレ立て人の Lv が 3 未満なら自分の Lv に切り詰める（今と同じ）。
-  - `ChangeRule.Raise` / `Lower` の比較は、`ThreadSettingRegistry.current(key, threadValue.orElse(change.board))` と新しい値の大小で行う。`Flag` は偽 < 真として比べる（`Raise` は入れるだけ）。`Flag` に `Lower` は使わない。
+  - `ChangeRule.Raise` / `Lower` の比較は、変更前の**効く値**（`ThreadSettingRegistry.effective(key, change.board, threadValue)`）と新しい値の大小で行う。`BBS_PHOEBE` では受付の判定と同じ基準になり、板 5・スレ 2 のスレで `!バルサン`（3）を書いても効く値は 5 のままなので、何も保存しない（後で板を下げたときに、だれも意図しない 3 が効き始めることはない）。`Flag` は偽 < 真として比べる（`Raise` は入れるだけ）。`Flag` に `Lower` は使わない。
+- `Assign` の「変わらない」の基準
+  - `Assign` は、スレ設定に保存された値（効く値ではない）と比べる。キーが無ければ、板と同じ値でもスレの明示的な上書きとして保存する。保存値と同じなら何もしない。空の値（`BBS_LIVE=`）も上書きとして保存する。
+  - 理由：staff が明示的に決めた値は、後で板を変えても変わらないのが意図に合う（今の管理画面の `setSettings` と同じ）。`BBS_PHOEBE` は Q13 で大きいほうが効くので、板と同じ値を保存しても板の引き上げは効く。
 - 効く値（7.3 Q13）
   - `BBS_PHOEBE` はスレと板の大きいほうを効かせる（`ThreadSettingRegistry.effective`）。`admit`・`admissionOf` / `PhoebeAdmission.refusal`（Thread DO での判定し直し）をこれに置き換える。スレ立て人が上げた後に板が上がっても、スレの古い値で板の要求を下回らない。staff もスレ設定では板より下げられない（板より下げる運用は板設定で行う）。
   - `BBS_LIVE`・`BBS_FORCE_SAGE` は今と同じく、スレ設定にあればその値（7.3 Q8）。
@@ -433,7 +457,11 @@ _ = if kind != ThreadWriteKind.Raw then
 4.1 UI
 
 - 対象は既存の書き込みフォーム（`PostingFormIsland`）の「コマンド」行だけ。新しい画面・部品は作らない。
-- 「コマンド」行はスレ立てフォームでだけ出す（今と同じ）。認証を有効にしていない環境ではサーバーが `commands` を空で渡すので、行は出ない。
+- 「コマンド」行はスレ立てフォームでだけ出す（今と同じ）。サーバーは、次をすべて満たすときだけ `commands` にボタンを入れ、満たさなければ空で渡す（行は出ない）。
+  - 認証を有効にした環境
+  - ログイン中（SSR の `SessionView` がある）。ログイン中のスレ立てはスレ立て人になる
+  - 板の `BBS_DISABLE_NUSI` が無い（スレ立てなのでスレ設定は無い）
+  - staff かどうかは SSR では分からない（`SessionView` に役割が無い）。`BBS_DISABLE_NUSI` の板の staff にはボタンが出ないが、コマンドを手で書けば効く。
 - レイアウト・見た目は今の `commandHelper` のまま（四角いボタン、押した状態は `aria-pressed`）。
 
 4.2 画面項目
@@ -443,7 +471,7 @@ _ = if kind != ThreadWriteKind.Raw then
 - 表示・入力形式：トグルボタン
 - データ型：`ThreadCommand(text = "!バルサン", label = "Lv3以上限定", field = "MESSAGE", description = "このスレに書き込めるのをLv3以上に限ります（スレ立て人のLvまで）")`
 - データ取得元・設定先：`ThreadSettingRegistry.helpers` → `PostingFormProps.commands`（サーバー）→ island の props → 本文欄
-- 表示・入力条件：スレ立てフォーム、かつ認証を有効にした環境
+- 表示・入力条件：4.1 の条件（スレ立てフォーム、認証有効、ログイン中、板の `BBS_DISABLE_NUSI` が無い）
 - 初期値：押していない
 - 入力制約：なし（本文に文字列を入れるだけ）
 
@@ -569,13 +597,13 @@ _ = if kind != ThreadWriteKind.Raw then
 - 単体テスト（`common`。munit）
   - `CommandBlockSuite`：Canonical・Legacy・別名、複数の語、区切り（空白・`<br>`・連続）、先頭の空白、語の後ろの本文、`!バルサンです`、全角の `！`、`!live` でブロックが終わる、`Malformed`（`!SETTING:`・`!SETTING:=3`・`!SETTING:bbs_phoebe=3`）、空の値、11 語目まで読んで止まること、Shift_JIS で `%3D` と送られた `=`。
   - `ThreadSettingRegistrySuite`：各キーの値の境界（`BBS_PHOEBE` の -1・0・10・11・`03`・空、`BBS_LIVE` の `checked`・空・`1`・`on`、`BBS_FORCE_SAGE` の 0・9999999999・11 桁・空）、比較用の現在値（保存済みの `BBS_LIVE=1`・`BBS_PHOEBE=03`・`BBS_FORCE_SAGE=12abc`・数でない値）、`effective` の大きいほう。
-  - `ThreadCommandPolicySuite`：権限の無い人は不正な語があっても `Ignored`、owner と staff の向き、owner の Lv の切り詰め、判定順（Malformed → UnknownSetting → InvalidValue → Conflict）、10 語と 11 語（`TooMany`）、同じ値の重複、`!バルサン` と `BBS_PHOEBE=n` の衝突、切り詰めた後に同じ値になる指定（Lv2 の owner の `=3` と `=2`）、`Raise` と `Assign` の同じ値の組、owner かつ staff、staff の `!バルサン` が `Raise`、owner の `BBS_LIVE=` が飛ばされること。
+  - `ThreadCommandPolicySuite`：権限の無い人は不正な語があっても `Ignored`、owner と staff の向き、owner の Lv の切り詰め、判定順（`TooMany` を先に、続けて本文の順。例：1 語目が `InvalidValue`・2 語目が `Malformed` なら `InvalidValue`、誤りの無い語の後の `Conflict`）、10 語と 11 語（`TooMany`）、同じ値の重複、`!バルサン` と `BBS_PHOEBE=n` の衝突、切り詰めた後に同じ値になる指定（Lv2 の owner の `=3` と `=2`）、`Raise` と `Assign` の同じ値の組、owner かつ staff、staff の `!バルサン` が `Raise`、owner の `BBS_LIVE=` が飛ばされること。
   - `ThreadSettingChangeSuite`：`Raise` / `Lower` / `Assign` の境界（同じ値は変更なし）、スレ設定に値が無いときの板の値、`applyAll` がほかの項目を保つこと、何も変わらなければ `None`。
   - 今の `PhoebeCommandSuite` の各ケースを上の Suite に移し、結果が変わらないことを確かめる。
 - 単体テスト（`bbs`）
   - `PostingServiceSuite`：認証無効では読まない、スレ立てと返信、`BBS_DISABLE_NUSI`、スレ主の無いスレ、ログイン中のキャップのスレ立て（スレ主は保存しないが、そのスレ立てのコマンドは当てる。今と同じ）、拒否で `addRes` を呼ばない、拒否の code、1.2 の互換の変わる各例、`BBS_PHOEBE` の実効値（板 5・スレ 3 で Lv4 は拒否）。
-  - `PostingCodecSuite`：`settingChanges` の往復、不正な項目で失敗。
-  - `ThreadSuite`（`DurableTestKit`）：変更とレスが同じ `put` で保存される、吸い込みと拒否で変わらない、ロックの中の判定し直し（先に staff が上げた後のスレ立て人の変更）、スレ立て時に初期設定の上に当てる。
+  - `PostingCodecSuite`：`settingChanges` と `SageInput` の往復、結果の `sage`、不正な項目で失敗（配列でない、11 件、キーの重複、キーと `rule` の組み合わせ、`board` が数値）。
+  - `ThreadSuite`（`DurableTestKit`）：sage をロックの中の最新の設定で判定する（先の投稿が `BBS_FORCE_SAGE` を変えた後の返信、その投稿自身の変更は効かない）、`Assign` がキーの無いスレに上書きを作る・保存値と同じなら何もしない・空の値を保存する、板 5・スレ 2 での `!バルサン` が何も保存しない、変更とレスが同じ `put` で保存される、吸い込みと拒否で変わらない、ロックの中の判定し直し（先に staff が上げた後のスレ立て人の変更）、スレ立て時に初期設定の上に当てる。
   - `PostRateSettingsSuite`：スレ設定だけの `BBS_LIVE` では免除しない、板の `BBS_LIVE` では免除する。
   - `PhoebeAdmission` のテスト：板とスレの大きいほうで判定し直す。
   - `PostingTextSuite`：5 つの文言。
@@ -583,7 +611,7 @@ _ = if kind != ThreadWriteKind.Raw then
 - 統合テスト（workerd）
   - UTF-8（Web）と Shift_JIS（Monazilla）でのスレ立て・返信、保存されたスレ設定、同じスレへの同時のコマンドと投稿、失敗した書き込み、拒否の応答（Monazilla の `2ch_X:error` を含む）。7.3 Q10 のとおり、今の統合テストの仕組みで書く。
 - SSR・hydration
-  - `board-islands.test.js`：認証有効のスレ立てフォームにボタンが 2 つ出る、認証無効では出ない、返信フォームでは出ない。
+  - `board-islands.test.js`：認証有効でログイン中のスレ立てフォームにボタンが 2 つ出る。認証無効・未ログイン・板の `BBS_DISABLE_NUSI` では出ない。返信フォームでは出ない。
 - 既存機能への影響
   - 既存の投稿スナップショット・golden・PHOEBE の各テストが通ること。
 
@@ -601,7 +629,11 @@ _ = if kind != ThreadWriteKind.Raw then
   - 代替：無視して普通の本文にする（今の範囲外の値）。#16 の「不正・矛盾した指定は部分的な効果なしに拒否する」と、書いた人が失敗に気づけることから拒否を選ぶ。
 - D4 向きに合わない変更
   - 採用：エラーにせず飛ばす。
-  - 理由：今の `ThreadPhoebeRequest.next` と同じで、ロックの中で後から来た変更とも同じ扱いにできる。送り直しても結果が変わらない。
+  - 理由：今の `ThreadPhoebeRequest.next` と同じで、ロックの中で後から来た変更とも同じ扱いにできる。同じ変更を続けて当てても結果が変わらない（間に別の変更が入った送り直しについては 2.4）。
+- D10 sage をロックの中で判定し直す
+  - 採用：投稿処理は `SageInput`（メール欄の sage・乱数・板の値）を作り、Thread DO がロックの中で保存済みの最新のスレ設定と確定したレス番号で `SageRule` を呼ぶ。
+  - 代替：今のまま投稿処理で決める。返信 A が設定を読んだ後に返信 B のコマンドで `BBS_FORCE_SAGE`・`BBS_LIVE` が変わると、A は古い設定で上げ下げされる。コマンドでスレ設定が変わる機会が増えるので採らない。
+  - 影響：乱数は `BBS_LIVE` の判定に進まなくても 1 回引く（今は進んだときだけ）。乱数を固定する既存のテストの見直しが要る。
 - D5 RPC の `commands` の形
   - 採用：`{settings: [...]}` に置き換え、古い `{phoebe}` は読まない。
   - 理由：Worker と DO は同じスクリプトなので、読み取りの互換は要らない。DO 側では値を検証し直す。
@@ -661,7 +693,7 @@ _ = if kind != ThreadWriteKind.Raw then
   - 推奨：(a)。#25 はアサーションを書き換えずに移す方針なので、後から移せる。
 - Q11 コマンドを書いた投稿そのものの判定
   - 質問：その投稿の受付・連投規制・sage は変更前の設定で判定してよいか。
-  - 推奨：はい。今の PHOEBE と同じで、変更と受付の順序がロックの中で一定になる。
+  - 推奨：はい。今の PHOEBE と同じで、変更と受付の順序がロックの中で一定になる。sage はロックの中で、その時点の最新の設定（その投稿の変更を当てる前）から判定する（D10）。
 - Q12 認証を有効にしていない環境
   - 質問：今と同じくコマンドを読まなくてよいか。
   - 推奨：はい。スレ立て人をアカウントで決められないため。
@@ -726,3 +758,11 @@ _ = if kind != ThreadWriteKind.Raw then
   5. 中：2.4・7.2 D4：再送時の冪等性を保証しすぎている。値 3 を保存→別投稿で 5 に変更→最初の投稿の再送、で 3 に戻る。→ 「同じ指定を続けて適用した場合の性質」として記述する。途中に別の変更が入った再送も重複排除するなら、投稿 ID で判定する。
   6. 中：3.5・4.1–4.2：認証機能が有効だと、未ログインの利用者や `BBS_DISABLE_NUSI` 対象の非 staff にもボタンが出る。押しても設定は変わらず、コマンド文字列だけが dat に残る。→ SSR で投稿者と板の条件を判定し、使える利用者にだけボタンを渡す。
   7. 低：3.5・7.1：エラー優先順が曖昧（本文順か理由別優先順か）。→ どちらを採るか明記し、複数種のエラーが混在するテストで固定する。
+- 2026-12-06 Codex レビューへの対応（夜間タスク）
+  1. 高（sage）：採用。sage は Thread DO のロックの中で、保存済みの最新のスレ設定（その投稿の変更を当てる前）と確定したレス番号から判定し直す（1.1、3.2 `SageInput`、3.4、D10、Q11）。なお dat の mail 欄は今も空なので、sage が変えるのは dat ではなく Board DO の上げ下げとヘッドラインの更新だけ。
+  2. 中（`Raise` の基準）：採用。`Raise` / `Lower` は変更前の効く値と比べる（3.5）。板 5・スレ 2 の `!バルサン` は何も保存しない。
+  3. 中（RPC の検証）：採用。`decodeSettings` の条件に、型・件数・キーの重複・キーと `rule` の組み合わせ・`board` の型を足した（2.3）。
+  4. 中（`Assign` の基準）：採用。`Assign` はスレ設定の保存値と比べ、キーが無ければ明示的な上書きを作る、と定めた（3.5）。テストを 7.1 に足した。
+  5. 中（冪等性）：採用。「同じ変更を続けて当てた場合」の性質に書き直し、間に別の変更が入った送り直しで `Assign` が戻ることを明記した（2.4、D4）。投稿 ID による重複排除は #16 に無いので足さない。
+  6. 中（ボタンの表示）：採用。ログイン中で板に `BBS_DISABLE_NUSI` が無いときだけ渡す（4.1）。SSR の `SessionView` には役割が無いので、staff かどうかでは出し分けない。
+  7. 低（エラーの優先順）：採用。`TooMany` を先に、続けて本文の順に最初の誤りを返し、`Conflict` は最後、と定めた（3.5）。複数の誤りが混ざるテストを足した。
