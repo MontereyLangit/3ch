@@ -139,7 +139,7 @@ private def decodeSettings(value: js.Dynamic): Either[String, List[ThreadSetting
 - 不変条件
   - 保存するスレ設定の値は、レジストリのキーの文法に合う（`<>`・`=`・改行を含まない）。
   - スレ立て人の変更で `BBS_PHOEBE` が下がることはない。スレ立て人の変更で `BBS_FORCE_SAGE` が延びる（sage になるまでの秒数が増える）ことはない。
-  - staff でないスレ立て人の変更で、返信のときに `BBS_SLIP` が変わることはなく、`BBS_SLIP` が `vvvv`・`vvvvvv` になることもない。
+  - staff でないスレ立て人の変更で、返信のときに `BBS_SLIP` が変わることはなく、`BBS_SLIP` が `vvvv`・`vvvvvv` になることもない。これは Worker の `ThreadCommandPolicy` だけで守る。RPC は `rule` しか渡さないので、Thread DO は `creationOnly`・`allowed` を判定し直さない（スレ立てかどうかと選べる値は、ロックの前後で変わらないため）。
   - 拒否した投稿・吸い込んだ投稿では、スレ設定は変わらない。
 - 冪等性：変更は「値を指定する」形なので、同じ変更を続けて 2 回当てても結果は 1 回と同じ（トグルのような反転は起きない）。間に別の変更が入った後に古い投稿を送り直した場合、`Raise` / `Lower` は向きで守られるが、`Assign`（staff と `BBS_LIVE` 以外）は送り直した値に戻る。投稿 ID による重複排除はしない（今の投稿にも無い。レスも 2 件になる）。
 - キャッシュとの整合性：スレ設定のキャッシュは無い。読み出し側（`readForReply`・`getSettings`）は保存後の値を読む。
@@ -340,10 +340,10 @@ object ThreadSettingRegistry {
   /** 書かれた値を検証する。前後の空白は認めない */
   def parseValue(key: ThreadSettingKey, raw: String): Option[ThreadSettingValue]
 
-  /** 保存された値（スレ設定か板設定）を比較用に読む。無い・不正なときの扱いは 3.5 */
+  /** 保存された値（スレ設定か板設定）を比較用に読む。無い・不正なときの扱いは 3.5。Raise・Lower を使うキー（BBS_PHOEBE・BBS_LIVE・BBS_FORCE_SAGE）でだけ呼ぶ */
   def current(key: ThreadSettingKey, stored: Option[String]): ThreadSettingValue
 
-  /** 板とスレの値から、効く値を読む（7.3 Q13）。BBS_PHOEBE は大きいほう、ほかのキーはスレの値があればそれ。BBS_SLIP の効く値を読むのは #74 の表示処理 */
+  /** 板とスレの値から、効く値を読む（7.3 Q13）。BBS_PHOEBE は大きいほう、ほかのキーはスレの値があればそれ。current と同じく BBS_SLIP では呼ばない（BBS_SLIP は Assign だけで比べず、値が無いときの既定の方式は #74 で決める） */
   def effective(key: ThreadSettingKey, board: Option[String], thread: Option[String]): ThreadSettingValue
 }
 
@@ -681,7 +681,7 @@ _ = if kind != ThreadWriteKind.Raw then
   - 理由：キーは 4 つで、10 語で足りる。判定の手間を一定に抑える。
 - D9 「Lv3以上限定」ボタンの文字列
   - 採用：`!SETTING:BBS_PHOEBE=3`（D11 で別名を廃止したため）。
-  - 懸念と対処：staff には `Assign` なので、すでに値のあるスレでは下げうる。ただしボタンはスレ立てフォームにだけ出し、スレ立てのときはスレ設定に `BBS_PHOEBE` が無い（書き写さない）。さらに Q13 で板とスレの大きいほうが効くので、ボタンで板の要求を下回ることはない。
+  - 懸念と対処：staff には `Assign` なので、staff がスレ立てでボタンを押すと、スレ設定に 3 が保存される（スレ立てのときはスレ設定に `BBS_PHOEBE` が無く、書き写しもしないので、比べる値が無い）。Q13 (a)（板とスレの大きいほうが効く）なら、板 5 でも効く値は 5 のままで、板の要求を下回らない。**この判断は Q13 (a) が前提**で、(b)（スレが優先）を選ぶ場合は、staff のボタンで板の要求が 3 に下がるので、ボタンの文字列か staff の向きを決め直す（Q13 に書いた）。
 - D11 別名（`!バルサン`）の廃止
   - 採用：別名を持たず、`!SETTING:` だけを読む（利用者の指示）。`!バルサン` は普通の本文になる。
   - 影響：今 `!バルサン` を使っている人には効かなくなる。利用者向けの文書（`docs/thread-commands.md`）に、廃止と代わりの `!SETTING:BBS_PHOEBE=3` を書く。`CommandDirective.Alias`・`CommandAlias` と別名の展開は作らない。
@@ -740,6 +740,7 @@ _ = if kind != ThreadWriteKind.Raw then
   - 質問：今はスレ設定に値があれば板より優先するので、スレ立て人が 3 に上げた後に板を 5 に上げても、そのスレは 3 のまま（板の要求を下回る）。#16 の「スレ立て人に板の要求を下げさせない」をどう満たすか。
   - 選択肢：(a) スレと板の大きいほうを効かせる（staff もスレ設定では板より下げられない）、(b) 今のまま（スレが優先）で、既知の制限として残す、(c) だれが書いた値かを保存して、staff の値だけ優先する（保存形式の変更が要る）。
   - 推奨：(a)。保存形式を変えずに済み、板を上げればすべてのスレに効く。staff がスレだけを板より下げる運用は今の実装でも想定されていない（`docs/auth-phoebe-rate-limit-design.md` §4.4 を直す）。
+  - 注意：D9（「Lv3以上限定」ボタンを `!SETTING:BBS_PHOEBE=3` にする）は (a) が前提。(b) を選ぶ場合は、staff がスレ立てでボタンを押すと板の要求を下回るので、ボタンの文字列か staff の向きを決め直す。
 - Q14 コマンドが効いたことの通知
   - 質問：P0 では、変更が効いた・切り詰めた・飛ばしたことを投稿者に知らせない（書き込み完了の画面は今のまま）。通知は P1 の「公開してよいコマンド結果の通知」で扱ってよいか。
   - 推奨：はい。
@@ -747,10 +748,15 @@ _ = if kind != ThreadWriteKind.Raw then
   - 質問：`BBS_SLIP` の値を読んで識別子の表示を変える処理は #74 で、まだ無い。本 Issue で先に `BBS_SLIP` を書けるようにすると、表示に効かない設定が保存されるだけになる（AGENTS.md の「使わないコードを書かない」）。
   - 選択肢：(a) 本 Issue の実装は 3 キーで先に進め、`BBS_SLIP` はレジストリへの 1 項目と `SlipMode` を #74 の実装と同じ PR で足す（本書の設計はそのまま使う）、(b) 本 Issue で先に足し、#74 まで表示には効かない、(c) #74 の実装を待ってから本 Issue をまとめて実装する。
   - 推奨：(a)。P0 の 3 キーを #74 の決定（未決事項が多い）で止めずに済み、`BBS_SLIP` は効く時点で入る。
+  - 注意：(a) は、利用者の指示「BBS_SLIPも設定できるように」のうち、実際に書けるようになるのを #74 の実装まで遅らせる。設計は本書で決めるが、使えるようになる時期が遅れることを了承のうえで選んでほしい。すぐに書けるようにしたい場合は (b)。
 - Q16 スレ立て人が選べる `BBS_SLIP`
   - 質問：スレ立て人は「スレ立てのときだけ」「`off`・`checked`・`vvv`・`vvvvv` だけ」でよいか。#74 の「許可する方式の集合」（板ごとの許可）が決まったら、それに合わせて直す前提。
   - 選択肢：(a) 上のとおり、(b) `off` も外す（識別子を出さないスレをスレ立て人が作れないようにする）、(c) 板ごとの許可の設定（キー名は #74 で決める）を待つ。
   - 推奨：(a)。#74 は `off` を「規制・認証は外さず、表示だけを隠す」としているので、スレの文化として選べてよい。ネットワーク情報を出す 2 方式だけを、明示的な権限が要るものとして staff に限る。
+  - あわせて確認したいこと（#74 と関わるので、本書では決めない）：
+    - staff がスレの途中で `vvvv`・`vvvvvv` に変えると、その後の投稿者は書き込む前に知らないままネットワーク情報が出る。#74 の「表示前に知らせる」は #74 の UI で扱い、それまでは staff の運用で避ける、でよいか。
+    - スレの上書きを消して板の値に戻す書き方（`BBS_SLIP=` など）は本書では作らない（空は `InvalidValue`）。戻す操作は P1 の `!reset` か #74 で扱う、でよいか。
+    - 既存の SETTING.TXT に `BBS_SLIP` があると、今のスレ立てでスレ設定へ書き写されている（今は読まれないので影響は無い）。#74 で表示に効くようになると、写った値がスレの上書きとして効く。#74 の実装のときに、写った値を無視するか確かめる、でよいか。
 - Q17 `BBS_SLIP` の Web 版のボタン
   - 質問：`BBS_SLIP` のボタンは出さない（方式が 6 つあり、#74 は表示前の確認を求めている）。選ぶ UI は #74 の UI と一緒に考える、でよいか。
   - 推奨：はい。
@@ -761,7 +767,11 @@ _ = if kind != ThreadWriteKind.Raw then
   1. `common` の ADT・パーサー・レジストリ・判定・変更の適用と単体テスト。`PhoebeCommand` の各テストを移す。
   2. `PostingService`・`ThreadPosting`・`PostingCodec`・`Thread.addRes`・`PostingError`・`PostingText` の置き換えと、`PhoebeCommand`・`ThreadPhoebeRequest` の削除。
   3. `PostRateSettings` の `live`（Q2）と、`BBS_PHOEBE` の効く値（Q13）。結論によって変える。
-  3a. `BBS_SLIP`（`SlipMode`、レジストリの 1 項目、`CreationOnly`・`ForbiddenValue`、書き写さないキーへの追加）。Q15 の推奨どおりなら、#74 の実装と同じ PR で足す。
+  3a. `BBS_SLIP`。Q15 の推奨（a）なら、次のすべてを #74 の実装と同じ PR で足し、本 Issue の最初の PR には入れない（使われない型・項目を残さないため）：
+     - 型：`ThreadSettingKey.Slip`、`SlipMode`、`ThreadSettingValue.Slip`、`CommandActor.creating`、`OwnerPermission.creationOnly`・`allowed`（最初の PR では `OwnerPermission` を `rule` だけにするか、`Definition.owner` を `ChangeRule` にする）、`CommandRejection.CreationOnly`・`ForbiddenValue`
+     - 処理：レジストリの `BBS_SLIP` の 1 項目、`PostRateSettings.NotCopiedToThread` への追加、`PostingText` の 2 つの文言
+     - テスト：`ThreadCommandPolicySuite` の `BBS_SLIP` の各ケース、`ThreadSettingRegistrySuite` の `BBS_SLIP` の値の境界、`PostingServiceSuite` の「書き写さない」
+     - 最初の PR の数え方：キーは 3 つ、拒否の文言は 5 つ（本書の「4 つ」「7 つの文言」は `BBS_SLIP` を入れた後の数）
   4. `ThreadSettingRegistry.helpers`、`ThreadCommand.all` の削除、`PostingFormComponent` の既定値、SSR のテスト。
   5. 統合テスト。
   6. 利用者向けの文書 `docs/thread-commands.md`（正式な文法、権限、廃止した `!バルサン` と代わりの書き方、扱わない旧コマンド）を作り、`docs/auth-phoebe-rate-limit-design.md`（§3 の「`!バルサン` が L3 未満書き込み不可なので」の注記、§4.4、§8）を直す。
@@ -820,3 +830,10 @@ _ = if kind != ThreadWriteKind.Raw then
 - 2026-12-07 利用者の指摘（PR #109 のコメント）への対応（夜間タスク）
   1. 「!バルサンは削除（SETTINGに統一）」：別名を廃止した。`CommandDirective.Alias`・`CommandAlias`・`ThreadSettingRegistry.expand` を設計から外し、`!バルサン` は普通の本文として扱う（1.1、1.2、3.5、D11）。「Lv3以上限定」ボタンは `!SETTING:BBS_PHOEBE=3` にし、staff が押しても板の要求を下回らない理由を D9 に書いた。
   2. 「BBS_SLIPも設定できるように」：`BBS_SLIP` をレジストリに足した。値は #74 の 6 方式。スレ立て人はスレ立てのときだけ、ネットワーク情報を出さない方式を選べ、staff はいつでもどの方式でも選べる（3.2、3.5、D12）。そのため `CommandActor.creating` と、拒否理由 `CreationOnly`・`ForbiddenValue` を足した。表示方式そのものは #74 で扱う。入れる時期・スレ立て人が選べる方式・ボタンは Q15〜Q17 で確認する。
+- 2026-12-07 AI レビュー（サブエージェント。上の修正に対して）
+  1. 中：Q15 (a) なら最初の PR で使われない型・文言が残る → 7.4 の 3a に、#74 の PR へ回すものをすべて書き、最初の PR の数（3 キー・5 文言）を書いた。
+  2. 中：D9 は Q13 (a) が前提 → D9 と Q13 に前提と、(b) のときに決め直すことを書いた。
+  3. 低：`current`・`effective` の `BBS_SLIP` での戻り値が決まっていない → `BBS_SLIP` では呼ばないと定めた（3.3）。
+  4. 低：`BBS_SLIP` の不変条件をどこで守るかが無い → Worker の判定だけで守り、DO では判定し直さない理由を 2.4 に書いた。
+  5. 低：staff による途中の変更と「表示前に知らせる」、板の値に戻す書き方、既存の書き写し → Q16 の確認事項に足した。
+  6. 低：Q15 (a) は指示の一部を遅らせることを明記していない → Q15 に注意を書いた。
