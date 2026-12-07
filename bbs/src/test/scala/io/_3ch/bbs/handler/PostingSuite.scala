@@ -1150,8 +1150,72 @@ class PostingSuite extends FunSuite {
       d <- dat(env, "sample", threadKey(p))
     } yield {
       val fields = fieldsOf(d)
-      assertEquals(fields(3), "  <br> 本文本文 ") // subjectとして切り出された残りの本文（先頭の<br>のぶん、前後のスペースが重複する）
+      assertEquals(fields(3), " 本文本文 ") // 題名直後の改行は本文に残さない
       assertEquals(fields(4), "議題ですね")
+    }
+  }
+
+  test("特殊ルーティング: !newthread は CRLF・CR の改行や Shift_JIS の専ブラからでも題名直後の改行を除き、空行は残す") {
+    // スレ立て規制を避けるため、投稿ごとに環境を分ける
+    def created(message: String, sjisMode: Boolean = false): Future[String] = {
+      val env = DurableTestKit.newEnv()
+      val headers = if sjisMode then Seq("user-agent" -> "Monazilla/1.00") else Nil
+      for {
+        p <- post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> message), headers = headers, sjisMode = sjisMode)
+        d <- dat(env, "sample", threadKey(p))
+      } yield fieldsOf(d)(3)
+    }
+    for {
+      crlf <- created("!newthread題名\r\n本文")
+      cr <- created("!newthread題名\r本文")
+      sjis <- created("!newthread題名\n本文", sjisMode = true)
+      blank <- created("!newthread題名\n\n本文")
+    } yield {
+      assertEquals(crlf, " 本文 ")
+      assertEquals(cr, " 本文 ")
+      assertEquals(sjis, " 本文 ")
+      assertEquals(blank, "  <br> 本文 ") // 2 つ目の改行は残る（dat では <br> の前後に空白が付く）
+    }
+  }
+
+  test("特殊ルーティング: !newthread の題名直後が改行だけなら「本文がありません！」で、スレは立たない") {
+    val env = DurableTestKit.newEnv()
+    for {
+      p <- atSecond(1700000000d)(post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> "!newthread題名\n")))
+      d <- dat(env, "sample", "1700000000")
+    } yield {
+      assertEquals(errorMessage(p.text), Some("本文がありません！"))
+      assertEquals(d, "")
+    }
+  }
+
+  test("特殊ルーティング: ★でない投稿者も 924 始まりのキーへの返信の !newthread で投稿先の板に通常スレを立てられる") {
+    val env = DurableTestKit.newEnv()
+    for {
+      p <- atSecond(1700000000d)(post(env, Seq("bbs" -> "sample", "key" -> "9240000005", "subject" -> "", "MESSAGE" -> "!newthread題名\n本文")))
+      d <- dat(env, "sample", "1700000000")
+    } yield {
+      assertEquals(header(p.res, "x-threadkey"), Some("1700000000"))
+      assertEquals(fieldsOf(d)(3), " 本文 ")
+      assertEquals(fieldsOf(d)(4), "題名")
+    }
+  }
+
+  test("特殊ルーティング: !newthread の 2 行目の !900 は★なら共通スレを立て、★以外は拒否して dat を作らない") {
+    val env = DurableTestKit.newEnv()
+    env.putCap("weakpass", "キャップ")
+    val fields = Seq("key" -> "9", "subject" -> "", "MESSAGE" -> "!newthread共通スレ\n!900 本文")
+    for {
+      denied <- atSecond(1700000000d)(post(env, fields))
+      none <- dat(env, "924", "9000000000")
+      capped <- atSecond(1700000000d)(post(env, fields :+ ("mail" -> "#!weakpass")))
+      d <- dat(env, "924", "9000000000")
+    } yield {
+      assertEquals(errorMessage(denied.text), Some(PostingText.globalThreadCreateCapOnly))
+      assertEquals(none, "")
+      assertEquals(header(capped.res, "x-threadkey"), Some("9000000000"))
+      assertEquals(fieldsOf(d)(3), " 本文 ")
+      assert(fieldsOf(d)(4).startsWith("共通スレ"), fieldsOf(d)(4))
     }
   }
 

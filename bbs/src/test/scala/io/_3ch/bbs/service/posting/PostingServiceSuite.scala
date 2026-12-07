@@ -854,6 +854,19 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
+  test("!newthread で立てるスレの 2 行目の !バルサン はスレ立て人のコマンドにし、スレ主表示を止めた板では読まない") {
+    val creator = Fake(authSource = Some(new AuthSource(member, lv = 3)))
+    val disabled = Fake(boardSettings = "BBS_DISABLE_NUSI=checked\n", authSource = Some(new AuthSource(member, lv = 3)))
+    val fields = Seq("subject" -> "", "key" -> "9123", "MESSAGE" -> "!newthread題名\n!バルサン 本文")
+    for {
+      _ <- creator.post(fields*)()
+      _ <- disabled.post(fields*)()
+    } yield {
+      assertEquals(phoebeOf(creator), Some(ThreadPhoebeRequest(3, lower = false, 0)))
+      assertEquals(phoebeOf(disabled), None)
+    }
+  }
+
   test("スレ立て人が求められる Lv は自分の Lv までで、それ以上の指定は自分の Lv にする") {
     val low = Fake(owner = ownedThread, authSource = Some(new AuthSource(member, lv = 2)))
     val setting = Fake(owner = ownedThread, authSource = Some(new AuthSource(member, lv = 2)))

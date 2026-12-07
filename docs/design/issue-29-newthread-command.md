@@ -243,12 +243,27 @@ Q7. 本文が題名直後の改行だけの投稿
 - 質問：`!newthread題名` の後に改行だけがある投稿は、改行を除くと本文が空になり「本文がありません！」で拒否されます（現行は本文が空行だけのスレが立つ）。これでよいですか。
 - 選択肢：A. 拒否する。B. 改行を除くのは本文が残るときだけにする（現行どおり空行だけのスレが立つ）。
 - 推奨案：A。通常のスレ立てで本文が空なら拒否するのと同じで、`!924\n` だけのスレ立てを拒否する既存の規則（`GlobalThread.command`）とも揃う。
+- 扱い：本書は Q7 を推奨案 A の前提で書いた状態で承認された（2026-12-07、`design-approved`）。実装は A（拒否）で行った。B に変える場合は 3.4 のとおり分岐を足す。
 
 7.4 特記事項
 
 - 2 行目の `!924` / `!900`・PHOEBE 命令が効くようになるのは、改行を除いた結果であり、別の機能追加ではない。`docs/global-thread.md` の「`!newthread` との併用も可」は変更後のコードと一致するので、文書は変えずにテストで固定する。
 - 実装時に `docs/現行システム仕様書.md` §5.2-4 に「題名直後の改行は本文に含めない」を追記する。
 - v5（`v5-final:src/bbs.cgi.js` 304〜309 行）も `9` 始まりのスレ限定で、題名直後の改行は本文に残していた。本変更は v5 からの意図的な差分である。
+
+実装進捗（2026-12-07、Claude 夜間タスク）
+
+- [x] `PostRouting.route` の `!newthread` 変換で本文先頭の `<br>` を 1 つ除く（定数名 `LeadingBreak`）。Scaladoc を 3.3 のとおり更新。
+- [x] `PostRoutingSuite`：期待値の更新、空行を残す・2 行目以降の `!newthread` を変換しない・改行だけ／改行なしで本文なし・2 行目の `!900` を共通スレの命令にする。
+- [x] `PostingSuite`：既存テストの期待値（dat の本文 ` 本文本文 `）の更新、CRLF・CR・Shift_JIS（Monazilla）・空行、改行だけで拒否し dat を作らない、★でない投稿者の `924…` キーからの通常スレ立て、2 行目の `!900` の★／★以外。
+- [x] `PostingServiceSuite`：2 行目の `!バルサン` がスレ立て人のコマンドになる（`ThreadPhoebeRequest(3, lower = false, 0)`）・`BBS_DISABLE_NUSI` の板では読まない。
+- [x] スナップショット `create-newthread-command` を再生成（dat・subject.txt・headline.txt の本文先頭の `<br>` が消えるだけ）。`create-newthread-command-literal-br`・`create-newthread-command-no-nine` は変わらない。
+- [x] `docs/現行システム仕様書.md` §5.2-4 に追記。
+
+設計からの差分
+
+- 7.1 の PHOEBE の観点（「保存されるスレ設定 `BBS_PHOEBE` の値まで確かめる」）は、既存の PHOEBE テストの形に合わせ、サービス層で Thread DO に渡す `ThreadPhoebeRequest` を確かめる形にした。要求からスレ設定 `BBS_PHOEBE` への反映は `ThreadSuite` の既存テストが受け持つ。`PostingSuite`（workerd 相当の結合）では認証を有効にした投稿の仕組みがなく、`!newthread` 経由で本文先頭に命令が届くことはサービス層のテストで確かめられるため。
+- 7.1 の「★が `!newthread題名\n!900 本文` を送ると 900 スレが立つ」は★と★以外を 1 つのテストにまとめた。
 
 # 8. 詳細設計レビュー
 
