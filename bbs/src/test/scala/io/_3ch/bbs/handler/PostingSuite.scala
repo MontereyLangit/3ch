@@ -1155,7 +1155,7 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("特殊ルーティング: !newthread は CRLF・CR の改行や Shift_JIS の専ブラからでも題名直後の改行を除き、空行は残す") {
+  test("特殊ルーティング: !newthread は CRLF・CR・&#10; の改行や Shift_JIS の専ブラからでも題名直後の改行を除き、空行は残す") {
     // スレ立て規制を避けるため、投稿ごとに環境を分ける
     def created(message: String, sjisMode: Boolean = false): Future[String] = {
       val env = DurableTestKit.newEnv()
@@ -1168,11 +1168,13 @@ class PostingSuite extends FunSuite {
     for {
       crlf <- created("!newthread題名\r\n本文")
       cr <- created("!newthread題名\r本文")
+      entity <- created("!newthread題名&#10;本文")
       sjis <- created("!newthread題名\n本文", sjisMode = true)
       blank <- created("!newthread題名\n\n本文")
     } yield {
       assertEquals(crlf, " 本文 ")
       assertEquals(cr, " 本文 ")
+      assertEquals(entity, " 本文 ")
       assertEquals(sjis, " 本文 ")
       assertEquals(blank, "  <br> 本文 ") // 2 つ目の改行は残る（dat では <br> の前後に空白が付く）
     }
@@ -1194,10 +1196,12 @@ class PostingSuite extends FunSuite {
     for {
       p <- atSecond(1700000000d)(post(env, Seq("bbs" -> "sample", "key" -> "9240000005", "subject" -> "", "MESSAGE" -> "!newthread題名\n本文")))
       d <- dat(env, "sample", "1700000000")
+      source <- dat(env, "924", "9240000005")
     } yield {
       assertEquals(header(p.res, "x-threadkey"), Some("1700000000"))
       assertEquals(fieldsOf(d)(3), " 本文 ")
       assertEquals(fieldsOf(d)(4), "題名")
+      assertEquals(source, "") // 元スレにはレスを付けない
     }
   }
 
