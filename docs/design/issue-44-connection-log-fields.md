@@ -25,7 +25,7 @@
 
   - 出力：Thread DO の `log` に追記する1行（§3.5 の書式）。dat・subject.txt・公開 API・Web 画面・エラー画面には出さない。
 - 業務ルール
-  - 対象は Web 版・Monazilla（bbs.cgi）で成功した投稿。両者は同じ `PostingService.post` を通る。拒否した投稿は記録しない（現行どおり log は書かない）。
+  - 対象は Web 版・Monazilla（bbs.cgi）で成功した投稿。両者は同じ `PostingService.post` を通る。拒否した投稿は記録しない（現行どおり log は書かない）。連投規制で吸い込んだ投稿（`ThreadWriteResult.Swallowed`。利用者には成功に見える）も、現行どおり Thread DO が `put` しないので記録しない。
   - 各ポートは 1〜65535 の整数として検証し、取得できない値・不正な値は記録しない（「NULL」相当として `-` を書く）。
   - 公開用識別子（ID・識別子・スレタイの投稿者ID等）の生成に送信元ポートを使わない。
   - 投稿者ログは非公開。参照は既存の管理画面（ログ閲覧）に限る。
@@ -112,27 +112,31 @@ final case class ConnectionInfo(
   def text: String
 }
 
-/** Transform Rules が付けるヘッダの検証前の値。無いヘッダは空文字列 */
-final case class EdgeHeaders(sourcePort: String, destinationIp: String, destinationPort: String)
-
 /** 転送に使ったプロトコル */
 enum Transport {
   case Tcp, Udp
 }
 ```
 
-`PostingRequest` に足すフィールド（生の値。検証は `ConnectionInfo` 側）：
+`PostingRequest`（bbs、境界）に足すもの。生の値の不在は既存のヘッダと同じく空文字列で表し、検証は `ConnectionInfo` 側で行う：
 
 ```scala
-    rayId: String,                 // CF-Ray。無ければ空文字列
-    httpProtocol: Option[String],  // request.cf.httpProtocol
-    edge: Option[EdgeHeaders]      // 信頼できる経路のときだけ Some（EdgeHeaders は common）
-```
+package io._3ch.bbs.service.posting
 
-```scala
+/** Transform Rules が付けるヘッダの検証前の値。無いヘッダは空文字列 */
+final case class EdgeHeaders(sourcePort: String, destinationIp: String, destinationPort: String)
+
+// PostingRequest に足すフィールド（既存テストが直接組み立てているので既定値を付ける）
+    rayId: String = "",                   // CF-Ray
+    httpProtocol: String = "",            // request.cf.httpProtocol
+    edge: Option[EdgeHeaders] = None,     // 信頼できる経路のときだけ Some
+
 object PostingRequest {
 
-  /** X-3ch-* ヘッダを信頼するか。URL のホスト名が本番ホスト（www.3ch.io・www.3chbbs.com）のときだけ true */
+  /** 本番ホスト。Referer の検査と X-3ch-* の信頼判定で共用する（既存の Referer 正規表現をこの定数から作る） */
+  private val ProductionHosts: Set[String] = Set("www.3ch.io", "www.3chbbs.com")
+
+  /** X-3ch-* ヘッダを信頼するか。URL のホスト名が本番ホストのときだけ true */
   def trustsEdgeHeaders(hostname: String): Boolean
 }
 ```
@@ -142,12 +146,14 @@ object PostingRequest {
 ```scala
 object ConnectionInfo {
 
-  /** 生の値を検証して組み立てる。信頼できないヘッダは edge = None で渡す */
+  /** 生の値を検証して組み立てる。信頼できない経路では edge 系の3引数に空文字列を渡す */
   def of(
       receivedAtMillis: Long,
       rayId: String,
-      httpProtocol: Option[String],
-      edge: Option[EdgeHeaders]
+      httpProtocol: String,
+      sourcePort: String,
+      destinationIp: String,
+      destinationPort: String
   ): ConnectionInfo
 
   /** 1〜65535 の10進整数だけを受け付ける。符号・空白・先頭の 0・範囲外は None */
@@ -159,32 +165,42 @@ object ConnectionInfo {
   /** IPv4 または IPv6 の文字種と長さ（45 文字以下）だけを受け付ける。正規化はしない */
   def ipAddress(raw: String): Option[String]
 
+  /** 英数字・ピリオド・スラッシュ 1〜16 文字だけを受け付ける（例：HTTP/2） */
+  def httpProtocol(raw: String): Option[String]
+
   /** HTTP/3 は Udp、HTTP/1.0・HTTP/1.1・HTTP/2 は Tcp、それ以外は None */
   def transport(httpProtocol: String): Option[Transport]
 }
 ```
 
-- `EdgeHeaders` は検証前の値の入れ物なので common に置き、`ConnectionInfo.of` の引数にする（bbs → common の依存は既存と同じ向き）。
-- 経路の判定は `PostingRequest.from` の中で行う（§3.5）。
+- common は JVM/JS 共通の純粋コードなので、検証は `js.RegExp` ではなく文字単位の判定（または `scala.util.matching.Regex`）で書く。
+- 経路の判定は `PostingRequest.from` の中で行う（§3.5）。`EdgeHeaders` はトランスポート寄りの値なので bbs の境界側に置き、common には文字列で渡す。
 
 3.4 関数の組み合わせ
 
 ```scala
-// PostingRequest.from（境界）
+// PostingRequest.from（境界）。secure 判定で作っている URL を再利用する
+val url = new URL(request.url)
 val edge =
-  Option.when(PostingRequest.trustsEdgeHeaders(new URL(request.url).hostname))(
+  Option.when(PostingRequest.trustsEdgeHeaders(url.hostname))(
     EdgeHeaders(header("x-3ch-source-port"), header("x-3ch-destination-ip"), header("x-3ch-destination-port"))
   )
-PostingRequest(..., rayId = header("cf-ray"), httpProtocol = metadata("httpProtocol"), edge = edge)
+PostingRequest(..., rayId = header("cf-ray"), httpProtocol = metadata("httpProtocol").getOrElse(""), edge = edge)
 
-// PostingService.initial：受信時刻は既存の nowMillis を1回だけ読む（PostingContext.time と同じ値）
+// PostingService.initial：既存の now（nowMillis を1回だけ読んだ値）を PostingContext.receivedAtMillis: Long にも持たせる
+// PostingService.post：ConnectionInfo を1回だけ作り、updateThread の引数 connection: ConnectionInfo で渡す
+val connection = ConnectionInfo.of(
+  checked.receivedAtMillis, request.rayId, request.httpProtocol,
+  request.edge.fold("")(_.sourcePort), request.edge.fold("")(_.destinationIp), request.edge.fold("")(_.destinationPort)
+)
 // PostingService.updateThread
-val connection = ConnectionInfo.of(spaced.time.toDouble.toLong, request.rayId, request.httpProtocol, request.edge)
 val logLine = DatLineFormatter.logLine(spaced.number.toString, connection.text + " " + userInfo.text)
 ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 ```
 
-- `updateThread` に `request: PostingRequest`（または作成済みの `ConnectionInfo`）を渡す引数を1つ足す。`ConnectionInfo` は `post` の先頭近くで作って値として渡し、時計を再度読まない。
+- `PostingContext` に `receivedAtMillis: Long` を足す（`time`・`unixtime` と同じ `now` から作る）。文字列の `time` から戻さない。
+- 受信時刻は厳密なリクエスト到着時刻ではなく、`initial` が呼ばれた処理開始時刻（`sha256Hex(salt)` の後）。差はミリ秒程度。
+- `PostingRequest` の新フィールドは log 行の組み立て以外（`accounts.posted`・連投規制・EdgeDefense 等）で使わない。
 - 規制判定・PHOEBE 上限・識別子生成（`identify`・`makeShikibetsu`）には `ConnectionInfo` を渡さない。
 
 3.5 業務ルール
@@ -192,16 +208,18 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 - log 行の書式（新）：
 
   ```
-  {レス番号}<>Recv:{受信時刻ミリ秒} Ray:{Ray ID} Proto:{httpProtocol}/{TCP|UDP} SrcPort:{送信元ポート} DstIP:{宛先IP} DstPort:{宛先ポート} UID:{uid} IP:{host} AS...（以降は現行の userInfo.text）
+  {レス番号}<>Recv:{受信時刻ミリ秒} Ray:{Ray ID} Proto:{httpProtocol} Transport:{TCP|UDP} SrcPort:{送信元ポート} DstIP:{宛先IP} DstPort:{宛先ポート} UID:{uid} IP:{host} AS...（以降は現行の userInfo.text）
   ```
 
-  - 例：`3<>Recv:1765197296789 Ray:8f1a2b3c4d5e6f70-NRT Proto:HTTP/2/TCP SrcPort:51234 DstIP:- DstPort:443 UID: IP:192.0.2.1 AS...`
-  - 値が無い欄は `-`。`Proto` は `{httpProtocol か -}/{TCP・UDP か -}`。
+  - 例：`3<>Recv:1765197296789 Ray:8f1a2b3c4d5e6f70-NRT Proto:HTTP/2 Transport:TCP SrcPort:51234 DstIP:- DstPort:443 UID: IP:192.0.2.1 AS...`
+  - 値が無い欄は `-`。
   - 接続情報を `UID:` の前に置く理由：後ろの欄（host・Device・UA）は利用者が送る任意の文字列を含みうるため、末尾に足すと境界が曖昧になる。前に置けば、検証済みの固定書式の欄（空白を含まない）だけが先に並び、機械的に切り出せる（7.2）。
   - 受信時刻は UNIX エポックからのミリ秒（UTC）。ISO 8601 文字列にしない理由は 7.2。
 - ヘッダ偽装への対策（信頼できる経路の判定）：
   - Transform Rules の Set は同名のヘッダを上書きするので、ルールが適用される経路では利用者の送った値は残らない。
   - ルールが適用されない経路（workers.dev、ローカル、ルールの対象外のホスト）では利用者が同名ヘッダを送れるため、リクエスト URL のホスト名が本番ホスト（`www.3ch.io`・`www.3chbbs.com`。既存の Referer 検査と同じ集合）のときだけ `X-3ch-*` を採用する。それ以外は `edge = None` で、各欄は `-`。
+  - ホスト名判定が成り立つ前提：`request.url` のホスト名は Host ヘッダから作られる。Cloudflare のエッジは Host（と SNI）でゾーンを選ぶため、本番では Host が `www.3ch.io` のリクエストは必ずそのゾーンを通り、ルールが適用される。ローカルの workerd・wrangler dev では Host を本番名にすれば判定を通過できるが、ローカルのログは調査対象ではない。
+  - 限界：この方式は「ルールが本番ホストの bbs.cgi へのリクエストに必ず適用される」ことに依存する。ルールの無効化・削除・フィルタ式の誤り・本番ホスト集合とのずれがあると、利用者が送った `X-3ch-*` が本物として記録される（開示請求で偽のポートを根拠にしうる）。秘密の固定値ヘッダを照合する案ならこの場合も `-` になり安全側に倒れる。どちらにするかは 7.3 Q3。
   - 内部サブリクエスト（Worker から自分自身への fetch 等）は現状 bbs.cgi に対して行っていない。将来行う場合も本番ホスト名で呼ぶと偽装可能になるため、その時点で別途検討する（7.4）。
   - `CF-Connecting-IP`・`CF-Ray`・`request.cf` は Cloudflare が付け、利用者が上書きできないため経路判定の対象外。
 - 検証：
@@ -258,7 +276,7 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 - エラー型・例外：なし
 - 処理継続・中断：継続
 - 利用者への通知：なし
-- データ・システム状態への影響：`Ray:-`、`Proto:-/-`
+- データ・システム状態への影響：`Ray:-`、`Proto:-`、`Transport:-`
 - 復旧方法：不要
 
 ［log の保存失敗］
@@ -278,6 +296,7 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 セキュリティ
 
 - 偽装対策は §3.5。log は非公開で、dat・公開 API・エラー画面・`console.log` に出さない。
+- `PostingRequest` の新フィールドは log 行の組み立て以外に渡さない（`accounts.posted`・連投規制・EdgeDefense で保存・出力しない）。
 - 送信元ポートは個人の特定に近い情報なので、新たなログ出力（Workers Logs 等）には含めない。
 
 保守性・拡張性
@@ -299,6 +318,9 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 - Transform Rules の設定内容と検証手順を `docs/admin.md`（または新規の運用 docs）に書く：
   - ルール：対象ホスト（`www.3ch.io`・`www.3chbbs.com`）、Set dynamic で §1.1 の3ヘッダ。
   - 検証：HTTP/1.1・HTTP/2・HTTP/3、IPv4・IPv6 で投稿し、管理画面のログで各欄を確認する。
+  - 検証：本番ホストへ偽の `X-3ch-Source-Port: 1` を付けて投稿し、ルールで上書きされることを確認する。
+  - 前提：本番ホストの経路（Custom Domain・Routes）はダッシュボード側の設定で `wrangler.jsonc` に無い。Transform Rule が Worker より前に適用される経路であることを確認する。
+- log 行の新書式（§3.5）は `docs/admin.md` の投稿者ログの説明に書く（`docs/現行システム仕様書.md` は v5 の基準なので変更しない）。
 - 設定・検証は利用者が行う。本タスクは実施しない。
 
 リソース・コスト
@@ -310,18 +332,21 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 7.1 テスト観点
 
 - 正常系
-  - Transform ヘッダ・CF-Ray・httpProtocol が揃った本番ホストへの投稿（スレ立て・レス）で、log 行が §3.5 の書式になる。
+  - `ConnectionInfo` の単体テスト（common）：各検証関数と `text`。
+  - `PostingRequest.from` の単体テスト：url のホストを `www.3ch.io`・`www.3chbbs.com`・`127.0.0.1`・`x.workers.dev`・`www.3ch.io.evil.example` に変え、`edge` の有無を確かめる。
+  - 投稿スナップショットに、`X-3ch-*`・`cf-ray`・`httpProtocol` ありのスレ立て・レスのケースと不正値のケースを足し、log 行が §3.5 の書式になる。
+  - `PostingServiceSuite`・`PostingAccountServiceSuite` が `PostingRequest(...)` を直接組み立てているので、新フィールドの既定値でそのまま通ることを確かめる。
   - HTTP/1.1・HTTP/2 → TCP、HTTP/3 → UDP。
 - 異常系
   - ヘッダ欠損・数値でない・範囲外 → `-`、投稿は成功。
-  - 本番ホスト以外（127.0.0.1、`*.workers.dev`）への投稿で X-3ch-* を送っても記録されない。
+  - 本番ホスト以外（127.0.0.1、`*.workers.dev`）への投稿で X-3ch-* を送っても記録されない（workerd 統合テストで 127.0.0.1 の場合を確かめる）。
   - 値に `<>`・改行・空白を含む偽装 → 検証で弾かれ `-`。
 - 境界値
   - ポート `0`・`1`・`65535`・`65536`・`01`・`+80`・` 80`・空文字列。
   - Ray ID 64 文字・65 文字、IP 45 文字・46 文字。
 - 業務ルール
   - 識別子（`makeShikibetsu` の結果）と `UserInfo.text` が送信元ポートの有無・値によって変わらない。
-  - 拒否された投稿では log が増えない（既存）。
+  - 拒否された投稿・吸い込んだ投稿では log が増えない（既存）。
 - 不変条件
   - 新しい log 行も `{番号}<>` で始まり、`renumberLog` が番号だけを置き換える。
 - 状態遷移
@@ -348,14 +373,14 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 - 検討事項：受信時刻の表現
   - 採用案：エポックミリ秒の整数。
   - 代替案：ISO 8601（`2026-12-08T12:34:56.789Z`）。
-  - 採用理由：common は JVM/JS 共通の純粋コードで、`java.time` を Scala.js で使うには依存の追加が要る。エポックミリ秒は UTC・ミリ秒精度の要件を満たし、既存の `PostingContext.time` と同じ値をそのまま使える。
+  - 採用理由：UTC・ミリ秒精度の要件を満たし、既存の処理開始時刻（`now`）をそのまま使える。空白を含まず機械的に扱いやすい。ISO 8601 も純粋な算術や `js.Date#toISOString` で作れるので、利用者が読みやすさを優先するなら変更できる（7.3 Q2）。
 - 検討事項：`UserInfo.text` に含めるか
   - 採用案：含めない（log 行を組み立てるときだけ前に付ける）。
   - 採用理由：`UserInfo.text` は規制ルール・PHOEBE 上限の照合対象で、ポートや Ray ID を入れると既存ルールの一致結果が変わりうる。
 - 検討事項：偽装ヘッダの判定方法
   - 採用案：リクエスト URL のホスト名が本番ホストのときだけ採用する。
   - 代替案：Transform Rules で秘密の固定値ヘッダも付け、Worker 側で Secret と照合する。
-  - 採用理由：秘密値の新設・管理（Secret の設定は人手）が不要で、Set が同名ヘッダを上書きする性質と合わせれば十分。ただしルールの対象ホストとアプリの本番ホスト集合がずれると偽装が通るため、7.3 Q3 で確認する。
+  - 採用理由：秘密値の新設・管理（Secret の設定は人手）が不要で、Set が同名ヘッダを上書きする性質と合わせれば通常は足りる。ただしルールが外れたときに偽装値を通す（代替案ならその場合も `-` になる）ので、7.3 Q3 で確認する。
 
 7.3 未決事項・確認事項
 
@@ -366,8 +391,9 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
   - 選択肢：A. 本設計どおり／B. 末尾に付ける／C. 受信時刻を ISO 8601 にする。
   - 推奨：A（7.2 の理由）。
 - Q3：X-3ch-* を信頼する条件を「URL のホスト名が `www.3ch.io`・`www.3chbbs.com`」としてよいか。Transform Rules はこの2ホストを対象に設定する前提でよいか。また workers.dev を無効化（`workers_dev: false`）する予定はあるか。
-  - 選択肢：A. ホスト名判定（本設計）／B. 秘密の固定値ヘッダを追加で照合（Secret の追加が必要）／C. A に加えて workers.dev を無効化。
-  - 推奨：A。C は `wrangler.jsonc` の変更でデプロイ設定に関わるため、本 Issue では行わず利用者の判断に委ねる。
+  - 前提：A はルールが無効化・削除・誤設定されると、利用者が送った値を本物として記録する（§3.5「限界」）。B はその場合も `-` になり安全側に倒れるが、Secret の新設と Transform Rule への固定値の設定（どちらも人手）が要る。
+  - 選択肢：A. ホスト名判定（本設計）／B. A に加えて秘密の固定値ヘッダを照合／C. A に加えて workers.dev を無効化。
+  - 推奨：A。運用手順の「偽ヘッダが上書きされることの確認」で誤設定を検出する。開示請求の根拠としての確度を重視するなら B。C は `wrangler.jsonc` の変更でデプロイ設定に関わるため、本 Issue では行わず利用者の判断に委ねる。
 - Q4：保持期間（原則3か月）と削除処理。現行の投稿者ログには保持期間による削除が無く、スレ削除後も保持する仕様（docs/admin.md）。接続情報だけを3か月で消す処理を本 Issue で作るか。
   - 選択肢：A. 本 Issue では作らず、#72（公開投稿と非公開の監査データを分けて約3か月保持）に委ねる／B. 本 Issue で log の接続情報欄を定期的に消す処理を作る。
   - 推奨：A。B は既存の log 文字列を書き換える処理になり、AGENTS.md の「保存済みデータを書き換えない」方針と #72 の範囲に触れる。プライバシーポリシーとの整合は利用者が確認する。
@@ -400,4 +426,16 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 
 レビュー指摘・対応記録
 
-（AI レビューの指摘と対応をここに記録する）
+- 2026-12-08 セルフレビュー（テンプレート §8 の観点）
+  - `ConnectionInfo.text` を extension から case class のメソッドに変更。`trustsEdgeHeaders` のシグネチャを明記。
+- 2026-12-08 サブエージェントレビュー（10件、すべて対応）
+  1. Medium：ルールが外れると偽装値を記録する性質が Q3 に無い → §3.5「限界」と Q3 の前提に明記、B 案の利点を記載、運用手順に偽ヘッダの上書き確認を追加。
+  2. Medium：ホスト名判定が成り立つ理由が無い → §3.5 に Host ヘッダとゾーン選択の前提、ローカルの限界を追記。
+  3. Medium：受信時刻の受け渡しが2通りで矛盾 → `PostingContext.receivedAtMillis: Long` を足し、`post` で `ConnectionInfo` を1回作って `updateThread` に渡す形に統一。処理開始時刻であることを明記。
+  4. Medium：信頼経路でヘッダを採用するケースの試験が無い → 7.1 に `PostingRequest.from` の単体テスト、スナップショット追加、workerd 統合テスト、既存テストの既定値を追記。
+  5. Low：吸い込み投稿の扱いが無い → §1.1 に現行どおり記録しないと明記、7.1 にも追加。
+  6. Low：`Proto:HTTP/2/TCP` が曖昧 → `Proto:` と `Transport:` に分割。httpProtocol の検証関数を §3.3 に追加。
+  7. Low：型と配置 → `EdgeHeaders` を bbs の境界側に移し、`ConnectionInfo.of` は文字列で受ける。生の値の不在を空文字列に統一。common では `js.RegExp` を使わないと明記。本番ホストを定数1つにまとめ、URL を再利用。
+  8. Low：エポックミリ秒の採用理由が過大 → 7.2 の理由を修正。
+  9. Low：新書式の記載先と経路の前提 → §6 に `docs/admin.md` への記載、ダッシュボード側の経路設定の確認を追記。
+  10. Low：新フィールドの流れる先 → §3.4・§6 に log 行以外で使わないと明記。
