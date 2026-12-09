@@ -588,6 +588,24 @@ export default function setup() {
   2. `post-rate`・`monazilla-routing` の移行
   3. npm スクリプト・CI・AGENTS.md §6・`docs/development.md` の更新、旧ファイル（`tests/*.integration.test.js`・`tests/support/`）の削除
 
+- 実装進捗（2026-12-09、夜間タスク）
+  - [x] 区切り 1：`vitest@5.1.2` 追加、`vitest.config.ts`、`global-setup.js`、`deny-outbound.js`、`harness.js`、`outbound.test.js`（＋`outbound-probe-worker.mjs`・`wrangler.outbound-probe.jsonc`）、`auth`・`admin`・`rpc`・`storage-atomicity` の移行
+  - [x] 区切り 2：`post-rate`・`monazilla-routing` の移行
+  - [x] 区切り 3：npm スクリプト、CI、AGENTS.md §6、`docs/development.md`、`docs/durable-object-stubs.md` の更新、旧ファイルの削除
+  - [ ] Ubuntu・Windows の CI での成功の確認（push 後）
+- 実装で確かめたこと（Linux、Node 22.23、Wrangler 4.170.0）
+  - `server.fetch()` に `http://localhost:{port}` の絶対 URL を渡す方式で、`redirect: 'manual'`・`set-cookie`・`Origin` を含む `auth` が現行の期待値のまま通る（7.3 Q4 の A）。
+  - ルートに認証設定（ダミー値）入りの `.dev.vars`・`.env` を置いても全件成功する（読み込まれていれば `admin` の Basic 認証と `auth` の署名が失敗する）。`tests/integration/support/.dev.vars`、`dist/` の欠落ではテストを実行せずに非 0 で終わる。
+  - 19 件の `test` を `-t` で 1 件ずつ単独実行しても成功する。3 回連続の実行で全件成功（各約 10 秒。移行前の `node --test` は約 9.7 秒）。
+  - 存在しない `main` での起動失敗、`--hookTimeout=200` での起動の timeout、意図的に失敗させたテストで、元のエラーと `debug()` の出力が出て、workerd のプロセスが残らない（`pgrep workerd`）。確認用のテストは削除した。
+  - テスト件数は 23 → 19。`node:test` はトップレベル 6 件＋入れ子 17 件を数えていた。`auth` は 10 件を 5 件（独立 3 件＋シナリオ 2 件）に、`monazilla-routing` は 7 件のまま、他は各 1 件。これに `outbound.test.js` の 3 件が加わる。アサーションは変えていない。
+- 設計からの差分（軽微）
+  - ベースブランチの更新：作業前に `develop` をマージした。`develop` は Wrangler 4.170.0・Vite 8.3.8 に上がっており、本設計の確認（4.158.0）に使った API・挙動を 4.170.0 で確かめ直した。CI のビルドは `v6:build:client`・`v6:build:server` に分かれたため、統合テストの段の条件は両方の段の `outcome == 'success'` にした（3.3 の `steps.build` の代わり）。CI の pretest 相当も `test:prepare` に変わっている。
+  - 外向き通信の拒否の届き方：Worker 側には fetch の例外ではなく、500 の応答（本文に拒否のメッセージ）として届く（Miniflare が外向き fetch の例外を応答に変える）。外へ出ないこと・`deniedRequests` に残ることは設計どおりで、`outbound.test.js` はこの届き方を確かめる（5 章「本番リソースへの接続」）。
+  - バインディングの許可リストは、設定の最上位の項目の許可リストとして実装した（`name`・`main`・`compatibility_date`・`compatibility_flags`・`vars`・`kv_namespaces`・`r2_buckets`・`durable_objects`・`assets`・`migrations`・`limits`・`observability`）。`routes` 等のバインディング以外の未知の項目も拒否するので、設計より狭い。`toWorkerInput` から `assertLocalOnly` を分け、`outbound.test.js` で直接確かめる。
+  - `auth` のシナリオ `test` は、元の `t.test` ごとに `{ }` のブロックで囲んだ（同名の `const` が衝突するため）。中身は変えていない。
+  - `hookTimeout` は `afterAll` にも掛かる。`close()` の上限（60 秒）は `hookTimeout`（180 秒）より短くした。
+
 # 8. 詳細設計レビュー
 
 - [ ] 機能要件・外部設計と整合している。

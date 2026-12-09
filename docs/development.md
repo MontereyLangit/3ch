@@ -61,6 +61,30 @@ clone 直後には無いので、先に `npm run v6:generate`（`sbt bbs/hx4sGen
 `app/` は書き換えない。`generatedAppCheck` は `set` でその sbt の実行の出力先を変えるので、同じ実行の中では最後に置く。
 CI は clean checkout で 1 度だけ生成し、最後に `git status --porcelain` が空であること（追跡対象の差分も意図しない未追跡ファイルも無いこと）を確かめる。
 
+### workerd 統合テスト（Vitest）
+
+`tests/integration/` は、本番ビルドの `dist/`（`dist/index.js` と Static Assets）をローカルの workerd で動かす統合テスト。
+テストランナーは Vitest（`vitest.config.ts`）、Worker の起動は Wrangler の `createTestHarness()`（`tests/integration/support/harness.js` の `useWorker`）。
+Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*.test.js`（SSR・hydration・生成物・バンドル）は `node --test` のまま。
+
+| script | 内容 |
+| --- | --- |
+| `npm test` | pretest の後、`test:node` と `test:integration` を順に実行する |
+| `npm run test:node` | `node --test tests/*.test.js`（統合テストは含まない） |
+| `npm run test:integration` | `v6:build` で生成・ビルドしてから統合テストを実行する。手元ではこれを使う |
+| `npm run test:integration:run` | ビルドせずに統合テストを実行する（CI はビルド済みの成果物でこれを使う）。`dist/` が無ければ失敗する。古い `dist/` が残っていればそれを対象にするので、ソースを変えた後は `test:integration` を使う |
+
+1 ファイルや 1 件だけ動かすときは、ビルドの後に `npx vitest run tests/integration/auth.test.js -t '<テスト名>'`。
+
+- 各ファイル（`describe`）が自分の Worker を起動し、メモリ上のストレージを使う。ファイル間で状態を共有しない。ファイルは並列、ファイル内のテストは宣言順に実行する。
+  前のテストが作ったデータを使う手順は 1 つの `test` にまとめ、どの `test` も単独で（`-t` で絞っても）成り立つようにする。独立したテストを足すときは新しいファイルにする。
+- 本番の `dist/index.js` を使う Worker は `wrangler.jsonc` から作る（DO のクラス・migration・binding・`compatibility_date` が本番と同じになる）。
+  `main` をテスト専用 Worker（`support/*-worker.mjs`）に差し替えたり、`vars` にテスト値を重ねたりできる。`salt`・`IMGUR_CLIENT_ID` は固定のテスト値に置き換える。
+- 開発者の `.dev.vars`・`.env` は読まない（設定の基準ディレクトリを `tests/integration/support` にしている）。そこに `.dev.vars*`・`.env*` を置くと実行前に失敗する。
+- Worker からループバック以外への fetch は拒否する（`support/deny-outbound.js`）。外部サービスはテスト専用 Worker で差し替える。
+  `vars`・KV・R2・Durable Objects・Static Assets 以外のバインディングや `remote` 指定がある設定では起動しない。
+- テストが失敗すると `server.debug()` が workerd のログとイベントの時系列を出す。
+
 本番デプロイ（`npm run deploy`）も、ローカル依存の間は hx4s を公開した手元の環境からだけ行える。
 
 ### CI への組み込み案（未適用）
