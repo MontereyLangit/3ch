@@ -854,17 +854,24 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("!newthread で立てるスレの 2 行目の !バルサン はスレ立て人のコマンドにし、スレ主表示を止めた板では読まない") {
-    val creator = Fake(authSource = Some(new AuthSource(member, lv = 3)))
-    val disabled = Fake(boardSettings = "BBS_DISABLE_NUSI=checked\n", authSource = Some(new AuthSource(member, lv = 3)))
-    val fields = Seq("subject" -> "", "key" -> "9123", "MESSAGE" -> "!newthread題名\n!バルサン 本文")
-    for {
-      _ <- creator.post(fields*)()
-      _ <- disabled.post(fields*)()
-    } yield {
-      assertEquals(phoebeOf(creator), Some(ThreadPhoebeRequest(3, lower = false, 0)))
-      assertEquals(phoebeOf(disabled), None)
-    }
+  test("!newthread で立てるスレの 2 行目の !バルサン・!SETTING はスレ立て人のコマンドにし、スレ主表示を止めた板では読まない") {
+    def fields(command: String) = Seq("subject" -> "", "key" -> "9123", "MESSAGE" -> s"!newthread題名\n$command 本文")
+    def creator = Fake(authSource = Some(new AuthSource(member, lv = 3)))
+    def disabled = Fake(boardSettings = "BBS_DISABLE_NUSI=checked\n", authSource = Some(new AuthSource(member, lv = 3)))
+    val cases = Seq(
+      ("!バルサン", Some(ThreadPhoebeRequest(3, lower = false, 0))),
+      ("!SETTING:BBS_PHOEBE:2", Some(ThreadPhoebeRequest(2, lower = false, 0)))
+    )
+    Future.traverse(cases) { case (command, expected) =>
+      val (enabled, off) = (creator, disabled)
+      for {
+        _ <- enabled.post(fields(command)*)()
+        _ <- off.post(fields(command)*)()
+      } yield {
+        assertEquals(phoebeOf(enabled), expected, command)
+        assertEquals(phoebeOf(off), None, command)
+      }
+    }.map(_ => ())
   }
 
   test("スレ立て人が求められる Lv は自分の Lv までで、それ以上の指定は自分の Lv にする") {
