@@ -543,35 +543,35 @@ export default function setup() {
 
 7.3 未決事項・確認事項
 
-- Q1：`monazilla-routing.integration.test.js` も移行対象に含めてよいか
+- Q1：`monazilla-routing.integration.test.js` も移行対象に含めてよいか→A
   - 質問：#25 は 5 本（auth / admin / post-rate / rpc / storage-atomicity）を挙げているが、その後に `monazilla-routing` が追加された。
   - 選択肢：A. 含める／B. 含めず `node:test` のまま残す。
   - 推奨案：A。同じ `unstable_dev` を使う統合テストで、残すと 2 つの方式が並存し、dist 欠落時の skip も残るため。
 - Q2：npm スクリプトの名前
-  - 質問：#25 は `npm run test:integration` を「名称案」としている。
+  - 質問：#25 は `npm run test:integration` を「名称案」としている。→Aで
   - 選択肢：A. `test:integration`（ビルド込み）＋`test:integration:run`（ビルドなし）＋`test:node`／B. `test:integration` をビルドなしにし、ビルド込みは `test:integration:build`。
   - 推奨案：A。#25 の「`test:integration` で必要な生成・ビルドを行ってから実行」に合わせる。
   - 付随：`npm test` はビルド込みの `test:integration` を呼ぶため、手元ではビルドの時間だけ長くなる（3.3、D7）。ビルドを省きたいときは `test:node` と `test:integration:run` を個別に使う。
-- Q3：Node/jsdom のテスト（SSR・hydration・generated-app・bundle）も Vitest に移すか
+- Q3：Node/jsdom のテスト（SSR・hydration・generated-app・bundle）も Vitest に移すか→ここではスコープ外とする
   - 質問：#25 は「統合テストの移行と分離して判断」としている。
   - 選択肢：A. 本 Issue では移さず、必要なら別 Issue／B. 同時に移す。
   - 推奨案：A。差分を小さくし、統合テストの移行の検証に集中するため。移す場合は Vitest の projects で統合テストと分ける。
 - Q4：`auth` テストの接続先とホスト名
-  - 質問：現行は `http://localhost:{port}` に接続している（他は `worker.address`）。ハーネスは `127.0.0.1` だけで待ち受けるため、`localhost` が `::1` に解決される環境（Windows 等）では Node の `fetch` で届かないおそれがある。
+  - 質問：現行は `http://localhost:{port}` に接続している（他は `worker.address`）。ハーネスは `127.0.0.1` だけで待ち受けるため、`localhost` が `::1` に解決される環境（Windows 等）では Node の `fetch` で届かないおそれがある。→Aで
   - 選択肢：A. `server.fetch()` に絶対 URL `http://localhost:{port}{path}` を渡す（接続はハーネスの内部経路、Worker が見るホストは `localhost`）／B. Node の `fetch` で `127.0.0.1` に接続し、`Origin` 等の期待値を `127.0.0.1` に見直す。
   - 推奨案：A。Worker が見る URL・Host・`Origin` の値が現行と同じで、名前解決にも依存しない（3.5）。`redirect: 'manual'` と `set-cookie` の扱いが Node の `fetch` と同じかを最初に確かめ、Ubuntu・Windows の CI で `auth` が通ることを確認する。同じでなければ実装を止めて確認する（B は期待値の変更になるため）。
-- Q5：ファイル単位の並列実行
+- Q5：ファイル単位の並列実行→一旦並列でよい
   - 質問：workerd を最大でファイル数（6）同時に起動する。Windows CI で資源が足りず不安定になる可能性がある。
   - 選択肢：A. 既定の並列（現行の `node --test` と同等）／B. `fileParallelism: false` で直列（所要時間は増える）。
   - 推奨案：A で始め、CI で不安定なら B または `maxWorkers` の制限に切り替えて PR に記録する。
-- Q6：`vitest` の依存追加の承認
+- Q6：`vitest` の依存追加の承認→許可。
   - 質問：3ch の規約上、依存の追加は設計書の承認が必要。
   - 推奨案：`vitest@5.1.2`（devDependency。D8）の追加を本設計の承認に含める。`@cloudflare/vitest-plugin` は追加しない（D2）。
-- Q7：開発者の `.dev.vars` からの切り離しと外向き通信の遮断
+- Q7：開発者の `.dev.vars` からの切り離しと外向き通信の遮断→Aで良いかなと
   - 質問：前版はキーを列挙して空文字で上書きしていたが、未列挙のキーや新しい fetch 経路を防げない（Codex レビュー 1）。
   - 選択肢：A. 全 Worker をインライン設定にして基準ディレクトリを `tests/integration/support` にし、`.env` の読み込みも止める。外向き通信は Node 側の `globalThis.fetch` で既定拒否する（3.3）／B. ルートに `.dev.vars`・`.env` があれば globalSetup で失敗させる（開発者が `npm run dev` 用のファイルを退避する手間がある）／C. キーを列挙して上書きする（前版）。
   - 推奨案：A。列挙に頼らずに切り離せ、開発者の手間も増えない。外向き通信の遮断は一か所で全 Worker に掛かる。
-- Q8：`experimental_readRawConfig`（Wrangler の実験的 API）に頼ってよいか
+- Q8：`experimental_readRawConfig`（Wrangler の実験的 API）に頼ってよいか→許可。
   - 質問：`wrangler.jsonc` をインライン設定の元にするため、Wrangler が `experimental_` として公開している関数を使う。将来の Wrangler の更新で名前や挙動が変わるおそれがある。
   - 選択肢：A. 使う（変わった場合は Wrangler の更新時にテストが起動しないので気付ける）／B. JSONC を自前で読み込む（コメント付き JSON の解析を書くことになる）／C. テスト用の設定ファイルを残し、`wrangler.jsonc` との一致を別のテストで確かめる（D3 代替案 1）。
   - 推奨案：A。Wrangler 自身の解釈で読めるため、自前の解析や設定の二重管理を避けられる。
