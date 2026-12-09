@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { createTestHarness, experimental_readRawConfig } from 'wrangler';
 
 /** 設定の基準ディレクトリ。.dev.vars／.env はここから読まれるため、リポジトリのルートと分ける */
-export const supportDirectory = dirname(fileURLToPath(import.meta.url));
+const supportDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(supportDirectory, '../../..');
 
 /** 起動が決着しないまま止まったときに close() を打ち切るまでの時間（hookTimeout より短くする） */
@@ -37,7 +37,7 @@ const allowedConfigKeys = new Set([
  */
 
 /**
- * remote 指定を探す。見つかった場所を返す
+ * remote（experimental_remote）指定を探す。見つかった場所を返す
  * @param {unknown} value
  * @param {string} path
  * @returns {string[]}
@@ -46,7 +46,7 @@ function remoteEntries(value, path) {
   if (Array.isArray(value)) return value.flatMap((item, index) => remoteEntries(item, `${path}[${index}]`));
   if (value === null || typeof value !== 'object') return [];
   return Object.entries(value).flatMap(([key, item]) =>
-    key === 'remote' && item !== false ? [`${path}.${key}`] : remoteEntries(item, `${path}.${key}`));
+    (key === 'remote' || key === 'experimental_remote') && item !== false ? [`${path}.${key}`] : remoteEntries(item, `${path}.${key}`));
 }
 
 /**
@@ -97,6 +97,7 @@ export function toWorkerInput(spec) {
   }
   const source = resolve(supportDirectory, spec.configPath);
   const base = readInlineConfig(source);
+  if (typeof base.main !== 'string') throw new Error(`${source}: main がありません`);
   const config = { ...base, main: isAbsolute(base.main) ? base.main : resolve(dirname(source), base.main) };
   assertLocalOnly(config, source);
   return { config };

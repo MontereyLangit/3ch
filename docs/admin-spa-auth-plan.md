@@ -26,7 +26,7 @@
 - `bbs/.../handler/AdminHandler.scala`（約 200 行）が Basic 認証・入力検証・R2 / DO 操作・HTML 文字列の組み立てを 1 つの関数で行う。`AdminText` が共通レイアウトと文言を持つ。
 - 画面: `/admin/`（板名入力）、`/admin/board`（`head.txt`・`SETTING.TXT` の直接編集とスレ立て規制フォーム）、`/admin/threads`、`/admin/thread`（停止・再開・削除・移動・レス編集・レス削除・ログ閲覧）、`/admin/access`・`/admin/ngwords`（`deny.cgi`・`ngwords.cgi`）、`/admin/menu`（`bbsmenu.html`）。
 - 更新は `application/x-www-form-urlencoded` の POST → 303。応答は `no-store`・`nosniff`・`no-referrer`・`script-src` なしの CSP。入力 256KB 上限。
-- テスト: `AdminHandlerSuite`（6 件。認証、スレ立て規制フォーム、ETag 競合、CR/LF 拒否）、`tests/admin.integration.test.js`（実 workerd）。
+- テスト: `AdminHandlerSuite`（6 件。認証、スレ立て規制フォーム、ETag 競合、CR/LF 拒否）、`tests/integration/admin.test.js`（実 workerd）。
 - 板の一覧を持つ仕組みは無い（板名を手で入力する）。
 
 ## 2. 方針の要点
@@ -309,7 +309,7 @@ bbs/src/main/scala/io/_3ch/bbs/
 | 段 | 内容 | 前提 | 完了条件 |
 | --- | --- | --- | --- |
 | M0 | **API 化**: `AdminService`・`AdminApi`・`AdminDto` / `AdminCodec`・`BoardSettingsForm`・`ResEditText` を作り、`/admin/api/*` を Basic 認証のまま追加する。既存の HTML 画面はそのまま残し、内部で `AdminService` を共用する。板設定・`head.txt`・`bbsmenu.html`・規制ルールの ETag 条件付き保存への変更は独立コミット | — | 既存の `AdminHandlerSuite`・統合テストが、条件付き保存の変更分を除いて通る。`AdminApiSuite` で全 API の正常系・検証エラー・ETag 競合・CR/LF 拒否・入力上限・未設定と明示値の往復を確認 |
-| M1 | **SPA 化**: `adminClient`・`admin-web`・`vite.admin.config.ts`、配信（`run_worker_first`・`AdminAssets`）、モックの見た目。全画面が現行と同じ操作をできたら、旧 HTML の描画（`AdminText` の画面部分）を削除する。認証は Basic 認証のまま、API に §3.5 の Origin 等の検査を加える。**着手前に Origin 検証の復活と CSP の変更について利用者の承認を得る**（§10-9） | M0、利用者の承認 | 現行の全操作を SPA から実行できることを実 workerd で確認（§8）。CSP 違反が出ない。`dist/admin/` が `/admin` 以外から取れない。`AdminHandlerSuite` の「Origin・Fetch Metadata によらず受け付ける」と `tests/admin.integration.test.js` の同趣旨の確認を、他オリジンからの変更を拒否する期待値に書き換える |
+| M1 | **SPA 化**: `adminClient`・`admin-web`・`vite.admin.config.ts`、配信（`run_worker_first`・`AdminAssets`）、モックの見た目。全画面が現行と同じ操作をできたら、旧 HTML の描画（`AdminText` の画面部分）を削除する。認証は Basic 認証のまま、API に §3.5 の Origin 等の検査を加える。**着手前に Origin 検証の復活と CSP の変更について利用者の承認を得る**（§10-9） | M0、利用者の承認 | 現行の全操作を SPA から実行できることを実 workerd で確認（§8）。CSP 違反が出ない。`dist/admin/` が `/admin` 以外から取れない。`AdminHandlerSuite` の「Origin・Fetch Metadata によらず受け付ける」と `tests/integration/admin.test.js` の同趣旨の確認を、他オリジンからの変更を拒否する期待値に書き換える |
 | M2 | **アカウント認証へ切替**: 管理者セッション・再認証・役割検査・bootstrap・監査ログ・**最小限の役割付与 API と画面**（`PUT /admin/api/accounts/:uid/roles`。Basic 認証で作業していた人に役割を配れるようにするため）。Basic 認証・`ADMIN_PASSWORD`・`ADMIN_USER` を削除。AGENTS.md 1.6・3.6、`docs/admin.md`（ログイン・bootstrap・役割・開発時の手順）を更新 | 設計書の段 B（`Account` / `AccountIndex` DO・セッション）と、段 E-1（ID/Password ログインと Google ログイン） | 役割ごとの許可・拒否の表を全 API について `AdminAuthSuite` で確認。Basic 認証の資格情報では入れない。bootstrap の条件（0 件・非常用期限・同時実行で 1 人だけ）、`adminGen` による失効、パスワード規則の検査時点、Google 再認証の `aid` 照合を確認。`auth_time` の実機確認の結果を本書に反映 |
 | M3 | **認証機能の管理画面**: ユーザー一覧・ユーザー詳細（`AccountDirectory` を含む）・キャップ・PHOEBE / エッジ防御・連投規制とスレ立て規制の各項目（§4.3 の「設計書 段 A / C / D 以降」） | 設計書の各段 | 各画面の API テスト。§4.3 の表示条件が各段の完了と一致する |
 | M4 | **任意**: 管理者の TOTP、エラーログ閲覧（§10-3・§10-6） | — | — |
@@ -320,7 +320,7 @@ M0 と M1 は認証基盤を待たずに進められる。M2 は設計書の認�
 
 - **単体（JVM/JS）**: `BoardSettingsForm`（SETTING.TXT ↔ フォーム値の往復、未設定と明示値の区別、未知キーと `=` の無い行の保持、行順、重複キーの拒否）、`ResEditText`（dat ↔ 編集用テキストの往復）、`AdminRole`（役割 × 操作の全組合せ、上位の役割への操作の拒否）、`AdminCodec`（DTO の往復）、`AuditLog`（保持規則）。
 - **サーバ（Scala.js）**: `AdminApiSuite`・`AdminAuthSuite`（`HandlerTestKit` で R2・DO・時刻を差し替え）。管理者 Cookie の署名・期限・無操作失効・`gen` と `adminGen` の進行での失効、鍵の更新、Origin / Content-Type / 独自ヘッダの各欠落での拒否、bootstrap の同時実行。
-- **API の統合（必須）**: `tests/admin.integration.test.js` を API 版に書き換え、node:test ＋実 workerd で全 API の主要操作を通す。必須の判定はここで行う。
+- **API の統合（必須）**: `tests/integration/admin.test.js` を API 版に書き換え、Vitest ＋ Wrangler の `createTestHarness`（実 workerd）で全 API の主要操作を通す。必須の判定はここで行う。
 - **クライアント**: 段 M1 の最初に、Scala.js のテストを jsdom で動かす構成（`scalajs-env-jsdom-nodejs` の追加）と、React 19 での scalajs-react のテストユーティリティ（`react-dom/test-utils` は `act` 以外が廃止）が使えるかを試作で確かめる。使えなければ、`bbs-client` と同じく node:test ＋ jsdom の JS テストからリンク済みの `adminClient` を読み込んで検証する。
 - **画面の通し（任意）**: Playwright（Chromium）で、ログイン → 再認証 → 板設定保存 → スレ停止 → ルール保存 → ログアウトを実 workerd 上で通す。npm の依存に無いので任意のテストとして分け、CI の必須にはしない。
 

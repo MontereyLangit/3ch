@@ -139,8 +139,8 @@ type StartedWorker = {
 /**
  * テスト用 Worker を起動し、現在の describe の終了時に止める
  *
- * beforeAll の中で呼ぶ。起動に失敗したときは例外をそのまま投げ、テストを失敗させる。
- * テストが失敗したときは afterEach で server.debug() を呼び、workerd のログを出す
+ * describe の本体で呼び、beforeAll で起動する。起動に失敗したときは例外をそのまま投げ、テストを失敗させる。
+ * テストが失敗したときは onTestFailed（beforeEach で登録）で server.debug() を呼び、workerd のログを出す
  */
 export function useWorker(spec: WorkerSpec): () => StartedWorker
 
@@ -489,7 +489,7 @@ export default function setup() {
 7.1 テスト観点
 
 - 正常系
-  - 6 本の統合テストが Vitest 上で、Ubuntu と Windows の CI で成功する。
+  - 移行した 6 本と `outbound.test.js` の統合テストが Vitest 上で、Ubuntu と Windows の CI で成功する。
   - 移行前と移行後で、各ファイルのテスト件数（`t.test` → `test`）とアサーションが一致する（差分レビューで確認）。
 - 異常系
   - `dist/` を消して `npm run test:integration:run` を実行すると、テストを実行せずに非 0 で終了する。
@@ -604,6 +604,10 @@ export default function setup() {
   - 外向き通信の拒否の届き方：Worker 側には fetch の例外ではなく、500 の応答（本文に拒否のメッセージ）として届く（Miniflare が外向き fetch の例外を応答に変える）。外へ出ないこと・`deniedRequests` に残ることは設計どおりで、`outbound.test.js` はこの届き方を確かめる（5 章「本番リソースへの接続」）。
   - バインディングの許可リストは、設定の最上位の項目の許可リストとして実装した（`name`・`main`・`compatibility_date`・`compatibility_flags`・`vars`・`kv_namespaces`・`r2_buckets`・`durable_objects`・`assets`・`migrations`・`limits`・`observability`）。`routes` 等のバインディング以外の未知の項目も拒否するので、設計より狭い。`toWorkerInput` から `assertLocalOnly` を分け、`outbound.test.js` で直接確かめる。
   - `auth` のシナリオ `test` は、元の `t.test` ごとに `{ }` のブロックで囲んだ（同名の `const` が衝突するため）。中身は変えていない。
+  - `rpc-worker.mjs` は `Thread`・`Board` に加えて `Account`・`AccountIndex`・`AuthRate` も再 export した（1.2 に記載済みだが、D3・3.1 の「import のパス以外は変えない」の例外）。`wrangler.jsonc` から作る設定にこれらの binding があり、再 export が無いと起動しないため。
+  - `auth` のヘルパーは、呼ぶたびに `worker()` を読むのではなく、`beforeAll`（Worker の起動後）で決めた `origin`・`now` の変数を読む（3.5）。起動後に一度だけ決まる値なので挙動は同じ。
+  - 外向き通信はループバックならポートを問わず通す（設計どおり）。そのため、手元で動いている `npm run dev`（`127.0.0.1:8787`）には Worker から届きうる。`docs/development.md` に限界として書いた。
+  - `remote` に加えて `experimental_remote` の指定も拒否する。standalone の設定に `main` が無ければ分かりやすい例外にする。
   - `hookTimeout` は `afterAll` にも掛かる。`close()` の上限（60 秒）は `hookTimeout`（180 秒）より短くした。
 
 # 8. 詳細設計レビュー

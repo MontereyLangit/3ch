@@ -76,12 +76,13 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 
 1 ファイルや 1 件だけ動かすときは、ビルドの後に `npx vitest run tests/integration/auth.test.js -t '<テスト名>'`。
 
-- 各ファイル（`describe`）が自分の Worker を起動し、メモリ上のストレージを使う。ファイル間で状態を共有しない。ファイルは並列、ファイル内のテストは宣言順に実行する。
-  前のテストが作ったデータを使う手順は 1 つの `test` にまとめ、どの `test` も単独で（`-t` で絞っても）成り立つようにする。独立したテストを足すときは新しいファイルにする。
+- `describe` ごとに `useWorker` で自分の Worker を起動し、メモリ上のストレージを使う。ファイル間・`describe` 間で状態を共有しない。ファイルは並列、ファイル内のテストは宣言順に実行する。
+  前のテストが作ったデータを使う手順は 1 つの `test` にまとめ、どの `test` も単独で（`-t` で絞っても）成り立つようにする。独立したテストを足すときは新しいファイルか `describe` にする。
 - 本番の `dist/index.js` を使う Worker は `wrangler.jsonc` から作る（DO のクラス・migration・binding・`compatibility_date` が本番と同じになる）。
   `main` をテスト専用 Worker（`support/*-worker.mjs`）に差し替えたり、`vars` にテスト値を重ねたりできる。`salt`・`IMGUR_CLIENT_ID` は固定のテスト値に置き換える。
 - 開発者の `.dev.vars`・`.env` は読まない（設定の基準ディレクトリを `tests/integration/support` にしている）。そこに `.dev.vars*`・`.env*` を置くと実行前に失敗する。
 - Worker からループバック以外への fetch は拒否する（`support/deny-outbound.js`）。外部サービスはテスト専用 Worker で差し替える。
+  ループバックはポートを問わず通すので、手元で `npm run dev` を動かしていると Worker から届きうる。テストからそこへ通信しないこと。
   `vars`・KV・R2・Durable Objects・Static Assets 以外のバインディングや `remote` 指定がある設定では起動しない。
 - テストが失敗すると `server.debug()` が workerd のログとイベントの時系列を出す。
 

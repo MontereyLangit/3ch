@@ -34,5 +34,6 @@ describe('統合テストのハーネス: 本番の設定からテスト用の�
     assert.throws(() => assertLocalOnly({ ...base, kv_namespaces: [{ binding: 'CAP', id: 'x', remote: true }] }, 'probe'),
       /remote 指定.*config\.kv_namespaces\[0\]\.remote/);
     assert.throws(() => assertLocalOnly({ ...base, r2_buckets: [{ binding: 'ch3www', bucket_name: 'x', remote: true }] }, 'probe'), /remote 指定/);
+    assert.throws(() => assertLocalOnly({ ...base, r2_buckets: [{ binding: 'ch3www', bucket_name: 'x', experimental_remote: true }] }, 'probe'), /remote 指定/);
   });
 });
