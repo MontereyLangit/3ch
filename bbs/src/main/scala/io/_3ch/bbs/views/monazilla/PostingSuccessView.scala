@@ -9,16 +9,25 @@ object PostingSuccessView {
 
   /** charset は応答の文字コード名（Shift_JIS か UTF-8） */
   def apply(form: PostForm, charset: String): VdomElement = {
-    <.html(^.lang := "ja",
+    <.html(
+      ^.lang := "ja",
       <.head(
         <.titleTag("書きこみました。"),
         <.meta(^.httpEquiv := "Content-Type", ^.contentAttr := ("text/html; charset=" + charset)),
         <.meta(^.contentAttr := ("5;URL=/test/read.cgi/" + form.bbs + "/" + form.key + "/"), ^.httpEquiv := "refresh")
       ),
       <.body(
-        "書きこみが終わりました。", <.br, <.br,
+        "書きこみが終わりました。",
+        <.br,
+        <.br,
         "\n画面を切り替えるまでしばらくお待ち下さい。",
-        <.br, <.br, <.br, <.br, <.br, <.br, <.br,
+        <.br,
+        <.br,
+        <.br,
+        <.br,
+        <.br,
+        <.br,
+        <.br,
         <.center
       )
     )

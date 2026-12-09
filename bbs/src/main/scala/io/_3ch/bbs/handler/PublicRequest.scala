@@ -11,7 +11,15 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
 /** 公開エンドポイントが受け取るリクエストと実行環境。oldDomain は旧ドメイン（www.3chbbs.com）宛てかどうか */
-private[handler] final case class PublicRequest(request: Request, env: WorkerEnv, ctx: ExecutionContext, url: js.Dynamic, path: String, oldDomain: Boolean) {
+private[handler] final case class PublicRequest(
+    request: Request,
+    env: WorkerEnv,
+    ctx: ExecutionContext,
+    url: js.Dynamic,
+    path: String,
+    oldDomain: Boolean
+) {
+
   /** リクエストヘッダーの値。無ければ空文字列 */
   def header(name: String): String = Option(request.headers.get(name)).getOrElse("")
 
@@ -20,16 +28,20 @@ private[handler] final case class PublicRequest(request: Request, env: WorkerEnv
     val cache = js.Dynamic.global.caches.default
     val key = js.Dynamic.newInstance(js.Dynamic.global.Request)(url.toString(), request)
     cache.`match`(key).asInstanceOf[js.Promise[js.Dynamic]].toFuture.flatMap { hit =>
-      if PublicSupport.truth(hit) then Future.successful(hit.asInstanceOf[Response]) else work.map { response =>
-        val raw = response.asInstanceOf[js.Dynamic]
-        if raw.status.asInstanceOf[Int] == 200 then ctx.waitUntil(cache.put(key, raw.applyDynamic("clone")()).asInstanceOf[js.Promise[Unit]])
-        response
-      }
+      if PublicSupport.truth(hit) then Future.successful(hit.asInstanceOf[Response])
+      else
+        work.map { response =>
+          val raw = response.asInstanceOf[js.Dynamic]
+          if raw.status.asInstanceOf[Int] == 200 then
+            ctx.waitUntil(cache.put(key, raw.applyDynamic("clone")()).asInstanceOf[js.Promise[Unit]])
+          response
+        }
     }
   }
 }
 
 private[handler] object PublicRequest {
+
   /** 板 ID のパスパラメータの形式 */
   private val BoardPattern = "^[a-zA-Z0-9\\-_]+$"
 
@@ -50,7 +62,11 @@ private[handler] object PublicRequest {
   }
 
   /** 板 ID と、名前が name のパスパラメータ（形式は pattern）を検証して handler に渡す。形式が違えば 404 */
-  def withBoardAnd(c: HonoContextFacade, name: String, pattern: String)(f: (PublicRequest, String, String) => Future[Response]): js.Promise[Response] = {
+  def withBoardAnd(
+      c: HonoContextFacade,
+      name: String,
+      pattern: String
+  )(f: (PublicRequest, String, String) => Future[Response]): js.Promise[Response] = {
     val req = from(c)
     val params = for {
       bbs <- param(c, "bbs", BoardPattern)

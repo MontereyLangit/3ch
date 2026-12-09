@@ -20,7 +20,7 @@ lock の版が commit の先頭 10 桁で終わることを確かめ、食い違
 git clone <hx4s のリポジトリ> ../hx4s          # 3ch の親をたどった兄弟の hx4s を探す。別の場所なら HX4S_DIR で指定する
 git -C ../hx4s checkout <hx4s.lock の commit>
 npm run hx4s:setup                              # = node scripts/setup-hx4s.mjs
-npm run v6:build
+npm run v6:build                                # 生成（app/ の route・island・DO の TS 型）と Vite のビルド
 ```
 
 `scripts/setup-hx4s.mjs` は次を順に行う。どれかが失敗したら止まる。
@@ -42,12 +42,24 @@ npm・publish-local はシェルを介さずに起動する（npm は実行中�
 hx4s を更新するときは、hx4s 側で commit してから `hx4s.lock` の `commit` と `version`（`<版>-local.g<新しい commit の先頭 10 桁>`）を書き換える。
 照合が通らなくなるので公開し直される。その後 `npm run v6:build` → `sbt test` → `npm test`。
 
+### 生成物（Git 管理外）
+
+`app/` の route・island（`app/routes/[bbs]/` など生成マーカーのあるもの、`app/islands/`）と `app/scalajs-durable-objects.generated.d.ts` は Git 管理しない。
+clone 直後には無いので、先に `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`）で作る。`v6:build`・`v6:typecheck`・`dev`・`deploy`・`npm test`（pretest）は、生成を含む。
+生成を含まない個別の script は `v6:build:client`・`v6:build:server`・`v6:tsc`・`test:prepare`（CI が使う）。
+
+- 生成物は直接編集しない。`bbs/Main.scala` の `@route`、`bbs-client/Main.scala` の `@islands`、DO の宣言を直して生成し直す。
+- `app/` の手書きファイル（`client.ts`・`renderer.d.ts`・`scalajs-server.d.ts`・`server.ts`・`style.css`・`routes/_renderer.tsx`・`routes/index.ts`・`routes/auth.js.ts`・`routes/admin/index.ts`）だけを追跡する。
+  `.gitignore` は `app/*` を除外し、これらを例外にしている。手書きファイルを足すときは `.gitignore` に `!` の例外を足し、`tests/generated-app.test.js` の手書き一覧にも足す（足さないと無視されて追跡されない）。
+- 古い生成物（宣言を消した route・island）が `app/` に残ると失敗する。`git clean -xdf app` で生成物を消してから `npm run v6:generate` で作り直す。
+
 ### 生成物の照合
 
-`npm test` の pretest は、最後に sbt のコマンド `generatedAppCheck`（`build.sbt`）で 3ch の設定のまま route / island を `target/generated-app-check/` に生成する。
-`tests/generated-app.test.js` はそれとコミット済みの `app/routes`・`app/islands` を比べ、生成マーカーのあるファイルが過不足なく同じ内容であること、
-手書きの route 4 件（`_renderer.tsx`・`admin/index.ts`・`auth.js.ts`・`index.ts`）が生成対象にならないことを確かめる。
+`npm test` の pretest は、生成の後、最後に sbt のコマンド `generatedAppCheck`（`build.sbt`）で 3ch の設定のまま route / island を `target/generated-app-check/` に生成し直す。
+`tests/generated-app.test.js` はそれと `app/routes`・`app/islands` の生成物を比べ、生成マーカーのあるファイルが過不足なく同じ内容であること（再現性・古い生成物が余らないこと）、
+手書きの route 4 件が生成対象にならず生成マーカーを持たないこと、手書きのファイルが `.gitignore` で除外されず生成物が除外されていることを確かめる。
 `app/` は書き換えない。`generatedAppCheck` は `set` でその sbt の実行の出力先を変えるので、同じ実行の中では最後に置く。
+CI は clean checkout で 1 度だけ生成し、最後に `git status --porcelain` が空であること（追跡対象の差分も意図しない未追跡ファイルも無いこと）を確かめる。
 
 本番デプロイ（`npm run deploy`）も、ローカル依存の間は hx4s を公開した手元の環境からだけ行える。
 
@@ -76,6 +88,38 @@ hx4s を更新するときは、hx4s 側で commit してから `hx4s.lock` の 
 - `~/.ivy2/local` と `node_modules` はキャッシュしない（毎回 hx4s の固定した commit から公開する。手元に残った成果物に頼って通ることを避ける）。
   coursier のキャッシュ（`~/.cache/coursier`）は Maven Central の依存だけなのでキャッシュしてよい。
 - 公開を伴う解決方式（Maven Central / npm）は hx4s の Phase 5 で決める。そうなったら setup の手順は通常の依存解決に置き換える。
+
+## Scalafmt
+
+Scala と sbt のファイルは Scalafmt で整形する（設定は `.scalafmt.conf`）。コミットの前に `sbt scalafmtAll scalafmtSbt` を流す。
+CI は `sbt scalafmtCheckAll scalafmtSbtCheck` で整形漏れを落とす。
+
+- 1行は 140 桁まで。既存のコードに長い行が多いので、100 や 120 にすると差分が大きくなりすぎる
+- `newlines.source = keep` で、書き手が入れた改行はなるべく残す。Scaladoc も `docstrings.style = keep` で触らない
+- 波括弧を消す書き換え（`rewrite.scala3`）は入れない。インデント構文を使わない方針（AGENTS.md 3.3）のため
+- `stripMargin` の中身は整形しない（`assumeStandardLibraryStripMargin` は既定の false のまま）。Tailwind のクラスを `| ` の後ろに書く都合
+
+整形だけのコミットは `.git-blame-ignore-revs` に載せる。`git config blame.ignoreRevsFile .git-blame-ignore-revs` を設定すると `git blame` がそれを飛ばす（GitHub の blame は設定なしで読む）。
+
+## WartRemover
+
+`sbt-wartremover` で、部分関数や型推論の落とし穴をコンパイルエラーにする。規則の一覧は `build.sbt` の `wartsForMain`（本番コード）と `wartsForTest`（テスト）。
+`sbt compile` / `sbt test` がそのまま検査するので、別のコマンドはない。sbt の `sourceManaged` に出る生成コード（DO の RPC スタブ・IslandComponents・BuildInfo）は対象外。
+
+本番コードで入れた規則は、`head` や `Option.get` などの部分関数（IterableOps・OptionPartial・GetGetOrElse・TryPartial・EitherProjectionPartial）、
+`return`、`final` のない case class、`sizeIs` で書ける長さの比較、`Option` から `Iterable` への暗黙変換、文字列と任意の値の `+`、型推論で `Product` / `Serializable` に落ちる式など。
+テストは、`head` や `get` で失敗させる書き方が普通なので、`return`・`???`・`Thread.sleep`・文字列の `+` など、テストでも避けたいものに絞った。
+
+入れていない規則と理由:
+
+- JS 連携まわり（Any・Null・Var・AsInstanceOf）: `js.Dynamic` や facade の `var`、`js.|[A, Null]` を扱う境界で避けられない
+- Throw: DO と外部 API の境界はまだ例外で失敗を伝えている。業務上の拒否を値で返す方針（AGENTS.md 3.3）は FP 化の計画（docs/bbs-cgi-fp-refactoring-plan.md）で進める
+- DefaultArguments・Overloading: scalajs-react の props や case class の既定値で使っている
+- Equals・Nothing・ToString: `==` と `Future.failed` などの推論で数百件出て、直しても読みやすくならない
+- MutableDataStructures・While: Shift_JIS 変換などの性能が要る箇所と、DO のキャッシュで使っている
+- PlatformDefault: Scala.js の `java.util.Locale` は別ライブラリが要る
+
+`@SuppressWarnings` で個別に黙らせることはしない。規則に合わない箇所が出たら、書き方を直すか、規則そのものを見直す。
 
 ## IntelliJ IDEA
 ### Scala プラグインの注意点

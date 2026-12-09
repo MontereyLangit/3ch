@@ -119,9 +119,11 @@ trait MailBinding extends js.Object {
 /** Workers バインディング一式。`env.THREAD_DO` などへ型付きでアクセスするためのキャスト先 */
 @js.native
 trait WorkerEnv extends js.Object {
+
   /** v5 `thread.js` / `board.js` を移植した分のバインディング（`wrangler.jsonc` を参照） */
   val THREAD_DO: DurableObjectNamespace[ThreadDoStub] = js.native
   val BOARD_DO: DurableObjectNamespace[BoardDoStub] = js.native
+
   /** アカウント本体、一意索引、認証回数の記録 */
   val ACCOUNT_DO: DurableObjectNamespace[AccountDoStub] = js.native
   val ACCOUNT_INDEX_DO: DurableObjectNamespace[AccountIndexDoStub] = js.native
@@ -129,20 +131,27 @@ trait WorkerEnv extends js.Object {
   val ch3www: R2Bucket = js.native
   val CAP: KVNamespace = js.native
   val ASSETS: Fetcher = js.native
+
   /** 板 top の画像アップロード用の imgur Client-ID。未設定のときは、アップロード欄を出さない */
   val IMGUR_CLIENT_ID: js.UndefOr[String] = js.native
+
   /** セッションと認証用索引の署名鍵 */
   val AUTH_SECRET: js.UndefOr[String] = js.native
+
   /** Turnstile のサーバ検証鍵と公開サイトキー */
   val TURNSTILE_SECRET_KEY: js.UndefOr[String] = js.native
   val TURNSTILE_SITE_KEY: js.UndefOr[String] = js.native
+
   /** Google ログインのクライアント ID と秘密。どちらかが欠けているときは、Google ログインを出さない */
   val GOOGLE_CLIENT_ID: js.UndefOr[String] = js.native
   val GOOGLE_CLIENT_SECRET: js.UndefOr[String] = js.native
+
   /** 確認メール・再設定メールの送信先。無いときは、メール機能を「準備中」にする */
   val MAIL_SENDER: js.UndefOr[MailBinding] = js.native
+
   /** 現在の法的投稿確認の版 */
   val AGREEMENT_VERSION: js.UndefOr[String] = js.native
+
   /** 投稿者の照合値に混ぜるソルト（wrangler.jsonc の vars） */
   val salt: js.Any = js.native
 }
