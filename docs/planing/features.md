@@ -1,0 +1,25 @@
+# 機能一覧
+- board_top
+- read.cgi
+- bbs.cgi
+- PHOEBE
+  - 認証
+  - アカウント/OAuth
+  - Lv制
+  - 端末情報
+  - 偽造ブラウザ規制
+- BBS_SLIP
+  - 新識別子vvv
+  - その他識別子系(checked ~ vvvvvv)
+- Monazilla
+  - dat
+  - subject.txt
+  - bbsmenu.html
+- Admin
+  - Admin Page
+  - Cap
+  - Admin Account (-> PHOEBE)
+  - Management support by AI integration
+- Activitypub Federation BBS
+- Thread Search
+- Res Search
