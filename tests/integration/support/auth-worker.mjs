@@ -1,6 +1,6 @@
 // 認証の実 workerd テスト専用。DO と HTTP 処理は本番ビルドをそのまま呼ぶ。
-import application from '../../dist/index.js';
-export { Thread, Board, Account, AccountIndex, AuthRate } from '../../dist/index.js';
+import application from '../../../dist/index.js';
+export { Thread, Board, Account, AccountIndex, AuthRate } from '../../../dist/index.js';
 
 const namespaces = new Set(['THREAD_DO', 'BOARD_DO', 'ACCOUNT_DO', 'ACCOUNT_INDEX_DO', 'AUTH_RATE_DO']);
 const externalCalls = [];
