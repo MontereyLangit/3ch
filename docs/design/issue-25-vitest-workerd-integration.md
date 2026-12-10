@@ -662,3 +662,7 @@ export default function setup() {
   6. 軽微：`experimental_readRawConfig` の戻り値は `{ rawConfig, … }` → `rawConfig` から `env` を除いて使うことを 3.3 に記載。
   7. 軽微：`afterEach` で結果を読むより `onTestFailed` が確実 → 3.4 を `onTestFailed` に変更。
   8. 軽微：`wrangler.jsonc` の `salt`・`IMGUR_CLIENT_ID` を全 Worker が引き継ぐ → テスト値に置き換えることを 3.3 に記載。期待値への影響があれば実装を止めて確認する。
+- 2026-12-10 Codex CLI レビュー（実装 a14a416、`develop` との差分）と IntelliJ inspect の指摘（対応は未実施）：
+  1. 中（`tests/integration/support/deny-outbound.js` 10〜15 行目、§1.1 のループバック限定の要件）：`globalThis.fetch` の包みは最初の URL のホスト名しか確認しない。ループバックのエンドポイントがループバック以外へリダイレクトし、リダイレクトの追従が有効な場合、Node が `original()` の内部でそのまま追従するため、再び検査を通らず外部へ通信できる。リダイレクト先を 1 件ずつ検査する（`redirect: 'manual'` で受けて `Location` を検査してから追従する、またはリダイレクトを拒否する）形にし、この経路を拒否する回帰テストを `outbound.test.js` に足す。
+  2. 参考（Codex の補足）：依存パッケージ（`node_modules`）と `dist/` が無い環境のため、Codex は workerd の統合テスト自体は実行していない（CI と PR 本文の記録では 19/19 成功）。
+  3. IntelliJ inspect（JavaScript の検査、`tests/` と設定ファイルが対象）：修正が必要な指摘は無し。`node_modules` が無い環境のため `Unresolved ...`・`Module is not installed`・`Cannot resolve directory dist` 等の大量の警告が出たが、環境起因で今回の変更とは無関係。`auth.test.js` の `Invalid number of arguments, expected 2`（`createHmac(...).update(...).digest()` 周辺）は型定義の誤検知と判断。`Unused default export`（`*-worker.mjs`・`global-setup.js`）は Wrangler／Vitest が設定から読み込む入口のため問題なし。
