@@ -8,7 +8,7 @@
 - read.cgi
 - bbs.cgi
   - FlyRibbon
-  - Samba24
+  - THREAD_TATESUGI
   - BBS_SLIP
     - 新識別子vvv
     - その他識別子系(checked ~ vvvvvv)
@@ -40,7 +40,10 @@
   - Cap
   - Admin Account (-> PHOEBE)
   - Management support by AI integration
-- Activitypub Federation BBS
+- Activitypub
+  - Activitypub Federation BBS
+    - Community Sharing
+    - Community Migration
 - Thread Search
 - Res Search
 - BBS-Integretion Wiki
