@@ -1,4 +1,4 @@
-# 機能一覧
+# 機能一覧(構想含)
 - board_top
   - Thread Feed
     - Quote Posts
