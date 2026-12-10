@@ -609,6 +609,7 @@ export default function setup() {
   - 外向き通信はループバックならポートを問わず通す（設計どおり）。そのため、手元で動いている `npm run dev`（`127.0.0.1:8787`）には Worker から届きうる。`docs/development.md` に限界として書いた。
   - `remote` に加えて `experimental_remote` の指定も拒否する。standalone の設定に `main` が無ければ分かりやすい例外にする。
   - `hookTimeout` は `afterAll` にも掛かる。`close()` の上限（60 秒）は `hookTimeout`（180 秒）より短くした。
+  - リダイレクトの追従（2026-12-10 の Codex の指摘 1 への対応）：`deny-outbound.js` は、`redirect` が `follow`（既定）の fetch を Node に `redirect: 'manual'` で渡し、リダイレクトを自分で追う。宛先ごとにループバックかを確かめ、ループバック以外なら記録して拒否する。追い方は fetch 仕様に合わせた（上限 20 回、303 と 301・302 の POST は GET にして本文と本文のヘッダーを落とす）。ただし次の 2 点は仕様と違う：別オリジンへは Node（undici）と同じく `Authorization`・`Proxy-Authorization`・`Cookie`・`Host` を落とす。307・308 で送り直すため本文を先に読み切るので、仕様ではエラーになるストリームの本文も送り直す。`URLSearchParams` 等の本文から決まる `Content-Type` を保つため、入力は `new Request(input, init)` で正規化してから追う。`manual`・`error` は Node がリダイレクトを追わないので、従来どおりそのまま渡す。手で追った応答の `redirected`・`url` は最後の応答のもので、Node が追った場合と違う（統合テストはこれらを読まない）。`outbound-probe-worker.mjs` はクエリ `target` で fetch 先を変えられるようにし、`outbound.test.js` に Worker 経由と Node の fetch 直接の回帰テスト（ループバック以外へのリダイレクトの拒否、ループバック内の追従、`manual` の素通し）を足した。
 
 # 8. 詳細設計レビュー
 
@@ -666,3 +667,12 @@ export default function setup() {
   1. 中（`tests/integration/support/deny-outbound.js` 10〜15 行目、§1.1 のループバック限定の要件）：`globalThis.fetch` の包みは最初の URL のホスト名しか確認しない。ループバックのエンドポイントがループバック以外へリダイレクトし、リダイレクトの追従が有効な場合、Node が `original()` の内部でそのまま追従するため、再び検査を通らず外部へ通信できる。リダイレクト先を 1 件ずつ検査する（`redirect: 'manual'` で受けて `Location` を検査してから追従する、またはリダイレクトを拒否する）形にし、この経路を拒否する回帰テストを `outbound.test.js` に足す。
   2. 参考（Codex の補足）：依存パッケージ（`node_modules`）と `dist/` が無い環境のため、Codex は workerd の統合テスト自体は実行していない（CI と PR 本文の記録では 19/19 成功）。
   3. IntelliJ inspect（JavaScript の検査、`tests/` と設定ファイルが対象）：修正が必要な指摘は無し。`node_modules` が無い環境のため `Unresolved ...`・`Module is not installed`・`Cannot resolve directory dist` 等の大量の警告が出たが、環境起因で今回の変更とは無関係。`auth.test.js` の `Invalid number of arguments, expected 2`（`createHmac(...).update(...).digest()` 周辺）は型定義の誤検知と判断。`Unused default export`（`*-worker.mjs`・`global-setup.js`）は Wrangler／Vitest が設定から読み込む入口のため問題なし。
+- 2026-12-10 Codex CLI レビュー（実装 a14a416）への対応：
+  1. リダイレクトによる外向き通信の検査漏れ → `deny-outbound.js` でリダイレクトを手で追い、宛先ごとにループバックかを確かめるようにした。回帰テストを `outbound.test.js` に追加（7.4「設計からの差分」のリダイレクトの追従）。
+  2. Codex が統合テストを実行していない点 → 対応不要（手元と CI で実行して確かめる）。
+  3. IntelliJ inspect → 修正が必要な指摘が無いため対応なし。
+- 2026-12-10 上記対応の AI レビュー（サブエージェント）の指摘と対応：
+  1. 必須：本文を ArrayBuffer にすると `URLSearchParams` 等から決まる `Content-Type` が付かず、フォームの POST が壊れる（手元の統合テストで `admin`・`post-rate` が失敗して確認）→ 入力を `new Request(input, init)` で正規化し、そのヘッダーと本文を使う。`URLSearchParams` の 307 の回帰テストを追加。
+  2. 推奨：拒否するリダイレクトの応答本文を読み捨てずに例外を投げている → 本文の破棄を宛先の確認より前にした。
+  3. 推奨：別オリジンで落とすヘッダーが undici と違う → undici と同じ 4 つを落とし、仕様との違いを 7.4 に記載。
+  4. 軽微：リダイレクト用サーバーの定義を `outbound.test.js` の先頭に移した。
