@@ -103,8 +103,11 @@ PHOEBEとやらを暫定で付けた。
 ## Data
 - accounts
 - actors
+  - typeいれる 
 - sessions
+  - account_id
 - client_tokens
+  - 専ブラ連携時、UAを登録
 - devices
 - roles
 - oauth_providers
@@ -114,5 +117,6 @@ PHOEBEとやらを暫定で付けた。
   - 投稿時の!#{token}が使われた際に記録
 - account_logs
   - NOTE: Lvログは分ける？
+  - 認証時のログも含む
 - poster_logs -> Thread DO
 - 
