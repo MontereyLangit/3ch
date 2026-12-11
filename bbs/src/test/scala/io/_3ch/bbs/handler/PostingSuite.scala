@@ -1150,9 +1150,111 @@ class PostingSuite extends FunSuite {
       d <- dat(env, "sample", threadKey(p))
     } yield {
       val fields = fieldsOf(d)
-      assertEquals(fields(3), "  <br> 本文本文 ") // subjectとして切り出された残りの本文（先頭の<br>のぶん、前後のスペースが重複する）
+      assertEquals(fields(3), " 本文本文 ") // 題名直後の改行は本文に残さない
       assertEquals(fields(4), "議題ですね")
     }
+  }
+
+  test("特殊ルーティング: !newthread は CRLF・CR・&#10; の改行や Shift_JIS の専ブラからでも題名直後の改行を除き、空行は残す") {
+    // スレ立て規制を避けるため、投稿ごとに環境を分ける
+    def created(message: String, sjisMode: Boolean = false): Future[String] = {
+      val env = DurableTestKit.newEnv()
+      val headers = if sjisMode then Seq("user-agent" -> "Monazilla/1.00") else Nil
+      for {
+        p <- post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> message), headers = headers, sjisMode = sjisMode)
+        d <- dat(env, "sample", threadKey(p))
+      } yield fieldsOf(d)(3)
+    }
+    for {
+      crlf <- created("!newthread題名\r\n本文")
+      cr <- created("!newthread題名\r本文")
+      entity <- created("!newthread題名&#10;本文")
+      sjis <- created("!newthread題名\n本文", sjisMode = true)
+      blank <- created("!newthread題名\n\n本文")
+    } yield {
+      assertEquals(crlf, " 本文 ")
+      assertEquals(cr, " 本文 ")
+      assertEquals(entity, " 本文 ")
+      assertEquals(sjis, " 本文 ")
+      assertEquals(blank, "  <br> 本文 ") // 2 つ目の改行は残る（dat では <br> の前後に空白が付く）
+    }
+  }
+
+  test("特殊ルーティング: !newthread の題名直後の数値文字参照の CR+LF は <br> 2 つになり、1 つだけ除く（#108 で扱う）") {
+    def created(message: String): Future[String] = {
+      val env = DurableTestKit.newEnv()
+      for {
+        p <- atSecond(1700000000d)(post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> message)))
+        d <- dat(env, "sample", "1700000000")
+      } yield fieldsOf(d)(3)
+    }
+    for {
+      decimal <- created("!newthread題名&#13;&#10;本文")
+      hex <- created("!newthread題名&#x0D;&#x0A;本文")
+      mixed <- created("!newthread題名&#13;\n本文")
+      only <- created("!newthread題名&#13;&#10;")
+    } yield {
+      assertEquals(decimal, "  <br> 本文 ")
+      assertEquals(hex, "  <br> 本文 ")
+      assertEquals(mixed, "  <br> 本文 ")
+      assertEquals(only, "  <br>  ") // 本文が <br> だけでも空とみなさず、スレが立つ
+    }
+  }
+
+  test("特殊ルーティング: !newthread の題名直後が改行だけなら「本文がありません！」で、スレは立たない") {
+    val env = DurableTestKit.newEnv()
+    for {
+      p <- atSecond(1700000000d)(post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> "!newthread題名\n")))
+      d <- dat(env, "sample", "1700000000")
+    } yield {
+      assertEquals(errorMessage(p.text), Some("本文がありません！"))
+      assertEquals(d, "")
+    }
+  }
+
+  test("特殊ルーティング: ★でない投稿者も 924 始まりのキーへの返信の !newthread で投稿先の板に通常スレを立てられる") {
+    val env = DurableTestKit.newEnv()
+    env.putCap("weakpass", "キャップ")
+    for {
+      seeded <- atSecond(1600000000d)(post(env, Seq("subject" -> "共通スレ", "mail" -> "#!weakpass", "MESSAGE" -> "!924 本文")))
+      sourceKey = header(seeded.res, "x-threadkey").get
+      before <- dat(env, "924", sourceKey)
+      p <- atSecond(1700000000d)(post(env, Seq("bbs" -> "sample", "key" -> sourceKey, "subject" -> "", "MESSAGE" -> "!newthread題名\n本文")))
+      d <- dat(env, "sample", "1700000000")
+      after <- dat(env, "924", sourceKey)
+    } yield {
+      assert(sourceKey.startsWith("924"), sourceKey)
+      assert(before.nonEmpty)
+      assertEquals(header(p.res, "x-threadkey"), Some("1700000000"))
+      assertEquals(fieldsOf(d)(3), " 本文 ")
+      assertEquals(fieldsOf(d)(4), "題名")
+      assertEquals(after, before) // 元スレにはレスを付けない
+    }
+  }
+
+  test("特殊ルーティング: !newthread の 2 行目の !924 / !900 は★なら共通スレを立て、★以外は拒否して dat を作らない") {
+    def check(prefix: String): Future[Unit] = {
+      val env = DurableTestKit.newEnv()
+      env.putCap("weakpass", "キャップ")
+      val key = prefix + "0000000"
+      val fields = Seq("key" -> "9", "subject" -> "", "MESSAGE" -> s"!newthread共通スレ\n!$prefix 本文")
+      for {
+        denied <- atSecond(1700000000d)(post(env, fields))
+        none <- dat(env, "924", key)
+        capped <- atSecond(1700000000d)(post(env, fields :+ ("mail" -> "#!weakpass")))
+        d <- dat(env, "924", key)
+      } yield {
+        assertEquals(errorMessage(denied.text), Some(PostingText.globalThreadCreateCapOnly), prefix)
+        assertEquals(none, "", prefix)
+        assertEquals(header(capped.res, "x-threadkey"), Some(key), prefix)
+        assertEquals(fieldsOf(d)(3), " 本文 ", prefix)
+        assert(fieldsOf(d)(4).startsWith("共通スレ"), fieldsOf(d)(4))
+      }
+    }
+    for {
+      _ <- check("924")
+      _ <- check("900")
+    } yield ()
   }
 
   test("特殊ルーティング: keyが924または900始まりだと板名が強制的に\"924\"へ書き換えられる") {
