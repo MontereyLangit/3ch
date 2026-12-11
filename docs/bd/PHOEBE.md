@@ -120,3 +120,6 @@ PHOEBEとやらを暫定で付けた。
   - 認証時のログも含む
 - poster_logs -> Thread DO
 - 
+
+## Storage
+- NOTE: SessionやToken、一時的な規制データ等はAccount DOに持たせる。Account情報やパスワード認証系、OAuth identify, 端末情報、Lv、権限やCap、Actor等は正本をD1に持ち、必要あればAccount DOにキャッシュする形で。各レスに付随するログはThread DO、それ以外のPHOEBE関連ログはD1
