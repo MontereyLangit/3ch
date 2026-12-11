@@ -100,4 +100,12 @@ PHOEBEとやらを暫定で付けた。
     - 匿名Actor
     - ActivityPub外部Actor
     - 自演防止用の公開識別子(名前欄のものでActorではない)は独自認証経路ではDevice ID、OAuth経路では内部Account IDを基に板別・日替わりのランダムsaltを使いハッシュ値で生成
-## Data Storage
+## Data
+- accounts
+- actors
+- sessions
+- devices
+- roles
+- oauth_providers
+- session_logs
+- account_logs
