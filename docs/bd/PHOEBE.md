@@ -129,6 +129,7 @@ PHOEBEとやらを暫定で付けた。
 - account_logs
   - NOTE: Lvログは分ける？
   - 認証時のログも含む
+- mail_send_logs
 - poster_logs -> Thread DO
 - 
 
