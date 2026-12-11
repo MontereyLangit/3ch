@@ -104,8 +104,15 @@ PHOEBEとやらを暫定で付けた。
 - accounts
 - actors
 - sessions
+- client_tokens
 - devices
 - roles
 - oauth_providers
 - session_logs
+  - tokenのログは含まない（紐づけ失敗が載らないので）
+- client_token_logs
+  - 投稿時の!#{token}が使われた際に記録
 - account_logs
+  - NOTE: Lvログは分ける？
+- poster_logs -> Thread DO
+- 
