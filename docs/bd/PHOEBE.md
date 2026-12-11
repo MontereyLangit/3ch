@@ -47,9 +47,9 @@ PHOEBEとやらを暫定で付けた。
 - 要素:
   - 認証/登録・ログイン
     - 方式:
-      - 認証のみ
+      - 認証のみ(Client ID)
         - Turnstile
-      - ID/PASS
+      - 本登録(ID/PASS)
         - E-mail認証
       - OAuth(Google, Misskey等その他ActivityPub系)
         - OAuthプロバイダの信頼性管理 
