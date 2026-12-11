@@ -97,14 +97,24 @@ PHOEBEとやらを暫定で付けた。
     - 管理者操作ログ
     - 保存期限・自動削除
   - Actor
-    - 公開Actor
-    - 匿名Actor
+    - 板Group Actor @news@3ch.io
+    - 公開Actor (<- Account mode Post) @${uid}@3ch.io
+    - 板匿名Actor (<- 774 mode Post) @774_livegalileo@3ch.io
     - ActivityPub外部Actor
-    - 自演防止用の公開識別子(名前欄のものでActorではない)は独自認証経路ではDevice ID、OAuth経路では内部Account IDを基に板別・日替わりのランダムsaltを使いハッシュ値で生成
+    - 自演防止用の公開識別子(名前欄のものでActorではない)は独自認証経路ではDevice ID、OAuth経路ではusernameを基に板別・日替わりのランダムsaltを使いハッシュ値で生成
 ## Data
 - accounts
+  - aid: 内部Account ID。固定
+  - username: ユーザーが決める（ID/PASSのID。OAuthの場合は連携先のusernameを初期候補とし、別途決めてもらう）=preferredUsername。固定
 - actors
-  - typeいれる 
+  - typeいれる
+- actor_keys
+  - actor署名用の鍵
+  - 名無し: 固定匿名Actor＋本文末尾の投稿者識別子という方式であれば、投稿者ごとに鍵ペアを生成する必要はない
+- actor_follow
+  - actor間の購読関係
+- actor_blocks
+  - actor間のブロック関係
 - sessions
   - account_id
 - client_tokens
