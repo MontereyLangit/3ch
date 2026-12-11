@@ -1,0 +1,56 @@
+# 機能一覧(構想含)
+- board_top
+  - Thread Feed
+    - Quote Posts
+  - Subback
+  - タグによる仮想板
+  - 全板共通スレ
+- read.cgi
+- bbs.cgi
+  - FlyRibbon
+  - THREAD_TATESUGI
+  - BBS_SLIP
+    - 新識別子vvv
+    - その他識別子系(checked ~ vvvvvv)
+  - Setting Commands
+  - Markdown
+- Kakolog
+- Top
+  - Toppage
+  - Home Timeline
+- Rich Web Page(PWA)
+  - Offline View
+  - Notification
+  - WebSocket Auto Load
+- PHOEBE
+  - 認証
+  - アカウント/OAuth
+  - Lv制
+  - 端末情報
+  - 偽造ブラウザ規制
+- Monazilla
+  - dat
+  - subject.txt
+  - bbsmenu.html
+  - head.txt
+  - SETTING.TXT
+- 書き込みレス一覧
+- Admin
+  - Admin Page
+  - Cap
+  - Admin Account (-> PHOEBE)
+  - Management support by AI integration
+- Activitypub
+  - Activitypub Federation BBS
+    - Community Sharing
+    - Community Migration
+- Thread Search
+- Res Search
+- BBS-Integretion Wiki
+  - AI Generated Article
+  - Thread >>1 Wiki
+  - Board Wiki
+- Img Uploader
+  - Imgur like API
+- Video Uploader
+- User-Ad
