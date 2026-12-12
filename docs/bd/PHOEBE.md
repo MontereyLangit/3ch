@@ -38,7 +38,7 @@ PHOEBEとやらを暫定で付けた。
 - 要は認証済ユーザーのLv制機能＝投稿者の信頼性を測る。
 - Lv0～10まであり、Lvに応じて様々な制限・規制がかかる。また、識別IDの後半部分末尾に0~9,\*で表示(10は\*で表示)。
 - 未認証ユーザーはL0～L2まで(上がりづらくする)。Google など信頼済みOAuthは(複垢量産が難しいので)10固定。
-  - L0～L1 -> 23h, L1～L2 -> 23^2h 23にLv+1を掛ける
+  - L0～L1 -> 23h, L1～L2 -> 23^2h
 - その他のユーザーについては、3~9(メール認証で上がりやすく)で、指定した条件(ISP(ASN)、地域、端末情報、UA等)に当てはまる場合L0～9。
   - メール認証ずみ: L3～4 -> 23h, 4～5 -> 23 \* 2h, 5～6 -> 23 \* 3h ... 23にLv - 2を掛ける / メール認証無し: L3～4 -> 23h, 4～5 -> 23 \* 2h, 5～6 -> 23 \* 2^2h ... 23に2^(Lv - 3)を掛ける。
 - Lv上がるためには、上記の時間+上記の時間回分書き込み数が必要。例：メール認証済みでLv3 -> 4上がるためには、23時間+23回の書き込みが必要。
@@ -97,9 +97,9 @@ PHOEBEとやらを暫定で付けた。
     - 管理者操作ログ
     - 保存期限・自動削除
   - Actor
-    - 板Group Actor @news@3ch.io
-    - 公開Actor (<- Account mode Post) @${uid}@3ch.io
-    - 板匿名Actor (<- 774 mode Post) @774_livegalileo@3ch.io
+    - 板Group Actor @bbs_${boardname}@3ch.io
+    - 公開Actor (<- Account mode Post) @${username}@3ch.io
+    - 板匿名Actor (<- 774 mode Post) @774_${boardname}@3ch.io
     - ActivityPub外部Actor
     - 自演防止用の公開識別子(名前欄のものでActorではない)は独自認証経路ではDevice ID、OAuth経路ではusernameを基に板別・日替わりのランダムsaltを使いハッシュ値で生成
 ## Data
