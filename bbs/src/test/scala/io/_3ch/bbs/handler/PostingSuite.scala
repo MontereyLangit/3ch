@@ -1201,14 +1201,45 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("特殊ルーティング: !newthread の題名直後が改行だけなら「本文がありません！」で、スレは立たない") {
+  test("特殊ルーティング: !newthread の題名直後が改行 1 つだけなら「本文がありません！」で、スレは立たない") {
+    def rejected(message: String): Future[Unit] = {
+      val env = DurableTestKit.newEnv()
+      for {
+        p <- atSecond(1700000000d)(post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> message)))
+        d <- dat(env, "sample", "1700000000")
+      } yield {
+        assertEquals(errorMessage(p.text), Some("本文がありません！"), message)
+        assertEquals(d, "", message)
+      }
+    }
+    for {
+      _ <- rejected("!newthread題名\n")
+      _ <- rejected("!newthread題名\r\n")
+    } yield ()
+  }
+
+  test("特殊ルーティング: !newthread の題名直後の改行が 2 つなら 1 つ残り、本文が空とみなされずスレが立つ") {
     val env = DurableTestKit.newEnv()
     for {
-      p <- atSecond(1700000000d)(post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> "!newthread題名\n")))
+      p <- atSecond(1700000000d)(post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> "!newthread題名\n\n")))
       d <- dat(env, "sample", "1700000000")
     } yield {
-      assertEquals(errorMessage(p.text), Some("本文がありません！"))
-      assertEquals(d, "")
+      assertEquals(header(p.res, "x-threadkey"), Some("1700000000"))
+      assertEquals(fieldsOf(d)(3), "  <br>  ")
+    }
+  }
+
+  test("特殊ルーティング: 9 で始まらないスレへの返信の !newthread は変換せず、改行も除かずに普通のレスにする") {
+    val env = DurableTestKit.newEnv()
+    for {
+      created <- atSecond(1700000000d)(post(env, Seq("subject" -> "通常スレ", "MESSAGE" -> "本文")))
+      key = header(created.res, "x-threadkey").get
+      reply <- atSecond(1700000100d)(post(env, Seq("key" -> key, "subject" -> "", "MESSAGE" -> "!newthread題名\n本文")))
+      d <- dat(env, "sample", key)
+    } yield {
+      assert(!key.startsWith("9"), key)
+      assertEquals(header(reply.res, "x-resnum"), Some("2"))
+      assertEquals(d.split("\n").lift(1).map(_.split("<>", -1)(3)), Some(" !newthread題名 <br> 本文 "))
     }
   }
 
