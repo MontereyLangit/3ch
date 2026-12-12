@@ -104,9 +104,12 @@ PHOEBEとやらを暫定で付けた。
     - 自演防止用の公開識別子(名前欄のものでActorではない)は独自認証経路ではDevice ID、OAuth経路ではusernameを基に板別・日替わりのランダムsaltを使いハッシュ値で生成
 ## Data
 - accounts
-  - aid: 内部Account ID。固定
-  - username: ユーザーが決める（ID/PASSのID。OAuthの場合は連携先のusernameを初期候補とし、別途決めてもらう）=preferredUsername。固定
-  - devices_id
+  - aid: 内部Account ID。PKEY
+  - username: ユーザーが決める（ID/PASSのID。OAuthの場合は連携先のusernameを初期候補とし、別途決めてもらう）=preferredUsername。固定 UNIQUE
+  - devices_id 信頼済みOAuthの場合NULL
+  - name
+  - password Client IDまたはOAuthの場合NULL
+  - email: NULL可
 - actors
   - typeいれる
 - actor_keys
@@ -130,7 +133,17 @@ PHOEBEとやらを暫定で付けた。
   - 必要な権限を割り当てる方式(ADMINは用意しない)
 - account_roles
 - caps
+  - name
+  - target_boards: カンマ区切りで板ID格納。NULLは全板
+  - cap_roles_id
+- cap_roles
+  - ADMIN, NORMAL, PLUS(記者CAP)から１つ
 - account_caps
+- account_oauths
+  - OAuth認証情報　複数可
+  - accounts_id
+  - oauth_providers
+  - ...
 - oauth_providers
 - session_logs
   - tokenのログは含まない（紐づけ失敗が載らないので）
@@ -139,6 +152,8 @@ PHOEBEとやらを暫定で付けた。
 - account_logs
   - NOTE: Lvログは分ける？
   - 認証時のログも含む
+- email_verifications
+  - アカウントにメール登録・更新する際のメール認証時に使う。
 - mail_send_logs
 - poster_logs -> Thread DO
 - 
