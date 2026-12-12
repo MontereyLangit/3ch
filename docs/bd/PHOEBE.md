@@ -106,6 +106,7 @@ PHOEBEとやらを暫定で付けた。
 - accounts
   - aid: 内部Account ID。固定
   - username: ユーザーが決める（ID/PASSのID。OAuthの場合は連携先のusernameを初期候補とし、別途決めてもらう）=preferredUsername。固定
+  - devices_id
 - actors
   - typeいれる
 - actor_keys
@@ -116,11 +117,20 @@ PHOEBEとやらを暫定で付けた。
 - actor_blocks
   - actor間のブロック関係
 - sessions
-  - account_id
+  - accounts_id
+  - client_tokens_id 専ブラのみ
 - client_tokens
-  - 専ブラ連携時、UAを登録
+  - accounts_id ※sessionより前に発行される関係でこちらにも持たせる
+  - user_agent
+  - 専ブラ連携時、セッションを発行しclient_tokensと紐づけ、UAを登録
 - devices
+  - アカウントと紐づけられた端末情報（一部OAuthなど紐づかない場合もある）
 - roles
+  - REGULATER, DELETER, INSPECTOR
+  - 必要な権限を割り当てる方式(ADMINは用意しない)
+- account_roles
+- caps
+- account_caps
 - oauth_providers
 - session_logs
   - tokenのログは含まない（紐づけ失敗が載らないので）
