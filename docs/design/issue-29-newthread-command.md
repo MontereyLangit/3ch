@@ -381,3 +381,8 @@ Q8. 数値文字参照で書いた改行（2026-12-09 の利用者コメント�
   - [低・再掲] `9` で始まらない `key` への `!newthread題名\n本文` が通常の返信として dat に `!newthread題名<br>本文` で残ることのテストが無い（2026-12-11 指摘。対応は次回の push で予定）。
   - [低・再掲] 実際の `\r\n` だけの空本文（`!newthread題名\r\n`）が拒否されることのテストが無い（同上）。
   - [低・新規] Q7 の質問文が、改行だけの入力すべてを拒否するように読める。実装は「先頭の `<br>` を 1 つ除いた結果が空」のときだけ拒否するため、実際の改行が 2 つある `!newthread題名\n\n` は `<br>` が 1 つ残って空本文判定を通り、スレが立つ。→ Q7 にも §5 と同じく「改行 1 つだけ」と明記し、`\n\n` の扱い（スレが立つ）を受け入れ条件に揃える。
+
+- IntelliJ inspect（73512fa 時点、2026-12-13、再実行）
+  - 先の実行は設定ディレクトリのロック（壊れた `.port`）で失敗していたため、`idea.system.path` を別の場所に向けて再実行した。実装側の `bbs/src/main/scala/io/_3ch/bbs/domain/posting` 配下を対象にした（テストコードは含めていない）。
+  - `PostRouting.scala` に指摘なし。同ディレクトリ内の他ファイルに既存の指摘（`LegacyStringFormatting`、`MapGetOrElse`、`RelativeImport`、`ScalaWeakerAccess`、`SideEffectsInMonadicTransformation`、`SomeToOption`）があるが、本 PR の変更行ではない。sbt 依存解決は行っていない。
+  - これで Codex と inspect の両方を実施したため、`codex-review` ラベルを外し `codex-reviewed` を付けた。
