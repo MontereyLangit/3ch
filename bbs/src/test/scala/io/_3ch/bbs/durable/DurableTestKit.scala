@@ -44,21 +44,15 @@ object DurableTestKit {
         val existed = data.contains(k)
         data.subtractOne(k)
         js.Promise.resolve[js.Any](existed)
-      }): js.Function1[js.Any, js.Promise[js.Any]],
-      list = (() => {
-        val result = js.Map[String, js.Any]()
-        data.keys.toSeq.sorted.foreach(k => result.update(k, clone(data(k))))
-        js.Promise.resolve[js.Any](result)
-      }): js.Function0[js.Promise[js.Any]]
+      }): js.Function1[js.Any, js.Promise[js.Any]]
     )
     obj.asInstanceOf[DurableObjectStorage]
   }
 
-  private def fakeState(name: String = ""): DurableObjectState = {
+  private def fakeState(): DurableObjectState = {
     val storage = fakeStorage()
     var tail: Future[Unit] = Future.successful(())
     val obj = js.Dynamic.literal(
-      id = js.Dynamic.literal(name = name),
       storage = storage.asInstanceOf[js.Any],
       blockConcurrencyWhile = ((callback: js.Function0[js.Promise[js.Any]]) => {
         val resultFuture: Future[js.Any] = tail.flatMap(_ => callback().toFuture)
@@ -97,9 +91,6 @@ object DurableTestKit {
   final class Env {
     private val threadInstances = mutable.Map.empty[String, Thread]
     private val boardInstances = mutable.Map.empty[String, Board]
-    private val accountInstances = mutable.Map.empty[String, Account]
-    private val indexInstances = mutable.Map.empty[String, AccountIndex]
-    private val rateInstances = mutable.Map.empty[String, AuthRate]
     private val r2 = mutable.Map.empty[String, (String, String)]
     private val capStore = mutable.Map.empty[String, String]
     private var etagCounter = 0
@@ -152,14 +143,7 @@ object DurableTestKit {
             js.Promise.resolve[js.Any](capStore.get(key) match {
               case Some(v) => v
               case None    => null.asInstanceOf[js.Any]
-            })): js.Function1[String, js.Promise[js.Any]],
-          put = (
-              (key: String, value: String) => { capStore.update(key, value); js.Promise.resolve[js.Any](js.undefined) }
-          ): js.Function2[String, String, js.Promise[js.Any]],
-          delete = ((key: String) => { capStore.subtractOne(key); js.Promise.resolve[js.Any](js.undefined) }): js.Function1[
-            String,
-            js.Promise[js.Any]
-          ]
+            })): js.Function1[String, js.Promise[js.Any]]
         ),
         ASSETS = js.Dynamic.literal(
           fetch = ((req: js.Dynamic) => {
@@ -181,17 +165,11 @@ object DurableTestKit {
         threadInstances.getOrElseUpdate(name, new Thread(fakeState(), e.asInstanceOf[WorkerEnv]))
       ))
       e.updateDynamic("BOARD_DO")(namespace(name => boardInstances.getOrElseUpdate(name, new Board(fakeState(), e.asInstanceOf[js.Any]))))
-      e.updateDynamic("ACCOUNT_DO")(namespace(name => accountInstances.getOrElseUpdate(name, new Account(fakeState(name), e))))
-      e.updateDynamic("ACCOUNT_INDEX_DO")(namespace(name => indexInstances.getOrElseUpdate(name, new AccountIndex(fakeState(name), e))))
-      e.updateDynamic("AUTH_RATE_DO")(namespace(name => rateInstances.getOrElseUpdate(name, new AuthRate(fakeState(name), e))))
       e.asInstanceOf[WorkerEnv]
     }
 
     /** KV (`CAP`) にキャップを登録する（キー: パスワードハッシュ、値: 表示名） */
     def putCap(key: String, name: String): Unit = capStore.update(key, name)
-
-    /** KV (`CAP`) に保存されている値 */
-    def capValue(key: String): Option[String] = capStore.get(key)
 
     /** R2 の現在の本文を返す。存在しなければ None を返す */
     def r2Text(key: String): Option[String] = r2.get(key).map(_._1)
@@ -207,15 +185,6 @@ object DurableTestKit {
 
     /** R2 (`ch3www`) に旧形式スレッドログを仕込む。キーは `bbs/thread/head4/key.cgi` の形 */
     def putR2(key: String, text: String): Unit = r2.update(key, (text, nextEtag()))
-
-    /** 作成済みの Account DO の名前（aid）。照合のためだけに呼ばれた名前も含む */
-    def accountNames: Set[String] = accountInstances.keySet.toSet
-
-    /** 保存内容を直接確かめるための Account インスタンスを返す */
-    def accountInstance(name: String): Account = { account(name); accountInstances(name) }
-
-    def account(name: String): AccountDoStub = worker.ACCOUNT_DO.get(worker.ACCOUNT_DO.idFromName(name))
-    def index(name: String): AccountIndexDoStub = worker.ACCOUNT_INDEX_DO.get(worker.ACCOUNT_INDEX_DO.idFromName(name))
 
     def thread(name: String): ThreadDoStub = worker.THREAD_DO.get(worker.THREAD_DO.idFromName(name))
     def board(name: String): BoardDoStub = worker.BOARD_DO.get(worker.BOARD_DO.idFromName(name))

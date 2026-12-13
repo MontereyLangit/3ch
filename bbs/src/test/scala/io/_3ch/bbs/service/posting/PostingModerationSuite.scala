@@ -5,7 +5,6 @@ import io._3ch.bbs.domain.posting.moderation.*
 
 import io._3ch.bbs.domain.posting.ModerationDenial
 import io._3ch.common.domain.BbsSettings
-import io._3ch.common.domain.account.{AccountRole, Roles}
 import io._3ch.common.domain.posting.{PostForm, UserInfo}
 import munit.FunSuite
 
@@ -66,20 +65,16 @@ class PostingModerationSuite extends FunSuite {
     } yield ()
   }
 
-  test("saku 板と admin はルールファイルを読まずに通す") {
-    val adminLoader = new Loader("<><><>deny<>admin")
+  test("saku 板はルールファイルを読まずに通す") {
     val sakuLoader = new Loader("<><><>deny")
     for {
-      admin <- PostingModeration.check(input().copy(poster = BypassPoster(Roles(Set(AccountRole.Admin)))), adminLoader)
-      _ = assertEquals(admin, Pass(form))
       saku <- PostingModeration.check(input(form = form.copy(bbs = "saku")), sakuLoader)
       _ = assertEquals(saku, Pass(form.copy(bbs = "saku")))
-      _ = assertEquals((adminLoader.loaded.toList, sakuLoader.loaded.toList), (Nil, Nil))
+      _ = assertEquals(sakuLoader.loaded.toList, Nil)
     } yield ()
   }
 
   test("キャップは 4 列の行と既定の段階の行を免除され、上の段階の行には従う") {
-    val staff = input().copy(poster = BypassPoster(Roles(Set(AccountRole.Regulate))))
     for {
       fourColumns <- check(input(cap = true), "<><><>deny", "<><>hello<>deny")
       _ = assertEquals(fourColumns, Pass(form))
@@ -87,14 +82,8 @@ class PostingModerationSuite extends FunSuite {
       _ = assertEquals(privileged, Pass(form))
       staffOnly <- check(input(cap = true), "<><><>deny<>staff")
       _ = assertEquals(staffOnly, Deny(ModerationDenial.Host, form))
-      staffPasses <- check(staff, "<><><>deny<>staff\n<><><>mark")
-      _ = assertEquals(staffPasses, Pass(form))
-      adminOnly <- check(staff, "<><><>deny<>admin")
+      adminOnly <- check(input(cap = true), "<><><>deny<>admin")
       _ = assertEquals(adminOnly, Deny(ModerationDenial.Host, form))
-      login <- check(input().copy(poster = BypassPoster(authenticated = true)), "<><><>deny<>login")
-      _ = assertEquals(login, Pass(form))
-      l10 <- check(input().copy(poster = BypassPoster(authenticated = true, lv = 9)), "<><><>deny<>l10")
-      _ = assertEquals(l10, Deny(ModerationDenial.Host, form))
     } yield ()
   }
 
@@ -107,8 +96,6 @@ class PostingModerationSuite extends FunSuite {
       _ = assertEquals(unreadable, Pass(form))
       tor <- check(input(cap = true, country = "T1"), "<><><>deny")
       _ = assertEquals(tor, Pass(form))
-      staffTor <- check(input(country = "T1").copy(poster = BypassPoster(Roles(Set(AccountRole.Delete)))), "")
-      _ = assertEquals(staffTor, Deny(ModerationDenial.Tor, form))
     } yield ()
   }
 

@@ -6,7 +6,6 @@ import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.repository.BoardRepository
-import io._3ch.bbs.handler.auth.{AuthEnv, SessionReader}
 import io._3ch.common.domain.BoardId
 
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -43,24 +42,19 @@ object BoardHandler {
   )
 
   private def render(c: HonoContextFacade, board: BoardId): js.Promise[Response] = {
-    val bbs = board.value
     val boardSettingsF = BoardRepository.getBoardSettings(board, c.env)
     val headTextF = BoardRepository.getHeadText(board, c.env)
     val subjectsF = BoardRepository.getMergedSubjects(board, c.env)
-    val sessionF = SessionReader.fromRequest(c)
-    val authEnabled = AuthEnv.settings(c.env).isDefined
 
     (for {
       boardSettings <- boardSettingsF
       headText <- headTextF
       subjects <- subjectsF
-      session <- sessionF
       res <- {
         val title = boardSettings.value.getOrElse("BBS_TITLE", "???＠3ch掲示板")
 
         val props = new RenderProps {}
         props.title = title
-        props.authModal = authEnabled
 
         val sort = c.req.query("sort").filter(Set("new", "speed", "res")).getOrElse("new")
         c.renderPage(
@@ -73,20 +67,11 @@ object BoardHandler {
             c.req.query("q").getOrElse(""),
             sort,
             math.floor(js.Date.now() / 1000).toLong.toString,
-            c.env.IMGUR_CLIENT_ID.getOrElse(""),
-            authEnabled = authEnabled,
-            session = session.map(_.view),
-            returnPath = s"/$bbs/"
+            c.env.IMGUR_CLIENT_ID.getOrElse("")
           )).rawElement,
           props
         ).toFuture
       }
-    } yield {
-      if authEnabled then {
-        res.headers.set("Cache-Control", "private, no-cache")
-        res.headers.append("Vary", "Cookie")
-      }
-      res
-    }).toJSPromise
+    } yield res).toJSPromise
   }
 }

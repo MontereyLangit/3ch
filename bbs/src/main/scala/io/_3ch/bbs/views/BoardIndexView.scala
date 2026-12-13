@@ -1,9 +1,8 @@
 package io._3ch.bbs.views
 
 import io._3ch.bbs.components.{PostingFormComponent, PostingFormProps}
-import io._3ch.bbs.components.layout.{FooterComponent, HeaderComponent, RightSidebarComponent, RightSidebarProps, HeaderProps}
+import io._3ch.bbs.components.layout.{FooterComponent, HeaderComponent, RightSidebarComponent, RightSidebarProps}
 import io._3ch.bbs.generated.IslandComponents
-import io._3ch.common.domain.account.{Phoebe, SessionView}
 import io._3ch.common.domain.{BbsSubjects, BoardId}
 import io._3ch.common.islands
 import japgolly.scalajs.react.ScalaFnComponent
@@ -22,10 +21,7 @@ final case class BoardIndexProps(
     sort: String = "new",
     time: String = "0",
     imgurClientId: String = "",
-    now: Double = js.Date.now(),
-    authEnabled: Boolean = false,
-    session: Option[SessionView] = None,
-    returnPath: String = "/"
+    now: Double = js.Date.now()
 )
 
 /** 板top */
@@ -35,15 +31,7 @@ object BoardIndexView {
       val bbs = props.bbs.value
       val headText = props.headText
       val settingsText = props.settings.map { case (k, v) => s"$k=$v" }.mkString("\n")
-      val postingForm = PostingFormComponent.islandProps(PostingFormProps(
-        props.bbs,
-        props.time,
-        imgurClientId = props.imgurClientId,
-        authEnabled = props.authEnabled,
-        session = props.session,
-        requiredLevel = Phoebe.required(props.settings.get("BBS_PHOEBE")),
-        returnPath = props.returnPath
-      ))
+      val postingForm = PostingFormComponent.islandProps(PostingFormProps(props.bbs, props.time, imgurClientId = props.imgurClientId))
     }
 
     val list = new islands.ThreadListProps {
@@ -57,7 +45,7 @@ object BoardIndexView {
     <.div(
       ^.className :=
         "board-ui min-h-screen bg-[#fafafa] text-sm text-[#333] wrap-anywhere [--header-height:64px] [&_summary]:cursor-pointer",
-      HeaderComponent.Component(HeaderProps(props.authEnabled, props.session, props.returnPath)),
+      HeaderComponent.Component(),
       <.div(
         ^.className := "board-layout grid p-2 grid-cols-[minmax(0,3fr)_minmax(0,1fr)] items-start max-[767px]:block",
         <.main(

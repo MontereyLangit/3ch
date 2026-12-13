@@ -16,7 +16,6 @@ private[islands] sealed trait SubmitResult
 private[islands] object SubmitResult {
   case object Idle extends SubmitResult
   final case class Error(message: String) extends SubmitResult
-  final case class Level(message: String) extends SubmitResult
   final case class Cookie(summary: String, terms: String) extends SubmitResult
   final case class Unknown(message: String) extends SubmitResult
 }
@@ -53,9 +52,7 @@ private[islands] object PostingSubmit {
    * UTF-8 application/x-www-form-urlencodedでbbs.cgiへPOSTし、応答の分類を返す
    * 失敗は Unrecognized
    */
-  private final case class Reply(outcome: PostingOutcome, auth: String, error: String, level: Option[Int] = None)
-
-  private def postForm(payload: String): Future[Reply] = {
+  private def postForm(payload: String): Future[PostingOutcome] = {
     Future.delegate {
       val params = new dom.URLSearchParams(payload)
       val init = new dom.RequestInit {}
@@ -68,20 +65,15 @@ private[islands] object PostingSubmit {
           val decoder = js.Dynamic.newInstance(js.Dynamic.global.TextDecoder)(charset)
           val outcome = PostingResponse.classify(parsePage(decoder.decode(buffer).asInstanceOf[String]))
           val posted = Option(r.headers.get("x-resnum")).exists(_.matches("[0-9]+"))
-          Reply(
-            if posted then
-              outcome match {
-                case success: PostingOutcome.Posted => success
-                case _                              => PostingOutcome.Posted(None)
-              }
-            else outcome,
-            Option(r.headers.get("x-auth-required")).getOrElse(""),
-            Option(r.headers.get("x-post-error")).getOrElse(""),
-            Option(r.headers.get("x-phoebe-required")).flatMap(_.toIntOption).filter(_ > 0)
-          )
+          if posted then
+            outcome match {
+              case success: PostingOutcome.Posted => success
+              case _                              => PostingOutcome.Posted(None)
+            }
+          else outcome
         }
       }
-    }.recover { case _ => Reply(PostingOutcome.Unrecognized, "", "") }
+    }.recover { case _ => PostingOutcome.Unrecognized }
   }
 
   /** 
@@ -102,40 +94,23 @@ private[islands] object PostingSubmit {
       val params = js.Dynamic.newInstance(js.Dynamic.global.URLSearchParams)(formData)
       params.set("submit", "書き込む")
       val payload = params.toString()
-      val response = postForm(payload).flatMap { first =>
-        if first.auth == "login" then
-          AuthClient.requestLogin().flatMap { ok =>
-            if ok then postForm(payload) else Future.successful(first)
-          }
-        else Future.successful(first)
-      }
-      AsyncCallback.fromFuture(response).map {
-        case Reply(_, "level", _, level) =>
-          SubmitResult.Level(level.orElse(Option.when(props.requiredLevel > 0)(props.requiredLevel)).fold("このスレに書き込むにはLvが足りません")(n =>
-            s"Lv${n}以上が必要です"
-          ))
-        case Reply(_, "login", _, _)                                                => SubmitResult.Error("書き込みには認証・登録が必要です")
-        case Reply(PostingOutcome.Rejected(message), _, error, _) if error.nonEmpty => SubmitResult.Error(message)
-        case Reply(_, _, error, _) if error.nonEmpty                                =>
-          SubmitResult.Error(if error.startsWith("post-rate:") then "しばらく待ってから書き込んでください" else UnknownMessage)
-        case Reply(outcome, _, _, _) => outcome match {
-            case PostingOutcome.Posted(redirect) =>
-              fields.clearPosted.runNow()
-              if props.threadKey.isDefined then {
-                dom.window.location.reload()
+      AsyncCallback.fromFuture(postForm(payload)).map {
+        case PostingOutcome.Posted(redirect) =>
+          fields.clearPosted.runNow()
+          if props.threadKey.isDefined then {
+            dom.window.location.reload()
+            SubmitResult.Idle
+          } else {
+            redirect match {
+              case Some(url) =>
+                dom.window.location.assign(url)
                 SubmitResult.Idle
-              } else {
-                redirect match {
-                  case Some(url) =>
-                    dom.window.location.assign(url)
-                    SubmitResult.Idle
-                  case None => SubmitResult.Unknown(NoRedirectMessage)
-                }
-              }
-            case PostingOutcome.Rejected(message)           => SubmitResult.Error(message)
-            case PostingOutcome.NeedsCookie(summary, terms) => SubmitResult.Cookie(summary, terms)
-            case PostingOutcome.Unrecognized                => SubmitResult.Unknown(UnknownMessage)
+              case None => SubmitResult.Unknown(NoRedirectMessage)
+            }
           }
+        case PostingOutcome.Rejected(message)           => SubmitResult.Error(message)
+        case PostingOutcome.NeedsCookie(summary, terms) => SubmitResult.Cookie(summary, terms)
+        case PostingOutcome.Unrecognized                => SubmitResult.Unknown(UnknownMessage)
       }
     }
   }

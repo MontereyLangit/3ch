@@ -51,11 +51,10 @@ object ModerationService {
   private val NamedEntity = new js.RegExp("&(?:amp|lt|gt|quot|apos);", "g")
   private val Entities = Map("&amp;" -> "&", "&lt;" -> "<", "&gt;" -> ">", "&quot;" -> "\"", "&apos;" -> "'")
 
-  /** saku 板は対象外にする。キャップ以外の Tor は役割によらず拒否し、そのあとで、どの段階でも免除される admin は通す。ルールを読む必要があるときは None を返す */
+  /** saku 板は対象外にする。キャップ以外の Tor は拒否する。ルールを読む必要があるときは None を返す */
   def beforeRules(input: ModerationInput): Option[ModerationDecision] =
     if (input.form.bbs == "saku") Some(ModerationDecision.Pass(input.form))
     else if (input.country == "T1" && !input.poster.cap) Some(ModerationDecision.Deny(ModerationDenial.Tor, input.form))
-    else if (BypassLevel.Admin.exempts(input.poster)) Some(ModerationDecision.Pass(input.form))
     else None
 
   /** ルールが読めなくても通す投稿者かどうか。行ごとの段階が分からないので、既定の段階で判定する */
