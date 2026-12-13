@@ -101,7 +101,7 @@ PHOEBEとやらを暫定で付けた。
     - 公開Actor (<- Account mode Post) @${username}@3ch.io
     - 板匿名Actor (<- 774 mode Post) @774_${boardname}@3ch.io
     - ActivityPub外部Actor
-    - 自演防止用の公開識別子(名前欄のものでActorではない)は独自認証経路ではDevice ID、OAuth経路ではusernameを基に板別・日替わりのランダムsaltを使いハッシュ値で生成
+    - 自演防止用の公開識別子(名前欄のものでActorではない)はusernameを基に板別・週毎のランダムsaltを使いハッシュ値で生成
 ## Data
 - accounts
   - id: 内部で使うAccount ID。PKEY
