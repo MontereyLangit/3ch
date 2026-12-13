@@ -122,6 +122,12 @@ PHOEBEとやらを暫定で付けた。
 - sessions
   - accounts_id
   - client_tokens_id 専ブラのみ
+  - is_disabled
+- sessions_latest_posts
+  - sessions_id
+  - board_id
+  - thread_key
+  - 利用者や管理者がセッション毎の最新3件分の書き込みを見れるようにするためのもの
 - client_tokens
   - accounts_id ※sessionより前に発行される関係でこちらにも持たせる
   - user_agent
@@ -156,7 +162,8 @@ PHOEBEとやらを暫定で付けた。
   - アカウントにメール登録・更新する際のメール認証時に使う。
 - mail_send_logs
 - poster_logs -> Thread DO
-- 
+- account_logs
+  - アカウント発行(新規認証)や退会、停止などのログ
 
 ## Storage
 - NOTE: SessionやToken、一時的な規制データ等はAccount DOに持たせる。Account情報やパスワード認証系、OAuth identify, 端末情報、Lv、権限やCap、Actor等は正本をD1に持ち、必要あればAccount DOにキャッシュする形で。各レスに付随するログはThread DO、それ以外のPHOEBE関連ログはD1
