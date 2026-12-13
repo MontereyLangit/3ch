@@ -104,7 +104,7 @@ PHOEBEとやらを暫定で付けた。
     - 自演防止用の公開識別子(名前欄のものでActorではない)は独自認証経路ではDevice ID、OAuth経路ではusernameを基に板別・日替わりのランダムsaltを使いハッシュ値で生成
 ## Data
 - accounts
-  - aid: 内部Account ID。PKEY
+  - id: 内部で使うAccount ID。PKEY
   - username: ユーザーが決める（ID/PASSのID。OAuthの場合は連携先のusernameを初期候補とし、別途決めてもらう）=preferredUsername。固定 UNIQUE
   - devices_id 信頼済みOAuthの場合NULL
   - name
@@ -119,21 +119,37 @@ PHOEBEとやらを暫定で付けた。
   - actor間の購読関係
 - actor_blocks
   - actor間のブロック関係
-- sessions
+- account_exps: Lv増減に使うアカウント経験値 -> Account DO
+- account_post_audits: bbs.cgi規制用の各種書き込み記録 -> Account DO
+  - last_posted_message: FlyRibbon規制用の前回投稿本文
+  - last_posted_message2: FlyRibbon規制用の前々回投稿本文
+  - last_created_subject: スレ立て規制用の前回スレ立てタイトル
+  - last_created_message　スレ立て規制用の前回スレ立て本文
+  - last_posted: FlyRibbon規制用の最終投稿時刻
+  - last_created: スレ立て規制用の最終スレ立て時刻
+  - recently_posts_lengths: 書き杉浦規制用の直近書き込み容量合計
+  - recently_posts_counts: 書き杉浦規制用の直近書き込み数合計
+  - recently_thread_creations_counts: 書き杉浦規制用の直近スレ立て数合計
+  - recently_posts_count_started: 書き杉浦規制用の直近書き込み計測の開始時刻
+- sessions -> Account DO
   - accounts_id
   - client_tokens_id 専ブラのみ
   - is_disabled
-- sessions_latest_posts
-  - sessions_id
+  - last_posted: 最終投稿時刻
+- latest_posts -> Account DO
+  - sessions_id NULL可。
+  - caps_id NULL可。
   - board_id
   - thread_key
-  - 利用者や管理者がセッション毎の最新3件分の書き込みを見れるようにするためのもの
-- client_tokens
+  - res_no
+  - 利用者や管理者がセッション毎の最新N件分の書き込みを見れるようにするためのもの
+- client_tokens -> Account DO
   - accounts_id ※sessionより前に発行される関係でこちらにも持たせる
   - user_agent
   - 専ブラ連携時、セッションを発行しclient_tokensと紐づけ、UAを登録
 - devices
   - アカウントと紐づけられた端末情報（一部OAuthなど紐づかない場合もある）
+  - いくつかの属性ごとに列分ける
 - roles
   - REGULATER, DELETER, INSPECTOR
   - 必要な権限を割り当てる方式(ADMINは用意しない)
@@ -142,10 +158,11 @@ PHOEBEとやらを暫定で付けた。
   - name
   - target_boards: カンマ区切りで板ID格納。NULLは全板
   - cap_roles_id
+  - last_posted: 最終投稿時刻
 - cap_roles
   - ADMIN, NORMAL, PLUS(記者CAP)から１つ
 - account_caps
-- account_oauths
+- oauth_identities
   - OAuth認証情報　複数可
   - accounts_id
   - oauth_providers
@@ -156,14 +173,12 @@ PHOEBEとやらを暫定で付けた。
 - client_token_logs
   - 投稿時の!#{token}が使われた際に記録
 - account_logs
-  - NOTE: Lvログは分ける？
-  - 認証時のログも含む
+  - アカウント発行(新規認証)や退会、停止、Lv増減などのログ
 - email_verifications
   - アカウントにメール登録・更新する際のメール認証時に使う。
 - mail_send_logs
 - poster_logs -> Thread DO
-- account_logs
-  - アカウント発行(新規認証)や退会、停止などのログ
+ 
 
 ## Storage
-- NOTE: SessionやToken、一時的な規制データ等はAccount DOに持たせる。Account情報やパスワード認証系、OAuth identify, 端末情報、Lv、権限やCap、Actor等は正本をD1に持ち、必要あればAccount DOにキャッシュする形で。各レスに付随するログはThread DO、それ以外のPHOEBE関連ログはD1
+- NOTE: SessionやTokenまわり、一時的な規制データ等はAccount DOに持たせる。Account情報やパスワード認証系、OAuth identify, 端末情報、Lv、権限やCap、Actor等は正本をD1に持ち(更新は非同期)、必要あればAccount DOにキャッシュする形で。各レスに付随するログはThread DO、それ以外のPHOEBE関連ログはD1
