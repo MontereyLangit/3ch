@@ -32,7 +32,7 @@
 - 戻り値: `js.Promise[T]` のみ対応し、そのまま写す。
 - 引数: 名前と型を写す。デフォルト式は複製せず、省略可能な引数は `js.UndefOr[T] = js.native` にする。
   元の型が既に `js.UndefOr[...]` なら二重に包まない。省略時は DO 本体の既定値が RPC でも適用される
-  （`tests/rpc.integration.test.js` で実 workerd 上で確認）。
+  （`tests/integration/rpc.test.js` で実 workerd 上で確認）。
 - 型の解決（生成先から参照できる形に写す。構文解析だけで解決できない型を `js.Any` 等に置き換えない）:
   - `String` / `Boolean` / `Int` / `Double` / `Unit`: そのまま。
   - `js.X`（`import scala.scalajs.js` が必要）、`scala.scalajs.js.X`: そのまま。
@@ -62,5 +62,5 @@
   引数型の変更やメソッド削除は呼び出し側のコンパイルエラーとして現れる。
 - 上記の対応範囲外のシグネチャが必要になったら、生成器と本書を更新する（スタブを手書きで足さない）。
 - 生成器の単体テスト: `sbt codegen/test`（`GenerateDurableObjectStubsSuite`）。
-- 省略引数 RPC の実 workerd 検証: `npm run v6:build` 後の `npm test`（`tests/rpc.integration.test.js`。
-  `tests/support/rpc-worker.mjs` が `dist/index.js` の DO クラスを束ね、テスト専用の `wrangler.rpc.jsonc` で起動する）。
+- 省略引数 RPC の実 workerd 検証: `npm run test:integration`（`tests/integration/rpc.test.js`。
+  `tests/integration/support/rpc-worker.mjs` が `dist/index.js` の DO クラスを束ね、`wrangler.jsonc` から作る設定で起動する）。
