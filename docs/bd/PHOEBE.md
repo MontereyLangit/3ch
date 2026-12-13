@@ -110,6 +110,7 @@ PHOEBEとやらを暫定で付けた。
   - name
   - password Client IDまたはOAuthの場合NULL
   - email: NULL可
+  - client_id: 認証のみの際に使うClient-ID。NULL可
   - note: 運営用備考欄
 - actors
   - typeいれる
