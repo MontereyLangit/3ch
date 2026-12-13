@@ -56,18 +56,30 @@ PHOEBEとやらを暫定で付けた。
     - 端末情報取得
       - 偽造ブラウザ規制
       - 信頼できるOAuthプロバイダでの登録時は取得しない
+      - Accountに紐づけるDeviceは最大1件。最初に登録したDeviceとの対応は以後更新しない（正式登録済みAccountでも同様）。
+    - 認証状態・認証手段の管理
+      - OAuthIdentity、password、client_id のいずれも存在しないAccountは未認証と判定する。
+      - Client-IDはTurnstile認証時のUAを保持する。Webセッションでは認証時のUAと異なるUAによる利用を拒否する。専ブラトークンおよび専ブラセッションにはこのUA一致制約を適用しない。
+      - 認証画面に、ブラウザの変更・バージョンアップ等によるUAの変化によってClient-ID認証が利用できなくなる（失効する）可能性がある旨を明記する。
+      - Client-IDからID/PASS、OAuth、またはその両方へのUpgradeを認める。Upgrade後はclient_idを解除し、Client-IDへのダウングレードは認めない。
+      - ID/PASSとOAuthは併用可能。OAuthIdentityは複数登録可能で、登録数の上限は設けない。複数のOAuthプロバイダの信頼度は最も高いものを採用する。
+      - 正式登録済みAccountについて、最後の認証手段の解除は禁止する。
+      - OAuthIdentityの解除を理由とした既存Lvの再評価・引き下げは行わない。
     - 認証信頼度管理
       - 認証試行制限・不正認証検知
   - 専ブラ用トークン
     - トークン発行・更新・失効
-      - 1セッション1トークンとする。発行後、最初の専ブラ登録時に紐付け、以降同じトークンを使った専ブラ登録はできない
+      - ClientTokenはSessionに先行して発行する。初回利用時の投稿確認を経て専ブラSessionを発行し、1対1で紐づける。以降、同一Tokenで別のSessionを発行することはできない。
+      - 紐づけ済みのSessionとClientTokenは、いずれかが失効した場合に他方も失効させ、再利用不可とする。未連携のTokenも個別に失効可能とする。
       - アカウントに対し5個まで、同一UAは2個までとする
-        - 上限緩和リクエストで変更できるようにする
+        - Accountごとに上限を変更可能とする。上限緩和の申請機能は設けず、運営スレ・メールで依頼を受け、管理者が設定を変更する。変更操作はAdminAuditに記録する。
         - 超えた場合は発行古いものから無効化
     - 有効期限・Scope管理
       - クライアント識別
   - Authorization
     - Role・Permission
+      - rolesおよびcap_rolesを権限マスタとし、独立したPermissionマスタは設けない。
+      - account_rolesごとにtarget_boardsを指定可能とする。指定された板内でのみ当該Roleの権限を行使でき、NULL（指定なし）の場合は全板を対象とする。Capの対象板指定と同じ方式とする。全板対象であること自体は、板に属さないシステム操作の権限を追加付与するものではない。
     - Admin Account
     - Deleter
     - 板単位・システム全体の権限
@@ -75,9 +87,13 @@ PHOEBEとやらを暫定で付けた。
       - 対象板指定できるようにする
       - 権限により規制回避指定も可
   - セッション
-    - WrtAgreementKey Cookieによる認証状態維持
+    - WrtAgreementKey Cookieによるセッション維持（Sessionの存在とAccountの認証済み状態は別概念）
+    - Session発行タイミング
+      - Web版: 投稿には常に認証を要求し、認証成功時にWeb Sessionを発行する。
+      - 専ブラ（未認証）: 認証不要板への初回書き込み時に投稿確認画面を表示し、確認時に未認証AccountのSessionを発行する。
+      - 専ブラ（認証済み）: 発行済みClientTokenを初めて利用して書き込む際に投稿確認画面を表示し、確認時にSessionを発行してTokenに紐づける。
     - 有効期限・更新・失効
-    - 同時セッション数制限
+    - 同時セッション数制限（Account単位の設定で変更可能）
     - 個別・全セッションの強制ログアウト
   - 内部アカウント
     - Client IDから正式アカウントへの移行
@@ -85,32 +101,40 @@ PHOEBEとやらを暫定で付けた。
     - アカウント復旧
     - アカウント停止・削除
     - Lv管理・Lv変動履歴
+      - Lvの正本はD1のaccounts.lvとし、経験値等の高頻度更新状態はAccount DOに保持する。
   - 端末管理
     - Device ID生成
     - デバイスフィンガープリント
     - 端末とAccountの対応管理
   - Audit
     - 認証・セッションログ
+      - 認証失敗時はAuthFailedLogに記録する。AccountやDeviceを特定できない場合でも記録する。
     - アカウント操作ログ
     - 投稿者情報ログ
     - Lv変動・規制ログ
     - 管理者操作ログ
+      - AdminAuditに操作主体のAccount、操作時に該当したRole、対象操作の文字列を記録する。
     - 保存期限・自動削除
   - Actor
     - 板Group Actor @bbs_${boardname}@3ch.io
     - 公開Actor (<- Account mode Post) @${username}@3ch.io
     - 板匿名Actor (<- 774 mode Post) @774_${boardname}@3ch.io
     - ActivityPub外部Actor
-    - 自演防止用の公開識別子(名前欄のものでActorではない)はusernameを基に板別・週毎のランダムsaltを使いハッシュ値で生成
+    - 公開Actorは正式アカウント登録時（Client-IDからのUpgradeを含む）に生成する。板Group Actor・板匿名Actorは板登録時に生成する。初回利用時の遅延生成は採用しない。外部Actorは外部から取得したものを管理する。
+    - 自演防止用の公開識別子(名前欄のものでActorではない)はusernameを基に板別・週毎のランダムsaltを使いハッシュ値で生成する。usernameを持たない未認証・Client-ID認証利用者は従来の16桁識別子を利用する。従来識別子の生成仕様はSLIP側の設計を参照する。
 ## Data
 - accounts
   - id: 内部で使うAccount ID。PKEY
-  - username: ユーザーが決める（ID/PASSのID。OAuthの場合は連携先のusernameを初期候補とし、別途決めてもらう）=preferredUsername。固定 UNIQUE
-  - devices_id 信頼済みOAuthの場合NULL
+  - username: ユーザーが決める（ID/PASSのID。OAuthの場合は連携先のusernameを初期候補とし、別途決めてもらう）=preferredUsername。固定 UNIQUE。正式登録前はNULL可
+  - devices_id: 最初に紐づけたDevice。NULL可（信頼済みOAuthでの登録時は取得しない）。一度紐づけたら更新しない
   - name
-  - password Client IDまたはOAuthの場合NULL
+  - password: ID/PASS認証手段を持たない場合NULL。OAuthとの併用可
   - email: NULL可
-  - client_id: 認証のみの際に使うClient-ID。NULL可
+  - client_id: Client-ID認証時のUA。NULL可。Web SessionにのみUA一致制約を適用する
+  - lv: 現在のLv（0～10）。D1を正本とする
+  - session_limit: Accountごとの同時セッション数上限
+  - client_token_limit: Accountごとの専ブラトークン数上限（既定5）
+  - client_token_per_ua_limit: Accountごとの同一UAの専ブラトークン数上限（既定2）
   - note: 運営用備考欄
 - actors
   - typeいれる
@@ -156,6 +180,7 @@ PHOEBEとやらを暫定で付けた。
   - REGULATER, DELETER, INSPECTOR
   - 必要な権限を割り当てる方式(ADMINは用意しない)
 - account_roles
+  - target_boards: カンマ区切りで板ID格納。NULLは全板
 - caps
   - name
   - target_boards: カンマ区切りで板ID格納。NULLは全板
@@ -179,8 +204,211 @@ PHOEBEとやらを暫定で付けた。
 - email_verifications
   - アカウントにメール登録・更新する際のメール認証時に使う。
 - mail_send_logs
+- auth_failed_logs
+  - account_id: 特定できる場合のみ
+  - ip
+  - user_agent
+  - device_id: 取得できる場合のみ
+  - 認証失敗時刻等
+- admin_audits
+  - account_id: 操作主体のAccount
+  - roles: 操作時に該当したRole
+  - operation: 対象操作の文字列
+  - 操作時刻等
 - poster_logs -> Thread DO
  
+
+
+## 概念ER図
+
+PHOEBEの概念データモデル。D1 / Durable Objectsの配置、物理的なPK・FK、型、インデックス等はここでは表現しない。BoardおよびPostは掲示板側の外部エンティティとする。関連の多重度に加え、詳細仕様で定める業務制約を適用する。
+
+### 全体
+
+```mermaid
+erDiagram
+    Account }o..o| Device : uses
+    Account ||..o{ OAuthIdentity : links
+    OAuthProvider ||..o{ OAuthIdentity : provides
+    Account ||..o{ EmailVerification : requests
+
+    Account ||..o{ Session : owns
+    Account ||..o{ ClientToken : owns
+    ClientToken o|..o| Session : binds
+    Account ||..o| AccountExp : accumulates
+    Account ||..o| AccountPostAudit : maintains
+
+    Account ||..o{ AccountRole : assigned
+    Role ||..o{ AccountRole : defines
+    AccountRole }o..o{ Board : targets
+    Account }o..o{ Cap : holds
+    CapRole ||..o{ Cap : defines
+    Cap }o..o{ Board : targets
+
+    Account o|..o| Actor : represents
+    Board o|..o{ Actor : represents
+    Actor ||..o{ ActorKey : has
+    Actor }o..o{ Actor : follows
+    Actor }o..o{ Actor : blocks
+
+    Account ||..o{ LatestPost : tracks
+    Session o|..o{ LatestPost : tracks
+    Cap o|..o{ LatestPost : used
+    Post ||..o{ LatestPost : referenced
+
+    Account o|..o{ AccountLog : audited
+    Session o|..o{ SessionLog : audited
+    ClientToken o|..o{ ClientTokenLog : audited
+    EmailVerification o|..o{ MailSendLog : associated
+    Account o|..o{ AuthFailedLog : associated
+    Device o|..o{ AuthFailedLog : associated
+    Account ||..o{ AdminAudit : performs
+    Role }o..o{ AdminAudit : exercised
+    Post ||..o{ PosterLog : audited
+```
+
+### 認証・セッション・信頼性
+
+```mermaid
+erDiagram
+    Account }o..o| Device : uses
+    Account ||..o{ OAuthIdentity : links
+    OAuthProvider ||..o{ OAuthIdentity : provides
+    Account ||..o{ EmailVerification : requests
+    Account ||..o{ Session : owns
+    Account ||..o{ ClientToken : owns
+    ClientToken o|..o| Session : binds
+    Account ||..o| AccountExp : accumulates
+    Account ||..o| AccountPostAudit : maintains
+
+    Account {
+        attribute id
+        attribute username
+        attribute name
+        attribute password
+        attribute email
+        attribute client_id
+        attribute lv
+        attribute session_limit
+        attribute client_token_limit
+        attribute client_token_per_ua_limit
+        attribute note
+    }
+    Device {
+        attribute fingerprint
+    }
+    OAuthProvider {
+        attribute trustLevel
+    }
+    Session {
+        attribute isDisabled
+        attribute lastPosted
+        attribute expiresAt
+    }
+    ClientToken {
+        attribute userAgent
+        attribute scope
+        attribute expiresAt
+    }
+```
+
+- Accountは未認証、Client-ID、ID/PASS、OAuthを共通に扱う。認証状態は保有する認証手段から導出する。
+- DeviceはAccountあたり0～1件。最初の紐づけ後は変更不可。
+- SessionとClientTokenの関連は連携前およびWeb・未認証専ブラSessionを含めると0～1対0～1。連携済みの認証済み専ブラでは1対1であり、失効も連動する。関連するAccountは一致しなければならない。
+- AccountExpはLv増減のための状態、AccountPostAuditは投稿規制の判定状態であり、監査ログとは区別する。
+
+#### 認証状態遷移
+
+```mermaid
+stateDiagram-v2
+    state "未認証" as Unauthenticated
+    state "Client-ID認証" as ClientId
+    state "ID/PASS" as Password
+    state "OAuth" as OAuth
+    state "ID/PASS + OAuth" as Both
+
+    [*] --> Unauthenticated
+    Unauthenticated --> ClientId : Turnstile認証
+    Unauthenticated --> Password : 本登録
+    Unauthenticated --> OAuth : OAuth登録
+    ClientId --> Password : Upgrade
+    ClientId --> OAuth : Upgrade
+    ClientId --> Both : Upgrade
+    Password --> Both : OAuth追加
+    OAuth --> Both : ID/PASS追加
+    Both --> Password : OAuth全解除
+    Both --> OAuth : Password解除
+```
+
+正式登録後に最後の認証手段を解除する遷移は存在しない。OAuthの追加・一部解除はOAuthIdentityの件数が変化するだけであり、解除のみを理由としてLvは再評価しない。
+
+### Authorization・Cap
+
+```mermaid
+erDiagram
+    Account ||..o{ AccountRole : assigned
+    Role ||..o{ AccountRole : defines
+    AccountRole }o..o{ Board : targets
+    Account }o..o{ Cap : holds
+    CapRole ||..o{ Cap : defines
+    Cap }o..o{ Board : targets
+```
+
+- RoleとCapRoleは別の権限マスタとする。独立したPermissionエンティティは設けない。
+- 管理者は専用のAccount種別ではなくRoleを付与されたAccountとして表現する。
+- AccountRole・Capの対象板は概念上多対多。target_boardsがNULLの場合は全板に適用する。
+- AccountとCapの多対多関連は論理設計ではaccount_capsに対応する。
+
+### ActivityPub Actor
+
+```mermaid
+classDiagram
+    Actor <|-- PublicActor
+    Actor <|-- BoardGroupActor
+    Actor <|-- AnonymousActor
+    Actor <|-- ExternalActor
+    Account "1" -- "0..1" PublicActor
+    Board "1" -- "1" BoardGroupActor
+    Board "1" -- "1" AnonymousActor
+    Actor "1" -- "0..*" ActorKey
+```
+
+- Actorの特殊化を示す概念図。物理的にサブタイプ別テーブルを設けることを意味しない。
+- 正式登録済みAccountは公開Actorを1件持つ。未認証・Client-ID段階は公開Actorを持たない。
+- BoardはGroup Actor・板匿名Actorを各1件持つ。
+- ローカルActorは登録時に生成する。匿名投稿者ごとのActorや鍵ペアは生成しない。
+- 外部ActorはローカルAccount・Boardを必須としない。
+- 自演防止用公開識別子はActorではなく導出値として扱う。
+
+### Audit・投稿履歴
+
+```mermaid
+erDiagram
+    Account ||..o{ LatestPost : tracks
+    Session o|..o{ LatestPost : tracks
+    Cap o|..o{ LatestPost : used
+    Post ||..o{ LatestPost : referenced
+    Account o|..o{ AccountLog : audited
+    Session o|..o{ SessionLog : audited
+    ClientToken o|..o{ ClientTokenLog : audited
+    EmailVerification o|..o{ MailSendLog : associated
+    Account o|..o{ AuthFailedLog : associated
+    Device o|..o{ AuthFailedLog : associated
+    Account ||..o{ AdminAudit : performs
+    Role }o..o{ AdminAudit : exercised
+    Post ||..o{ PosterLog : audited
+```
+
+| エンティティ | 責務 |
+| --- | --- |
+| AccountPostAudit | bbs.cgiのリアルタイム投稿規制判定に用いる状態 |
+| LatestPost | Account・Session単位で最新N件の投稿を参照するための履歴 |
+| PosterLog | 個々のレスに付随する投稿者情報ログ |
+| AuthFailedLog | 認証失敗・不正認証試行の記録 |
+| AdminAudit | 管理操作と操作時の権限の記録 |
+
+監査ログのAccount・Session等との関連は概念上の参照を表し、削除済み・未特定の主体の記録保持を妨げる物理FK制約を要求するものではない。認証失敗ログはAccount・Deviceともに不明でも記録できる。AdminAuditのRoleは操作時点の情報を保持する。
+
 
 ## Storage
 - NOTE: SessionやTokenまわり、一時的な規制データ等はAccount DOに持たせる。Account情報やパスワード認証系、OAuth identify, 端末情報、Lv、権限やCap、Actor等は正本をD1に持ち(更新は非同期)、必要あればAccount DOにキャッシュする形で。各レスに付随するログはThread DO、それ以外のPHOEBE関連ログはD1
