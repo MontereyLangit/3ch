@@ -508,3 +508,15 @@ AIレビュー（サブエージェント、1 回目）の指摘と対応：
 | 10 | Low | `tests/golden/` の件数は #112 で変わりうる。置き場所の理由が無い | 件数を消し、共有 golden の置き場である理由を書いた |
 | 11 | Low | `error-moderation-r2-failure` は台帳に無い。実環境ではマーカーの無い 500 になる | Q6 に追記した |
 | 12 | Low | ベースラインが 215 件一致しないときの扱いが無い | 段 1 の完了条件を 7.4 に書いた |
+
+Codex レビュー（ローカル Codex CLI、1 回目）の指摘（未対応。IntelliJ inspect は文書のみの変更のため省略）：
+
+| # | 重要度 | 指摘 | 対応 |
+| --- | --- | --- | --- |
+| C1 | High | §3.2–3.3、§3.5 F17：応答だけでは保存の成否を判定できない。`reply-post-rate-copipe-swallowed` は `x-threadkey`/`x-resnum` を返すが保存されない。逆に `error-internal-headline` とその返信版は dat・subject 更新後にエラーを返す。`Written` は「成功応答」を表す名前にし、保存の成否と障害時に残る更新は別アサーションで確認する | 未対応 |
+| C2 | High | §2.4、§3.5 F18、§7.1：既存キーの拒否と同時書き込みを混同している。`error-concurrent-creation` は固定時刻キーに dat を事前投入し `PostingService.threadSettings` の事前チェックで拒否されるケースで、実 DO への並行リクエストでは同一秒・両者が事前チェック通過を保証できない。既存キーの拒否は独立して残し、並行テストは同一キーを確定させたうえで `Thread.addRes` の書き込み時ガードと保存結果を確認する | 未対応 |
+| C3 | Medium | §2.1、§3.1–3.3：DO の観測値だけでは配信される dat・subject.txt を保証できない（`SubjectHandler` は全板共通スレを含み、`DatHandler` は `getPublicData` を読み、配信時に Shift_JIS 変換）。DO 由来の golden は行生成の保証と位置づけ、投稿後の公開 GET で代表ケースの配信バイトを確認する | 未対応 |
+| C4 | Medium | §3.2–3.3：`datTail` を導く基準が無い。既存 dat への追記、`reply-legacy-import` の既存行取り込み、保存後エラーを区別する規則が無い。ケースごとに比較対象の行番号・範囲を明示し、追記有無を保証するケースでは実行前後の状態も確認する | 未対応 |
+| C5 | Medium | §3.2、§3.5、§6：`content-length` を除外するとヘッダ自体の回帰（欠落、Shift_JIS での文字数とバイト数の取り違え）を見逃す。固定値は golden に持たず、ヘッダ値が実応答バイト数と一致する共通アサーションにする | 未対応 |
+| C6 | Medium | §6、§7.1：MUnit 移行後に CI で実行される条件が未記載。現行 CI の `test:prepare` は `bbs/Test/fastLinkJS` でリンク後に Node テストを実行し `sbt test` は実行しない。移行先 MUnit の CI 実行条件とコマンドを明記する | 未対応 |
+| C7 | Low | §3.3、§3.5：`.gitattributes` の LF 指定は `tests/snapshots/**` のみ。`tests/golden/posting/*.json` にも `text eol=lf` を指定する（Windows の `autocrlf=true` で比較失敗しうる） | 未対応 |
