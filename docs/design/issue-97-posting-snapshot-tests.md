@@ -97,7 +97,7 @@
 - 「既存キーの拒否」と「同時書き込み」は別の保証として扱う。
   - `error-concurrent-creation` は、固定時刻のキーに dat を事前投入し、`PostingService.threadSettings` の事前チェックで拒否されるケースである。これは既存キーの拒否として C に残す。
   - 書き込み時のガード（`Thread.addRes` 内の `ThreadWriteGuard.check`、ロック内）は、事前チェックを通過した後に同じキーへスレ立てが重なる場合の保証である。実 DO への並行 HTTP リクエストでは、両者が同じ秒に入り事前チェックを通過することを保証できないので、HTTP の並行実行では確かめない。I では、同じキーを確定させたうえで Thread DO の `addRes` をスレ立てとして 2 回呼び、1 回だけ成功し、もう 1 回は拒否され、dat が 1 行だけであることを確かめる。`addRes` は `locked` で直列化されるので、2 回を同時に発行するテストは、ロックによる直列化とロック内のガードの確認になる。
-- 障害時に残る更新は、応答の分類と別に `assertDat`・subject・R2 の明示アサーションで確かめる。`PostingService` は `updateThread`（dat・subject）→ `updateSubback`（スレ立てのみ。過去ログ目次 `<板>/thread/subject.txt` と subback `<板>/thread/<4桁>/subject.txt`）→ `updateHeadline`（sage でなければ `headline.txt`）の順に進み、途中の段で失敗すると以降の段を行わない。現行のスナップショットが示す、失敗した段ごとの状態は次のとおり（すべてスレ立て、dat は 1 行追記、subject は bump 済み）。
+- 障害時に残る更新は、応答の分類と別に `assertDat`・subject・R2 の明示アサーションで確かめる。`PostingService` は `updateThread`（dat・subject）→ `updateSubback`（スレ立てのみ。過去ログ目次 `<板>/thread/subject.txt` と subback `<板>/thread/<4桁>/subject.txt`）→ `updateHeadline`（sage でなければ `headline.txt`）の順に進み、途中の段で失敗すると以降の段を行わない。現行のスナップショットが示す、失敗した段ごとの状態は次のとおり（先頭 4 件はスレ立て、最後の 1 件は返信。どれも dat は 1 行追記、subject は bump 済み）。
 
   | ケース | 失敗する段 | 過去ログ目次 | subback | headline |
   | --- | --- | --- | --- | --- |
@@ -168,7 +168,7 @@ enum PostingOutcome {
 /**
  * Thread DO の観測値。dat は外部契約、それ以外は保存表現。
  * datText は getDat() が返した文字列そのもの（末尾改行の有無を含む）。datLines は datText を "\n" で区切った行で、
- * 末尾が改行のときの最後の空要素は含めない
+ * 末尾が改行のときの最後の空要素は含めない。空文字列は 0 行とする
  */
 final case class ThreadObservation(datText: String, logLines: Vector[String], settings: String, owner: Option[OwnerObservation]) {
   def datLines: Vector[String]
@@ -223,7 +223,7 @@ enum DatExpectation {
 
 - `ProtocolGolden.headers` に入れるのは、`content-type`・`x-threadkey`・`x-resnum`・`set-cookie` に限る。`content-length` の固定値は本文から決まるので golden に入れず、代わりに共通アサーション `assertContentLength`（§3.3）で「ヘッダがあり、値が実際の応答バイト数と一致する」ことを、P と C のすべての応答で確かめる。これで欠落や、Shift_JIS での文字数とバイト数の取り違えを検出する。
 - `bodySjisBase64` は Shift_JIS の応答だけに付ける。UTF-8 の応答は `body` の一致でバイト列も決まる。
-- `datFrom` は比較を始める dat の行番号（1 始まり）、`datTail` は実行後の dat の `datFrom` 行目から末尾までの行。`datFrom` は `datBefore` の行数 + 1 とする（スレ立ては 1、n 行の既存スレへの返信は n + 1）。`ProtocolGolden.from` はこの規則で `datTail` を導き、実行後の `datText` が実行前の `datText` で始まらない（追記でない）ときは `Left` を返す。拒否のケースは `datTail` が空になる。過去ログ取り込み（`reply-legacy-import`）のように実行前の DO に無い行が加わるケースは golden にせず、C で `DatExpectation.Exactly` を使う。
+- `datFrom` は比較を始める dat の行番号（1 始まり）、`datTail` は実行後の dat の `datFrom` 行目から末尾までの行。`datFrom` は `datBefore` の行数 + 1 とする。行数は `ThreadObservation.datLines` と同じ規則（空文字列は 0 行）で数える（スレ立ては 1、n 行の既存スレへの返信は n + 1）。`ProtocolGolden.from` はこの規則で `datTail` を導き、実行後の `datText` が実行前の `datText` で始まらない（追記でない）ときは `Left` を返す。`datTail` は行の配列なので末尾改行の有無を持たない。そのため P のケースでも `assertDat(…, Appended(n))` を併せて呼び、追記した行が改行で終わることを確かめる。拒否のケースは `datTail` が空になる。過去ログ取り込み（`reply-legacy-import`）のように実行前の DO に無い行が加わるケースは golden にせず、C で `DatExpectation.Exactly` を使う。
 - 引数なしの `getDat()` は過去ログ取り込みを起こさないので、`reply-legacy-import` の `datBefore` は空になる（`Exactly` で確かめる方針と合う）。`error-internal-update-thread-duplicate-legacy` も同じで、R2 にだけ置いた旧ログが書き込み判定時（`Thread` の `importLegacy`）に取り込まれた後で「同じkeyのスレッドが存在します」として拒否され、取り込んだ 1 行が dat に残る。これは `Appended(0)` ではなく、拒否応答と `Exactly`（取り込んだ旧ログの 1 行）で確かめる。
 - 末尾改行の無い dat（`error-internal-update-thread-full-no-newline`：999 行目に改行が無い）は、行に分けると末尾改行の有無が失われる。`DatExpectation` と `ProtocolGolden.from` は `datLines` ではなく `datText` を比べるので、拒否時に改行が足される回帰も `Appended(0)` で検出できる。非表示のスレッドでは `getDat` が空を返すので、`Appended(0)` は何も検出しない。非表示のケース（`error-thread-hidden`）では `assertDat` に頼らず、拒否応答と、非表示の状態が変わらないことを確かめる。
 - 対象スレッドの `datBefore` が無い（setup で触れていない）ときは、実行前の dat を空とみなし `datFrom` を 1 とする。
@@ -375,7 +375,7 @@ workerd に移すケース（移行先 I）は、#25 の取り込み後に `test
 
 配信の確認（I、#25 の後）
 
-- `create-sjis`・`reply-sjis`・`create-cap-strong-sjis` に相当する投稿を workerd で行い、`/<板>/dat/<key>.dat` の配信バイト列の末尾の行を、下の「動的項目の比較規則」で golden の `datTail` と比べる。`create-cap-strong-sjis` は、名前欄の `★`（Shift_JIS で 0x81 0x9A）が配信バイト列に含まれることも確かめる。キャップの設定は workerd のテスト用ストレージに事前投入する。
+- `create-sjis`・`reply-sjis`・`create-cap-strong-sjis` に相当する投稿を workerd で行い、`/<板>/dat/<key>.dat` の配信バイト列の末尾の行を、下の「動的項目の比較規則」で golden の `datTail` と比べる。`create-cap-strong-sjis` は、名前欄の `★`（Shift_JIS で 0x81 0x9A）が配信バイト列に含まれることも確かめる。キャップの設定は workerd のテスト用ストレージに事前投入する。3 件は同じ題名・同じ接続元でスレ立てするので、同じ秒のスレキーの衝突やスレ立て規制（狭域・同題）で互いに干渉しないよう、ケースごとに別の板（または #25 の基盤が用意する独立したストレージ）を使う。
 - `/<板>/subject.txt` の配信バイト列が、golden の `subject` の行を含むことを確かめる。`SubjectHandler`（`BoardRepository.getMergedSubjects`）は 924 以外のすべての板に全板共通スレの行を結合し、整形と並べ替えも行うので、全板共通スレがある状態の板でその行が含まれることも 1 件確かめる。
 - これらは DO 由来の golden を作り直さずに、配信経路（`getPublicData`・全板共通スレの追加・Shift_JIS 変換）の回帰を検出するためのものである。
 
@@ -385,14 +385,15 @@ workerd に移すケース（移行先 I）は、#25 の取り込み後に `test
 - そこで I では、次の項目だけを動的項目として扱い、残りをバイト単位で比べる。
   - スレキー：応答の `x-threadkey` から取り、取得する URL と subject の行の `<key>.dat` に使う。
   - 日付欄（dat の 3 番目の欄）：golden では固定時刻の値なので、形式（`YYYY/MM/DD(曜) hh:mm:ss`）の一致だけを見る。
-  - 名前欄の識別子（`</b>(` と `)<b>` の間）：日付と接続元から決まるので、`★` などの固定値でないものは任意の文字列とみなす。キャップの `(★)` のように固定のものは比べる。
-- 比較は、配信バイト列を行（0x0A）で区切り、各行を `<>` のバイト列（0x3C 0x3E）で 5 欄に分けて、動的項目の欄を除き、golden の行を `SjisEncoding` で変換したバイト列と欄ごとに一致することを確かめる。golden の Shift_JIS 変換は MUnit 側（Scala）で行い、その結果を I が読む期待値ファイルとして golden と一緒に置く（JS 側で別の Shift_JIS 実装を使わない。`docs/sjis差異一覧.md` の差異で誤検出しないため）。期待値ファイルの形式と生成方法は段 5 の PR で決める。
+  - 名前欄の識別子：名前欄の最初の `</b>(…)<b>` の括弧内だけ。日付・接続元・UA・salt から決まる（workerd のテスト環境の salt は MUnit と異なる）ので、golden でそこが `★` などの固定値でなければ任意の文字列とみなす。名前欄の残り（名前の文字列、2 つ目以降の `(主)` などの固定の表示、キャップの `(★)`）はバイト単位で比べる。
+- 比較は、配信バイト列を行（0x0A）で区切り、各行を `<>` のバイト列（0x3C 0x3E）で 5 欄に分けて（0x0A・0x3C・0x3E は Shift_JIS の 2 バイト目に現れないので、バイト列のまま区切ってよい）、日付欄は形式だけ、名前欄は識別子の括弧内を除いて、それ以外はすべて、golden の行を `SjisEncoding` で変換したバイト列と欄ごとに一致することを確かめる。golden の Shift_JIS 変換は MUnit 側（Scala）で行い、その結果を I が読む期待値ファイルとして golden と一緒に置く（JS 側で別の Shift_JIS 実装を使わない。`docs/sjis差異一覧.md` の差異で誤検出しないため）。期待値ファイルは golden と同じ `tests/golden/posting/` に置き、golden から `SjisEncoding` だけで生成する（手で編集しない）。golden を更新する PR では期待値ファイルも再生成して差分に含め、MUnit で golden と期待値ファイルが一致していること（再生成しても差分が出ないこと）を確かめる。ファイルの具体的な形式は段 5 の PR で決める。
 - subject.txt の行（`<key>.dat<>題名 (レス数)`）は、スレキー以外に動的項目が無いので、そのまま比べる。
 
 golden の更新・レビュー方針（文書化する内容）
 
 - golden は外部契約が変わるときだけ更新する。更新する PR には、どの契約がなぜ変わったか、関連 Issue、対象の golden の一覧を書く。
 - 全件の再生成をしない。更新タグは golden スイートだけに効かせ、更新対象を名前で絞れるようにする。
+- 配信の確認用の期待値ファイル（§3.5「動的項目の比較規則」）は golden から生成するもので、golden と同じ PR で再生成し、一緒にレビューする。
 - 保存形式の変更（#72・#75）では golden を更新しないことを確認の基準にする。更新が必要になったら、golden に保存表現が混ざっているので、その項目を golden から外す。
 - `.gitattributes` に `tests/golden/posting/** text eol=lf` を足す（既存の指定は `tests/snapshots/**` だけで、Windows の `core.autocrlf=true` では CRLF に変わって比較に失敗しうる）。
 - dat 行の識別子欄（例：`(JP.Tw.fv wA-…)`）は外部契約なので golden に含める。#58・#74 で識別子の仕様が変わるときは、dat を含む golden がすべて変わる。これは意図した契約の変更として、その Issue の PR で更新理由を書いて更新する。PON Cookie の値は IP と salt から決まり、保存形式には依存しない。
@@ -641,3 +642,15 @@ Codex レビュー（ローカル Codex CLI、2 回目：fd4f33d 時点の再レ
 | C10 | Medium | §2.4、§3.5 F19、§8 C1：保存後エラーの検証が headline の 2 件に限られている。`tests/snapshots/posting/error-internal-{archive-conflict,subback-conflict,subback-read}.json` でも dat・subject は更新済みで、R2 の更新状況は失敗段階で異なる。`PostingService.scala:452–492` の処理順に対応した部分更新の検証が必要 | 対応した。現行 JSON から、失敗した段ごとの dat・subject・過去ログ目次・subback・headline の状態を §2.4 の表にまとめ、5 件すべてを C で明示アサーションすることにした（§2.4・§3.5 F19・§7.1） |
 | C11 | Medium | §3.2、§3.5 F18：`datLines: Vector[String]` の末尾改行の保持規則が未定義。`error-internal-update-thread-full-no-newline`（`PostingSnapshotSuite.scala:453–455`）は末尾改行の欠落自体が条件で、通常の行分割では、拒否時に改行が追加される回帰を `Appended(0)` で検出できない | 対応した。`ThreadObservation.datText`・`Observation.datBefore` を `getDat()` の文字列そのものにし、`DatExpectation`・`ProtocolGolden.from` は文字列で比べる（`Appended(0)` は完全一致、`Exactly` も文字列）。`datLines` の区切り規則も書いた（§3.2・§3.5 F18） |
 | C12 | Medium | §3.5「プロトコル golden」「配信の確認」：`create-cap-strong-sjis` の保証対象に「強キャップの名前欄の Shift_JIS 表現」とあるが、golden の dat は文字列で、配信バイトの確認対象は `create-sjis`・`reply-sjis` のみ。名前欄の Shift_JIS 変換を dat 配信で確かめるケースが無い | 対応した。golden の保証内容を「Shift_JIS のメール欄の強キャップの解釈と dat 行の名前欄の文字列」に直し、`create-cap-strong-sjis` を配信の確認の対象に加えて、`★` の Shift_JIS バイトを確かめることにした（§3.5） |
+
+AIレビュー（サブエージェント、3 回目：C8–C12 への対応の確認）の指摘と対応：
+
+| # | 重要度 | 指摘 | 対応 |
+| --- | --- | --- | --- |
+| 1 | Medium | 名前欄の識別子の規則が曖昧（`create-sjis` には `</b>(…)<b>` が 2 つあり、2 つ目は固定の `(主)`）。「動的項目の欄を除き」は名前欄全体を除くと読める | 最初の `</b>(…)<b>` の括弧内だけを動的とし、名前欄の残り（`(主)`・`(★)` を含む）はバイト単位で比べると書いた |
+| 2 | Medium | `datBefore` が文字列になり、行数の数え方が未定義。空文字列が 1 行になり、スレ立ての `datFrom` が 2 になる | 空文字列は 0 行とし、`datFrom` は `datLines` と同じ規則で数えると書いた |
+| 3 | Medium | workerd の配信の確認の 3 件が同じ題名・接続元でスレ立てし、キーの衝突やスレ立て規制で干渉しうる | ケースごとに別の板（または独立したストレージ）を使うと書いた |
+| 4 | Low | 期待値ファイルの置き場・生成方法・golden との同期が未定義 | 置き場、`SjisEncoding` だけで生成すること、golden と同じ PR で再生成すること、MUnit で同期を確かめることを書いた。golden の更新方針にも追記した |
+| 5 | Low | §2.4 の表の前文「すべてスレ立て」が返信の行と矛盾 | 「先頭 4 件はスレ立て、最後の 1 件は返信」に直した |
+| 6 | Low | 識別子は日付と接続元だけでなく UA と salt にも依存する | 「日付・接続元・UA・salt」に直した |
+| 7 | Low | P の `datTail` は行の配列で末尾改行を持たない | P のケースでも `assertDat(…, Appended(n))` を併せて呼ぶと書いた |
