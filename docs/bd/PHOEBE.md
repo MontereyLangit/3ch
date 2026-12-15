@@ -412,3 +412,14 @@ erDiagram
 
 ## Storage
 - NOTE: SessionやTokenまわり、一時的な規制データ等はAccount DOに持たせる。Account情報やパスワード認証系、OAuth identify, 端末情報、Lv、権限やCap、Actor等は正本をD1に持ち(更新は非同期)、必要あればAccount DOにキャッシュする形で。各レスに付随するログはThread DO、それ以外のPHOEBE関連ログはD1
+
+## DDL
+### BBS D1
+
+### PHOEBE D1
+
+### LOGGING D1
+
+### Account DO
+
+### Thread DO
