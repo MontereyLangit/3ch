@@ -79,7 +79,7 @@
 - 方針
   - dat の行と subject.txt の行は Monazilla の外部契約なので、golden とシナリオテストの両方で照合してよい。
   - log・settings・owner、R2 の内部キーは保存表現なので、必要なテストだけが必要な項目を明示アサーションで見る。golden には入れない（R3）。
-  - DO から観測した dat・subject の行は「行の生成」の保証であり、専ブラに配信されるバイト列の保証ではない（`DatHandler` は `getPublicData` を読み、`SubjectHandler` は全板共通スレを加え、どちらも配信時に Shift_JIS に変換する）。配信の保証は、workerd 統合テスト（I）で投稿後に公開 GET（`/<板>/dat/<key>.dat`・`/<板>/subject.txt`）を行い、代表ケースで確かめる（§3.5 の「配信の確認」）。
+  - DO から観測した dat・subject の行は「行の生成」の保証であり、専ブラに配信されるバイト列の保証ではない（`DatHandler` は `getPublicData` を読み、`SubjectHandler` は全板共通スレを加え、どちらも配信時に Shift_JIS に変換する）。配信の保証は、workerd 統合テスト（I）で投稿後に公開 GET（`/<板>/dat/<key>.dat`・`/<板>/subject.txt`）を行い、代表ケースで確かめる（§3.5 の「配信の確認」）。workerd では時刻を固定できない（`Posting.entry` は `Clock.system` を使う）ので、I は golden のバイト列との完全一致ではなく、§3.5 の「動的項目の比較規則」で比べる。
 
 2.2 データ型
 
@@ -97,7 +97,17 @@
 - 「既存キーの拒否」と「同時書き込み」は別の保証として扱う。
   - `error-concurrent-creation` は、固定時刻のキーに dat を事前投入し、`PostingService.threadSettings` の事前チェックで拒否されるケースである。これは既存キーの拒否として C に残す。
   - 書き込み時のガード（`Thread.addRes` 内の `ThreadWriteGuard.check`、ロック内）は、事前チェックを通過した後に同じキーへスレ立てが重なる場合の保証である。実 DO への並行 HTTP リクエストでは、両者が同じ秒に入り事前チェックを通過することを保証できないので、HTTP の並行実行では確かめない。I では、同じキーを確定させたうえで Thread DO の `addRes` をスレ立てとして 2 回呼び、1 回だけ成功し、もう 1 回は拒否され、dat が 1 行だけであることを確かめる。`addRes` は `locked` で直列化されるので、2 回を同時に発行するテストは、ロックによる直列化とロック内のガードの確認になる。
-- 障害時に残る更新（`error-internal-headline` とその返信版は、dat・subject の更新後に内部エラー応答を返す）は、応答の分類と別に `assertDat` と subject の明示アサーションで確かめる。
+- 障害時に残る更新は、応答の分類と別に `assertDat`・subject・R2 の明示アサーションで確かめる。`PostingService` は `updateThread`（dat・subject）→ `updateSubback`（スレ立てのみ。過去ログ目次 `<板>/thread/subject.txt` と subback `<板>/thread/<4桁>/subject.txt`）→ `updateHeadline`（sage でなければ `headline.txt`）の順に進み、途中の段で失敗すると以降の段を行わない。現行のスナップショットが示す、失敗した段ごとの状態は次のとおり（すべてスレ立て、dat は 1 行追記、subject は bump 済み）。
+
+  | ケース | 失敗する段 | 過去ログ目次 | subback | headline |
+  | --- | --- | --- | --- | --- |
+  | `error-internal-subback-read` | subback の読み込み | 変更なし | 変更なし（事前投入のまま） | 変更なし |
+  | `error-internal-archive-conflict` | 過去ログ目次の書き込み（etag 競合） | 変更なし（事前投入のまま） | 作られない | 変更なし |
+  | `error-internal-subback-conflict` | subback の書き込み（etag 競合） | 変更なし | 変更なし（事前投入のまま） | 変更なし |
+  | `error-internal-headline` | headline の読み込み | 更新済み | 更新済み | 変更なし |
+  | `error-internal-headline-reply` | headline の読み込み（返信。subback の段は無い） | 対象外 | 対象外 | 変更なし |
+
+  C では、この 5 件について dat（`Appended(1)`）・subject の行・R2 の各キーの値（事前投入のままか、更新済みか、無いか）を明示アサーションで確かめる。R2 の内部キーは保存表現なので golden にしない（R3）。
 - 障害注入（DO・R2 の失敗、etag 競合）は workerd では再現が難しい。そのため `DurableTestKit` を使うシナリオテスト（移行先 C）に残す。
 
 # 3. 内部関数インターフェース
@@ -155,8 +165,14 @@ enum PostingOutcome {
   case Other
 }
 
-/** Thread DO の観測値。dat は外部契約、それ以外は保存表現 */
-final case class ThreadObservation(datLines: Vector[String], logLines: Vector[String], settings: String, owner: Option[OwnerObservation])
+/**
+ * Thread DO の観測値。dat は外部契約、それ以外は保存表現。
+ * datText は getDat() が返した文字列そのもの（末尾改行の有無を含む）。datLines は datText を "\n" で区切った行で、
+ * 末尾が改行のときの最後の空要素は含めない
+ */
+final case class ThreadObservation(datText: String, logLines: Vector[String], settings: String, owner: Option[OwnerObservation]) {
+  def datLines: Vector[String]
+}
 
 /** スレ主の記録（Thread DO の owner）。保存表現なので、スレ主表示のテストだけが読む */
 final case class OwnerObservation(ip: String, shikibetsu: String, account: String)
@@ -164,12 +180,12 @@ final case class OwnerObservation(ip: String, shikibetsu: String, account: Strin
 /**
  * シナリオの実行結果。response が Left なら Posting.entry が例外で終わった。
  * datBefore は setup 後・実行前に、現行の threadJson と同じく env.threadInstance(name).getDat() を
- * 引数なしで呼んで読んだ dat の行（スレッドごと）。引数を渡すと過去ログ取り込み（importLegacy）が走り
+ * 引数なしで呼んで読んだ dat の文字列そのもの（スレッドごと。末尾改行の有無を含む）。引数を渡すと過去ログ取り込み（importLegacy）が走り
  * 状態が変わるので渡さない
  */
 final case class Observation(
     response: Either[String, ProtocolResponse],
-    datBefore: Map[String, Vector[String]],
+    datBefore: Map[String, String],
     threads: Map[String, ThreadObservation],
     subjects: Map[String, Vector[String]],
     r2: Map[String, Option[String]]
@@ -190,18 +206,26 @@ final case class ProtocolGolden(
 /** dat の保存についての期待。応答の分類（PostingOutcome）とは独立に確かめる */
 enum DatExpectation {
 
-  /** 実行前の行を変えずに、count 行だけ末尾に追記された（拒否・コピペ吸い込みは count = 0） */
+  /**
+   * 実行前の dat の後ろに count 行だけ追記された（拒否・コピペ吸い込みは count = 0）。
+   * count = 0 は実行前後の datText が完全に一致すること（末尾改行の追加も不一致にする）。
+   * count > 0 は、実行後の datText が実行前の datText で始まり、残りが改行で終わる count 行であること
+   */
   case Appended(count: Int)
 
-  /** 実行後の dat 全体が lines と一致する（過去ログ取り込みなど、実行前の DO に無い行が加わるケース） */
-  case Exactly(lines: Vector[String])
+  /**
+   * 実行後の datText 全体が text と完全に一致する（過去ログ取り込みなど、実行前の DO に無い行が加わるケース。
+   * 拒否されても取り込んだ行が残るケースを含む）
+   */
+  case Exactly(text: String)
 }
 ```
 
 - `ProtocolGolden.headers` に入れるのは、`content-type`・`x-threadkey`・`x-resnum`・`set-cookie` に限る。`content-length` の固定値は本文から決まるので golden に入れず、代わりに共通アサーション `assertContentLength`（§3.3）で「ヘッダがあり、値が実際の応答バイト数と一致する」ことを、P と C のすべての応答で確かめる。これで欠落や、Shift_JIS での文字数とバイト数の取り違えを検出する。
 - `bodySjisBase64` は Shift_JIS の応答だけに付ける。UTF-8 の応答は `body` の一致でバイト列も決まる。
-- `datFrom` は比較を始める dat の行番号（1 始まり）、`datTail` は実行後の dat の `datFrom` 行目から末尾までの行。`datFrom` は `datBefore` の行数 + 1 とする（スレ立ては 1、n 行の既存スレへの返信は n + 1）。`ProtocolGolden.from` はこの規則で `datTail` を導き、実行前の行が実行後の先頭と一致しない（追記でない）ときは `Left` を返す。拒否のケースは `datTail` が空になる。過去ログ取り込み（`reply-legacy-import`）のように実行前の DO に無い行が加わるケースは golden にせず、C で `DatExpectation.Exactly` を使う。
-- 引数なしの `getDat()` は過去ログ取り込みを起こさないので、`reply-legacy-import` の `datBefore` は空になる（`Exactly` で確かめる方針と合う）。非表示のスレッドでは `getDat` が空を返すので、`Appended(0)` は何も検出しない。非表示のケース（`error-thread-hidden`）では `assertDat` に頼らず、拒否応答と、非表示の状態が変わらないことを確かめる。
+- `datFrom` は比較を始める dat の行番号（1 始まり）、`datTail` は実行後の dat の `datFrom` 行目から末尾までの行。`datFrom` は `datBefore` の行数 + 1 とする（スレ立ては 1、n 行の既存スレへの返信は n + 1）。`ProtocolGolden.from` はこの規則で `datTail` を導き、実行後の `datText` が実行前の `datText` で始まらない（追記でない）ときは `Left` を返す。拒否のケースは `datTail` が空になる。過去ログ取り込み（`reply-legacy-import`）のように実行前の DO に無い行が加わるケースは golden にせず、C で `DatExpectation.Exactly` を使う。
+- 引数なしの `getDat()` は過去ログ取り込みを起こさないので、`reply-legacy-import` の `datBefore` は空になる（`Exactly` で確かめる方針と合う）。`error-internal-update-thread-duplicate-legacy` も同じで、R2 にだけ置いた旧ログが書き込み判定時（`Thread` の `importLegacy`）に取り込まれた後で「同じkeyのスレッドが存在します」として拒否され、取り込んだ 1 行が dat に残る。これは `Appended(0)` ではなく、拒否応答と `Exactly`（取り込んだ旧ログの 1 行）で確かめる。
+- 末尾改行の無い dat（`error-internal-update-thread-full-no-newline`：999 行目に改行が無い）は、行に分けると末尾改行の有無が失われる。`DatExpectation` と `ProtocolGolden.from` は `datLines` ではなく `datText` を比べるので、拒否時に改行が足される回帰も `Appended(0)` で検出できる。非表示のスレッドでは `getDat` が空を返すので、`Appended(0)` は何も検出しない。非表示のケース（`error-thread-hidden`）では `assertDat` に頼らず、拒否応答と、非表示の状態が変わらないことを確かめる。
 - 対象スレッドの `datBefore` が無い（setup で触れていない）ときは、実行前の dat を空とみなし `datFrom` を 1 とする。
 - `subject` は対象板の subject の行。
 
@@ -331,8 +355,8 @@ workerd に移すケース（移行先 I）は、#25 の取り込み後に `test
 | F15 | スレ立て規制（狭域・広域・同題・AS 限定・設定不正・RESET） | R/D：`PostingSuite` のスレ立て規制群、`ThreadCreation*Suite`。不足分のみ追加 |
 | F16 | `BBS_HEISA` の解析（空白・区切り・大文字・重複・後勝ち）と板・スレの閉鎖 | D：設定解析を表駆動のテスト 1 本にまとめる。C：板の閉鎖・スレの閉鎖を 1 件ずつ |
 | F17 | 連投規制（Samba24・ごんたくれ・スレ単位・広域・log モード・コピペ吸い込み・キャップ・実況） | S：`PostingServiceSuite`・`PostRate*Suite`。I：既存の `tests/post-rate.integration.test.js`。C：`reply-post-rate-copipe-swallowed` は完了応答（`CompletionResponse`）でありながら `assertDat(…, Appended(0))` で保存されないことを確かめる |
-| F18 | 満杯（1000）・998・不在・非表示・壊れた dat・既存キーへのスレ立て・停止・過去ログ取り込み・旧形式の重複 | C：拒否の結果と `assertDat(…, Appended(0))`。`error-concurrent-creation` は既存キーの事前チェックでの拒否として C に残す。`reply-legacy-import` は `DatExpectation.Exactly` で取り込み後の dat 全体を確かめる。I：保存の意味論（満杯の判定、過去ログ取り込み）と、`Thread.addRes` の書き込み時ガード（§2.4） |
-| F19 | DO・R2 の失敗と etag 競合を内部エラーにすること（KB-39 を含む） | S：既存の「書き込みの失敗」「過去ログ目次の競合」。C：障害注入（workerd では再現が難しいため残す）。`error-internal-headline`・`error-internal-headline-reply` はエラー応答でも dat・subject が更新済みであることを `assertDat(…, Appended(1))` と subject のアサーションで確かめる |
+| F18 | 満杯（1000）・998・不在・非表示・壊れた dat・既存キーへのスレ立て・停止・過去ログ取り込み・旧形式の重複 | C：拒否の結果と `assertDat(…, Appended(0))`。`error-concurrent-creation` は既存キーの事前チェックでの拒否として C に残す。`reply-legacy-import` と `error-internal-update-thread-duplicate-legacy` は `DatExpectation.Exactly` で取り込み後の dat 全体を確かめる（後者は拒否されても取り込んだ行が残る）。`error-internal-update-thread-full-no-newline` は `Appended(0)`（`datText` の完全一致）で末尾改行が足されないことを確かめる。I：保存の意味論（満杯の判定、過去ログ取り込み）と、`Thread.addRes` の書き込み時ガード（§2.4） |
+| F19 | DO・R2 の失敗と etag 競合を内部エラーにすること（KB-39 を含む） | S：既存の「書き込みの失敗」「過去ログ目次の競合」。C：障害注入（workerd では再現が難しいため残す）。保存後の段で失敗する 5 件（`error-internal-subback-read`・`error-internal-archive-conflict`・`error-internal-subback-conflict`・`error-internal-headline`・`error-internal-headline-reply`）は、エラー応答でも dat・subject が更新済みであることを `assertDat(…, Appended(1))` と subject のアサーションで、R2 の部分更新を §2.4 の表のとおり確かめる |
 
 プロトコル golden の対象（初版）
 
@@ -343,7 +367,7 @@ workerd に移すケース（移行先 I）は、#25 の取り込み後に `test
 | `reply-web` | 同名 | UTF-8 の返信完了、>>2 の dat 行（メールと題名欄が空） |
 | `reply-sjis` | 同名 | Shift_JIS の返信完了のバイト列 |
 | `create-escape` | 同名 | dat 行のエスケープ |
-| `create-cap-strong-sjis` | 同名 | 強キャップの名前欄の Shift_JIS 表現 |
+| `create-cap-strong-sjis` | 同名 | Shift_JIS で送られたメール欄の強キャップの解釈と、dat 行の名前欄の文字列（`★` を含む）。配信バイト列での `★` の Shift_JIS 表現は、golden ではなく「配信の確認」で確かめる |
 | `error-method` | 同名 | UTF-8 のエラー応答（HTTP 200 と `<!-- 2ch_X:error -->`） |
 | `error-heisa-board-reply-monazilla`（新規） | `error-heisa-board-reply` を Monazilla の UA・Shift_JIS にしたもの | 専ブラが実際に受け取るエラー応答のバイト列（既存の Shift_JIS のエラー 2 件はブラウザの UA） |
 | `error-sjis-from-web` | 同名 | Shift_JIS のエラー応答のバイト列 |
@@ -351,9 +375,19 @@ workerd に移すケース（移行先 I）は、#25 の取り込み後に `test
 
 配信の確認（I、#25 の後）
 
-- `create-sjis`・`reply-sjis` に相当する投稿を workerd で行い、`/<板>/dat/<key>.dat` の配信バイト列の末尾が、golden の `datTail` を Shift_JIS にしたものと一致することを確かめる。
+- `create-sjis`・`reply-sjis`・`create-cap-strong-sjis` に相当する投稿を workerd で行い、`/<板>/dat/<key>.dat` の配信バイト列の末尾の行を、下の「動的項目の比較規則」で golden の `datTail` と比べる。`create-cap-strong-sjis` は、名前欄の `★`（Shift_JIS で 0x81 0x9A）が配信バイト列に含まれることも確かめる。キャップの設定は workerd のテスト用ストレージに事前投入する。
 - `/<板>/subject.txt` の配信バイト列が、golden の `subject` の行を含むことを確かめる。`SubjectHandler`（`BoardRepository.getMergedSubjects`）は 924 以外のすべての板に全板共通スレの行を結合し、整形と並べ替えも行うので、全板共通スレがある状態の板でその行が含まれることも 1 件確かめる。
 - これらは DO 由来の golden を作り直さずに、配信経路（`getPublicData`・全板共通スレの追加・Shift_JIS 変換）の回帰を検出するためのものである。
+
+動的項目の比較規則（I の配信の確認）
+
+- workerd では時刻と乱数を固定できない。`Posting.entry` は `Clock.system`・`Random.system` を使い、`PostingService` はスレキーと投稿日時をその時刻から作る。本番コードを変えない（§1.1 制約事項）ので、テスト用の時刻注入は足さない。
+- そこで I では、次の項目だけを動的項目として扱い、残りをバイト単位で比べる。
+  - スレキー：応答の `x-threadkey` から取り、取得する URL と subject の行の `<key>.dat` に使う。
+  - 日付欄（dat の 3 番目の欄）：golden では固定時刻の値なので、形式（`YYYY/MM/DD(曜) hh:mm:ss`）の一致だけを見る。
+  - 名前欄の識別子（`</b>(` と `)<b>` の間）：日付と接続元から決まるので、`★` などの固定値でないものは任意の文字列とみなす。キャップの `(★)` のように固定のものは比べる。
+- 比較は、配信バイト列を行（0x0A）で区切り、各行を `<>` のバイト列（0x3C 0x3E）で 5 欄に分けて、動的項目の欄を除き、golden の行を `SjisEncoding` で変換したバイト列と欄ごとに一致することを確かめる。golden の Shift_JIS 変換は MUnit 側（Scala）で行い、その結果を I が読む期待値ファイルとして golden と一緒に置く（JS 側で別の Shift_JIS 実装を使わない。`docs/sjis差異一覧.md` の差異で誤検出しないため）。期待値ファイルの形式と生成方法は段 5 の PR で決める。
+- subject.txt の行（`<key>.dat<>題名 (レス数)`）は、スレキー以外に動的項目が無いので、そのまま比べる。
 
 golden の更新・レビュー方針（文書化する内容）
 
@@ -478,9 +512,10 @@ CI での実行
 - 状態遷移：該当なし（新しい状態を作らない）。
 - データ整合性：dat 保存と索引更新、同時スレ立ては I に置く。
 - 並行実行：既存キーの拒否（`error-concurrent-creation`）は C に残す。同じキーへの重なったスレ立ては、I で Thread DO の `addRes` を直接呼んで書き込み時ガードと保存結果を確かめる（§2.4）。
-- 保存の成否：応答の分類とは別に `assertDat` で確かめる（コピペ吸い込み、保存後の内部エラー、拒否）。
+- 保存の成否：応答の分類とは別に `assertDat` で確かめる（コピペ吸い込み、保存後の内部エラー、拒否、拒否されても過去ログ取り込みの行が残るケース）。dat は末尾改行の有無まで文字列で比べる。
+- 部分更新：保存後の段で失敗する 5 件で、dat・subject・過去ログ目次・subback・headline の状態を段ごとに確かめる（§2.4 の表）。
 - 応答ヘッダ：`content-length` が実際の応答バイト数と一致すること（`assertContentLength`）。
-- 配信：投稿後の公開 GET（dat・subject.txt）を I の代表ケースで確かめる。
+- 配信：投稿後の公開 GET（dat・subject.txt）を I の代表ケース（`create-sjis`・`reply-sjis`・`create-cap-strong-sjis`）で、動的項目の比較規則に従って確かめる。
 - 既存機能への影響：各段で、削除したケースの保証が置き換え先で失敗として検出できることを確かめる（§3.4 の verify）。
 
 7.2 設計上の判断
@@ -530,6 +565,10 @@ CI での実行
 - Q10：Codex レビューへの対応で、現行のスナップショットに無い保証を足した（§2.4 の `addRes` の書き込み時ガード、§3.5「配信の確認」の公開 GET、`assertContentLength`）。これを #97 の範囲に含めるか。
   - 選択肢：(a) 含める。(b) 書き込み時ガードと公開 GET は別 Issue にし、#97 は既存スナップショットの保証の移行だけにする。
   - 推奨案：(a)。どれも移行で golden から外す項目（`content-length` の固定値、DO 以外の配信経路、同時スレ立ての名前で固定していた振る舞い）の保証を失わないための置き換えで、テストだけの追加である。
+
+- Q11：I の配信の確認で、時刻・識別子が固定できないことの扱い（Codex 再レビュー C8）。
+  - 選択肢：(a) 動的項目（スレキー・日付欄・名前欄の識別子）を除いて欄ごとにバイト比較する（§3.5「動的項目の比較規則」）。(b) テスト専用に時刻を注入できるようにする（`Posting.entry` か Worker の設定を変える）。(c) 配信の確認を I でなく C（`DatHandler`・`SubjectHandler` を固定時刻のまま呼ぶ）で行う。
+  - 推奨案：(a)。(b) は本番コードを変えるので本 Issue の制約に反する。(c) は workerd の実 DO と Worker の経路を通らず、C3 の目的（配信経路の回帰の検出）を満たしにくい。(a) は日付欄と識別子のバイト列を確かめないが、それらは P（固定時刻の golden）が文字列として、`SjisEncoding` の golden が変換として確かめている。
 
 7.4 特記事項
 
@@ -597,8 +636,8 @@ Codex レビュー（ローカル Codex CLI、2 回目：fd4f33d 時点の再レ
 
 | # | 重要度 | 指摘 | 対応 |
 | --- | --- | --- | --- |
-| C8 | High | §3.5「配信の確認」、§8 C3：workerd の配信バイト列と固定時刻の golden はそのままでは一致しない。`PostingSnapshotSuite.scala:691` は時刻を固定するが、`Posting.scala:41` は `Clock.system` を使い、`PostingService.scala:87–100,404` でスレキー・投稿日時を生成する。workerd 側で時刻・識別子を再現する方法、または動的項目の比較規則が必要 | 未対応（設計者の判断待ち） |
-| C9 | High | §3.2、§3.5 F18、§8 C4：`error-internal-update-thread-duplicate-legacy` は拒否されても `Appended(0)` にならない。`PostingSnapshotSuite.scala:449–452` は R2 のみに旧ログを用意し、`Thread.scala:64,197` が書き込み判定時に取り込むため、現行 JSON にも取り込み済みの dat が残る。`reply-legacy-import` と同様に `DatExpectation.Exactly` で確認する | 未対応（設計者の判断待ち） |
-| C10 | Medium | §2.4、§3.5 F19、§8 C1：保存後エラーの検証が headline の 2 件に限られている。`tests/snapshots/posting/error-internal-{archive-conflict,subback-conflict,subback-read}.json` でも dat・subject は更新済みで、R2 の更新状況は失敗段階で異なる。`PostingService.scala:452–492` の処理順に対応した部分更新の検証が必要 | 未対応 |
-| C11 | Medium | §3.2、§3.5 F18：`datLines: Vector[String]` の末尾改行の保持規則が未定義。`error-internal-update-thread-full-no-newline`（`PostingSnapshotSuite.scala:453–455`）は末尾改行の欠落自体が条件で、通常の行分割では、拒否時に改行が追加される回帰を `Appended(0)` で検出できない | 未対応 |
-| C12 | Medium | §3.5「プロトコル golden」「配信の確認」：`create-cap-strong-sjis` の保証対象に「強キャップの名前欄の Shift_JIS 表現」とあるが、golden の dat は文字列で、配信バイトの確認対象は `create-sjis`・`reply-sjis` のみ。名前欄の Shift_JIS 変換を dat 配信で確かめるケースが無い | 未対応 |
+| C8 | High | §3.5「配信の確認」、§8 C3：workerd の配信バイト列と固定時刻の golden はそのままでは一致しない。`PostingSnapshotSuite.scala:691` は時刻を固定するが、`Posting.scala:41` は `Clock.system` を使い、`PostingService.scala:87–100,404` でスレキー・投稿日時を生成する。workerd 側で時刻・識別子を再現する方法、または動的項目の比較規則が必要 | 対応した。本番コードを変えずに済むよう、動的項目（スレキーは `x-threadkey` から、日付欄は形式だけ、名前欄の識別子は任意）を除いて欄ごとにバイト比較する規則を §3.5「動的項目の比較規則」に定めた。期待値の Shift_JIS 変換は Scala 側の `SjisEncoding` で作る。他の選択肢と推奨の理由は Q11 |
+| C9 | High | §3.2、§3.5 F18、§8 C4：`error-internal-update-thread-duplicate-legacy` は拒否されても `Appended(0)` にならない。`PostingSnapshotSuite.scala:449–452` は R2 のみに旧ログを用意し、`Thread.scala:64,197` が書き込み判定時に取り込むため、現行 JSON にも取り込み済みの dat が残る。`reply-legacy-import` と同様に `DatExpectation.Exactly` で確認する | 対応した。現行 JSON で dat に旧ログの 1 行が残ることを確かめ、拒否応答と `Exactly` で確かめることにした（§3.2・§3.5 F18） |
+| C10 | Medium | §2.4、§3.5 F19、§8 C1：保存後エラーの検証が headline の 2 件に限られている。`tests/snapshots/posting/error-internal-{archive-conflict,subback-conflict,subback-read}.json` でも dat・subject は更新済みで、R2 の更新状況は失敗段階で異なる。`PostingService.scala:452–492` の処理順に対応した部分更新の検証が必要 | 対応した。現行 JSON から、失敗した段ごとの dat・subject・過去ログ目次・subback・headline の状態を §2.4 の表にまとめ、5 件すべてを C で明示アサーションすることにした（§2.4・§3.5 F19・§7.1） |
+| C11 | Medium | §3.2、§3.5 F18：`datLines: Vector[String]` の末尾改行の保持規則が未定義。`error-internal-update-thread-full-no-newline`（`PostingSnapshotSuite.scala:453–455`）は末尾改行の欠落自体が条件で、通常の行分割では、拒否時に改行が追加される回帰を `Appended(0)` で検出できない | 対応した。`ThreadObservation.datText`・`Observation.datBefore` を `getDat()` の文字列そのものにし、`DatExpectation`・`ProtocolGolden.from` は文字列で比べる（`Appended(0)` は完全一致、`Exactly` も文字列）。`datLines` の区切り規則も書いた（§3.2・§3.5 F18） |
+| C12 | Medium | §3.5「プロトコル golden」「配信の確認」：`create-cap-strong-sjis` の保証対象に「強キャップの名前欄の Shift_JIS 表現」とあるが、golden の dat は文字列で、配信バイトの確認対象は `create-sjis`・`reply-sjis` のみ。名前欄の Shift_JIS 変換を dat 配信で確かめるケースが無い | 対応した。golden の保証内容を「Shift_JIS のメール欄の強キャップの解釈と dat 行の名前欄の文字列」に直し、`create-cap-strong-sjis` を配信の確認の対象に加えて、`★` の Shift_JIS バイトを確かめることにした（§3.5） |
