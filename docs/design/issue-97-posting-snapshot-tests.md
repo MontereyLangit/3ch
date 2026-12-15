@@ -592,3 +592,13 @@ AIレビュー（サブエージェント、2 回目：Codex 指摘への対応�
 | 5 | Low | 対象スレッドの `datBefore` が無いときの `datFrom` が未定義 | 空とみなし `datFrom` = 1 とした |
 | 6 | Low | Q9 が Q8 より前にある | 並べ替えた |
 | 7 | Low | `addRes` は `locked` で直列化されるので、同時発行はロックの確認になる | §2.4 に書いた |
+
+Codex レビュー（ローカル Codex CLI、2 回目：fd4f33d 時点の再レビュー。IntelliJ inspect は文書のみの変更のため省略）の指摘と対応：
+
+| # | 重要度 | 指摘 | 対応 |
+| --- | --- | --- | --- |
+| C8 | High | §3.5「配信の確認」、§8 C3：workerd の配信バイト列と固定時刻の golden はそのままでは一致しない。`PostingSnapshotSuite.scala:691` は時刻を固定するが、`Posting.scala:41` は `Clock.system` を使い、`PostingService.scala:87–100,404` でスレキー・投稿日時を生成する。workerd 側で時刻・識別子を再現する方法、または動的項目の比較規則が必要 | 未対応（設計者の判断待ち） |
+| C9 | High | §3.2、§3.5 F18、§8 C4：`error-internal-update-thread-duplicate-legacy` は拒否されても `Appended(0)` にならない。`PostingSnapshotSuite.scala:449–452` は R2 のみに旧ログを用意し、`Thread.scala:64,197` が書き込み判定時に取り込むため、現行 JSON にも取り込み済みの dat が残る。`reply-legacy-import` と同様に `DatExpectation.Exactly` で確認する | 未対応（設計者の判断待ち） |
+| C10 | Medium | §2.4、§3.5 F19、§8 C1：保存後エラーの検証が headline の 2 件に限られている。`tests/snapshots/posting/error-internal-{archive-conflict,subback-conflict,subback-read}.json` でも dat・subject は更新済みで、R2 の更新状況は失敗段階で異なる。`PostingService.scala:452–492` の処理順に対応した部分更新の検証が必要 | 未対応 |
+| C11 | Medium | §3.2、§3.5 F18：`datLines: Vector[String]` の末尾改行の保持規則が未定義。`error-internal-update-thread-full-no-newline`（`PostingSnapshotSuite.scala:453–455`）は末尾改行の欠落自体が条件で、通常の行分割では、拒否時に改行が追加される回帰を `Appended(0)` で検出できない | 未対応 |
+| C12 | Medium | §3.5「プロトコル golden」「配信の確認」：`create-cap-strong-sjis` の保証対象に「強キャップの名前欄の Shift_JIS 表現」とあるが、golden の dat は文字列で、配信バイトの確認対象は `create-sjis`・`reply-sjis` のみ。名前欄の Shift_JIS 変換を dat 配信で確かめるケースが無い | 未対応 |
