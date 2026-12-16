@@ -23,7 +23,7 @@
     2. 焦点を絞った MUnit テスト（ドメイン・サービス・シナリオ）
     3. プロトコル golden（少数の JSON）
     4. workerd 統合テスト（#25 で取り込まれた `tests/integration/` の Vitest 基盤上）
-    5. テスト層の境界と golden 更新・レビュー方針の文書
+    5. テスト層の境界と golden 更新・レビュー方針の文書（`docs/posting-regression-tests.md`、Q1）
 - 業務ルール（Issue の受け入れ条件をそのまま設計上の規則にする）
   - R1：削除するケースは「同等のテストがある」「重複であることを示せる」「意図的な廃止を理由付きで記録した」のいずれかを満たす。
   - R2：Monazilla の通信互換（応答ヘッダ、成功・エラーのマーカー、文字コード）は golden または明示アサーションで引き続き守る。
@@ -48,7 +48,7 @@
     - 更新は `--include-tags=update` で全件を書き直す
   - 既存の焦点テスト（重複の確認先）
     - handler：`PostingSuite`（100 件。`checkRequest`・`readForm`（エスケープ・トリップ破棄・偽キャップ）・`checkFieldSize`（4096/65536・行数・64 字）・`processCap`・`makeShikibetsu`・`!id` とスレ主表示（約 25 件）・全板共通スレ 924/900・`BBS_LIVE` の sage・`boardSettings`・dat 行形式・応答マーカー・スレ立て規制）、`PostingOwnerCompatibilitySuite`、`PostingTextSuite`
-    - service：`PostingServiceSuite`（61 件）、`PostingRequestSuite`（検査の順序、Referer のホストとポート、content-type、UA の長さ）、`PostingModerationSuite`、`PostingFormDecoderSuite`、`PostingRequestSuite`
+    - service：`PostingServiceSuite`（61 件）、`PostingRequestSuite`（検査の順序、Referer のホストとポート、content-type、UA の長さ）、`PostingModerationSuite`、`PostingFormDecoderSuite`
     - domain：`domain/posting/*Suite`（`FormSanitizerSuite`・`PostFormLimitsSuite`・`PostRoutingSuite`・`GlobalThreadSuite`・`NusiMarkSuite`・`ThreadOwnerSuite`・`NameCommandsSuite`・`ReplyThreadSuite`・`KeyIpSuite` など）、`domain/posting/moderation/*Suite`（連投規制・スレ立て規制・規制ルール）
     - view：`views/monazilla/PostingViewsSuite`
     - 統合：`tests/integration/post-rate.test.js`、`tests/integration/storage-atomicity.test.js`、`tests/integration/monazilla-routing.test.js`（#25 で Vitest に移行済み。CI の `npm run test:integration:run` で実行される）
@@ -64,7 +64,7 @@
 - 変更・削除する処理
   - `PostingSnapshotSuite` は段階的にケースを減らし、空になったら削除する。
   - `tests/snapshots/posting/*.json` は置き換え済みのものから削除する。
-  - 文書：`docs/v6s実装メモ.md` の `PostingSnapshotSuite` の説明、`docs/bbs-cgi-fp-refactoring-plan.md` の「スナップショットと golden を再生成せずに通す」などの参照を、新しいテスト層に合わせて直す。履歴文書（`bbs-cgi-ddd-refactoring-review.md` など）の記録は書き換えない。
+  - 文書：`docs/posting-regression-tests.md` を新設する（Q1）。`docs/既知不具合台帳.md` に `error-moderation-r2-failure` の現行の振る舞いを記録する（Q6）。`docs/v6s実装メモ.md` の `PostingSnapshotSuite` の説明、`docs/bbs-cgi-fp-refactoring-plan.md` の「スナップショットと golden を再生成せずに通す」などの参照を、新しいテスト層に合わせて直す。履歴文書（`bbs-cgi-ddd-refactoring-review.md` など）の記録は書き換えない。
 - 既存機能への影響
   - 本番コードへの影響はない。
   - 以後、投稿処理を変える PR は、215 件の全文一致ではなく、該当する焦点テストと少数の golden で確かめることになる。
@@ -373,6 +373,8 @@ workerd に移すケース（移行先 I）は、`tests/integration/posting.test
 | F17 | 連投規制（Samba24・ごんたくれ・スレ単位・広域・log モード・コピペ吸い込み・キャップ・実況） | S：`PostingServiceSuite`・`PostRate*Suite`。I：既存の `tests/integration/post-rate.test.js`。C：`reply-post-rate-copipe-swallowed` は完了応答（`CompletionResponse`）でありながら `assertDat(…, Appended(0))` で保存されないことを確かめる |
 | F18 | 満杯（下の境界表）・998・不在・非表示・壊れた dat・既存キーへのスレ立て・停止・過去ログ取り込み・旧形式の重複 | C：拒否の結果と `assertDat(…, Appended(0))`。`error-concurrent-creation` は既存キーの事前チェックでの拒否として C に残す。`reply-legacy-import` と `error-internal-update-thread-duplicate-legacy` は `DatExpectation.Exactly` で取り込み後の dat 全体を確かめる（後者は拒否されても取り込んだ行が残る）。`error-internal-update-thread-full-no-newline` は `Appended(0)`（`datText` の完全一致）で末尾改行が足されないことを確かめる。I：保存の意味論（満杯の判定、過去ログ取り込み）と、`Thread.addRes` の書き込み時ガード（§2.4）。`error-thread-hidden` は `assertHidden(…, true)`（§3.2） |
 
+| F19 | DO・R2 の失敗と etag 競合を内部エラーにすること（KB-39 を含む） | S：既存の「書き込みの失敗」「過去ログ目次の競合」。C：障害注入（workerd では再現が難しいため残す）。保存後の段で失敗する 5 件（`error-internal-subback-read`・`error-internal-archive-conflict`・`error-internal-subback-conflict`・`error-internal-headline`・`error-internal-headline-reply`）は、エラー応答でも dat・subject が更新済みであることを `assertDat(…, Appended(1))` と subject のアサーションで、R2 の部分更新を §2.4 の表のとおり確かめる |
+
 満杯の境界（F18。「既存のレス数」は実行前の dat の行数、「投稿予定の番号」はその次の番号。現行のスナップショットの値）
 
 | ケース | 既存のレス数 | 末尾改行 | 投稿予定の番号 | 拒否する段 | 期待する結果 |
@@ -382,8 +384,7 @@ workerd に移すケース（移行先 I）は、`tests/integration/posting.test
 | `error-internal-update-thread-full-no-newline` | 999（999 行目に改行が無い） | なし | 1000 | 書き込み時（`Thread.addRes` の `ThreadWriteGuard.check`。事前チェックの要素数は 999 なので通過し、書き込み時は `nextNumber`（末尾の空白を除いた空でない行の数 + 1）が 1000 になって `ThreadWriteRejection.Full`） | `Rejected`（内部エラー「updateThreadFile error. …number:999…このスレッドは1000を超えたのでもう書けません。」）、`Appended(0)`（改行が足されないことを含む）、subject と headline は変更なし |
 
 - 末尾改行の有無で拒否する段が変わる（`ReplyThread.open` と `ThreadWriteGuard.nextNumber` で数え方が違う）ことは現行の振る舞いとして固定し、直さない（§1.1 制約事項）。この違いを仕様として残すかは本 Issue では決めない。
-- 境界値の判定そのもの（999 件目まで可、1000 件目は不可）は D に置き、この 3 件は C で通しの結果を確かめる。
-| F19 | DO・R2 の失敗と etag 競合を内部エラーにすること（KB-39 を含む） | S：既存の「書き込みの失敗」「過去ログ目次の競合」。C：障害注入（workerd では再現が難しいため残す）。保存後の段で失敗する 5 件（`error-internal-subback-read`・`error-internal-archive-conflict`・`error-internal-subback-conflict`・`error-internal-headline`・`error-internal-headline-reply`）は、エラー応答でも dat・subject が更新済みであることを `assertDat(…, Appended(1))` と subject のアサーションで、R2 の部分更新を §2.4 の表のとおり確かめる |
+- 境界値の判定そのもの（999 件目まで可、1000 件目は不可）は既存の `ReplyThreadSuite`（`bbs`）と `ThreadWriteGuardSuite`（`common`）を R として使い、両者の数え方の違い（要素数と空でない行の数）を確かめていなければそこに足す。この 3 件は C で通しの結果を確かめる。
 
 プロトコル golden の対象（初版）
 
@@ -402,11 +403,11 @@ workerd に移すケース（移行先 I）は、`tests/integration/posting.test
 
 配信の確認（I、`tests/integration/`）
 
-- `create-sjis`・`reply-sjis`・`create-cap-strong-sjis` に相当する投稿を workerd で行い、`/<板>/dat/<key>.dat` の配信バイト列の `datFrom` 行目から末尾までを、下の「動的項目の比較規則」で golden の `datTail` と比べる。`create-cap-strong-sjis` は、名前欄の `★`（Shift_JIS で 0x81 0x9A）が配信バイト列に含まれることも確かめる。キャップの設定は workerd のテスト用ストレージに事前投入する。3 件は、同じ秒のスレキーの衝突やスレ立て規制（狭域・同題）で互いに干渉しないよう、ケースごとに別の板（または基盤が用意する独立したストレージ）を使う。
+- `create-sjis`・`reply-sjis`・`create-cap-strong-sjis` に相当する投稿を workerd で行い、`/<板>/dat/<key>.dat` の配信バイト列の `datFrom` 行目から末尾までを、下の「動的項目の比較規則」で golden の `datTail` と比べる。`create-cap-strong-sjis` は、名前欄の `★`（Shift_JIS で 0x81 0x9A）が配信バイト列に含まれることも確かめる。キャップの設定を workerd でどう用意するか（テスト用の KV `CAP` に事前投入する方法、golden と同じキャップ名の再現）は未定で、Q12 で確認する。3 件は、同じ秒のスレキーの衝突やスレ立て規制（狭域・同題）で互いに干渉しないよう、ケースごとに別の板（または基盤が用意する独立したストレージ）を使う。
 - 準備はケースごとに分ける。
   - `create-sjis`・`create-cap-strong-sjis`（スレ立て）：対象の板にスレッドが無い状態から、golden と同じ接続元・UA・フォームでスレ立てする。`datFrom` は 1。
-  - `reply-sjis`（返信）：golden の元のケースは `existing` で dat・log・settings だけを事前投入し、owner は記録していない（スレ主表示が付かない状態）。workerd では DO の storage を直接書かないので、まず別の接続元（golden と違う `CF-Connecting-IP` と UA、未ログイン）から題名「既存スレ」でスレ立てして既存スレとし、続いて golden と同じ接続元・UA・フォームで返信する。`ThreadOwner.matches` は IP・識別子・アカウントのどれかが一致すると `(主)` を付けるので、別の接続元にするのは返信に `(主)` を付けないためである。`(主)` は動的項目ではないので、付いたら比較は失敗し、準備の誤りとして検出される。`datFrom` は 2 で、比べるのは返信の 1 行だけ（>>1 は golden の元のケースと内容が違うので比べない）。golden の元のケースにある「別スレ」は事前投入しない。
-- `/<板>/subject.txt` の配信バイト列が、golden の `subject` のうち対象スレッドの行（`<key>.dat<>題名 (レス数)`、スレキーは `x-threadkey` で置き換える）を含むことを確かめる。golden の元のケースにしかないスレッド（`reply-sjis` の「別スレ」など）の行は確かめない。`SubjectHandler`（`BoardRepository.getMergedSubjects`）は 924 以外のすべての板に全板共通スレの行を結合し、整形と並べ替えも行うので、全板共通スレがある状態の板でその行が含まれることも 1 件確かめる。
+  - `reply-sjis`（返信）：golden の元のケースは `existing` で dat・log・settings だけを事前投入し、owner は記録していない（スレ主表示が付かない状態）。workerd では DO の storage を直接書かないので、まず別の接続元（golden と違う `CF-Connecting-IP` と UA、未ログイン。識別子は IP でなく `cf` と UA から作られるので、識別子による一致を避けるには UA を変えることが要る）から題名「既存スレ」でスレ立てして既存スレとし、続いて golden と同じ接続元・UA・フォームで返信する。`ThreadOwner.matches` は IP・識別子・アカウントのどれかが一致すると `(主)` を付けるので、別の接続元にするのは返信に `(主)` を付けないためである。`(主)` は動的項目ではないので、付いたら比較は失敗し、準備の誤りとして検出される。`datFrom` は 2 で、比べるのは返信の 1 行だけ（>>1 は golden の元のケースと内容が違うので比べない）。golden の元のケースにある「別スレ」は事前投入しない。
+- `/<板>/subject.txt` の配信バイト列が、golden の `subject` のうち対象スレッドの行（`<key>.dat<>題名 (レス数)`、スレキーは `x-threadkey` で置き換える）を含むことを確かめる。golden の元のケースにしかないスレッド（`reply-sjis` の「別スレ」など）の行は確かめない。`SubjectHandler`（`BoardRepository.getMergedSubjects`）は 924 以外のすべての板に全板共通スレの行を結合し、整形と並べ替えも行うので、全板共通スレがある状態の板でその行が含まれることも 1 件確かめる（板 924 のスレ立てにはキャップが要るので、準備の方法は Q12 による）。
 - これらは DO 由来の golden を作り直さずに、配信経路（`getPublicData`・全板共通スレの追加・Shift_JIS 変換）の回帰を検出するためのものである。
 
 動的項目の比較規則（I の配信の確認）
@@ -414,8 +415,8 @@ workerd に移すケース（移行先 I）は、`tests/integration/posting.test
 - workerd では時刻と乱数を固定できない。`Posting.entry` は `Clock.system`・`Random.system` を使い、`PostingService` はスレキーと投稿日時をその時刻から作る。本番コードを変えない（§1.1 制約事項）ので、テスト用の時刻注入は足さない。
 - そこで I では、次の項目だけを動的項目として扱い、残りをバイト単位で比べる。
   - スレキー：応答の `x-threadkey` から取り、取得する URL と subject の行の `<key>.dat` に使う。
-  - 日付欄（dat の 3 番目の欄）：golden では固定時刻の値なので、バイト列では比べない。形式（`YYYY/MM/DD(曜) hh:mm:ss`）に加えて、妥当性（実在する日付・時刻で、曜日がその日付と合い、投稿のリクエストの直前と応答の直後に取った時刻（JST）の範囲に入ること）を確かめる（Q11 暫定方針）。
-  - 名前欄の識別子：名前欄の最初の `</b>(…)<b>` の括弧内だけ。日付・接続元・UA・salt から決まる（workerd のテスト環境の salt は MUnit と異なる）ので、golden でそこが `★` などの固定値でなければバイト列では比べず、golden の値と同じ形（区切りの位置と、各部の文字種・長さ）であることを確かめる（Q11 暫定方針）。それ以上の対応関係を確かめるかは Q11 の確認事項とする。名前欄の残り（名前の文字列、2 つ目以降の `(主)` などの固定の表示、キャップの `(★)`）はバイト単位で比べる。
+  - 日付欄（dat の 3 番目の欄）：golden では固定時刻の値なので、バイト列では比べない。形式（`YYYY/MM/DD(曜) hh:mm:ss`）に加えて、妥当性（実在する日付・時刻で、曜日がその日付と合い、投稿のリクエストの直前に取った時刻を秒に切り捨てた値から、応答の直後に取った時刻を秒に切り上げた値までの範囲（JST）に入ること）を確かめる（Q11 暫定方針）。
+  - 名前欄の識別子：名前欄の最初の `</b>(…)<b>` の括弧内だけ。日付・接続元・UA・salt から決まる（workerd のテスト環境の salt は MUnit と異なる）ので、golden でそこが `★` などの固定値でなければバイト列では比べず、形を確かめる（Q11 暫定方針）。識別子は `ShikibetsuFormat.checked` の `国.県.市 AS-UA` で、`request.cf` の country・region・city・asn と UA から作られ（IP には依存しない）、workerd のテスト環境では `cf` を HTTP から設定できず、`cf` が無いと国が `unknown`・県が `catv?` になりうる。そこで形は「区切り（`.`・空白・`-`）の位置と、県・市・AS の 2 文字と UA の 16 文字の長さ」とし、国の部分の文字列は比べない。workerd で実際に得られる `cf` の値は段 5 で確かめて PR に書く。それ以上の対応関係を確かめるかは Q11 の確認事項とする。名前欄の残り（名前の文字列、2 つ目以降の `(主)` などの固定の表示、キャップの `(★)`）はバイト単位で比べる。
 - 比較は、配信バイト列を行（0x0A）で区切り、各行を `<>` のバイト列（0x3C 0x3E）で 5 欄に分けて（0x0A・0x3C・0x3E は Shift_JIS の 2 バイト目に現れないので、バイト列のまま区切ってよい）、日付欄は形式だけ、名前欄は識別子の括弧内を除いて、それ以外はすべて、golden の行を `SjisEncoding` で変換したバイト列と欄ごとに一致することを確かめる。golden の Shift_JIS 変換は MUnit 側（Scala）で行い、その結果を I が読む期待値ファイルとして golden と一緒に置く（JS 側で別の Shift_JIS 実装を使わない。`docs/sjis差異一覧.md` の差異で誤検出しないため）。期待値ファイルは golden と同じ `tests/golden/posting/` に置き、golden から `SjisEncoding` だけで生成する（手で編集しない）。期待値ファイルは UTF-8 の JSON とし、Shift_JIS のバイト列は Base64 の文字列で持つ（生の Shift_JIS のバイト列をファイルに置かない）。こうすると `.gitattributes` の `text eol=lf` による改行の正規化がバイト列を変えない。golden を更新する PR では期待値ファイルも再生成して差分に含め、MUnit で golden と期待値ファイルが一致していること（再生成しても差分が出ないこと）を確かめる。JSON の項目名などの細部は段 5 の PR で決める。
 - subject.txt の行（`<key>.dat<>題名 (レス数)`）は、スレキー以外に動的項目が無いので、そのまま比べる。
 
@@ -426,7 +427,7 @@ golden の更新・レビュー方針（文書化する内容）
 - 配信の確認用の期待値ファイル（§3.5「動的項目の比較規則」）は golden から生成するもので、golden と同じ PR で再生成し、一緒にレビューする。
 - 保存形式の変更（#72・#75）では golden を更新しないことを確認の基準にする。更新が必要になったら、golden に保存表現が混ざっているので、その項目を golden から外す。
 - `.gitattributes` に `tests/golden/posting/** text eol=lf` を足す（既存の指定は `tests/snapshots/**` だけで、Windows の `core.autocrlf=true` では CRLF に変わって比較に失敗しうる。CI は `core.autocrlf false` にしているが、手元の Windows の設定には頼らない）。`tests/golden/posting/` には UTF-8 の JSON だけを置き、Shift_JIS のバイト列は golden の `bodySjisBase64` と配信の期待値ファイルのどちらも Base64 で持つ。生のバイト列のファイルが必要になった場合は、そのファイルに `-text` を指定する。
-- dat 行の識別子欄（例：`(JP.Tw.fv wA-…)`）は外部契約なので golden に含める。#58・#74 で識別子の仕様が変わるときは、dat を含む golden がすべて変わる。これは意図した契約の変更として、その Issue の PR で更新理由を書いて更新する。PON Cookie の値は IP と salt から決まり、保存形式には依存しない。
+- dat 行の識別子欄（例：`(JP.Tw.fv wA-…)`）は外部契約だが、Q4 暫定方針（#58・#74 で変える部分を過剰に golden にしない）に従い、識別子のバイト列をそのまま固定する golden は `create-web` と `create-sjis` の 2 件に限る。他の golden では、識別子の括弧内を比較の前に形（区切りの位置と各部の長さ）の検査に置き換え、固定しない（`ProtocolGolden.render` で `<識別子>` のような目印に置き換えて保存し、比較時に形を確かめる。細部は段 1 で決める）。#58・#74 で識別子の仕様が変わるときは、この 2 件と形の検査を、その Issue の PR で更新理由を書いて更新する。この扱いでよいかを Q4 で確認する。PON Cookie の値は IP と salt から決まり、保存形式には依存しない。
 
 # 4. UI・画面項目
 
@@ -563,21 +564,23 @@ CI での実行
 - Q1：テスト層の境界と golden 方針の文書をどこに置くか。
   - 選択肢：(a) `docs/posting-regression-tests.md` を新設し、棚卸し表も置く。(b) `docs/development.md` に方針を書き、棚卸し表は本設計書の付録にする。(c) #104 の整理後の配置（`docs/bd/` など）に合わせる。
   - 推奨案：(a)。方針と棚卸し表は移行中に頻繁に更新するので、独立した 1 ファイルが扱いやすい。#104 で配置が決まったら移す。
-  - 暫定方針（2026-12-16、利用者）：`docs/posting-regression-tests.md` にテスト階層と golden 更新方針を書く（(a) を採用）。
+  - 暫定方針（2026-12-16、利用者）：`docs/posting-regression-tests.md` にテスト階層と golden 更新方針を書く（(a) を採用）。棚卸し表の置き場は暫定方針に明記されていないので、同じファイルに置く推奨案のままとし、異なる場合は指定してほしい。
 - Q2：workerd に移すケース（I）は #25（PR #105）の取り込みを待つか。
   - 選択肢：(a) 待つ。それまで I のケースはスナップショットに残す。(b) 既存の `node:test` 形式の統合テストに先に足し、#25 で一緒に移してもらう。
-  - 推奨案：(a)。#25 はレビュー中で、二重の作業と衝突を避けられる。
+  - 推奨案（作成時点。暫定方針で更新）：(a)。#25 はレビュー中で、二重の作業と衝突を避けられる。
   - 暫定方針（2026-12-16、利用者）：#25 / PR #105 は取り込み済み。現行 develop の Vitest/workerd 基盤（`tests/integration/`）を前提とし、再移行しない。I のケースは待たずに移せる。
 - Q3：PR #112（PHOEBE の実装削除）との順序。#112 は `Posting.scala`・`PostingService`・`ThreadOwner`・`PostingCodec`・`DurableTestKit` を変え、`UserAgentTable`・`PhoebeCapRules`・認証のポートと、その Suite（`UserAgentTableSuite`・`PhoebeCapRulesSuite` など）を削除する。共通キットの切り出し（段 1）とほぼすべてのファミリーに影響する。F11 のアカウント関連（`reply-nusi-account*`・`create-name-id-*` の `PostingUser`）は特に影響が大きい。
   - 選択肢：(a) #112 の取り込みを待ってから F11 を移す。(b) 先に移し、#112 側で合わせてもらう。
-  - 推奨案：(a)。段 1 以降の実装は #112 の取り込み後（または取り込み後の develop に追従してから）始める。人間が主導する PR を AI の変更で妨げず、削除される Suite を置き換え先にしない。
+  - 推奨案（作成時点。暫定方針で更新）：(a)。段 1 以降の実装は #112 の取り込み後（または取り込み後の develop に追従してから）始める。人間が主導する PR を AI の変更で妨げず、削除される Suite を置き換え先にしない。
   - 暫定方針（2026-12-16、利用者）：#112 は人間主導。旧認証仕様に依存する実装は先行しない。#112 の取り込み後の実装を基準に棚卸しし直し、#72 のストレージ変更とも競合を避ける。純粋なテスト設計と保証の棚卸しは先行してよい。#112・#72 の人間主導部分は自動で実装・変更しない。
+  - 反映した規則：段 1〜3 は現行 develop で進めてよいが、旧認証仕様に依存する部分（`PostingUser`・PHOEBE・アカウント・認証ポートを使う準備関数とケース。F11 のアカウント関連、`ownThread` の `user` 引数など）は実装せずスナップショットに残す。#112 の取り込み後に、段 1 の共通キット（`DurableTestKit`・`PostingUser` の変更の影響）を含めて棚卸しし直す。この規則でよいか確認したい。
 - Q4：F10（識別子）は #58・#74 で仕様が変わる予定。現行の識別子をどこまで固定するか。
   - 選択肢：(a) 現行仕様として D/S に最小限残す。(b) #58・#74 の実装まで移行を保留する。
   - 推奨案：(a)。現行の振る舞いを守るテストは必要で、#58・#74 の実装時に意図的に更新する。
   - 暫定方針（2026-12-16、利用者）：識別子は現行の最低限の互換性だけを固定する（(a) を採用）。#58・#74 で意図的に変える部分を過剰に golden にしない。
+  - 反映と確認事項：§3.5「golden の更新・レビュー方針」で、識別子のバイト列を固定する golden を `create-web`・`create-sjis` の 2 件に限り、他は形だけを確かめるようにした。選択肢：(a) この 2 件に限る。(b) すべての dat golden で固定する（変更時に全件を更新）。推奨案：(a)。UTF-8 と Shift_JIS の両経路で識別子の生成を 1 件ずつ固定すれば、最低限の互換性を守れる。
 - Q5：F12 の `!newthread` 3 ケースは #29（PR #110）が変更中。
-  - 推奨案：#29 の取り込み後に移す。それまではスナップショットに残す。
+  - 推奨案（作成時点。暫定方針で更新）：#29 の取り込み後に移す。それまではスナップショットに残す。
   - 暫定方針（2026-12-16、利用者）：#29 / PR #110 も取り込み済み。`!newthread` の現行動作を移行の基準に含める（スナップショットに残して待つ必要は無い）。
 - Q6：`error-moderation-r2-failure` は応答を返さず例外で終わる（スナップショットの `failure`）。現行の振る舞いとしてそのまま固定するか。
   - 選択肢：(a) 現行どおり「例外で終わる」ことを C で確かめ、既知不具合台帳に記録して別 Issue にする。(b) 本 Issue で内部エラー応答に直す。
@@ -586,7 +589,7 @@ CI での実行
 - Q7：プロトコル golden の初版 10 件（§3.5）で足りるか。追加したい契約（例：`set-cookie` の属性、エラー応答のヘッダ）があれば指定してほしい。
   - 暫定方針（2026-12-16、利用者）：初期 golden 10 件で始める。件数は目標にしない。215 ケースの保証対応表と重複除去の根拠に基づき、不足するときだけ足す。
 - Q8：PR の分け方。
-  - 推奨案：(1) ベースライン・共通キット・golden・方針文書・棚卸し表・`ci.yml` への `sbt bbs/test` の追加（Q9）と、F01 の移行（golden 4 件 `create-web`・`create-sjis`・`reply-web`・`reply-sjis` と、残り 7 件 `create-sjis-sage`・`create-web-named`・`create-web-sage`・`reply-sjis-sage`・`reply-web-sage`・`reply-web-sage-upper`・`reply-web-subject-ignored` の C への移行）、(2) F02・F03・F04・F05（入力検査系）、(3) F06〜F10・F13〜F17（規則系）、(4) F11・F12（F11 のアカウント関連は #112 の後、Q3。F12 は #29 取り込み済みの現行動作を基準にする、Q5）、(5) F08・F18・F19 の I と `PostingSnapshotSuite` の廃止。1 回の夜間実行で 1 段ずつ進める。
+  - 推奨案：(1) ベースライン・共通キット・golden・方針文書・棚卸し表・`ci.yml` への `sbt bbs/test` の追加（Q9）、`docs/posting-regression-tests.md`（Q1）、既知不具合台帳への `error-moderation-r2-failure` の記録（Q6）と、F01 の移行（golden 4 件 `create-web`・`create-sjis`・`reply-web`・`reply-sjis` と、残り 7 件 `create-sjis-sage`・`create-web-named`・`create-web-sage`・`reply-sjis-sage`・`reply-web-sage`・`reply-web-sage-upper`・`reply-web-subject-ignored` の C への移行）、(2) F02・F03・F04・F05（入力検査系）、(3) F06〜F10・F13〜F17（規則系）、(4) F11・F12（F11 のアカウント関連は #112 の後。段 1〜3 でも旧認証仕様に依存するケースは残す、Q3。F12 は #29 取り込み済みの現行動作を基準にする、Q5）、(5) F08・F18・F19 の I と `PostingSnapshotSuite` の廃止。1 回の夜間実行で 1 段ずつ進める。
   - 暫定方針（2026-12-16、利用者）：5 段階の PR 分割を採用する。各 PR で既存の保証とテストの実行結果を確かめ、置き換え先の無いスナップショットを消さない。一括再生成をしない。（F01 を段 1 に明記したのは Codex 再レビュー C17 への対応で、5 段階の分割自体は変えていない）
 - Q9：MUnit（D・S・C・P）を CI で実行するか。現行 CI は `sbt test` を実行しない（§6「CI での実行」）。
   - 選択肢：(a) 段 1 の PR で `ci.yml` に `sbt bbs/test` の段を足す（Ubuntu・Windows）。(b) 本 Issue では CI を変えず、手元の `sbt test` と夜間タスクのビルド・テストに頼る。(c) CI の変更は #23（CI/CD）など別 Issue で扱う。
@@ -601,7 +604,11 @@ CI での実行
   - 推奨案：(a)。(b) は本番コードを変えるので本 Issue の制約に反する。(c) は workerd の実 DO と Worker の経路を通らず、C3 の目的（配信経路の回帰の検出）を満たしにくい。(a) は日付欄と識別子のバイト列を確かめない（形式と妥当性は確かめる）が、それらは P（固定時刻の golden）が文字列として、`SjisEncoding` の golden が変換として確かめている。
   - 暫定方針（2026-12-16、利用者）：workerd では動的項目だけを明示的に検証・正規化する（(a) を採用）。スレキーは応答と一致、日付は形式と妥当性、識別子は形式と必要な対応関係を確かめる。他の固定マーカーと Shift_JIS のバイト列は厳密に比べる。テスト専用の時計注入を本番へ足さない。
   - 反映：§3.5「動的項目の比較規則」を、日付欄は形式と妥当性（実在の日時・曜日・投稿前後の時刻の範囲）、識別子は golden と同じ形を確かめるように直した。
-  - 確認事項：識別子の「必要な対応関係」の範囲。選択肢：(a) 形だけを確かめる。(b) 加えて、`reply-sjis` の準備のスレ立て（別の接続元）と返信の識別子が一致しないことを確かめる。(c) さらに、同じ接続元・同じ日の 2 件の投稿で識別子が一致することも確かめる（追加の投稿が 1 件要る）。推奨案：(b)。追加の投稿なしで、識別子が接続元によって変わることを確かめられる。(c) は段 5 の PR で費用を示して確認する。
+  - 確認事項：識別子の「必要な対応関係」の範囲。選択肢：(a) 形だけを確かめる。(b) 加えて、`reply-sjis` の準備のスレ立て（UA が違う）と返信の識別子が一致しないことを確かめる。(c) さらに、同じ UA・同じ日の 2 件の投稿で識別子が一致することも確かめる（追加の投稿が 1 件要る）。推奨案：(b)。識別子は IP ではなく `cf` と UA から作られるので、UA を変えた準備の投稿と比べれば、追加の投稿なしで識別子が UA によって変わることを確かめられる。(c) は段 5 の PR で費用を示して確認する。
+
+- Q12：workerd の配信の確認で、キャップ（`create-cap-strong-sjis` と、全板共通スレを含む subject.txt の確認のための 924 のスレ立て）をどう用意するか（サブエージェントレビュー 4 回目の指摘）。workerd のテストは HTTP だけを使い、DO の storage を直接書かない。既存の workerd のキャップの経路は `/auth/cap/issue`（認証に依存し、#112 の範囲）で、golden とは別のキャップ名になる。
+  - 選択肢：(a) `tests/integration/support/harness.js` の設定（`kv_namespaces`）で、テスト用の KV `CAP` に golden と同じキャップを事前投入できるかを段 5 で確かめ、できればそれを使う。(b) この 2 件の確認は #112 の取り込み後に、そのときの認証の経路で行う。(c) この 2 件は I の配信の確認から外し、`create-sjis`・`reply-sjis` だけにする。
+  - 推奨案：(a)、できなければ (b)。本番コードを変えずに済み、#112 の人間主導部分にも触れない。
 
 - 暫定方針の位置づけ：上記の暫定方針は設計レビュー用の回答で、実装の承認ではない（`design-approved` は付いていない）。
 
@@ -661,7 +668,7 @@ AIレビュー（サブエージェント、2 回目：Codex 指摘への対応�
 | --- | --- | --- | --- |
 | 1 | Medium | `datBefore` を `getDat(bbs, key)` で読むと過去ログ取り込みが走り状態が変わる。非表示スレッドでは `getDat` が空を返し `Appended(0)` が素通りする | 引数なしの `getDat()` で読むと明記し、`reply-legacy-import` と非表示ケースの扱いを §3.2 に書いた |
 | 2 | Medium | 全板共通スレは 924 以外のすべての板の subject.txt に結合される | §3.5「配信の確認」を直した |
-| 3 | Medium | `tests/integration/` と CI の統合テストの段はまだ無い | §6 を、現行の `tests/*.integration.test.js`（CI の `npm test` で実行）と #25 の前提に分けて書き直した。F17 の参照先を実在のファイル名にした |
+| 3 | Medium | `tests/integration/` と CI の統合テストの段はまだ無い（当時。Q2 暫定方針で更新） | §6 を、現行の `tests/*.integration.test.js`（CI の `npm test` で実行）と #25 の前提に分けて書き直した。F17 の参照先を実在のファイル名にした |
 | 4 | Medium | 書き込み時ガード・公開 GET・`assertContentLength` は現行スナップショットに無い保証の追加で、未確認 | §2.4 に注記し、§7.3 Q10 で確認する |
 | 5 | Low | 対象スレッドの `datBefore` が無いときの `datFrom` が未定義 | 空とみなし `datFrom` = 1 とした |
 | 6 | Low | Q9 が Q8 より前にある | 並べ替えた |
@@ -714,3 +721,18 @@ Codex レビュー（ローカル Codex CLI、3 回目：1eb2c52 時点の再レ
 | Q9 | §6「CI での実行」に書いた。2026-12-16 時点の develop の `ci.yml` に `sbt bbs/test` が無いことを確かめた |
 | Q10 | §7.3 Q10 に記録 |
 | Q11 | §3.5「動的項目の比較規則」の日付欄と識別子の規則を強めた。識別子の対応関係の範囲は Q11 の確認事項として残した |
+
+AIレビュー（サブエージェント、4 回目：C13–C17 と暫定方針の反映の確認）の指摘と対応：
+
+| # | 重要度 | 指摘 | 対応 |
+| --- | --- | --- | --- |
+| 1 | High | 満杯の境界表が F18 と F19 の行の間に入り、F19 の行が表から外れている | 境界表を F19 の行の後ろに移した |
+| 2 | Medium | 識別子は IP でなく `cf` と UA から作られる。workerd では `cf` を設定できず、国・県が golden と違いうる。Q11 (b) の「接続元によって変わる」は不正確 | 形の検査を区切りと長さに限り国の文字列を比べないことにし、workerd の `cf` は段 5 で確かめると書いた。`reply-sjis` の準備と Q11 (b) を UA の違いとして書き直した |
+| 3 | Medium | workerd でキャップを事前投入する方法が無い（924 のスレ立ても同じ） | Q12 として確認事項にした |
+| 4 | Medium | Q3 の推奨案・暫定方針・Q8 の段 4 が食い違い、段 1 が #112 を待つかが不明 | 段 1〜3 は進めてよいが旧認証仕様に依存する部分は残す、という規則を Q3 に書き、Q8 にも反映した |
+| 5 | Medium | 識別子を全 dat golden に入れる方針が Q4 暫定方針と食い違う | 識別子のバイト列を固定する golden を 2 件に限り、他は形だけを確かめる方針にし、Q4 で確認する |
+| 6 | Low | Q2・Q5 の推奨案と 2 回目のレビュー記録 #3 が古い | 「作成時点」「当時」と注記した |
+| 7 | Low | Q1・Q6 が本文に反映されていない。Q1 の暫定方針は棚卸し表の置き場を言っていない | §1.1・§1.2・Q8 の段 1 に書き、Q1 に棚卸し表の置き場の確認を書いた |
+| 8 | Low | 境界値の判定は既存の `ReplyThreadSuite`・`ThreadWriteGuardSuite` があるので R | R として使うと直した |
+| 9 | Low | §1.2 で `PostingRequestSuite` が重複 | 削除した |
+| 10 | Low | 日付は秒単位なので、範囲の端を秒に丸めないと失敗しうる | 切り捨て・切り上げを書いた |
