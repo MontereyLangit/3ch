@@ -5,6 +5,7 @@
 - 関連する機能要件・外部設計：
   - #16 本文の「Objective」「Current state」「Command model」「P0」「Architecture and security」「Acceptance criteria」と、2026-10-21 のコメント「Web側での補助もつける」
   - PR #109 での利用者の指示（2026-12-07）：「!バルサンは削除（SETTINGに統一）」「BBS_SLIPも設定できるように」
+  - PR #109 での利用者の暫定方針（2026-12-16。Q1〜Q17 の答え）。7.3 の各 Q に「暫定方針」として書き、本文に反映した。`design-approved` はまだ付いていない
   - #74「Identifier display modes (updated design)」（`BBS_SLIP` の 6 つの表示方式、スレの上書きと板への後退、ネットワーク情報を出す方式は明示的な権限が要ること、許可する方式の集合で判定すること）
   - `docs/auth-phoebe-rate-limit-design.md` §4.4（`BBS_PHOEBE` ゲート、今の `!バルサン` / `!SETTING:BBS_PHOEBE:n`。本書で `!バルサン` は廃止する）、§8（連投規制と `BBS_LIVE` による適用除外）、§8.8（スレ立て時の設定の書き写し）
   - `docs/トリップ・ID廃止とスレ主表示.md` §2.3・§2.4（名前欄の `!id` / `!no`、スレ主の照合）
@@ -19,7 +20,7 @@
 - 機能概要
   - 本文の先頭に置いた「コマンドブロック」から、スレ設定を変えるコマンドを共通のパーサーで読み、型付きの値（ADT）にする。今の PHOEBE 専用の経路（`PhoebeCommand`・`ThreadPhoebeRequest`）はこれに置き換える。
   - スレ立て人・staff が書けるスレ設定を、許可リスト（レジストリ）で決める。キーごとに値の型・検証・権限・変更の向き（上げるだけ／下げるだけ／自由）・Web UI 用の表示情報を持つ。
-  - 扱うキーは `BBS_PHOEBE`・`BBS_LIVE`・`BBS_FORCE_SAGE`（#16 の P0 に書かれたもの）と `BBS_SLIP`（識別子の表示方式。PR #109 での利用者の指示。値の意味は #74）の 4 つ。
+  - 扱うキーは `BBS_PHOEBE`・`BBS_LIVE`・`BBS_FORCE_SAGE`（#16 の P0 に書かれたもの）と、識別子の `BBS_SLIP`（PR #109 での利用者の指示）・`BBS_ASN_NICKNAMES`（#74、暫定方針 Q16）の 5 つ。後の 2 つの値の意味と描画は #74。
   - 正式な文法 `!SETTING:KEY=VALUE` と、互換の `!SETTING:KEY:VALUE` だけを読む。別名は持たず、今の `!バルサン` は廃止して普通の本文として扱う（利用者の指示「SETTINGに統一」。7.2 D11）。1 つの投稿に複数のコマンドを書ける。スレ立てと返信の両方で使える（`BBS_SLIP` のスレ立て人による変更はスレ立てのときだけ。3.5）。
   - スレ設定の変更とレスの追記は、Thread DO のロックの中で 1 回の `storage.put` にまとめる（今の PHOEBE と同じ）。ロックの中で、最新のスレ設定に対して変更の向きを判定し直す。
   - Web 版の書き込みフォームの「コマンド」ボタンを、レジストリから作る。ボタンは専ブラと同じ文字列を本文に入れるだけで、別の変更経路は作らない。
@@ -34,12 +35,13 @@
   - 変更の向きはキーと投稿者で決まる（3.5）。向きに合わない変更（例：スレ立て人が `BBS_PHOEBE` を下げる）はエラーにせず、その項目だけ何もしない。値を明示して書くので、同じ投稿を送り直しても設定は反転しない。
   - コマンドの文字列は本文から取り除かず、そのまま dat に書く（今の PHOEBE のコマンドと同じ。7.3 Q5）。
   - コマンドを書いた投稿そのものの受付（Lv・連投規制・sage の判定）は、変更前の設定で判定する。変更は次の投稿から効く（7.3 Q11）。
+  - ただし、スレ立てで書いた `BBS_SLIP`・`BBS_ASN_NICKNAMES` は >>1 自身の識別子にも効かせる（暫定方針 Q11、#74 の Q7 (a)）。スレ立てには前のスレ設定が無いので、Worker で決めた変更を識別子の解決に重ねても、ロックの中の結果と食い違わない。
   - sage は Thread DO のロックの中で、保存済みの最新のスレ設定（その投稿の変更を当てる前）から判定し直す（7.2 D10）。dat の mail 欄は今も空なので、sage が変えるのは Board DO のスレ一覧の上げ下げと、ヘッドラインの更新だけ。
 - 制約事項
   - 認証を有効にしていない環境では、今と同じくコマンドを読まない（スレ立て人をアカウントで決められないため）。
   - スレ設定の保存形式・Thread DO の保存キー・Monazilla の応答形式は変えない。
   - 値は検証してから保存する。保存する値はキーごとの文法（数字だけ、`checked` か空、`BBS_SLIP` の決まった語）に一致するものだけで、`<>`・`=`・改行は入らない。
-  - `BBS_SLIP` の値が識別子の表示に効くのは #74 の実装から。本書は値の検証・権限・保存までを扱い、表示は #74 で扱う（7.3 Q15）。
+  - `BBS_SLIP`・`BBS_ASN_NICKNAMES` は、#74 の描画が実際に扱う値だけを書けるようにし、#74 の描画と同じ PR で入れる（暫定方針 Q15）。本書は検証・権限・保存と、>>1 への反映の受け渡しまでを扱い、描画は #74 で扱う。
   - 任意の SETTING.TXT のキーは書けない。`BBS_FR_LEVEL`・`BBS_NO_MADAKANA`・`BBS_RENTOU_PASS` など、規制・受付を緩める鍵はレジストリに入れない。
 - 対象範囲
   - 対象：P0 の各項目（パーサー、ADT、レジストリ、権限、Thread DO での原子的な適用、Web 版の入力補助、`BBS_LIVE` による連投規制の免除の見直し）、単体テスト、統合テスト、利用者向けの文書。
@@ -59,6 +61,7 @@
   - `common/.../domain/posting/SageRule.scala`：`BBS_FORCE_SAGE`（スレの key からの秒数）と `BBS_LIVE`（9 割を sage）を重ねた設定から読む。
   - `bbs/.../components/PostingFormComponent.scala`、`bbs-client/.../islands/PostingFormIsland.scala`：`commands` を island に渡し、スレ立てフォームでだけボタンを出す。ボタンは本文の先頭に `text + "\n"` を入れる・外す。
   - `bbs/.../handler/PostingText.scala`：`PostingError` の文言。
+  - `bbs/.../domain/posting/PostRouting.scala`（#29 でマージ済み）：本文先頭の `!newthread題名` と `!924`・`!900` を、コマンドを読むより前の振り分けで本文から取り除く。そのため `!newthread題名<br>!SETTING:BBS_PHOEBE=3<br>本文` では、残った `!SETTING:...` がスレ立てのコマンドブロックになる。
 - 現状の実装・仕様
   - コマンドは `!バルサン` と `!SETTING:BBS_PHOEBE:n`（0〜10）の 1 つだけ読む。直後は本文の終わり・半角空白・`<br>` のどれか。全角の `！` は読まない。
   - スレ立て人（staff 以外）が求められる Lv は自分の実効 Lv まで（切り詰める）。下げてよいのは staff の `!SETTING` だけで、`!バルサン` は staff でも下げない。
@@ -99,7 +102,7 @@
 
 2.3 インターフェース
 
-`ThreadSettingsCodec` はそのまま使う。新しい関数は足さない。
+`ThreadSettingsCodec` の 2 つの関数はそのまま使い、スレの上書きを消す 1 つを足す（`ChangeRule.Clear`。`BBS_SLIP`・`BBS_ASN_NICKNAMES` と一緒に入れる）。
 
 ```scala
 /** 項目の値を返す。同じキーが複数あれば、後のほうの値を返す */
@@ -107,6 +110,9 @@ def value(settings: String, name: String): Option[String]
 
 /** 項目を末尾に置き直す。ほかの項目は書かれたまま残す */
 def updated(settings: String, name: String, value: String): String
+
+/** name の項目をすべて取り除く。ほかの項目は書かれたまま残す。無ければそのまま返す */
+def removed(settings: String, name: String): String
 ```
 
 `PostingCodec`（RPC 引数の変換）の `commands` を次の形にする。
@@ -184,17 +190,10 @@ enum ThreadSettingKey(val name: String) {
   case Live extends ThreadSettingKey("BBS_LIVE")
   case ForceSage extends ThreadSettingKey("BBS_FORCE_SAGE")
   case Slip extends ThreadSettingKey("BBS_SLIP")
+  case AsnNicknames extends ThreadSettingKey("BBS_ASN_NICKNAMES")
 }
 
-/** BBS_SLIP の表示方式（#74 の 6 方式）。value は設定に書く語。表示の規則は #74 で定める */
-enum SlipMode(val value: String) {
-  case Off extends SlipMode("off")
-  case Checked extends SlipMode("checked")
-  case Vvv extends SlipMode("vvv")
-  case Vvvv extends SlipMode("vvvv")
-  case Vvvvv extends SlipMode("vvvvv")
-  case Vvvvvv extends SlipMode("vvvvvv")
-}
+// SlipMode と AsnNicknamePool は #74 の型（PR #121 の common/.../domain/identity）を使い、本書では定義しない
 
 /** 検証済みの値。保存する文字列は encoded */
 enum ThreadSettingValue {
@@ -208,35 +207,47 @@ enum ThreadSettingValue {
   /** スレの key からの秒数（0〜9999999999） */
   case Seconds(value: Long)
 
-  /** 識別子の表示方式 */
+  /** 識別子の表示方式（#74 の SlipMode） */
   case Slip(mode: SlipMode)
+
+  /** ニックネームのプール（#74 の AsnNicknamePool。検証と正規化を済ませたもの） */
+  case Nicknames(pool: AsnNicknamePool)
 
   def encoded: String = this match {
     case Level(n)   => n.toString
     case Flag(on)   => if (on) "checked" else ""
     case Seconds(n) => n.toString
     case Slip(mode) => mode.value
+    case Nicknames(pool) => pool.encoded   // #74 の正規化した書き方（カンマ区切り）。関数名は #74 の型に合わせる
   }
 }
 
-/** 変更の向き。Assign は常に書き、Raise と Lower は向きに合わなければ何もしない */
+/** 変更の向き。Assign は常に書き、Raise と Lower は向きに合わなければ何もしない。Clear はスレの上書きを消して板の値に戻す */
 enum ChangeRule(val code: String) {
   case Assign extends ChangeRule("assign")
   case Raise extends ChangeRule("raise")
   case Lower extends ChangeRule("lower")
+  case Clear extends ChangeRule("clear")
 }
 
 /** 投稿者の立場。owner はスレ立て人（ログイン中のスレ立てを含む）、creating はスレ立ての投稿か */
 final case class CommandActor(owner: Boolean, staff: Boolean, lv: Int, creating: Boolean)
 
-/** 1 つのキーへの変更。board はスレ設定に値が無いときの板の値（板にも無ければ None） */
-final case class ThreadSettingChange(key: ThreadSettingKey, value: ThreadSettingValue, rule: ChangeRule, board: Option[String]) {
+/** 1 つのキーへの変更。value は Clear のときだけ None。board はスレ設定に値が無いときの板の値（板にも無ければ None） */
+final case class ThreadSettingChange(key: ThreadSettingKey, value: Option[ThreadSettingValue], rule: ChangeRule, board: Option[String]) {
 
   /**
     * ロックの中で、保存されたスレ設定の値 threadValue と board から、書く値を決める（規則は 3.5）。
-    * Assign はスレ設定の保存値と違えば Some（キーが無ければスレの上書きを作る）、Raise は効く値より大きいときだけ、Lower は効く値より小さいときだけ Some を返す
+    * Assign はスレ設定の保存値と違えば Some（キーが無ければスレの上書きを作る）、Raise は効く値より大きいときだけ、Lower は効く値より小さいときだけ書く。
+    * Clear はスレ設定にキーがあれば消す。何もしないときは None
     */
-  def next(threadValue: Option[String]): Option[ThreadSettingValue]
+  def next(threadValue: Option[String]): Option[SettingWrite]
+}
+
+/** ロックの中で決めた書き込み */
+enum SettingWrite {
+  case Put(value: ThreadSettingValue)
+  case Remove
 }
 
 /** コマンドブロックを読んだ結果 */
@@ -325,9 +336,12 @@ object ThreadSettingRegistry {
   )
 
   /**
-    * スレ立て人に許す変更。creationOnly ならスレ立てのときだけ、allowed が Some なら、その値だけを選べる
+    * スレ立て人に許す変更。creationOnly ならスレ立てのときだけ。allowed が Some なら、板設定から決まる値の集合だけを選べる（BBS_SLIP は #74 の関数。7.3 Q18）
     */
-  final case class OwnerPermission(rule: ChangeRule, creationOnly: Boolean, allowed: Option[Set[ThreadSettingValue]])
+  final case class OwnerPermission(rule: ChangeRule, creationOnly: Boolean, allowed: Option[BbsSettings => Set[ThreadSettingValue]])
+
+  /** 空の値をスレの上書きの削除（Clear）として読むキー。staff だけが使える */
+  def clearable(key: ThreadSettingKey): Boolean
 
   val definitions: List[Definition]
 
@@ -360,6 +374,12 @@ object ThreadCommandPolicy {
 
 object ThreadSettingChange {
 
+  /**
+    * スレ立てのときだけ、BBS_SLIP・BBS_ASN_NICKNAMES の変更を、識別子の解決に渡すスレ設定に重ねる（暫定方針 Q11）。
+    * 返信では何も重ねない（返信の変更は次の投稿から効く）。ほかのキーは重ねない（受付・sage は変更前の設定で判定する）
+    */
+  def identifierOverlay(settings: BbsSettings, creating: Boolean, changes: List[ThreadSettingChange]): BbsSettings
+
   /** スレ設定の文字列に変更を順に当てる。値が変わらない変更は飛ばし、何も変わらなければ None を返す */
   def applyAll(settings: String, changes: List[ThreadSettingChange]): Option[String]
 }
@@ -389,8 +409,11 @@ private def threadCommands(
 
 ```scala
 for {
-  // ...今の段（認証、admit、moderate、サイズ、スレ立て規制、識別子、スレ主、連投規制）。sage は SageInput を作るだけにする
-  changes <- threadCommands(decided, account, board.settings)
+  // ...今の段（認証、admit、moderate、サイズ、スレ立て規制）
+  changes <- threadCommands(sized, account, board.settings)   // 識別子の描画より前に移す（>>1 に反映するため）
+  named <- makeShikibetsu(sized.copy(settings = ThreadSettingChange.identifierOverlay(sized.settings, sized.creating, changes)), account, request)
+  // ↑ 重ねた設定は識別子の描画にだけ使い、後の段（スレ主・連投規制・sage・admission）には sized.settings を渡す
+  // ...今の段（スレ主、連投規制）。sage は SageInput を作るだけにする
   (written, swallowed) <- updateThread(decided, board, creationLimit, owner, rateLimit, changes, admission, account, userInfo)
   // ...今の段
 } yield outcome
@@ -408,7 +431,7 @@ private def threadCommands(context: PostingContext, account: PostingAccount, boa
   }
 }
 
-/** 今の phoebeCommand の照合をそのまま切り出す。BBS_DISABLE_NUSI ならスレ立て人として扱わない */
+/** 今の phoebeCommand の照合をそのまま切り出す。BBS_DISABLE_NUSI ならスレ立て人として扱わない。#112 の設計が決まったら、照合に使うアカウントを差し替える（7.3 Q19） */
 private def isOwner(context: PostingContext, account: PostingAccount, boardSettings: BbsSettings): Future[Boolean]
 ```
 
@@ -421,6 +444,8 @@ _ = if kind != ThreadWriteKind.Raw then
   ThreadSettingChange.applyAll(base, p.settingChanges).foreach(next => update("settings") = next)
 // Board DO の updateThread と PostingCodec.encodeResult には、この sage を渡す
 ```
+
+コマンドの判定を識別子の描画（`makeShikibetsu`）より前に移すので、拒否の優先順は「サイズ・スレ立て規制の値の不正 → コマンドの誤り → Thread DO の拒否（Lv・連投規制・スレ立て規制）」になる。今の PHOEBE のコマンドは拒否を返さないので、既存の拒否の順は変わらない。
 
 `PhoebeAdmission` による Lv の判定し直しは今のまま、変更を当てる前の保存済みの設定で行う（その投稿は変更前の設定で受け付ける）。
 
@@ -446,10 +471,19 @@ _ = if kind != ThreadWriteKind.Raw then
 | `BBS_PHOEBE` | `[0-9]{1,2}` で 0〜10 | `Phoebe.required` と同じ（不正は 0） | `Raise`。値は自分の実効 Lv に切り詰める | `Assign` | 「Lv3以上限定」：`!SETTING:BBS_PHOEBE=3`（D9） |
 | `BBS_LIVE` | `checked` か空 | `checked` のときだけ真（`1` など今の連投規制が読む値も、比較では偽） | `Raise`（入れるだけで、板やスレの実況を外せない。7.3 Q6） | `Assign` | 「実況」：`!SETTING:BBS_LIVE=checked` |
 | `BBS_FORCE_SAGE` | `[0-9]{1,10}` | `SageRule` と同じく `BbsSettings.int`（空は 9999999999、`12abc` は 12）で読み、`NaN`（強制 sage が効かない）は無限大として比べる | `Lower`（7.3 Q7） | `Assign` | なし（秒数の入力が要るため） |
-| `BBS_SLIP` | `off`・`checked`・`vvv`・`vvvv`・`vvvvv`・`vvvvvv` のどれか（小文字だけ） | 比べない（`Assign` だけ。#74 は方式の強さに順序を置かない） | `Assign`。スレ立てのときだけ（返信では `CreationOnly`）。選べるのは `off`・`checked`・`vvv`・`vvvvv`（ネットワーク情報を出す `vvvv`・`vvvvvv` は `ForbiddenValue`）。7.3 Q16 | `Assign`（いつでも、どの値でも） | なし（7.3 Q17） |
+| `BBS_SLIP` | #74 の描画が扱う `SlipMode` の語だけ（7.3 Q18）。`vvvv`・`vvvvvv` は開示の方針と事前の告知が決まるまで載せない（だれが書いても `InvalidValue`）。空は staff だけの `Clear` | 比べない（`Assign` だけ。#74 は方式の強さに順序を置かない） | `Assign`。スレ立てのときだけ（返信では `CreationOnly`）。選べるのは #74 が板設定から決める非開示の方式だけ（板の必須の識別子を弱める方式は `ForbiddenValue`。Q18）。空は `ForbiddenValue` | `Assign`・`Clear`（いつでも。板の権限は Q19） | なし（Q17） |
+| `BBS_ASN_NICKNAMES` | #74 の `AsnNicknamePool.parse` で検証し、正規化した値を保存する（不正は `InvalidValue`）。値に空白は書けない（区切りになる）。空は staff だけの `Clear` | 比べない（`Assign` だけ） | `Assign`。スレ立てのときだけ（返信では `CreationOnly`）。空は `ForbiddenValue` | `Assign`・`Clear`（いつでも） | なし |
 
   - スレ立て人の `BBS_PHOEBE` は、自分の Lv を超える値を自分の Lv に切り詰める（今と同じ）。
-  - `BBS_SLIP` はスレ立て時にスレ設定へ書き写さない（`PostRateSettings.NotCopiedToThread` に足す）。#74 の「スレの上書きが無ければ板の値」を、板の値が後で変わったときにも保つため。今 `BBS_SLIP` を読む処理は無いので、既存の振る舞いは変わらない。
+  - `BBS_SLIP`・`BBS_ASN_NICKNAMES` はスレ立て時にスレ設定へ書き写さない（`PostRateSettings.NotCopiedToThread` に足す。#74 の設計書と同じ）。#74 の「スレの上書きが無ければ板の値」を、板の値が後で変わったときにも保つため。既存スレに書き写された値の扱いは #74 の移行に合わせる（#74 の Q12）。
+- 空の値と `Clear`
+  - `ThreadSettingRegistry.clearable` のキー（`BBS_SLIP`・`BBS_ASN_NICKNAMES`）で値が空なら、staff の指定は `Clear`（スレの上書きを消し、板の値に戻す）、スレ立て人の指定は `ForbiddenValue`。`BBS_LIVE` の空は今のまま「実況でない」という値（`Clear` ではない）。
+  - `Clear` はロックの中で、スレ設定にキーがあれば `ThreadSettingsCodec.removed` で消し、無ければ何もしない。
+- >>1 の識別子（暫定方針 Q11）
+  - スレ立てで `BBS_SLIP`・`BBS_ASN_NICKNAMES` の変更が `Changes` に入れば、`ThreadSettingChange.identifierOverlay` がそれを #74 の識別子の解決（`IdentifierPolicy.resolve` の `thread`）に渡すスレ設定に重ねる。ほかのキーは重ねない。
+- スレ立て人の `BBS_FORCE_SAGE`（暫定方針 Q7）
+  - `Lower` は効く値（スレの値があればそれ、無ければ板の値）と比べるので、スレ立て人が板の強制 sage より延ばすことはできない。スレ立て時には `BBS_FORCE_SAGE` が板の値で書き写されているので、比べる値は板の値になる。
+  - ただし、スレ立ての後に板の値を短くしても、書き写されたスレの値が効く（今と同じ。Q8 の暫定方針で書き写しは保つ）。これはスレ立て人の操作による回避ではない。7.1 でこの両方を確かめる。
   - `ChangeRule.Raise` / `Lower` の比較は、変更前の**効く値**（`ThreadSettingRegistry.effective(key, change.board, threadValue)`）と新しい値の大小で行う。`BBS_PHOEBE` では受付の判定と同じ基準になり、板 5・スレ 2 のスレでスレ立て人が `!SETTING:BBS_PHOEBE=3` を書いても効く値は 5 のままなので、何も保存しない（後で板を下げたときに、だれも意図しない 3 が効き始めることはない）。`Flag` は偽 < 真として比べる（`Raise` は入れるだけ）。`Flag` に `Lower` は使わない。
 - `Assign` の「変わらない」の基準
   - `Assign` は、スレ設定に保存された値（効く値ではない）と比べる。キーが無ければ、板と同じ値でもスレの明示的な上書きとして保存する。保存値と同じなら何もしない。空の値（`BBS_LIVE=`）も上書きとして保存する。
@@ -593,7 +627,7 @@ _ = if kind != ThreadWriteKind.Raw then
 
 - スレ立て人はアカウントの照合値だけで決める（IP・識別子は使わない）。未ログインのスレ・スレ主の無いスレでは、スレ立て人のコマンドは使えない。
 - 書けるキーは許可リストだけ。規制を緩める鍵（`BBS_FR_LEVEL` など）は入れない。スレ立て人は `BBS_PHOEBE` を上げるだけ、`BBS_FORCE_SAGE` を短くするだけ、`BBS_LIVE` は入れるだけ。
-- `BBS_SLIP` のうちネットワーク情報（AS・地域）を出す `vvvv`・`vvvvvv` は、スレ立て人には選ばせない（#74「Network disclosure must be explicit, permission-controlled」）。スレ立て人が選べるのはスレ立てのときだけで、スレの途中で識別子の方式を変えて見分けをつきにくくすることはできない。表示方式を変えても、規制・認証の入力は変わらない（#74）。
+- `BBS_SLIP` のうちネットワーク情報（AS・地域）を出す `vvvv`・`vvvvvv` は、開示の方針と事前の告知が決まるまで、だれも設定できない（暫定方針 Q16。#74「Network disclosure must be explicit, permission-controlled」）。スレ立て人は、板の必須の識別子を弱める方式も選べない。スレ立て人が選べるのはスレ立てのときだけで、スレの途中で識別子の方式を変えて見分けをつきにくくすることはできない。表示方式を変えても、規制・認証の入力は変わらない（#74）。
 - 連投規制の免除はスレ設定では効かない（7.3 Q2）。スレ立て人が実況スレにしても、連投規制は外れない。
 - 値は文法で検証してから保存し、保存形式の区切り（`<>`・`=`・改行）を入れさせない。RPC で受けた値も DO 側で検証し直す。
 - 拒否の文言には利用者が書いたキーと値だけを出し、スレ主の照合値・Lv の内部値は出さない。
@@ -637,11 +671,14 @@ _ = if kind != ThreadWriteKind.Raw then
   - `PostingCodecSuite`：`settingChanges` と `SageInput` の往復、結果の `sage`、不正な項目で失敗（配列でない、11 件、キーの重複、キーと `rule` の組み合わせ、`board` が数値）。
   - `ThreadSuite`（`DurableTestKit`）：sage をロックの中の最新の設定で判定する（先の投稿が `BBS_FORCE_SAGE` を変えた後の返信、その投稿自身の変更は効かない）、`Assign` がキーの無いスレに上書きを作る・保存値と同じなら何もしない・空の値を保存する、板 5・スレ 2 でのスレ立て人の `BBS_PHOEBE=3` が何も保存しない、変更とレスが同じ `put` で保存される、吸い込みと拒否で変わらない、ロックの中の判定し直し（先に staff が上げた後のスレ立て人の変更）、スレ立て時に初期設定の上に当てる。
   - `PostRateSettingsSuite`：スレ設定だけの `BBS_LIVE` では免除しない、板の `BBS_LIVE` では免除する。
+  - `BBS_FORCE_SAGE`（暫定方針 Q7）：スレ立て人が板の値より長い値を書いても何も保存しない、短い値は保存する、スレ立ての後に板を短くしても書き写された値が効く（今と同じ）。
+  - `BBS_SLIP`・`BBS_ASN_NICKNAMES` を入れる PR：`identifierOverlay`（スレ立てで重ねる、返信で重ねない、ほかのキーは重ねない）、`Clear`（staff の空で消す、スレ立て人の空は `ForbiddenValue`、キーが無ければ何もしない）、`ThreadSettingsCodec.removed`、プールの不正な値で `InvalidValue`、`vvvv`・`vvvvvv` がだれにも `InvalidValue`。
   - `PhoebeAdmission` のテスト：板とスレの大きいほうで判定し直す。
   - `PostingTextSuite`：7 つの文言。
 - `BBS_DISABLE_NUSI` は Thread DO で判定し直さない（今の PHOEBE と同じ。読んでからロックまでの間に変わった場合は、変わる前の値で判定する）。テストは置かず、この扱いを 7.4 に書く。
 - 統合テスト（workerd）
-  - UTF-8（Web）と Shift_JIS（Monazilla）でのスレ立て・返信、保存されたスレ設定、同じスレへの同時のコマンドと投稿、失敗した書き込み、拒否の応答（Monazilla の `2ch_X:error` を含む）。7.3 Q10 のとおり、今の統合テストの仕組みで書く。
+  - UTF-8（Web）と Shift_JIS（Monazilla）でのスレ立て・返信、保存されたスレ設定、同じスレへの同時のコマンドと投稿、失敗した書き込み、拒否の応答（Monazilla の `2ch_X:error` を含む）、`!newthread題名` の後のコマンド。Vitest + workerd の今の基盤（`tests/integration/*.test.js`。#25 でマージ済み）で書く（暫定方針 Q10）。
+  - `BBS_SLIP`・`BBS_ASN_NICKNAMES` を入れる PR では、スレ立てのコマンドの値が >>1 の識別子に効くこと、返信の staff の変更が次の投稿から効くこと、staff の空の値で板の値に戻ること。
 - SSR・hydration
   - `board-islands.test.js`：認証有効でログイン中のスレ立てフォームにボタンが 2 つ出る。認証無効・未ログイン・板の `BBS_DISABLE_NUSI` では出ない。返信フォームでは出ない。
 - 既存機能への影響
@@ -685,8 +722,8 @@ _ = if kind != ThreadWriteKind.Raw then
 - D11 別名（`!バルサン`）の廃止
   - 採用：別名を持たず、`!SETTING:` だけを読む（利用者の指示）。`!バルサン` は普通の本文になる。
   - 影響：今 `!バルサン` を使っている人には効かなくなる。利用者向けの文書（`docs/thread-commands.md`）に、廃止と代わりの `!SETTING:BBS_PHOEBE=3` を書く。`CommandDirective.Alias`・`CommandAlias` と別名の展開は作らない。
-- D12 `BBS_SLIP` の扱い
-  - 採用：値の文法・権限・保存を本書で扱い、表示方式は #74 で扱う。スレ立て人は、スレ立てのときだけ、ネットワーク情報を出さない方式を選べる。staff はいつでもどの方式でも選べる。
+- D12 `BBS_SLIP`・`BBS_ASN_NICKNAMES` の扱い
+  - 採用（暫定方針 Q15・Q16 で更新）：値の文法・権限・保存を本書で扱い、書ける値と板の許す範囲は #74 の関数に頼る（Q18）。スレ立て人はスレ立てのときだけ、板が許す非開示の方式とプールを選べる。staff はいつでも変えられ、空の値で板の値に戻せる。`vvvv`・`vvvvvv` はだれも書けない。
   - 理由：#74 が `BBS_SLIP` を「スレの上書きが板に後退する」設定とし、ネットワーク情報の表示には明示的な権限を求め、ニックネームの設定もスレ立て時だけスレ立て人に許す案にしているため。スレの途中で方式を変えると、識別子の連続性が途切れて荒らしを見分けにくくなる。
   - 代替：スレ立て人もいつでも変えられる（上の理由で採らない）、`vvvv`・`vvvvvv` も選べる（#74 の権限の条件に合わないので採らない）。
 
@@ -696,59 +733,74 @@ _ = if kind != ThreadWriteKind.Raw then
   - 質問：本書を P0 に限り、P1（`!live`・`!stop`・`!random` などと監査記録）と P2 は別の設計（本 Issue の後続の設計、または分けた Issue）にしてよいか。
   - 選択肢：(a) P0 だけ、(b) P0 と P1 をまとめて設計。
   - 推奨：(a)。P1 は #74（識別子）や監査記録の保存先（#72・#75）の決定に関わり、P0 の承認を待たせることになるため。
+  - **暫定方針（2026-12-16、利用者）**：P0 のみ。P1・P2 は分ける。
 - Q2 `BBS_LIVE` による連投規制の免除
   - 質問：免除を板設定の `BBS_LIVE` だけにしてよいか。`docs/auth-phoebe-rate-limit-design.md` §8 は「板・スレ」としているので、承認済みの設計の変更になる。
   - 選択肢：(a) 板だけ、(b) 今のまま（スレ設定でも免除）で、スレ立て人には `BBS_LIVE` を開放しない、(c) 今のまま開放する。
   - 推奨：(a)。(c) はスレ立て人が連投規制を外せる。スレ立て時に写った `BBS_LIVE` は板の値なので、板の値が変わっていなければ、既存スレの振る舞いは変わらない。
   - 注意：staff が管理画面のスレ設定（`setSettings`）や本書のコマンドでスレだけを実況にした場合も、連投規制の免除はなくなる。免除したいスレがあるときは板設定で行う。`docs/auth-phoebe-rate-limit-design.md` §8 の「板・スレ」も「板」に直す。
+  - **暫定方針（2026-12-16、利用者）**：連投規制の免除は板の `BBS_LIVE` だけ。スレ立て人が設定した `BBS_LIVE` では規制を外せない（(a)）。
 - Q3 権限のある人の不正なコマンド
   - 質問：投稿ごと拒否してよいか（今は範囲外の `!SETTING:BBS_PHOEBE:11` を普通の本文にする）。
   - 推奨：拒否する（D3）。
+  - **暫定方針（2026-12-16、利用者）**：権限のある人の不正・未知の先頭 `!SETTING` は投稿ごと拒否する。
 - Q4 権限の無い人のコマンド
   - 質問：今と同じく普通の本文にしてよいか。
   - 推奨：はい（D2）。
+  - **暫定方針（2026-12-16、利用者）**：権限の無い人のコマンドは普通の本文として扱う。
 - Q5 コマンドの文字列を本文に残すか
   - 質問：今と同じく dat に残してよいか。
   - 選択肢：(a) 残す、(b) 取り除く（コマンドだけの投稿は本文が空になる）。
   - 推奨：(a)。2ch 互換で、ほかの人が設定の変更に気づける。
+  - **暫定方針（2026-12-16、利用者）**：成功したときもコマンドの文字列を dat に残す。`!バルサン` は廃止（普通の本文）。
 - Q6 板ごとにスレ立て人のコマンドを止める設定
   - 質問：#16 の「板のポリシーの範囲で」をどう実現するか。
   - 選択肢：(a) 新しい設定は足さず、キーごとの向き（3.5）と、連投規制の免除を板に限ること（Q2）で実現する。止めたい板は既存の `BBS_DISABLE_NUSI` を使う、(b) 既定値にある `BBS_THREAD_SETTINGS` を板の切り替えに使う、(c) 新しいキーを足す。
   - 推奨：(a)。(b) は旧 3ch での意味を確かめられていない。(c) は #16 に無い仕様の追加になる。
   - (a) での各キーの扱い：`BBS_PHOEBE` は上げるだけ（Q13 で板より下がらない）、`BBS_FORCE_SAGE` は短くするだけ（Q7）、`BBS_LIVE` は入れるだけ（板やスレの実況をスレ立て人が外せない）。
+  - **暫定方針（2026-12-16、利用者）**：キーごとの権限と変更の向きで実現し（(a)）、板の制約を弱めない。
 - Q7 スレ立て人の `BBS_FORCE_SAGE`
   - 質問：スレ立て人は「短くするだけ」（板・スレの今の値以下）でよいか。値の範囲は 0〜9999999999（`SageRule` の既定値まで）でよいか。
   - 推奨：はい。延ばせると板の強制 sage を外せるため。
+  - **暫定方針（2026-12-16、利用者）**：スレ立て人は短くするだけ、範囲は 0〜9999999999。板の強制条件を外せないことをテストで確かめる（7.1）。
 - Q8 スレ立て時の書き写しとの関係
   - 質問：`BBS_LIVE`・`BBS_FORCE_SAGE` は今と同じくスレ立て時にスレ設定へ写るので、「写った値」と「スレ立て人が書いた値」を区別できない。本書では区別せず、写った値もスレ設定の値として扱う（板の値を後から変えても、既存スレのこの 2 キーは変わらない。今と同じ）。これでよいか。
   - 選択肢：(a) 今のまま、(b) この 2 キーの書き写しをやめる（板の変更が既存スレに効くようになるが、既存の振る舞いの変更）。
   - 推奨：(a)。書き写しの見直しは保存形式の再設計（#72）で扱う。設定を板の値に戻す `!reset` も P1 で扱う。
+  - **暫定方針（2026-12-16、利用者）**：`BBS_LIVE`・`BBS_FORCE_SAGE` は今と同じくスレ立て時に書き写す（(a)）。#72 で設定の正本を変えるときは、人間の設計に従う。
 - Q9 Web 版のボタン
   - 質問：ボタンは「Lv3以上限定」と「実況」の 2 つ、スレ立てフォームだけ、認証を有効にした環境だけでよいか。返信フォームに出すか。
   - 推奨：はい、返信フォームには出さない。island はスレ立て人かどうかを知らず、出すと使えない人にもボタンが見えるため。
+  - **暫定方針（2026-12-16、利用者）**：ボタンはスレ立てフォームだけ。
 - Q10 統合テストの基盤
   - 質問：#16 の完了条件は「workerd + Vitest」だが、#25 はまだ設計段階。
   - 選択肢：(a) 今の `node:test` + `unstable_dev()` で書き、#25 の移行に含める、(b) #25 の実装を待つ。
   - 推奨：(a)。#25 はアサーションを書き換えずに移す方針なので、後から移せる。
+  - **暫定方針（2026-12-16、利用者）**：#25（PR #105）はマージ済み。統合テストは今の Vitest + workerd の基盤（`tests/integration/`）で書く。`node:test` で先に書いて移す手順は要らない。
 - Q11 コマンドを書いた投稿そのものの判定
   - 質問：その投稿の受付・連投規制・sage は変更前の設定で判定してよいか。
   - 推奨：はい。今の PHOEBE と同じで、変更と受付の順序がロックの中で一定になる。sage はロックの中で、その時点の最新の設定（その投稿の変更を当てる前）から判定する（D10）。
+  - **暫定方針（2026-12-16、利用者）**：投稿の受付・sage などはコマンドを当てる前の設定で判定し、変更と投稿を原子的に保存する。ただし、スレ立てで許された `BBS_SLIP`・`BBS_ASN_NICKNAMES` は >>1 の識別子に反映する（#74。3.4・3.5「>>1 の識別子」）。
 - Q12 認証を有効にしていない環境
   - 質問：今と同じくコマンドを読まなくてよいか。
   - 推奨：はい。スレ立て人をアカウントで決められないため。
+  - **暫定方針（2026-12-16、利用者）**：認証を有効にしていない環境ではコマンドを読まない。スレ立て人の権限は、新しい PHOEBE の安定した内部アカウントで決め、IP や公開 ID で代用しない。#112 の設計が決まったら確かめ直す（7.3 Q19）。
 - Q13 `BBS_PHOEBE` の効く値（板とスレ）
   - 質問：今はスレ設定に値があれば板より優先するので、スレ立て人が 3 に上げた後に板を 5 に上げても、そのスレは 3 のまま（板の要求を下回る）。#16 の「スレ立て人に板の要求を下げさせない」をどう満たすか。
   - 選択肢：(a) スレと板の大きいほうを効かせる（staff もスレ設定では板より下げられない）、(b) 今のまま（スレが優先）で、既知の制限として残す、(c) だれが書いた値かを保存して、staff の値だけ優先する（保存形式の変更が要る）。
   - 推奨：(a)。保存形式を変えずに済み、板を上げればすべてのスレに効く。staff がスレだけを板より下げる運用は今の実装でも想定されていない（`docs/auth-phoebe-rate-limit-design.md` §4.4 を直す）。
   - 注意：D9（「Lv3以上限定」ボタンを `!SETTING:BBS_PHOEBE=3` にする）は (a) が前提。(b) を選ぶ場合は、staff がスレ立てでボタンを押すと板の要求を下回るので、ボタンの文字列か staff の向きを決め直す。
+  - **暫定方針（2026-12-16、利用者）**：`BBS_PHOEBE` は板とスレの高いほうを効かせる（(a)）。
 - Q14 コマンドが効いたことの通知
   - 質問：P0 では、変更が効いた・切り詰めた・飛ばしたことを投稿者に知らせない（書き込み完了の画面は今のまま）。通知は P1 の「公開してよいコマンド結果の通知」で扱ってよいか。
   - 推奨：はい。
+  - **暫定方針（2026-12-16、利用者）**：効いた・切り詰めたことの通知は P1。
 - Q15 `BBS_SLIP` を入れる時期
   - 質問：`BBS_SLIP` の値を読んで識別子の表示を変える処理は #74 で、まだ無い。本 Issue で先に `BBS_SLIP` を書けるようにすると、表示に効かない設定が保存されるだけになる（AGENTS.md の「使わないコードを書かない」）。
   - 選択肢：(a) 本 Issue の実装は 3 キーで先に進め、`BBS_SLIP` はレジストリへの 1 項目と `SlipMode` を #74 の実装と同じ PR で足す（本書の設計はそのまま使う）、(b) 本 Issue で先に足し、#74 まで表示には効かない、(c) #74 の実装を待ってから本 Issue をまとめて実装する。
   - 推奨：(a)。P0 の 3 キーを #74 の決定（未決事項が多い）で止めずに済み、`BBS_SLIP` は効く時点で入る。
   - 注意：(a) は、利用者の指示「BBS_SLIPも設定できるように」のうち、実際に書けるようになるのを #74 の実装まで遅らせる。設計は本書で決めるが、使えるようになる時期が遅れることを了承のうえで選んでほしい。すぐに書けるようにしたい場合は (b)。
+  - **暫定方針（2026-12-16、利用者）**：`BBS_SLIP`・`BBS_ASN_NICKNAMES` は、#74 の描画が実際に扱う値だけをレジストリに載せ、効かない設定を作らない（(a) の考え方。3.5）。
 - Q16 スレ立て人が選べる `BBS_SLIP`
   - 質問：スレ立て人は「スレ立てのときだけ」「`off`・`checked`・`vvv`・`vvvvv` だけ」でよいか。#74 の「許可する方式の集合」（板ごとの許可）が決まったら、それに合わせて直す前提。
   - 選択肢：(a) 上のとおり、(b) `off` も外す（識別子を出さないスレをスレ立て人が作れないようにする）、(c) 板ごとの許可の設定（キー名は #74 で決める）を待つ。
@@ -757,21 +809,30 @@ _ = if kind != ThreadWriteKind.Raw then
     - staff がスレの途中で `vvvv`・`vvvvvv` に変えると、その後の投稿者は書き込む前に知らないままネットワーク情報が出る。#74 の「表示前に知らせる」は #74 の UI で扱い、それまでは staff の運用で避ける、でよいか。
     - スレの上書きを消して板の値に戻す書き方（`BBS_SLIP=` など）は本書では作らない（空は `InvalidValue`）。戻す操作は P1 の `!reset` か #74 で扱う、でよいか。
     - 既存の SETTING.TXT に `BBS_SLIP` があると、今のスレ立てでスレ設定へ書き写されている（今は読まれないので影響は無い）。#74 で表示に効くようになると、写った値がスレの上書きとして効く。#74 の実装のときに、写った値を無視するか確かめる、でよいか。
+  - **暫定方針（2026-12-16、利用者）**：スレ立て人はスレ立てのときだけ、板が許す範囲の非開示の方式を選べる（新しい `SLIP=1` を含む。`off` などが板の必須の識別子を弱めるなら選べない）。staff は板の権限に従って変えられる。`vvvv`・`vvvvvv` は、開示の方針と事前の告知が決まるまでだれも設定できない。空の値でスレの上書きを消せるのは staff だけ。既存の書き写された値は #74 の移行と合わせて確かめる。`BBS_ASN_NICKNAMES` は、スレ立てのときのスレ立て人と権限のある staff だけが変えられ、不正な値は拒否する（3.5。未定の部分は Q18・Q19）。
 - Q17 `BBS_SLIP` の Web 版のボタン
   - 質問：`BBS_SLIP` のボタンは出さない（方式が 6 つあり、#74 は表示前の確認を求めている）。選ぶ UI は #74 の UI と一緒に考える、でよいか。
   - 推奨：はい。
-
+  - **暫定方針（2026-12-16、利用者）**：`BBS_SLIP` 専用の Web 版のボタンは後に回す。
+- Q18 #74 の更新を待つ `BBS_SLIP` の部分
+  - 質問：暫定方針 Q16 の「新しい `SLIP=1`」「板が許す範囲」「板の必須の識別子」は、#74（PR #121）の今の設計書にはまだ無い（#74 は新しい連合の識別子の方針に合わせて更新される）。本書では次の形で #74 に頼り、値や範囲を本書で作らない、でよいか。
+    - 書ける値：#74 の `SlipMode` のうち、#74 の描画が扱うもの（`SlipMode.renderable` のような一覧。`SLIP=1` もそこに入るなら書ける）。それ以外はだれが書いても `InvalidValue`。
+    - スレ立て人が選べる値：#74 が板設定から決める集合（`IdentifierPolicy.ownerSelectable(board)` のような関数。板の必須の識別子を弱める方式はここに入らない）。入らない値は `ForbiddenValue`。
+  - 推奨：はい。#74 の設計が決まった時点で、その関数の名前と型を本書に合わせて直す。
+- Q19 staff の「板の権限」と、スレ立て人を決めるアカウント
+  - 質問：暫定方針 Q12・Q16 の「新しい PHOEBE の安定した内部アカウント」「板の権限に従う staff」は #112（人手対応）で設計中。本書では今の仕組み（スレ立て人は `ThreadOwner.ownedBy` の照合値、staff は全体の役割 admin・delete・regulate）のまま書き、#112 の設計が決まったら `isOwner` と staff の判定だけを差し替える、でよいか。本書から #112・#72 の人間の設計を変えることはしない。
+  - 推奨：はい。判定はどちらも `CommandActor` を作る 1 か所にまとめてあるので、差し替えは `PostingService.threadCommands` の中で済む。
 7.4 特記事項
 
 - 実装の順序（承認後）
   1. `common` の ADT・パーサー・レジストリ・判定・変更の適用と単体テスト。`PhoebeCommand` の各テストを移す。
   2. `PostingService`・`ThreadPosting`・`PostingCodec`・`Thread.addRes`・`PostingError`・`PostingText` の置き換えと、`PhoebeCommand`・`ThreadPhoebeRequest` の削除。
   3. `PostRateSettings` の `live`（Q2）と、`BBS_PHOEBE` の効く値（Q13）。結論によって変える。
-  3a. `BBS_SLIP`。Q15 の推奨（a）なら、次のすべてを #74 の実装と同じ PR で足し、本 Issue の最初の PR には入れない（使われない型・項目を残さないため）：
-     - 型：`ThreadSettingKey.Slip`、`SlipMode`、`ThreadSettingValue.Slip`、`CommandActor.creating`、`OwnerPermission.creationOnly`・`allowed`（最初の PR では `OwnerPermission` を `rule` だけにするか、`Definition.owner` を `ChangeRule` にする）、`CommandRejection.CreationOnly`・`ForbiddenValue`
+  3a. `BBS_SLIP`・`BBS_ASN_NICKNAMES`。暫定方針 Q15 のとおり、次のすべてを #74 の描画と同じ PR で足し、本 Issue の最初の PR には入れない（使われない型・項目を残さないため）。`ChangeRule.Clear`・`SettingWrite.Remove`・`ThreadSettingsCodec.removed`・`clearable`・`identifierOverlay` と、コマンドの判定を識別子の描画より前に移すこともこの PR に含める：
+     - 型：`ThreadSettingKey.Slip`・`AsnNicknames`、`ThreadSettingValue.Slip`・`Nicknames`（`SlipMode`・`AsnNicknamePool` は #74 の型）、`CommandActor.creating`、`OwnerPermission.creationOnly`・`allowed`（最初の PR では `OwnerPermission` を `rule` だけにするか、`Definition.owner` を `ChangeRule` にする）、`CommandRejection.CreationOnly`・`ForbiddenValue`
      - 処理：レジストリの `BBS_SLIP` の 1 項目、`PostRateSettings.NotCopiedToThread` への追加、`PostingText` の 2 つの文言
      - テスト：`ThreadCommandPolicySuite` の `BBS_SLIP` の各ケース、`ThreadSettingRegistrySuite` の `BBS_SLIP` の値の境界、`PostingServiceSuite` の「書き写さない」
-     - 最初の PR の数え方：キーは 3 つ、拒否の文言は 5 つ（本書の「4 つ」「7 つの文言」は `BBS_SLIP` を入れた後の数）
+     - 最初の PR の数え方：キーは 3 つ、拒否の文言は 5 つ（本書の「5 つのキー」「7 つの文言」は 2 キーを入れた後の数）
   4. `ThreadSettingRegistry.helpers`、`ThreadCommand.all` の削除、`PostingFormComponent` の既定値、SSR のテスト。
   5. 統合テスト。
   6. 利用者向けの文書 `docs/thread-commands.md`（正式な文法、権限、廃止した `!バルサン` と代わりの書き方、扱わない旧コマンド）を作り、`docs/auth-phoebe-rate-limit-design.md`（§3 の「`!バルサン` が L3 未満書き込み不可なので」の注記、§4.4、§8）を直す。
@@ -837,3 +898,11 @@ _ = if kind != ThreadWriteKind.Raw then
   4. 低：`BBS_SLIP` の不変条件をどこで守るかが無い → Worker の判定だけで守り、DO では判定し直さない理由を 2.4 に書いた。
   5. 低：staff による途中の変更と「表示前に知らせる」、板の値に戻す書き方、既存の書き写し → Q16 の確認事項に足した。
   6. 低：Q15 (a) は指示の一部を遅らせることを明記していない → Q15 に注意を書いた。
+- 2026-12-16 利用者の暫定方針（PR #109 のコメント）への対応（夜間タスク）
+  - 7.3 の Q1〜Q17 に暫定方針を書き、本文を合わせた。`design-approved` は未付与のまま。
+  - `BBS_ASN_NICKNAMES` をキーに足し、`ChangeRule.Clear`（staff の空の値でスレの上書きを消す）と `ThreadSettingsCodec.removed` を足した（Q16）。`SlipMode`・`AsnNicknamePool` は #74（PR #121）の型を使い、本書の `SlipMode` の定義を外した。
+  - `vvvv`・`vvvvvv` はレジストリに載せない（だれも書けない）。書ける値・スレ立て人が選べる範囲は #74 の関数に頼り、`SLIP=1`・板の許す範囲・必須の識別子は #74 の更新を待つ（Q18）。
+  - スレ立てで書いた `BBS_SLIP`・`BBS_ASN_NICKNAMES` を >>1 に反映するため、コマンドの判定を識別子の描画より前に移し、`identifierOverlay` を足した（Q11、3.4）。
+  - スレ立て人の権限と staff の板の権限は #112 の設計を待ち、今の仕組みのまま書いた（Q12・Q19）。#112・#72 の人間の設計は変えていない。
+  - 統合テストは #25 でマージされた Vitest + workerd の基盤で書く（Q10）。develop を作業ブランチにマージし、#29（`!newthread`）との関係を 1.2 と 7.1 に書いた。
+  - `BBS_FORCE_SAGE` で板の強制条件を外せないことのテストを足した（Q7）。
