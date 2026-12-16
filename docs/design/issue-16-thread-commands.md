@@ -411,8 +411,8 @@ private def threadCommands(
 for {
   // ...今の段（認証、admit、moderate、サイズ、スレ立て規制）
   changes <- threadCommands(sized, account, board.settings)   // 識別子の描画より前に移す（>>1 に反映するため）
-  named <- makeShikibetsu(sized.copy(settings = ThreadSettingChange.identifierOverlay(sized.settings, sized.creating, changes)), account, request)
-  // ↑ 重ねた設定は識別子の描画にだけ使い、後の段（スレ主・連投規制・sage・admission）には sized.settings を渡す
+  rendered <- makeShikibetsu(sized.copy(settings = ThreadSettingChange.identifierOverlay(sized.settings, sized.creating, changes)), account, request)
+  named = rendered.copy(settings = sized.settings)   // 重ねた設定は識別子の描画にだけ使い、後の段（スレ主・連投規制・sage・admission）には戻した設定を渡す
   // ...今の段（スレ主、連投規制）。sage は SageInput を作るだけにする
   (written, swallowed) <- updateThread(decided, board, creationLimit, owner, rateLimit, changes, admission, account, userInfo)
   // ...今の段
