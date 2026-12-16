@@ -75,9 +75,11 @@ jobs:
 
       # 生成は済んでいるので v6:build ではなく、生成を含まない個別の script を使う
       - name: npm run v6:build:client
+        id: build_client
         run: npm run v6:build:client
 
       - name: npm run v6:build:server
+        id: build_server
         run: npm run v6:build:server
 
       - name: npm run v6:tsc
@@ -87,8 +89,14 @@ jobs:
       - name: npm run test:prepare
         run: npm run test:prepare
 
-      - name: npm run test
-        run: npm run test --ignore-scripts
+      # pretest は飛ばす（test:prepare で済んでいる）。test:node には pre スクリプトが無い
+      - name: npm run test:node
+        run: npm run test:node
+
+      # ビルド済みの dist/ を使う。ビルドが成功していれば、前の段が失敗しても実行して両方の結果を出す
+      - name: npm run test:integration:run（workerd 統合テスト）
+        if: ${{ !cancelled() && steps.build_client.outcome == 'success' && steps.build_server.outcome == 'success' }}
+        run: npm run test:integration:run
 
       - name: npm run dev（起動確認）
         run: node scripts/ci-dev-smoke.mjs

@@ -1,0 +1,6 @@
+// 外向き通信の遮断の検証専用。バインディングを持たず、本番の設定・ストレージは参照しない
+{
+  "name": "ch3s-outbound-probe-test",
+  "main": "outbound-probe-worker.mjs",
+  "compatibility_date": "2026-10-02"
+}
