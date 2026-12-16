@@ -21,7 +21,7 @@
   - 本文の先頭に置いた「コマンドブロック」から、スレ設定を変えるコマンドを共通のパーサーで読み、型付きの値（ADT）にする。今の PHOEBE 専用の経路（`PhoebeCommand`・`ThreadPhoebeRequest`）はこれに置き換える。
   - スレ立て人・staff が書けるスレ設定を、許可リスト（レジストリ）で決める。キーごとに値の型・検証・権限・変更の向き（上げるだけ／下げるだけ／自由）・Web UI 用の表示情報を持つ。
   - 扱うキーは `BBS_PHOEBE`・`BBS_LIVE`・`BBS_FORCE_SAGE`（#16 の P0 に書かれたもの）と、識別子の `BBS_SLIP`（PR #109 での利用者の指示）・`BBS_ASN_NICKNAMES`（#74、暫定方針 Q16）の 5 つ。後の 2 つの値の意味と描画は #74。
-  - 正式な文法 `!SETTING:KEY=VALUE` と、互換の `!SETTING:KEY:VALUE` だけを読む。別名は持たず、今の `!バルサン` は廃止して普通の本文として扱う（利用者の指示「SETTINGに統一」。7.2 D11）。1 つの投稿に複数のコマンドを書ける。スレ立てと返信の両方で使える（`BBS_SLIP` のスレ立て人による変更はスレ立てのときだけ。3.5）。
+  - 正式な文法 `!SETTING:KEY=VALUE` と、互換の `!SETTING:KEY:VALUE` だけを読む。別名は持たず、今の `!バルサン` は廃止して普通の本文として扱う（利用者の指示「SETTINGに統一」。7.2 D11）。1 つの投稿に複数のコマンドを書ける。スレ立てと返信の両方で使える（`BBS_SLIP`・`BBS_ASN_NICKNAMES` のスレ立て人による変更はスレ立てのときだけ。3.5）。
   - スレ設定の変更とレスの追記は、Thread DO のロックの中で 1 回の `storage.put` にまとめる（今の PHOEBE と同じ）。ロックの中で、最新のスレ設定に対して変更の向きを判定し直す。
   - Web 版の書き込みフォームの「コマンド」ボタンを、レジストリから作る。ボタンは専ブラと同じ文字列を本文に入れるだけで、別の変更経路は作らない。
 - 入出力
@@ -45,7 +45,7 @@
   - 任意の SETTING.TXT のキーは書けない。`BBS_FR_LEVEL`・`BBS_NO_MADAKANA`・`BBS_RENTOU_PASS` など、規制・受付を緩める鍵はレジストリに入れない。
 - 対象範囲
   - 対象：P0 の各項目（パーサー、ADT、レジストリ、権限、Thread DO での原子的な適用、Web 版の入力補助、`BBS_LIVE` による連投規制の免除の見直し）、単体テスト、統合テスト、利用者向けの文書。
-  - 対象外：P1 の各コマンド（`!live`・`!stop`・`!random` など）、監査記録（P1）、P2（`!sub`・`!add`・`MAX_RES` など）、`BBS_SLIP` 以外の識別子に関わるキー（`BBS_ASN_NICKNAMES` など。#74）と `BBS_SLIP` の表示方式そのもの（#74）、スレ設定の保存形式の変更（#72）。
+  - 対象外：P1 の各コマンド（`!live`・`!stop`・`!random` など）、監査記録（P1）、P2（`!sub`・`!add`・`MAX_RES` など）、上の 2 つ以外の識別子に関わるキー（#74）と、`BBS_SLIP`・`BBS_ASN_NICKNAMES` の描画そのもの（#74）、スレ設定の保存形式の変更（#72）。
 
 1.2 既存実装
 
@@ -127,9 +127,10 @@ def encode(posting: ThreadPosting): js.Dynamic
 /**
   * commands.settings の各項目を ThreadSettingChange に読む。
   * 次のどれかなら Left を返す（1 項目でも不正なら全体を不正とする）：
-  * settings が配列でない、件数が MaxDirectives を超える、項目がオブジェクトでない、key・value・rule が文字列でない、
-  * board が文字列か undefined でない、key がレジストリに無いか重複している、value がそのキーの文法に合わない、
-  * rule がそのキーで使える向き（レジストリのスレ立て人の向きか staff の向き）でない
+  * settings が配列でない、件数が MaxDirectives を超える、項目がオブジェクトでない、key・rule が文字列でない、
+  * board が文字列か undefined でない、key がレジストリに無いか重複している、
+  * rule が assign・raise・lower で、そのキーのスレ立て人の向きでも staff の向きでもない、または value が文字列でないか parseValue を通らない、
+  * rule が clear で、key が clearable でないか、value が undefined でない（clear は value を持たない。BBS_SLIP・BBS_ASN_NICKNAMES を入れる PR から）
   */
 private def decodeSettings(value: js.Dynamic): Either[String, List[ThreadSettingChange]]
 ```
@@ -145,7 +146,7 @@ private def decodeSettings(value: js.Dynamic): Either[String, List[ThreadSetting
 - 不変条件
   - 保存するスレ設定の値は、レジストリのキーの文法に合う（`<>`・`=`・改行を含まない）。
   - スレ立て人の変更で `BBS_PHOEBE` が下がることはない。スレ立て人の変更で `BBS_FORCE_SAGE` が延びる（sage になるまでの秒数が増える）ことはない。
-  - staff でないスレ立て人の変更で、返信のときに `BBS_SLIP` が変わることはなく、`BBS_SLIP` が `vvvv`・`vvvvvv` になることもない。これは Worker の `ThreadCommandPolicy` だけで守る。RPC は `rule` しか渡さないので、Thread DO は `creationOnly`・`allowed` を判定し直さない（スレ立てかどうかと選べる値は、ロックの前後で変わらないため）。
+  - `BBS_SLIP` が `vvvv`・`vvvvvv` になることはない（だれも書けない）。staff でないスレ立て人の変更で、返信のときに `BBS_SLIP`・`BBS_ASN_NICKNAMES` が変わることはなく、スレ立て人が書けるのは `allowed`（板が許す方式）に入る値だけ。スレ立て人の変更でスレの上書きが消えることもない。後ろの 3 つは Worker の `ThreadCommandPolicy` だけで守る。RPC は `rule` しか渡さないので、Thread DO は `creationOnly`・`allowed` を判定し直さない（スレ立てかどうかと選べる値は、ロックの前後で変わらないため）。
   - 拒否した投稿・吸い込んだ投稿では、スレ設定は変わらない。
 - 冪等性：変更は「値を指定する」形なので、同じ変更を続けて 2 回当てても結果は 1 回と同じ（トグルのような反転は起きない）。間に別の変更が入った後に古い投稿を送り直した場合、`Raise` / `Lower` は向きで守られるが、`Assign`（staff と `BBS_LIVE` 以外）は送り直した値に戻る。投稿 ID による重複排除はしない（今の投稿にも無い。レスも 2 件になる）。
 - キャッシュとの整合性：スレ設定のキャッシュは無い。読み出し側（`readForReply`・`getSettings`）は保存後の値を読む。
@@ -218,7 +219,7 @@ enum ThreadSettingValue {
     case Flag(on)   => if (on) "checked" else ""
     case Seconds(n) => n.toString
     case Slip(mode) => mode.value
-    case Nicknames(pool) => pool.encoded   // #74 の正規化した書き方（カンマ区切り）。関数名は #74 の型に合わせる
+    case Nicknames(pool) => pool.encoded   // 正規化した書き方（カンマ区切り）。#74 の AsnNicknamePool にはまだ無い（7.3 Q18）
   }
 }
 
@@ -274,7 +275,7 @@ enum CommandRejection(val code: String) {
   /** スレ立て人がスレ立てのときだけ変えられるキーを、返信で変えようとした */
   case CreationOnly(key: ThreadSettingKey) extends CommandRejection("command:creation-only")
 
-  /** スレ立て人には選べない値（BBS_SLIP の vvvv・vvvvvv など） */
+  /** スレ立て人には選べない値（板が許さない BBS_SLIP の方式、スレ立て人の空の値など） */
   case ForbiddenValue(key: ThreadSettingKey, value: String) extends CommandRejection("command:forbidden-value")
 }
 ```
@@ -351,7 +352,10 @@ object ThreadSettingRegistry {
   /** 名前からキーを引く。大文字小文字は区別する */
   def key(name: String): Option[ThreadSettingKey]
 
-  /** 書かれた値を検証する。前後の空白は認めない */
+  /**
+    * 書かれた値を検証する。前後の空白は認めない。clearable なキーの空の値はここに来ない（3.5 の判定順で先に扱う）。
+    * BBS_ASN_NICKNAMES は AsnNicknamePool.parse(Some(raw)) が Right(Some(pool)) のときだけ Some。Right(None)（`,` だけなど）と Left は None
+    */
   def parseValue(key: ThreadSettingKey, raw: String): Option[ThreadSettingValue]
 
   /** 保存された値（スレ設定か板設定）を比較用に読む。無い・不正なときの扱いは 3.5。Raise・Lower を使うキー（BBS_PHOEBE・BBS_LIVE・BBS_FORCE_SAGE）でだけ呼ぶ */
@@ -375,10 +379,10 @@ object ThreadCommandPolicy {
 object ThreadSettingChange {
 
   /**
-    * スレ立てのときだけ、BBS_SLIP・BBS_ASN_NICKNAMES の変更を、識別子の解決に渡すスレ設定に重ねる（暫定方針 Q11）。
-    * 返信では何も重ねない（返信の変更は次の投稿から効く）。ほかのキーは重ねない（受付・sage は変更前の設定で判定する）
+    * スレ立てのときだけ、BBS_SLIP・BBS_ASN_NICKNAMES の Assign を、識別子の解決に渡すスレだけの設定（#74 の PostingContext.threadSettings。スレ立てでは空）に重ねる（暫定方針 Q11）。
+    * 返信では何も重ねない（返信の変更は次の投稿から効く）。ほかのキーと Clear は重ねない（受付・sage は変更前の設定で判定する。スレ立てには消す上書きが無い）
     */
-  def identifierOverlay(settings: BbsSettings, creating: Boolean, changes: List[ThreadSettingChange]): BbsSettings
+  def identifierOverlay(threadSettings: BbsSettings, creating: Boolean, changes: List[ThreadSettingChange]): BbsSettings
 
   /** スレ設定の文字列に変更を順に当てる。値が変わらない変更は飛ばし、何も変わらなければ None を返す */
   def applyAll(settings: String, changes: List[ThreadSettingChange]): Option[String]
@@ -411,8 +415,10 @@ private def threadCommands(
 for {
   // ...今の段（認証、admit、moderate、サイズ、スレ立て規制）
   changes <- threadCommands(sized, account, board.settings)   // 識別子の描画より前に移す（>>1 に反映するため）
-  rendered <- makeShikibetsu(sized.copy(settings = ThreadSettingChange.identifierOverlay(sized.settings, sized.creating, changes)), account, request)
-  named = rendered.copy(settings = sized.settings)   // 重ねた設定は識別子の描画にだけ使い、後の段（スレ主・連投規制・sage・admission）には戻した設定を渡す
+  named <- makeShikibetsu(sized.copy(threadSettings = ThreadSettingChange.identifierOverlay(sized.threadSettings, sized.creating, changes)), account, request)
+  // threadSettings は #74 が PostingContext に足す「スレだけの設定」。重ねるのはそこだけで、settings（板とスレを混ぜた値）は変えない。
+  // 重ねた設定で描画した識別子は、後の段（スレ主の照合値 ThreadOwner.shikibetsu・連投規制の shiki）にもそのまま渡る。これは意図どおり
+  // （>>1 の識別子とスレ主の照合値が揃う。連投規制は #74 の moderationShikibetsu で表示の方式と切り離す）
   // ...今の段（スレ主、連投規制）。sage は SageInput を作るだけにする
   (written, swallowed) <- updateThread(decided, board, creationLimit, owner, rateLimit, changes, admission, account, userInfo)
   // ...今の段
@@ -461,7 +467,7 @@ _ = if kind != ThreadWriteKind.Raw then
   1. 語が無ければ `Ignored`。
   2. actor が owner でも staff でもなければ `Ignored`（不正な語があっても拒否しない）。owner かつ staff の人は staff の規則を使う。
   2a. 語が `MaxDirectives`（10）を超えれば `TooMany`（一部だけを当てないため）。ほかの誤りより先に判定する。
-  3. 語を**書かれた順**に 1 つずつ見て、最初に誤りのある語について、その語の最初の誤りを `Rejected` で返す（理由の種類で優先しない）。1 つの語の中では次の順に見る：`Malformed` → キーがレジストリに無い（`UnknownSetting`）→ 値が不正（`InvalidValue`）→ staff でないスレ立て人が、スレ立て以外でスレ立て時だけのキーを書いた（`CreationOnly`）→ staff でないスレ立て人が、選べない値を書いた（`ForbiddenValue`）。4 つのキーはどれもスレ立て人と staff の両方が使えるので、「キーそのものを使えない」という拒否は作らない。
+  3. 語を**書かれた順**に 1 つずつ見て、最初に誤りのある語について、その語の最初の誤りを `Rejected` で返す（理由の種類で優先しない）。1 つの語の中では次の順に見る：`Malformed` → キーがレジストリに無い（`UnknownSetting`）→ `clearable` なキーで値が空（staff なら `Clear` として通し、以降の判定をしない。staff でないスレ立て人なら `ForbiddenValue`）→ 値が不正（`InvalidValue`）→ staff でないスレ立て人が、スレ立て以外でスレ立て時だけのキーを書いた（`CreationOnly`）→ staff でないスレ立て人が、選べない値を書いた（`ForbiddenValue`）。5 つのキーはどれもスレ立て人と staff の両方が使えるので、「キーそのものを使えない」という拒否は作らない。
   4. 3 までに誤りが無ければ、owner の `BBS_PHOEBE` を自分の Lv に切り詰めた**後の**値で、同じキーに別の値が 2 回以上あれば `Conflict`。同じ値の繰り返しは 1 つにまとめる（向きはキーと投稿者で決まるので、同じキーの指定はすべて同じ向きになる）。
   5. それ以外は `Changes`。
 - キーごとの規則（`ThreadSettingRegistry`）
@@ -475,12 +481,12 @@ _ = if kind != ThreadWriteKind.Raw then
 | `BBS_ASN_NICKNAMES` | #74 の `AsnNicknamePool.parse` で検証し、正規化した値を保存する（不正は `InvalidValue`）。値に空白は書けない（区切りになる）。空は staff だけの `Clear` | 比べない（`Assign` だけ） | `Assign`。スレ立てのときだけ（返信では `CreationOnly`）。空は `ForbiddenValue` | `Assign`・`Clear`（いつでも） | なし |
 
   - スレ立て人の `BBS_PHOEBE` は、自分の Lv を超える値を自分の Lv に切り詰める（今と同じ）。
-  - `BBS_SLIP`・`BBS_ASN_NICKNAMES` はスレ立て時にスレ設定へ書き写さない（`PostRateSettings.NotCopiedToThread` に足す。#74 の設計書と同じ）。#74 の「スレの上書きが無ければ板の値」を、板の値が後で変わったときにも保つため。既存スレに書き写された値の扱いは #74 の移行に合わせる（#74 の Q12）。
+  - `BBS_SLIP`・`BBS_ASN_NICKNAMES` はスレ立て時にスレ設定へ書き写さない。`PostRateSettings.NotCopiedToThread` に足すのは #74 の段階 1（PR #121 の設計書）で、本書では足さない。#74 の「スレの上書きが無ければ板の値」を、板の値が後で変わったときにも保つため。既存スレに書き写された値の扱いは #74 の移行に合わせる（#74 の Q12）。
 - 空の値と `Clear`
   - `ThreadSettingRegistry.clearable` のキー（`BBS_SLIP`・`BBS_ASN_NICKNAMES`）で値が空なら、staff の指定は `Clear`（スレの上書きを消し、板の値に戻す）、スレ立て人の指定は `ForbiddenValue`。`BBS_LIVE` の空は今のまま「実況でない」という値（`Clear` ではない）。
   - `Clear` はロックの中で、スレ設定にキーがあれば `ThreadSettingsCodec.removed` で消し、無ければ何もしない。
 - >>1 の識別子（暫定方針 Q11）
-  - スレ立てで `BBS_SLIP`・`BBS_ASN_NICKNAMES` の変更が `Changes` に入れば、`ThreadSettingChange.identifierOverlay` がそれを #74 の識別子の解決（`IdentifierPolicy.resolve` の `thread`）に渡すスレ設定に重ねる。ほかのキーは重ねない。
+  - スレ立てで `BBS_SLIP`・`BBS_ASN_NICKNAMES` の `Assign` が `Changes` に入れば、`ThreadSettingChange.identifierOverlay` がそれを、#74 の識別子の解決（`IdentifierPolicy.resolve(board, context.threadSettings)` の `thread`）に渡すスレだけの設定に重ねる。ほかのキーと `Clear` は重ねない。
 - スレ立て人の `BBS_FORCE_SAGE`（暫定方針 Q7）
   - `Lower` は効く値（スレの値があればそれ、無ければ板の値）と比べるので、スレ立て人が板の強制 sage より延ばすことはできない。スレ立て時には `BBS_FORCE_SAGE` が板の値で書き写されているので、比べる値は板の値になる。
   - ただし、スレ立ての後に板の値を短くしても、書き写されたスレの値が効く（今と同じ。Q8 の暫定方針で書き写しは保つ）。これはスレ立て人の操作による回避ではない。7.1 でこの両方を確かめる。
@@ -566,7 +572,7 @@ _ = if kind != ThreadWriteKind.Raw then
 ［スレ立て人に許されない指定］
 
 - 発生箇所：`ThreadCommandPolicy.decide`
-- 発生条件：staff でないスレ立て人が、返信で `BBS_SLIP` を書いた、またはスレ立てで `BBS_SLIP=vvvv` / `vvvvvv` を書いた
+- 発生条件：staff でないスレ立て人が、返信で `BBS_SLIP`・`BBS_ASN_NICKNAMES` を書いた、スレ立てで板が許さない方式を書いた、または空の値を書いた
 - エラー型・例外：`CommandRejection.CreationOnly` / `ForbiddenValue` → `PostingError.Command`
 - 処理継続・中断：投稿を中断する
 - 利用者への通知：3.5 の文言
@@ -662,12 +668,12 @@ _ = if kind != ThreadWriteKind.Raw then
 
 - 単体テスト（`common`。munit）
   - `CommandBlockSuite`：`=` と `:` の両方の形、複数の語、区切り（空白・`<br>`・連続）、先頭の空白、語の後ろの本文、`!バルサン`・`!live` でブロックが終わる、全角の `！`、`Malformed`（`!SETTING:`・`!SETTING:=3`・`!SETTING:bbs_phoebe=3`）、空の値、11 語目まで読んで止まること、Shift_JIS で `%3D` と送られた `=`。
-  - `ThreadSettingRegistrySuite`：各キーの値の境界（`BBS_PHOEBE` の -1・0・10・11・`03`・空、`BBS_LIVE` の `checked`・空・`1`・`on`、`BBS_FORCE_SAGE` の 0・9999999999・11 桁・空、`BBS_SLIP` の 6 つの値・`VVV`・`metadent`・空・`vv`）、比較用の現在値（保存済みの `BBS_LIVE=1`・`BBS_PHOEBE=03`・`BBS_FORCE_SAGE=12abc`・数でない値）、`effective` の大きいほう。
-  - `ThreadCommandPolicySuite`：権限の無い人は不正な語があっても `Ignored`、owner と staff の向き、owner の Lv の切り詰め、判定順（`TooMany` を先に、続けて本文の順。例：1 語目が `InvalidValue`・2 語目が `Malformed` なら `InvalidValue`、誤りの無い語の後の `Conflict`）、10 語と 11 語（`TooMany`）、同じ値の重複、`BBS_PHOEBE=3` と `BBS_PHOEBE=5` の衝突、切り詰めた後に同じ値になる指定（Lv2 の owner の `=3` と `=2`）、owner かつ staff、owner の `BBS_LIVE=` が飛ばされること、`BBS_SLIP`（owner のスレ立ての `vvv` は通る、owner の返信は `CreationOnly`、owner の `vvvv`・`vvvvvv` は `ForbiddenValue`、staff の返信の `vvvv` は通る、`CreationOnly` と `ForbiddenValue` が同じ語にあれば `CreationOnly`）。
+  - `ThreadSettingRegistrySuite`：各キーの値の境界（`BBS_PHOEBE` の -1・0・10・11・`03`・空、`BBS_LIVE` の `checked`・空・`1`・`on`、`BBS_FORCE_SAGE` の 0・9999999999・11 桁・空、`BBS_SLIP` の #74 の描画が扱う値は通り `vvvv`・`vvvvvv`・`VVV`・`metadent`・`vv` は `InvalidValue`、`BBS_ASN_NICKNAMES` の正しいプール・`,` だけ（`Right(None)`）・長すぎる項目（`Left`）・正規化した保存値）、比較用の現在値（保存済みの `BBS_LIVE=1`・`BBS_PHOEBE=03`・`BBS_FORCE_SAGE=12abc`・数でない値）、`effective` の大きいほう。
+  - `ThreadCommandPolicySuite`：権限の無い人は不正な語があっても `Ignored`、owner と staff の向き、owner の Lv の切り詰め、判定順（`TooMany` を先に、続けて本文の順。例：1 語目が `InvalidValue`・2 語目が `Malformed` なら `InvalidValue`、誤りの無い語の後の `Conflict`）、10 語と 11 語（`TooMany`）、同じ値の重複、`BBS_PHOEBE=3` と `BBS_PHOEBE=5` の衝突、切り詰めた後に同じ値になる指定（Lv2 の owner の `=3` と `=2`）、owner かつ staff、owner の `BBS_LIVE=` が飛ばされること、`BBS_SLIP`・`BBS_ASN_NICKNAMES`（owner のスレ立てで板が許す方式は通る、板が許さない方式は `ForbiddenValue`、owner の返信は `CreationOnly`、`vvvv`・`vvvvvv` は staff でも `InvalidValue`、staff の返信の変更は通る、staff の空は `Clear`、owner の空は `ForbiddenValue`、`CreationOnly` と `ForbiddenValue` が同じ語にあれば `CreationOnly`）。
   - `ThreadSettingChangeSuite`：`Raise` / `Lower` / `Assign` の境界（同じ値は変更なし）、スレ設定に値が無いときの板の値、`applyAll` がほかの項目を保つこと、何も変わらなければ `None`。
   - 今の `PhoebeCommandSuite` の `!SETTING:BBS_PHOEBE:n` の各ケースを上の Suite に移し、結果が変わらないことを確かめる。`!バルサン` のケースは「コマンドとして読まない」に書き換える。
 - 単体テスト（`bbs`）
-  - `PostingServiceSuite`：認証無効では読まない、スレ立てと返信、`BBS_DISABLE_NUSI`、スレ主の無いスレ、ログイン中のキャップのスレ立て（スレ主は保存しないが、そのスレ立てのコマンドは当てる。今と同じ）、拒否で `addRes` を呼ばない、拒否の code、1.2 の互換の変わる各例（`!バルサン` が本文のまま投稿され、スレ設定が変わらないことを含む。今の `!バルサン` のテストはこの形に書き換える）、`BBS_PHOEBE` の実効値（板 5・スレ 3 で Lv4 は拒否）、`BBS_SLIP` がスレ立て時に書き写されないこと。
+  - `PostingServiceSuite`：認証無効では読まない、スレ立てと返信、`BBS_DISABLE_NUSI`、スレ主の無いスレ、ログイン中のキャップのスレ立て（スレ主は保存しないが、そのスレ立てのコマンドは当てる。今と同じ）、拒否で `addRes` を呼ばない、拒否の code、1.2 の互換の変わる各例（`!バルサン` が本文のまま投稿され、スレ設定が変わらないことを含む。今の `!バルサン` のテストはこの形に書き換える）、`BBS_PHOEBE` の実効値（板 5・スレ 3 で Lv4 は拒否）。
   - `PostingCodecSuite`：`settingChanges` と `SageInput` の往復、結果の `sage`、不正な項目で失敗（配列でない、11 件、キーの重複、キーと `rule` の組み合わせ、`board` が数値）。
   - `ThreadSuite`（`DurableTestKit`）：sage をロックの中の最新の設定で判定する（先の投稿が `BBS_FORCE_SAGE` を変えた後の返信、その投稿自身の変更は効かない）、`Assign` がキーの無いスレに上書きを作る・保存値と同じなら何もしない・空の値を保存する、板 5・スレ 2 でのスレ立て人の `BBS_PHOEBE=3` が何も保存しない、変更とレスが同じ `put` で保存される、吸い込みと拒否で変わらない、ロックの中の判定し直し（先に staff が上げた後のスレ立て人の変更）、スレ立て時に初期設定の上に当てる。
   - `PostRateSettingsSuite`：スレ設定だけの `BBS_LIVE` では免除しない、板の `BBS_LIVE` では免除する。
@@ -715,7 +721,7 @@ _ = if kind != ThreadWriteKind.Raw then
 - D8 1 投稿で読むコマンドの数
   - 採用：10 語まで（`MaxDirectives`）。超えたら投稿ごと拒否する（`TooMany`）。
   - 代替：超えた語を本文として扱う。11 語目の指定が黙って捨てられ、一部だけが効くので採らない。
-  - 理由：キーは 4 つで、10 語で足りる。判定の手間を一定に抑える。
+  - 理由：キーは 5 つで、10 語で足りる。判定の手間を一定に抑える。
 - D9 「Lv3以上限定」ボタンの文字列
   - 採用：`!SETTING:BBS_PHOEBE=3`（D11 で別名を廃止したため）。
   - 懸念と対処：staff には `Assign` なので、staff がスレ立てでボタンを押すと、スレ設定に 3 が保存される（スレ立てのときはスレ設定に `BBS_PHOEBE` が無く、書き写しもしないので、比べる値が無い）。Q13 (a)（板とスレの大きいほうが効く）なら、板 5 でも効く値は 5 のままで、板の要求を下回らない。**この判断は Q13 (a) が前提**で、(b)（スレが優先）を選ぶ場合は、staff のボタンで板の要求が 3 に下がるので、ボタンの文字列か staff の向きを決め直す（Q13 に書いた）。
@@ -763,6 +769,7 @@ _ = if kind != ThreadWriteKind.Raw then
   - 質問：スレ立て人は「短くするだけ」（板・スレの今の値以下）でよいか。値の範囲は 0〜9999999999（`SageRule` の既定値まで）でよいか。
   - 推奨：はい。延ばせると板の強制 sage を外せるため。
   - **暫定方針（2026-12-16、利用者）**：スレ立て人は短くするだけ、範囲は 0〜9999999999。板の強制条件を外せないことをテストで確かめる（7.1）。
+  - 確認（解釈）：本書では「スレ立て人の操作で板の強制 sage より延ばせない」ことを確かめる。スレ立ての後に板の値を短くしたとき、書き写されたスレの値が効き続ける（板の新しい値が効かない）のは今と同じで、Q8 の暫定方針（書き写しを保つ）の結果として受け入れる。これも「板の強制条件の回避」に当たり、効く値を板とスレの短いほうにする（`BBS_PHOEBE` の Q13 と同じ考え方。既存スレの振る舞いが変わる）べきなら、指示してほしい。
 - Q8 スレ立て時の書き写しとの関係
   - 質問：`BBS_LIVE`・`BBS_FORCE_SAGE` は今と同じくスレ立て時にスレ設定へ写るので、「写った値」と「スレ立て人が書いた値」を区別できない。本書では区別せず、写った値もスレ設定の値として扱う（板の値を後から変えても、既存スレのこの 2 キーは変わらない。今と同じ）。これでよいか。
   - 選択肢：(a) 今のまま、(b) この 2 キーの書き写しをやめる（板の変更が既存スレに効くようになるが、既存の振る舞いの変更）。
@@ -773,7 +780,7 @@ _ = if kind != ThreadWriteKind.Raw then
   - 推奨：はい、返信フォームには出さない。island はスレ立て人かどうかを知らず、出すと使えない人にもボタンが見えるため。
   - **暫定方針（2026-12-16、利用者）**：ボタンはスレ立てフォームだけ。
 - Q10 統合テストの基盤
-  - 質問：#16 の完了条件は「workerd + Vitest」だが、#25 はまだ設計段階。
+  - 質問（2026-12-04 時点。暫定方針で置き換え済み）：#16 の完了条件は「workerd + Vitest」だが、#25 はまだ設計段階。
   - 選択肢：(a) 今の `node:test` + `unstable_dev()` で書き、#25 の移行に含める、(b) #25 の実装を待つ。
   - 推奨：(a)。#25 はアサーションを書き換えずに移す方針なので、後から移せる。
   - **暫定方針（2026-12-16、利用者）**：#25（PR #105）はマージ済み。統合テストは今の Vitest + workerd の基盤（`tests/integration/`）で書く。`node:test` で先に書いて移す手順は要らない。
@@ -802,7 +809,7 @@ _ = if kind != ThreadWriteKind.Raw then
   - 注意：(a) は、利用者の指示「BBS_SLIPも設定できるように」のうち、実際に書けるようになるのを #74 の実装まで遅らせる。設計は本書で決めるが、使えるようになる時期が遅れることを了承のうえで選んでほしい。すぐに書けるようにしたい場合は (b)。
   - **暫定方針（2026-12-16、利用者）**：`BBS_SLIP`・`BBS_ASN_NICKNAMES` は、#74 の描画が実際に扱う値だけをレジストリに載せ、効かない設定を作らない（(a) の考え方。3.5）。
 - Q16 スレ立て人が選べる `BBS_SLIP`
-  - 質問：スレ立て人は「スレ立てのときだけ」「`off`・`checked`・`vvv`・`vvvvv` だけ」でよいか。#74 の「許可する方式の集合」（板ごとの許可）が決まったら、それに合わせて直す前提。
+  - 質問（2026-12-07 時点。下の暫定方針で置き換え済み。`vvvv`・`vvvvvv` はだれも書けず、空の値は staff の `Clear`）：スレ立て人は「スレ立てのときだけ」「`off`・`checked`・`vvv`・`vvvvv` だけ」でよいか。#74 の「許可する方式の集合」（板ごとの許可）が決まったら、それに合わせて直す前提。
   - 選択肢：(a) 上のとおり、(b) `off` も外す（識別子を出さないスレをスレ立て人が作れないようにする）、(c) 板ごとの許可の設定（キー名は #74 で決める）を待つ。
   - 推奨：(a)。#74 は `off` を「規制・認証は外さず、表示だけを隠す」としているので、スレの文化として選べてよい。ネットワーク情報を出す 2 方式だけを、明示的な権限が要るものとして staff に限る。
   - あわせて確認したいこと（#74 と関わるので、本書では決めない）：
@@ -818,6 +825,7 @@ _ = if kind != ThreadWriteKind.Raw then
   - 質問：暫定方針 Q16 の「新しい `SLIP=1`」「板が許す範囲」「板の必須の識別子」は、#74（PR #121）の今の設計書にはまだ無い（#74 は新しい連合の識別子の方針に合わせて更新される）。本書では次の形で #74 に頼り、値や範囲を本書で作らない、でよいか。
     - 書ける値：#74 の `SlipMode` のうち、#74 の描画が扱うもの（`SlipMode.renderable` のような一覧。`SLIP=1` もそこに入るなら書ける）。それ以外はだれが書いても `InvalidValue`。
     - スレ立て人が選べる値：#74 が板設定から決める集合（`IdentifierPolicy.ownerSelectable(board)` のような関数。板の必須の識別子を弱める方式はここに入らない）。入らない値は `ForbiddenValue`。
+    - 保存する値：検証・正規化したプールを設定に書く文字列にする関数（`AsnNicknamePool.encoded` のようなもの）。#74 の設計書の `AsnNicknamePool` にはまだ無いので、#74 に足してもらう。
   - 推奨：はい。#74 の設計が決まった時点で、その関数の名前と型を本書に合わせて直す。
 - Q19 staff の「板の権限」と、スレ立て人を決めるアカウント
   - 質問：暫定方針 Q12・Q16 の「新しい PHOEBE の安定した内部アカウント」「板の権限に従う staff」は #112（人手対応）で設計中。本書では今の仕組み（スレ立て人は `ThreadOwner.ownedBy` の照合値、staff は全体の役割 admin・delete・regulate）のまま書き、#112 の設計が決まったら `isOwner` と staff の判定だけを差し替える、でよいか。本書から #112・#72 の人間の設計を変えることはしない。
@@ -830,8 +838,9 @@ _ = if kind != ThreadWriteKind.Raw then
   3. `PostRateSettings` の `live`（Q2）と、`BBS_PHOEBE` の効く値（Q13）。結論によって変える。
   3a. `BBS_SLIP`・`BBS_ASN_NICKNAMES`。暫定方針 Q15 のとおり、次のすべてを #74 の描画と同じ PR で足し、本 Issue の最初の PR には入れない（使われない型・項目を残さないため）。`ChangeRule.Clear`・`SettingWrite.Remove`・`ThreadSettingsCodec.removed`・`clearable`・`identifierOverlay` と、コマンドの判定を識別子の描画より前に移すこともこの PR に含める：
      - 型：`ThreadSettingKey.Slip`・`AsnNicknames`、`ThreadSettingValue.Slip`・`Nicknames`（`SlipMode`・`AsnNicknamePool` は #74 の型）、`CommandActor.creating`、`OwnerPermission.creationOnly`・`allowed`（最初の PR では `OwnerPermission` を `rule` だけにするか、`Definition.owner` を `ChangeRule` にする）、`CommandRejection.CreationOnly`・`ForbiddenValue`
-     - 処理：レジストリの `BBS_SLIP` の 1 項目、`PostRateSettings.NotCopiedToThread` への追加、`PostingText` の 2 つの文言
-     - テスト：`ThreadCommandPolicySuite` の `BBS_SLIP` の各ケース、`ThreadSettingRegistrySuite` の `BBS_SLIP` の値の境界、`PostingServiceSuite` の「書き写さない」
+     - 処理：レジストリの `BBS_SLIP`・`BBS_ASN_NICKNAMES` の 2 項目、`PostingText` の 2 つの文言、`decodeSettings` の `clear` と `value` が undefined の扱い（`NotCopiedToThread` への追加は #74 の段階 1 が持つ）
+     - `ThreadSettingChange.value` を `Option` にすること。最初の PR では `value: ThreadSettingValue`・`next: Option[ThreadSettingValue]` のままにし、`SettingWrite` を作らない
+     - テスト：`ThreadCommandPolicySuite`・`ThreadSettingRegistrySuite` の `BBS_SLIP`・`BBS_ASN_NICKNAMES` の各ケース、`ThreadSuite`・`PostingCodecSuite` の `Clear`、`identifierOverlay`、統合テストの >>1
      - 最初の PR の数え方：キーは 3 つ、拒否の文言は 5 つ（本書の「5 つのキー」「7 つの文言」は 2 キーを入れた後の数）
   4. `ThreadSettingRegistry.helpers`、`ThreadCommand.all` の削除、`PostingFormComponent` の既定値、SSR のテスト。
   5. 統合テスト。
@@ -906,3 +915,13 @@ _ = if kind != ThreadWriteKind.Raw then
   - スレ立て人の権限と staff の板の権限は #112 の設計を待ち、今の仕組みのまま書いた（Q12・Q19）。#112・#72 の人間の設計は変えていない。
   - 統合テストは #25 でマージされた Vitest + workerd の基盤で書く（Q10）。develop を作業ブランチにマージし、#29（`!newthread`）との関係を 1.2 と 7.1 に書いた。
   - `BBS_FORCE_SAGE` で板の強制条件を外せないことのテストを足した（Q7）。
+- 2026-12-16 AI レビュー（サブエージェント。暫定方針の反映に対して）
+  1. 高：`identifierOverlay` を混ぜた `settings` に重ねていたが、#74 の `makeShikibetsu` はスレだけの `context.threadSettings`（スレ立てでは空）を読むので効かない → `threadSettings` に重ね、戻す処理を外した。`Clear` は重ねないと書き、重ねた識別子がスレ主の照合値・連投規制へ渡るのは意図どおりと 3.4 に書いた。
+  2. 高：7.1 のテストが古い Q16 のまま → `vvvv`・`vvvvvv` はだれにも `InvalidValue`、`ForbiddenValue` は板が許さない方式と owner の空、に直した。
+  3. 中：5 章・`ForbiddenValue` の説明・2.4 の不変条件に古い Q16 の記述 → 直した。
+  4. 中：空の値が `InvalidValue` に先に当たり、`Clear` を表せない → 判定順に「`clearable` で空」を `InvalidValue` の前に足した。`AsnNicknamePool.parse` の結果の読み方を `parseValue` に書いた。
+  5. 中：`decodeSettings` が `clear` と value の無い項目を拒否してしまう → `clear` の条件を分けて書いた。
+  6. 中：1.1 の対象外に `BBS_ASN_NICKNAMES` が残っていた → 直した。
+  7. 中：7.4 の 3a の漏れ → `BBS_ASN_NICKNAMES` の項目、`value: Option`（最初の PR では使わない）、`decodeSettings` の `clear`、`Clear` のテストを足した。`NotCopiedToThread` への追加は #74 の段階 1 が持つので本書から外した。
+  8. 低：D8 のキーの数、1.1 の「スレ立てのときだけ」に `BBS_ASN_NICKNAMES`、`pool.encoded` が #74 に無いこと（Q18 に足した）、古い Q10・Q16 の質問に「置き換え済み」と書いた。
+  9. 低：Q7 の「板の強制条件」の解釈（スレ立て後に板を短くした場合）を Q7 に確認として書いた。
