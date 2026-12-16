@@ -85,7 +85,7 @@
     - `scripts/ci-dev-smoke.mjs`：`/3chiko.html` が 200 であることを確認している → `/` が 200 で SSR の HTML（例：`<title>[3ch] ３ちゃんねる掲示板へようこそ</title>`）を返すことの確認に置き換える。
     - `bbs/src/test/.../durable/DurableTestKit.scala`（`publicDir()`）：リポジトリルートを `public/3chiko.html` の有無で探している → `public/` に残る別のファイル（実装時に選ぶ。例：`package.json` と `public/` ディレクトリの組）で探すよう変更する。`ASSETS` のテストダブルも合わせて見直す。
     - `tests/generated-app.test.js`：`app/routes/index.ts` を手書きのルートとして扱っている → 生成ルートとして扱うよう更新する（7.3 Q7）。
-    - `tests/monazilla-routing.integration.test.js`：フォールバックの判定に `<!-- 3chiko.html -->` を使っている → 新しいハンドラの応答（または 404）で判定するよう更新する。
+    - `tests/integration/monazilla-routing.test.js`（#25 で Vitest に移行済み）：フォールバックの判定に `<!-- 3chiko.html -->` を使っている → 新しいハンドラの応答（または 404）で判定するよう更新する。
   - 専ブラ向けの応答は変えない（`DatHandler` は内部の読み出し経路のみ変更）。
   - `/` の応答が静的ファイルから SSR になるため、Workers の CPU 時間がわずかに増える（6 章）。
 
@@ -531,7 +531,7 @@ def archiveThreads(board: BoardId, band: String)(using store: ArchiveIndexStore,
 - 範囲の解析（`ReadRange.parse`）。2ch 系 read.cgi の慣例のうち次の形だけ受け付ける（7.3 Q2）。
   - `{n}` → `Single(n)`、`{a}-{b}` → `Between(a, Some(b))`、`{a}-` → `Between(a, None)`、`-{b}` → `Between(1, Some(b))`、`l{n}` → `Latest(n)`。
   - 数値は 1〜5 桁かつ 1〜99999 の十進（桁数を先に確かめ、`toIntOption` で変換する）。`a > b` は None。それ以外の形（`n` 接尾辞、カンマ区切り等）は None（404）。
-- 範囲の適用（`ReadRange.select`）：2ch 系 read.cgi の慣例に合わせ、`Latest(n)` と `Between` は第 1 レスを常に含める（重複なし、番号順）。`Single(n)` は n のみ。`All` は全件。結果が空でも 200 とし、「該当するレスはありません」を表示する（4.4）。
+- 範囲の適用（`ReadRange.select`）：2ch 系 read.cgi の慣例に合わせ、`All` 以外のすべての形（`Single(n)`・`Between`・`Latest(n)`）で第 1 レスを常に含める（重複なし、番号順）。`All` は全件（7.3 Q2 の暫定回答「>>1 を残す」）。結果が空でも 200 とし、「該当するレスはありません」を表示する（4.4）。
 - 帯一覧（`ArchiveListing.bands`）：先頭行を除き、`ArchiveHandler.years` と同じ条件（第 1 フィールドが数字 4 桁、第 2 フィールドが数字 10 桁）の行のみ。並び順はファイルの順。
 - 帯ごとの一覧（`ArchiveListing.threads`）：`ArchiveHandler.year` と同じ条件（6 フィールド以上、key が 10 桁、`removed` に含まれない）。
 
@@ -546,7 +546,7 @@ def archiveThreads(board: BoardId, band: String)(using store: ArchiveIndexStore,
   - 帯ごとのスレッド一覧：`docs/ui/issue-17-kako-band.html`、`docs/ui/issue-17-kako-band-pc.png`
   - トップページ：`docs/ui/issue-17-top.html`、`docs/ui/issue-17-top-pc.png`
   - 共通の CSS：`docs/ui/issue-17-mock.css`（モック専用。実装は Tailwind で同じ見た目を作る）
-  - read.cgi の構成は `docs/ui/read.cgi_UI仮_ヘッダなど2026-10-26 170814.png`（従来の read.cgi 型）と #17 コメントの配色に合わせた。その画像にある「★スマホ版★」「人気レス一覧」「画像一覧」、レスごとの (0) 表示、右端の ▼ ボタン、1000 レス到達の帯は、現在の機能に無いか未決（Q4）のため出していない。ヘッダーは現行の `SiteHeaderJs` の見た目のまま（Q9）。
+  - read.cgi の構成は `docs/ui/read.cgi_UI仮_ヘッダなど2026-10-26 170814.png`（従来の read.cgi 型）と #17 コメントの配色に合わせた。その画像にある「★スマホ版★」「人気レス一覧」「画像一覧」、レスごとの (0) 表示、右端の ▼ ボタン、1000 レス到達の帯は、現在の機能に無いか未決（Q4）のため出していない。ヘッダーはモック作成時点の `SiteHeaderJs` の見た目のまま。Q9 の暫定回答により、実装ではヘッダーの下線を `#646464` の 0.5px に変更する（全画面共通）。
 - 共通
   - 板 top と同じ `HeaderComponent`（`SiteHeaderJs` 島。ログイン表示）と `FooterComponent` を使う。右サイドバー（`RightSidebarComponent`）は使わない（7.3 Q5）。
   - Tailwind のクラスで書き、角丸は使わない（AGENTS.md）。全体の背景は `#fafafa`、スレッド本文の領域は `#EFEFEF`（#17 コメント）。
@@ -796,7 +796,7 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
   - ハンドラ（`DurableTestKit`・`HandlerTestKit` を使う Scala テスト）：read.cgi の 200・タイトル・レス・アンカーのリンク先、全板共通スレを他板 URL で表示、過去ログ 2 画面、トップページ。
   - SSR・hydration：`IslandTestExports` に read.cgi の描画を追加し、`tests/board-top-hydration.test.js` と同じ方法で `PostingFormJs`・`ThreadSeenJs` が hydration エラー無しで動くことを確認する。
   - 既読レス数（jsdom）：read.cgi の表示で `3ch:threadSeen:{板}/{key}` が表示した最大番号になる。保存済みの値が大きければ変えない（`/1-10/` を見ても減らない）。全板共通スレは板が `924`。数値でない保存値・localStorage が使えない環境でも例外にならない。板 top の `ThreadListIsland` が同じキーを読み、既存の板 top のテストが変わらず成功する。
-  - ルート解決：workerd の統合テスト（`tests/monazilla-routing.integration.test.js` と同じ形）で、`/`、`/test/read.cgi/{bbs}/{key}/`、`.../l50/`、`/{bbs}/kako/`、`/{bbs}/kako/{band}/` が新しいハンドラに届き、`/{bbs}/kako/subject.txt`・`/{bbs}/kako/{band}/subject.txt`・`/{bbs}/dat/{key}.dat`・`/test/bbs.cgi`・板 top が従来どおりであること。末尾スラッシュ無しがリダイレクトされること。
+  - ルート解決：Vitest の workerd 統合テスト（`tests/integration/monazilla-routing.test.js` と同じ形）で、`/`、`/test/read.cgi/{bbs}/{key}/`、`.../l50/`、`/{bbs}/kako/`、`/{bbs}/kako/{band}/` が新しいハンドラに届き、`/{bbs}/kako/subject.txt`・`/{bbs}/kako/{band}/subject.txt`・`/{bbs}/dat/{key}.dat`・`/test/bbs.cgi`・板 top が従来どおりであること。末尾スラッシュ無しがリダイレクトされること。
 - 異常系
   - 不正な板名・key（9 桁、11 桁、英字、新ドメインでの `0000000000`）・band（3 桁）・範囲（`0`、`5-3`、`abc`、`l0`、`999999`、`99999999999`）→ 404。本文の `>>99999999999` は例外にならずテキストになる。
   - dat が空・Thread DO が非表示 → 404。旧ドメインの `DomainMigration.key` → 移行案内、旧ドメインの通常スレ → 第 1 レス末尾に案内（`annotateDat`）。新ドメインでは案内が出ない。
@@ -808,7 +808,7 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
 - 状態遷移：該当なし。
 - データ整合性：read.cgi の内容が同じ `getPublicData` の dat と一致する。
 - 並行実行：該当なし（読み取りのみ）。
-- 既存機能への影響：`scripts/ci-dev-smoke.mjs`・`DurableTestKit`・`tests/generated-app.test.js`・`tests/monazilla-routing.integration.test.js` の更新（1.2）、`sbt test` 全体、`npm test`（pretest・生成物チェック含む）、`PublicRoutesSuite` の書き換え、`DatHandler` の既存テストが変わらず成功、`app/` の再生成差分の確認（手書きファイルの保全）。
+- 既存機能への影響：`scripts/ci-dev-smoke.mjs`・`DurableTestKit`・`tests/generated-app.test.js`・`tests/integration/monazilla-routing.test.js` の更新（1.2）、`sbt test` 全体、`npm test`（pretest・生成物チェック含む）、`PublicRoutesSuite` の書き換え、`DatHandler` の既存テストが変わらず成功、`app/` の再生成差分の確認（手書きファイルの保全）。
 
 7.2 設計上の判断
 
@@ -846,12 +846,15 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
 - Q1. 「全廃」の範囲：`PublicRoutes` の TODO にある「3chiko.html は `webclient=3chiko` の場合のみ残す」案は採らず、3chiko.html を完全に削除してよいか。
   - 選択肢：A. 完全に削除する。B. `?webclient=3chiko` のときだけ旧画面を返す。
   - 推奨：A。Issue の題名が「3chiko.html全廃」であり、`webclient` の分岐は現在どこにも実装されていない。B は旧クライアントの保守（inline script・同期 XHR）を残すことになる。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：最終的に 3chiko.html を全廃する。`webclient=3chiko` の恒久的な fallback は不要。ただし新しいページの動作確認と切り替えが終わるまで 3chiko.html は消さない（7.4 の 5 の前提条件に反映）。
 - Q2. read.cgi の範囲指定の受け付け：
   - 選択肢：A. 範囲指定を受け付けない（旧画面と同じ。全件のみ）。B. 3.5 の 5 形式（`{n}`、`{a}-{b}`、`{a}-`、`-{b}`、`l{n}`）を受け付ける。C. B に加えて `n` 接尾辞（第 1 レスを除く）なども受け付ける。
   - 推奨：B。`bbs-client` の `AccountPostView` が既に `/{n}` 形式のリンクを生成しており現在 404 になっていること、モックの「最新50」を JS 無しで実現できること、大きなスレッドの負荷を下げられること。C は使われている根拠が無い。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：`{n}`・`{a}-{b}`・`{a}-`・`-{b}`・`l{n}` を受け付け、>>1 を残す（B）。→ 「>>1 を残す」を `{n}` を含むすべての範囲指定に適用する（3.5 を変更。2ch の read.cgi で `/{n}` も第 1 レスを表示するのと同じ）。
 - Q3. 既定の表示件数：
   - 選択肢：A. 全件（旧画面と同じ）。B. 第 1 レス＋最新 50 件などに制限する（モックは最新 30 件＋追加読み込み）。
   - 推奨：A。追加読み込みは JS の島が必要で本 Issue の範囲外。範囲リンクで軽い表示に切り替えられる。B は #12（スレッドフィード流用）の検討と合わせて決めるのがよい。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：暫定の既定は全レス表示（A）。長大スレ対策・仮想化は別設計とする。
 - Q15. #17 コメント（2026-12-03）への対応：
   - 「read.cgi は人力で書きたいが、一旦仮実装でも良いか」→ 本設計の read.cgi は**仮実装**とする。人が書き直しやすいよう、表示（`views/ThreadPageView`）は 1 ファイルにまとめ、解析（`DatThread`・`PostBody`・`ReadRange`）・取得（`ReadingService`）・ルートとは分ける。書き直すときは表示だけ差し替えればよく、3chiko.html の削除（7.4 の 5）は read.cgi の UI の完成を待たずに進められる（ただし UI の方向性の決定（Q16・Q17）の後に行う）。
   - 「UI は ver 06 系で」「delightly v1 時代の便利機能も付けたい」→ 添付の `v6.html`・`thread.js` は、夜間タスクの実行環境から取得できなかった（GitHub の添付ファイル URL への接続が拒否された）。このため、本設計の UI（4.1）は暫定として `3ch-board-thread-v2.html` を参照したままにしている。
@@ -860,32 +863,44 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
     - (b) delightly v1 の便利機能は、仮実装の read.cgi に含めるか、別 Issue（read.cgi の本実装）に分けるか。
   - 利用者の回答（PR #100、2026-12-03）：「画面 UI について、新 UI のモック HTML とそのスクリーンショットを docs/ui に置く」、続けて「create the mock HTML and screenshots」。→ AI がモックとスクリーンショットを作成し、4.1 に追加した（`docs/ui/issue-17-*`）。添付の `v6.html`・`thread.js` は引き続き取得できていないため、それらとの違いがあれば指摘してほしい。
   - 推奨：(a) コミットしてもらう。(b) 仮実装には含めず、本実装の Issue に分ける。便利機能の多くはクライアント側の処理（新しい島）が必要と考えられ、人が書き直す予定の UI に先に機能を足すと手戻りになるため。仮実装は SSR だけで閲覧・書き込みできる範囲に留める。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：read.cgi の UI は人が再設計する前提。delightly v1 の便利機能は別 Issue とする。添付は未確認のため、モックを最終仕様としない。
 - Q4. モックのクライアント側機能（スレ内検索、表示設定、返信・番号コピー、さらに古いレス、おすすめサイドバー、1000 レス到達の注意）：
   - 推奨：本 Issue では実装しない（新しい島とバンドル増を伴うため）。必要なら別 Issue に分ける。1000 レス到達の注意は書き込み可否の方針（自動 dat 落ち無し）と関わるため、文言を決めてから追加する。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：検索・返信 UI・画像／人気レス・追加読み込み等の追加機能は後続とする。既存の未読管理（`ThreadSeenStore` と最高閲覧レス番号）と基本の投稿機能は、本 Issue の互換要件として維持する（1.1・4.3 のとおり）。
 - Q5. 右サイドバー：
   - 推奨：read.cgi・過去ログ・トップページでは使わない。PR #93 でプレースホルダー（「新着レス一覧」）は無くなったが、現在の右サイドバーは板 top 用の内容（head.txt の板概要・ローカルルールと板設定）で、read.cgi で使うには head.txt の読み出しが増える。旧 read.cgi にも無い。必要なら UI の再検討（Q17）の中で決めてほしい。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：右サイドバーは使わない。
 - Q6. トップページの内容：
   - 選択肢：A. 旧画面の文面・リンクをそのまま移す（リンク先 `https://www.3ch.io/html/...` 等も変えない）。B. 新しいポータル（板一覧・新着スレ等）にする。
   - 推奨：A。Issue にトップページの新しい内容の指定が無い。リンク先の一部（`/html/` 配下）がこの Worker で配信されていない可能性があるが、変更は別途判断とし、実装時に存在を確認して PR に記録する。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：トップページは現行の内容を移植する（A）。
 - Q7. `/` のルーティング：手書きの `app/routes/index.ts`（`app.all('/')`）を削除し、`@route("index")` の生成ルートに置き換えてよいか。
   - 推奨：置き換える。生成ルートは GET のみになるが、`/` への GET 以外は現在も 3chiko.html を返しているだけで、置き換え後は `app.all("*")` → `PublicRoutes` の 404 になる。手書きファイルの削除は生成マーカーを確認して行う（AGENTS.md）。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：現行 hx4s の handler-owned route・`views/` の構成と生成される index ルートを使い、最新の develop に追従する。
 - Q8. キャッシュ（Q16 (a) で Cookie による UI 切り替えを選んだ場合は、認証の有無にかかわらず `Vary: Cookie` を付けるよう変わる）：
   - 推奨：板 top と同じ（認証有効時のみ `private, no-cache` と `Vary: Cookie`、それ以外はヘッダー無し）。エッジキャッシュ（`s-maxage`）は、ログイン表示と書き込み直後の反映に影響するため本 Issue では入れない。性能改善は #14・#59 で扱う。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：板 top と同様のキャッシュ方針とし、初期はエッジキャッシュを入れない。
 - Q9. 配色：#17 コメントの「ヘッダーの赤系の下線を `#646464` の 0.5px にする」は全画面共通の `HeaderComponent` の変更になる。また「（スレの背景を）角丸くして囲う？」は AGENTS.md の角丸を使わない方針と異なる。
   - 推奨：本 Issue では背景色（全体 `#fafafa`、スレッド本文 `#EFEFEF`）のみ反映し、角丸は使わない。ヘッダーの下線は全画面に影響するため、承認があれば本 Issue で変更する（承認が無ければ変更しない）。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：全体 `#fafafa`、スレ領域 `#EFEFEF`、暫定で角丸なし、ヘッダーの下線は `#646464` の 0.5px（#17 の既存の指示）。→ ヘッダーの下線の変更（`SiteHeaderJs`。全画面に影響）を本 Issue の範囲に含める（4.1 に反映）。
 - Q10. read.cgi の UI の参照先：#17 コメントは「全体的に操作性を delightly v2 のスマホ版（や専ブラ）に寄せる？」「UI は（hayabusa4.3chan.jp の）read.cgi に合わせる」、#12 コメントは「スレッドフィード UI は `3ch-board-thread-v2.html` のとおり」、#31 は「スレッドフィード流用」としている。
   - 推奨：レスの行の構成（番号・名前・日付の 1 行目、本文）は従来の read.cgi に合わせ、余白・文字サイズ・範囲リンクの配置はモックに合わせる（4.1 の図）。細部は実装後のスクリーンショットで確認する。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：v6 PC 版のクラシック read.cgi を暫定の参考とする。既存のモック（`docs/ui/issue-17-*`）は旧案として残す。
 - Q2 補足（範囲の意味）：`{a}-{b}`・`{a}-`・`-{b}`・`l{n}` では第 1 レスを常に含め（2ch の慣例。除外する `n` 接尾辞は受け付けない）、`{n}` は第 n レスのみとする案を推奨する。
 - Q11. `wrangler.jsonc` の `assets`（`binding: "ASSETS"`、`html_handling: "none"`）：
   - 推奨：静的ファイル（`/static/*`）の配信に必要なため `assets` は残し、3chiko.html に関するコメントのみ更新する。`ASSETS` binding・`Fetcher` 型・`html_handling` の整理は、他に使っていないことを確認したうえで別 Issue とする（設定変更を本 Issue に混ぜない）。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：`assets` binding は変更不要。コメントのみ更新する。
 
 - Q12. SSR 化で Thread DO への到達経路が増える（2.4）：存在しない板・番号の組への GET でも Thread DO が作られ、旧データ範囲では空の dat が保存され得る。
   - 選択肢：A. 現状の dat 配信と同じ性質として受け入れる。B. read.cgi では先に板の存在（SETTING.TXT や BBSMENU）を確認してから DO を読む。C. Thread DO の遅延取り込みで、R2 に無い場合は保存しないよう変える。
   - 推奨：A（本 Issue では保存形式・DO の挙動を変えない）。B は R2 の読み取りが増え、板の存在の定義も決まっていない。C は DO の挙動変更のため別 Issue とする。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：クローラーの負荷は無条件には許容しない。DO へのアクセス数・負荷の計測と、robots・キャッシュの方針をリリース前に確認する。新しい DB 設計（#72）との整合は人間がレビューする。→ 7.4 にリリース前の確認項目として追加した。
 - Q13. 過去ログ倉庫の旧画面との差：「格納数」列（旧画面では常に「-」）を出さない。旧画面の「旧倉庫。No2（index3.html）」「999999999 以前（index9.html）」のリンクは、現在どちらも 3chiko.html の 404 表示になるため出さない。「※新しいデータ形式(teriのタイプ)のスレッド」の注記は残す。
   - 推奨：上記のとおり。旧リンクの復活が必要なら別途指定してほしい。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：「格納数」列と、リンク切れの index3／index9 へのリンクは廃止してよい。既存の有効な URL は維持する。
 - Q14. 板名の検証：新しいハンドラは板 top と同じ `BoardId.create`（英数字 1〜16 文字）を使うため、現在の read.cgi・過去ログの正規表現（`[a-zA-Z0-9\-_]+`）より厳しい。`-`・`_` を含む、または 17 文字以上の板名があると、dat は読めるのに read.cgi・過去ログが 404 になる。
   - 推奨：板 top と揃えて `BoardId.create` を使う（そのような板があれば板 top も既に 404 のため）。実装時に確認できる範囲で確認し、PR に記録する。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：`BoardId.create` を使う。ただし既存の板 ID を棚卸しし、既存の有効な URL を壊さない。→ 7.4 に、切り替え前の板 ID の棚卸しを追加した。`BoardId.create` に合わない板が見つかった場合は、その扱いを確認事項として挙げてから進める。
 - Q16. read.cgi の UI 切り替え（#17 コメント 2026-12-03 07:56「v6 スマホ版・delightly v2 系 UI と v6 PC 版のクラシックで切り替えられるようにする。スマホ PC 関係なく。どちらを標準とするかは未定」）：
   - 質問 (0) 「v6 スマホ版・delightly v2 系 UI」は 1 つの UI か（v6 スマホ版を delightly v2 系に寄せたもの）、別々の 2 つか。本設計は 1 つ（クラシックと合わせて 2 種類）と仮定している。
   - 質問 (a) 誰が・どう切り替えるか（手段と保存先）：
@@ -896,9 +911,11 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
     - 推奨：決まるまではクラシックを標準として設計する（利用者の意向に合わせる）。
   - 質問 (c) 本 Issue の範囲：切り替えと v6 スマホ版・delightly v2 系 UI を本 Issue（3chiko.html の全廃）に含めるか、別 Issue に分けるか。
     - 推奨：別 Issue に分ける。本 Issue はクラシック UI 1 種類の仮実装で 3chiko.html を置き換え、切り替えと 2 つ目の UI は、UI の再検討（Q17）と delightly v1 の便利機能（Q15 (b)）と合わせて read.cgi 本実装の Issue で扱う。解析（`DatThread`・`PostBody`・`ReadRange`）と取得（`ReadingService`）は UI に依存しないので、そのまま両方の UI で使える。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：UI はクラシックと v6 スマホ版／delightly v2 系の 2 種類。端末の種類に関係なく利用者が選ぶ。暫定の標準はクラシック。選択は Cookie に保存して SSR で描き分け、`Vary: Cookie` 等でキャッシュとの整合性を確保する。切り替えの UI は別 Issue。→ 本 Issue ではクラシック 1 種類を実装する。2 つ目の UI・Cookie による選択・切り替え UI は別 Issue で扱い、本 Issue では UI 種別の型や Cookie の読み取りを先に作らない（AGENTS.md の未使用コードの禁止）。解析・取得・`ThreadSeenJs`・`PostingFormJs` は UI に依存しない形のままにして、2 つ目の UI でもそのまま使えるようにする。
 - Q17. UI の再検討中（#17 コメント 2026-12-03 07:53「一旦止める」）の進め方：
   - 選択肢：A. UI が決まるまで本 Issue 全体を止める。B. UI に依存しない部分（7.4 の 1：common の解析と単体テスト、7.4 の 2 のうちポート・リポジトリ・サービス）だけ先に承認・実装し、画面（views）・ルート・3chiko.html の削除は UI の決定後にする。C. 4 章の暫定 UI のまま全体を承認する。
   - 推奨：B。UI の決定を待つあいだも手戻りの無い部分を進められる。どちらに決まっても使う処理で、見た目を含まない。ただし「一旦止める」が Issue 全体の停止の意味であれば A とし、回答があるまで何も実装しない。
+  - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：UI に依存しない解析・ポート・リポジトリ・サービスは、先行できる単位として設計上分割する（B の分割）。ただし現在の保留は解除されておらず、実装は人間の明示的な承認の後。#72・#112 のデータ・認証の変更にも追従する。→ 7.4 に反映した。
 
 7.4 特記事項
 
@@ -907,10 +924,15 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
   2. read.cgi（ポート・リポジトリ・サービス・ハンドラ（`@route` を含む）・`views/ThreadPageView`、`DatHandler` の読み出し共通化、既読レス数の島と `ThreadSeenStore` の抽出、hydration テスト）
   3. 過去ログ倉庫の 2 画面
   4. トップページ（`/` の生成ルート化）
-  5. 3chiko.html・`LegacyFrontend`・`PublicRoutes` の分岐の削除、`PublicRoutesSuite`・`scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/monazilla-routing.integration.test.js` の更新、ドキュメント更新（AGENTS.md のレイアウト表と §3 の記述、`docs/handler-rendering.md`、`docs/global-thread.md`、`docs/現行システム仕様書.md` の注記、`wrangler.jsonc` のコメント）
+  5. （前提：1〜4 の新しいページの動作確認と切り替えが終わっていること。7.3 Q1）3chiko.html・`LegacyFrontend`・`PublicRoutes` の分岐の削除、`PublicRoutesSuite`・`scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/integration/monazilla-routing.test.js` の更新、ドキュメント更新（AGENTS.md のレイアウト表と §3 の記述、`docs/handler-rendering.md`、`docs/global-thread.md`、`docs/現行システム仕様書.md` の注記、`wrangler.jsonc` のコメント）
+- 切り替え（新しいページの公開）前に確認すること（7.3 Q12・Q14 の暫定回答）：
+  - 既存の板 ID の棚卸し：BBSMENU の生成元の板一覧と R2 上の板を確認し、`BoardId.create`（英数字 1〜16 文字）に合わない板が無いこと。あれば、その板の read.cgi・過去ログの URL を壊さない扱いを確認事項として挙げる。
+  - クローラーの負荷：wrangler dev またはステージングで read.cgi の 1 表示あたりの DO 呼び出し数（`getPublicData`・`getSettings`）を計測し、PR に記録する。robots.txt とキャッシュの方針は、計測結果を添えて利用者が判断する（本 Issue では robots.txt・キャッシュの設定を独自に追加しない）。
+  - 新しい DB 設計（#72）との整合は人間のレビューに委ねる。
+- 依存：PR #112（PHOEBE 周り。未マージ）は `PostingFormIsland`・`SiteHeaderIsland`・`HeaderComponent`・PHOEBE の扱いを変更する。マージ後に、書き込み欄の props・必要 Lv（`requiredPhoebe`）・ヘッダーの変更（Q9）を再確認して設計を更新する。
 - 専ブラの実機確認は不要（Monazilla 向け応答を変更しないため）。Web 画面は wrangler dev で PC・スマートフォン幅のスクリーンショットを PR に添付する。
-- read.cgi は仮実装（7.3 Q15）。UI の最終形は人が書く。画面の見た目はオーナーが再検討中（7.3 Q16・Q17）。`design-approved` と 7.3 Q17 の回答があるまで何も実装しない。Q17 で B が選ばれた場合は、上の 1 と 2 のうち UI に依存しない部分（common の解析、ポート・リポジトリ・サービス）を先に実装する。
-- develop の PR #101（handler-owned routes・`views/` の分離）と PR #93（未使用コードの削除）を作業ブランチに取り込み済み（2026-12-03）。
+- read.cgi は仮実装（7.3 Q15）。UI の最終形は人が書く。画面の見た目はオーナーが再検討中（7.3 Q16・Q17）。Q17 の暫定回答により、上の 1 と 2 のうち UI に依存しない部分（common の解析、ポート・リポジトリ・サービス）は先行できる単位として分けてあるが、実装は `design-approved` と人間の明示的な承認の後に行う。UI の実装と 3chiko.html の削除は先行しない。
+- develop の PR #101（handler-owned routes・`views/` の分離）と PR #93（未使用コードの削除）を作業ブランチに取り込み済み（2026-12-03）。2026-12-16 に develop を再度取り込んだ（#25 の Vitest 移行で統合テストが `tests/integration/` に移ったため、本書の参照先を更新）。
 - 設計からの差分・実装進捗はここに追記する。
 
 # 8. 詳細設計レビュー
@@ -929,6 +951,11 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
 
 レビュー指摘・対応記録
 
+- 利用者コメント（PR #100、2026-12-16「暫定方針」。実装開始の指示ではない）への対応
+  - 7.3 の Q1〜Q17 に暫定回答を追記した。
+  - 回答に合わせて次を変更した：3.5（>>1 を `{n}` を含むすべての範囲指定に残す）、4.1（ヘッダーの下線を `#646464` 0.5px に変更）、7.4（3chiko.html の削除の前提条件、切り替え前の板 ID の棚卸しとクローラー負荷の計測、#112 への依存、先行可能な単位と実装保留）。
+  - Q16 は、本 Issue ではクラシック 1 種類とし、UI 種別の型・Cookie の読み取りを先に作らないこととした（別 Issue で扱う）。
+  - develop を取り込み、#25 で移動した統合テストのパスを更新した。
 - 利用者コメント（#17、2026-12-03 08:32「View や Route 周り変えたので、反映させる」）への対応
   - develop（PR #101・#93）を作業ブランチにマージし、設計を新しい構成に合わせた。`@route` を `Main.scala` ではなく各 handler（`ThreadPageHandler`・`ArchivePageHandler`・`TopPageHandler`）に `@JSExportTopLevel` と並べて置く形に、表示を `components/XxxComponent` から `views/XxxView`（props は `XxxProps`）に変更した（1.2・3.1・3.3・3.4・4.1・7.2・7.4）。
   - PR #93 で削除済みの `ThreadComponent` を削除対象から外し、PR #101 で共通化済みの `PostingFormComponent.islandProps` を再利用する処理に変えた（1.2・7.2・7.4）。右サイドバーのプレースホルダーが無くなったため Q5 の理由を書き直した。
@@ -955,7 +982,7 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
 - 利用者コメント（PR #100、2026-12-03「Issue 更新したので内容反映させる」）への対応
   - #17 の 2026-12-03 のコメント（read.cgi は仮実装でよい、UI は ver 06 系、delightly v1 の便利機能）を関連要件に追加し、7.3 Q15・7.4 に反映した。添付ファイルは取得できなかったため、UI の書き直しは添付の確認後とした。
 - サブエージェントレビュー（2026-12-03、16 件。主な指摘と対応）
-  - [高] 3chiko.html の削除で `scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/monazilla-routing.integration.test.js` が壊れる → 1.2・7.1・7.4 に追加。
+  - [高] 3chiko.html の削除で `scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/integration/monazilla-routing.test.js` が壊れる → 1.2・7.1・7.4 に追加。
   - [高] `DomainMigration.key`（`0000000000`）は `ThreadKey.parse` で弾かれ、移行案内の分岐に到達しない。旧ドメイン判定の手段も無い → `ThreadKey.parse` の前に判定し、`DomainMigration.isOldHost` を追加。`docs/ドメイン移行.md` の要件に合わせ `annotateDat` も適用（1.1・3.3・3.4）。
   - [中] `>>` の数字や範囲の `toInt` が長い数字で例外になる → 桁数を制限し `toIntOption` を使う（3.5）。
   - [中] SSR 化でクローラーの要求が Thread DO に届き、遅延取り込みで空 dat が保存され得る → 2.4 に記載し 7.3 Q12 に。
