@@ -2,84 +2,88 @@
 
 - 設計者：Claude（夜間タスク）
 - 関連Issue：#44
-- 関連する機能要件・外部設計：#44 本文、docs/現行システム仕様書.md §3.2（投稿者ログ形式）、docs/admin.md（投稿者ログの保持・閲覧）、#72（次世代ストレージ。人手対応専用）、#97（投稿スナップショットテストの整理）
+- 関連する機能要件・外部設計：#44 本文、PR #113 の暫定方針コメント（2026-12-16）、#72（次世代ストレージ。人手対応専用）、#112（PHOEBE 周り・保存形式の変更予定）、#10（管理 SPA・閲覧監査）、#11（ActivityPub）、docs/現行システム仕様書.md §3.2（現行の投稿者ログ形式）、docs/admin.md
+
+> 2026-12-16 の暫定方針を受けて改訂した。旧 `log` 文字列への追記はやめ、接続情報の抽出・検証・信頼境界を独立した部品として設計する。保存先（新しい投稿者ログ `poster_logs` の物理設計）は #72・#112 の人間設計に委ね、本設計では保存先に求める契約だけを書く。暫定方針は実装承認ではない。
 
 # 1. 仕様・既存実装
 
 1.1 仕様
 
 - 機能概要
-  - CGNAT・DS-Lite 等の共有 IPv4 環境での発信者情報開示対応や不正投稿の調査に備え、成功した投稿（スレ立てを含む）の投稿者ログに接続情報を追加で記録する。
+  - CGNAT・DS-Lite 等の共有 IPv4 環境での発信者情報開示対応や不正投稿の調査に備え、成功した投稿（スレ立てを含む）ごとに接続情報を非公開の投稿者ログへ記録する。
+  - 本設計の範囲は、リクエストから接続情報を取り出し、検証し、信頼できる値だけを型付きの値（`ConnectionInfo`）にするところまで。永続化は #72・#112 の投稿者ログ（`poster_logs`）に委ねる（§2）。
 - 入出力
-  - 入力：bbs.cgi へのリクエストのヘッダと `request.cf`。
+  - 入力：bbs.cgi へのリクエストのヘッダ、`request.cf`、リクエスト URL、Worker の環境変数（秘密マーカー。§3.5）。
 
-    | 項目（Issue） | 取得元 | 本設計での扱い |
-    | --- | --- | --- |
-    | `source_ip` | `CF-Connecting-IP` | 既存の `IP:{host}` に記録済み（加工なし）。変更しない |
-    | `source_port` | Transform Rule が付ける `X-3ch-Source-Port`（`cf.edge.client_port`） | 新規。信頼できる経路のときだけ採用 |
-    | `destination_ip` | `X-3ch-Destination-IP`（`cf.edge.server_ip`） | 新規。同上 |
-    | `destination_port` | `X-3ch-Destination-Port`（`cf.edge.server_port`） | 新規。同上 |
-    | `transport_protocol` | `request.cf.httpProtocol` から判定（HTTP/3 → UDP、HTTP/1.x・HTTP/2 → TCP） | 新規 |
-    | `received_at` | リクエスト受信時刻（UTC、ミリ秒） | 新規。投稿処理の開始時に1回読む時計の値 |
-    | `cf_ray_id` | `CF-Ray` ヘッダ | 新規 |
+    | 項目（Issue） | 取得元 | 型 | 取得できない・信頼できないとき |
+    | --- | --- | --- | --- |
+    | `source_ip` | `CF-Connecting-IP` | 検証済み IP 文字列 | NULL |
+    | `source_port` | 入口（Transform Rule）が上書きする `X-3ch-Source-Port`（`cf.edge.client_port`） | 1〜65535 の整数 | NULL |
+    | `destination_ip` | 同 `X-3ch-Destination-IP`（`cf.edge.server_ip`） | 検証済み IP 文字列 | NULL |
+    | `destination_port` | 同 `X-3ch-Destination-Port`（`cf.edge.server_port`） | 1〜65535 の整数 | NULL |
+    | `transport_protocol` | `request.cf.httpProtocol` から判定（HTTP/3 → UDP、HTTP/1.x・HTTP/2 → TCP） | TCP / UDP | NULL |
+    | `received_at` | 投稿処理の開始時に1回読む時計の値 | UTC エポックミリ秒（整数） | 常にある |
+    | `cf_ray_id` | `CF-Ray` ヘッダ | 検証済み文字列 | NULL |
 
-  - 出力：Thread DO の `log` に追記する1行（§3.5 の書式）。dat・subject.txt・公開 API・Web 画面・エラー画面には出さない。
+  - 出力：`ConnectionInfo`（§3.2）。投稿者ログの保存先へ渡す。dat・subject.txt・公開 API・Web 画面・エラー画面・規制用の `UserInfo` には入れない。
 - 業務ルール
-  - 対象は Web 版・Monazilla（bbs.cgi）で成功した投稿。両者は同じ `PostingService.post` を通る。拒否した投稿は記録しない（現行どおり log は書かない）。連投規制で吸い込んだ投稿（`ThreadWriteResult.Swallowed`。利用者には成功に見える）も、現行どおり Thread DO が `put` しないので記録しない。
-  - 各ポートは 1〜65535 の整数として検証し、取得できない値・不正な値は記録しない（「NULL」相当として `-` を書く）。
-  - 公開用識別子（ID・識別子・スレタイの投稿者ID等）の生成に送信元ポートを使わない。
-  - 投稿者ログは非公開。参照は既存の管理画面（ログ閲覧）に限る。
+  - 対象は Web 版・Monazilla（bbs.cgi）で成功した投稿。両者は同じ `PostingService.post` を通る。拒否した投稿は記録しない。連投規制で吸い込んだ投稿（`ThreadWriteResult.Swallowed`）を記録するかは保存先の設計（#72・#112）に合わせる（7.3 Q2）。
+  - 値は検証し、取得できない・不正・入口の保証を確認できない値は NULL にする。偽装されうる値を記録しない。
+  - 生の IP・ポートは非公開の投稿者ログにだけ渡す。既存の規制用 `UserInfo`・公開 dat・公開識別子の生成には混ぜない。
+  - 投稿と投稿者ログは原子的に保存し、ログの永続化に失敗したら成功応答を返さない（§2.4）。
 - 制約事項
-  - Workers の `request.cf` には送信元ポートが無いため、Cloudflare の Request Header Transform Rules（Set dynamic）でヘッダを付ける必要がある。ルールの設定・プラン確認・実機検証は利用者（人間）の作業で、本設計ではアプリ側の受け取りと手順の記述だけを行う。
-  - `cf.edge.server_ip` は BYOIP 利用者以外では意味のある値にならない可能性がある（Issue 記載）。取得できなければ `-` を記録する。
-  - 保存先は現行の Thread DO の `log`（KV 形式の文字列）。新しい DB スキーマは #72（人手対応専用）の範囲で、本設計では扱わない。
+  - Workers の `request.cf` には送信元ポートが無いため、Cloudflare 入口（Request Header Transform Rules）で値を付ける必要がある。ルールの設定・契約プランでの利用可否・HTTP/1.1・2・3／IPv4・IPv6・偽装ヘッダの本番確認は利用者（人間）の作業。本タスクは確認済みとみなさない。
+  - `cf.edge.server_ip` は BYOIP 以外では意味のある値にならない可能性がある。取れなければ NULL。
+  - #72・#112 の DB・移行・本番設定は自動で変更しない。
 - 対象範囲
-  - 対象：接続情報の取得・検証、ヘッダ偽装への対策、log 行への追記、テスト、運用手順（Transform Rules の設定内容と検証手順）の docs 記述。
-  - 対象外：保持期間による自動削除、管理者の閲覧監査、ActivityPub（未実装）、新ストレージへの移行（#72・#27）。理由と確認事項は 7.3。
+  - 対象：接続情報の抽出・検証・信頼境界の判定（`ConnectionInfo`・`EdgeTrust`）、保存先に求める契約、テスト観点、入口設定と本番確認の手順（docs）。
+  - 対象外：`poster_logs` の物理設計・移行・保持期間 3 か月の削除処理（#72・人間設計）、旧 `log` 文字列への追記（別途承認が必要）、管理者の閲覧監査（#10）、ActivityPub（#11）。
 
 1.2 既存実装
 
 - 関連するクラス・モジュール・関数
-  - `bbs/.../service/posting/PostingRequest.scala`：`PostingRequest.from(request)` がヘッダと `request.cf`（asn・country 等）を読む境界。`host` は `CF-Connecting-IP` に転送ヘッダを `<…>` で付けた表示用の値。
-  - `bbs/.../service/posting/PostingService.scala`：`initial` で `ports.clock.nowMillis()` を1回読み `PostingContext.time`（ミリ秒の文字列）にする。`userInfo = UserInfo(...)` を作り、`updateThread` で `DatLineFormatter.logLine(number, userInfo.text)` を `ports.threads.addRes` に渡す。
-  - `common/.../domain/posting/UserInfo.scala`：`text` は `UID:{uid} IP:{host} AS{asn}-{country},{region},{city}Device:{device} UA:{userAgent}`。log 行のほか、PHOEBE 上限ルール（`rules.cap(lv, userInfo.text)`）と規制判定（`ModerationInput`）の対象文字列にも使う。
-  - `common/.../domain/posting/DatLineFormatter.scala`：`logLine(number, userInfo)` = `{number}<>{userInfo}`、`renumberLog` は先頭のレス番号だけを置き換える。
-  - `bbs/.../durable/Thread.scala`：`addRes` が `dat`・`log`・`modifiedAt` 等を1回の `storage.put` で保存する。スレ移動・旧スレの取り込みは `log` 文字列を丸ごとコピーする。
-  - `bbs/.../handler/AdminHandler.scala`：管理画面で `log` をそのまま表示する。
+  - `bbs/.../service/posting/PostingRequest.scala`：`PostingRequest.from(request)` がヘッダと `request.cf`（asn・country 等）を読む境界。`connectingIp` は `CF-Connecting-IP` をそのまま持つ（検証なし）。`host` は表示用で、転送ヘッダを `<…>` で付ける。
+  - `bbs/.../service/posting/PostingService.scala`：`initial` で `ports.clock.nowMillis()` を1回読む。`UserInfo` を作り、`updateThread` で `DatLineFormatter.logLine(number, userInfo.text)` を `ports.threads.addRes` に渡す。
+  - `common/.../domain/posting/UserInfo.scala`：`text` は現行 log 行の本体で、PHOEBE 上限ルールと規制判定の照合対象でもある。
+  - `bbs/.../durable/Thread.scala`：`addRes` が `dat`・`log` 等を1回の `storage.put` で保存する。
+  - `wrangler.jsonc`：`workers_dev`・`preview_urls`・`routes` の指定が無い（既定で workers.dev とプレビュー URL が有効になりうる）。
 - 現状の実装・仕様
-  - 送信元ポート・宛先・Ray ID・受信時刻・プロトコルは記録していない。
-  - `wrangler.jsonc` に `routes`・`workers_dev` の指定が無く、workers.dev 経由の到達を設定で塞いでいない（既定は有効）。
-- 再利用する処理：`PostingRequest.from` の cf 読み出し、`PostingContext.time`、`DatLineFormatter.logLine`、Thread DO の `addRes`。
-- 変更・削除する処理：`PostingRequest`（接続情報の追加）、`PostingService.updateThread`（log 行の組み立て）。削除はなし。
+  - 送信元ポート・宛先・Ray ID・受信時刻・転送プロトコルは記録していない。`CF-Connecting-IP` は検証せずに log へ入る。
+- 再利用する処理：`PostingRequest.from` の cf 読み出し、`initial` で読む時計の値。
+- 変更・削除する処理：`PostingRequest` に接続情報の生の値と信頼判定の結果を足す（実装時）。現行の `log`・`UserInfo`・dat は変えない。
 - 既存機能への影響
-  - log 行の書式が変わる（§3.5、先頭に接続情報が付く）。既存行は書き換えない。
-  - `UserInfo.text` は変えないので、規制・PHOEBE ルールの照合対象は変わらない。
-  - 投稿スナップショット（`tests/snapshots/posting/`、log を含むもの約155件）を更新する必要がある。
+  - 本設計の範囲では保存形式を変えないので、dat・log・スナップショットへの影響は無い。
+  - #112 が `PostingContext`・`PostingRequest` 周りを変更中のため、実装は #112 の取り込み後に行う（7.4）。
 
 # 2. データストレージ層インターフェース
 
 2.1 データ取得・更新方針
 
 - 取得：なし（接続情報はリクエストから得る）。
-- 書き込み：Thread DO の `log` キーに、成功した投稿の log 行を追記する（現行の `addRes` と同じ）。
-- 更新条件：現行どおり `addRes` が受理したとき（`ThreadWriteGuard` 等を通過）。拒否・失敗時は書かない。
-- データ間の関連：log 行の先頭のレス番号で dat の行と対応する（`renumberLog` が確定番号に置き換える。現行どおり）。板・スレは DO 名（`{bbs}/{key}`）で対応する。
+- 書き込み：#72・#112 で設計される非公開の投稿者ログ（`poster_logs`）に、成功した投稿1件につき1件。物理設計（テーブル・列・キー）は人間設計に従い、本設計では決めない。
+- 保存先に求める契約（本設計から保存先への要求）：
+  - §1.1 の7項目を個別の値として保存できる。NULL を表せる（`-` などの文字列で代用しない）。
+  - 板・スレッド・レス番号と対応付けられる。
+  - 投稿（公開レス）と同じトランザクション境界で保存される（§2.4）。
+  - 公開データ（dat・公開 API・ActivityPub 配送）と分離される。
+  - 保持期間（原則 3 か月）・削除・例外保全は #72 の人間設計に従う。
+- 旧形式（現行 `log` 文字列）への追記は行わない。必要と判断された場合は別途承認を得て、そのときだけ欠損を `-` で書く（暫定方針 Q1・Q2）。
 
 2.2 データ型
 
-- ストレージの型は変えない（`log` は LF 区切りの文字列）。行の書式だけを拡張する（§3.5）。
+- 保存先の型は #72・#112 で決まる。本設計からは §3.2 の `ConnectionInfo` を渡す。
 
 2.3 インターフェース
 
-- 変更なし。`ThreadStore.addRes(board, key, datLine, logLine, posting)` と Thread DO の `addRes(datLine, logLine, posting)` はそのまま使い、`logLine` の中身だけが変わる。
+- 保存先のポートは #72・#112 の投稿者ログの設計で定義される。本設計では新しいポートを先に作らない（使われないコードを置かないため。AGENTS.md）。結合のしかたは §3.4。
 
 2.4 データ整合性
 
-- トランザクション境界：dat と log は Thread DO の同じ `storage.put` で保存されるため、投稿受理とログ保存は原子的。ログだけ失敗して投稿が残る状態は起きない（Issue の「投稿受理とログ保存の整合性」はこれで満たし、別途の再試行処理は設けない）。
-- 排他制御：現行の `locked` のまま。
-- 不変条件：log の各行は `{レス番号}<>` で始まる。新書式でも満たす。
-- 冪等性：現行どおり（変更なし）。
-- キャッシュとの整合性：該当なし（log はキャッシュしない）。
+- トランザクション境界（保存先への要求）：投稿（公開レス）と投稿者ログを同じ原子的な保存単位で保存できること。同じ単位にできない物理設計なら、成功応答の前にログの永続化を確定させる手順（と、片方だけ残ったときの整合の取り方）を保存先の設計で示すこと。DO をまたぐ原子性は仮定しない。物理配置は #72・#112 の人間設計で決める（参考：現行の Thread DO は dat と log を1回の `put` で保存している）。
+- 失敗時：投稿者ログの永続化に失敗したら投稿も保存せず、成功応答を返さない（現行の `addRes` 失敗と同じく内部エラー）。ログだけ失敗して投稿が残る状態を作らない。
+- 排他制御・冪等性：保存先の設計に従う。`ConnectionInfo` は値なので再試行しても同じ内容になる。
+- キャッシュとの整合性：該当なし（非公開ログはキャッシュしない）。
 
 # 3. 内部関数インターフェース
 
@@ -87,58 +91,69 @@
 
 | モジュール | 責務 | レイヤー | 依存先 |
 | --- | --- | --- | --- |
-| `ConnectionInfo`（新規、common） | 接続情報の値と、検証済みの値から log 用文字列を作る純粋関数 | domain（common/domain/posting） | なし |
-| `ConnectionInfo` の部品関数（`port`・`rayId`・`ipAddress`・`transport`） | 生の文字列を検証して型付きの値にする | domain（同上） | なし |
-| `PostingRequest`（変更） | ヘッダ・cf・URL を読み、信頼できる経路かを判定し、生の接続情報を持つ | service/posting（境界） | `external.web.Request`、`ConnectionInfo` |
-| `PostingService`（変更） | 受信時刻と `PostingRequest` の値から `ConnectionInfo` を作り、log 行に付ける | service/posting | `ConnectionInfo`、`DatLineFormatter` |
+| `ConnectionInfo`（新規、common） | 接続情報の値と、生の文字列を検証して作る純粋関数 | domain（common/domain/posting） | なし |
+| `IpAddress`（新規、common） | IPv4・IPv6 の文字列表現の妥当性検証 | domain（同上） | なし |
+| `EdgeTrust`（新規、bbs） | 入口の保証を確認できるか（ホスト名・秘密マーカー）を判定する | service/posting（境界） | なし（値を受け取るだけ） |
+| `PostingRequest`（変更、bbs） | ヘッダ・cf・URL を読み、信頼判定の結果と生の値を持つ | service/posting（境界） | `EdgeTrust` |
+| `PostingService`（変更、bbs） | 受信時刻と `PostingRequest` から `ConnectionInfo` を1回作り、保存先へ渡す | service/posting | `ConnectionInfo` |
 
 3.2 データ型
 
 ```scala
 package io._3ch.common.domain.posting
 
-/** 投稿者ログに残す接続情報。取得できない・不正な値は None */
+// 配置：ConnectionInfo.scala に ConnectionInfo・Transport・RawConnection・RawEdgeHeaders、
+// IpAddress.scala に IpAddress とその companion、PortNumber.scala に PortNumber とその companion を置く（opaque type は定義ファイルの中でだけ中身が見えるため）
+
+/** 投稿者ログに残す接続情報。取得できない・不正・信頼できない値は None */
 final case class ConnectionInfo(
     receivedAtMillis: Long,
     rayId: Option[String],
-    httpProtocol: Option[String],
     transport: Option[Transport],
-    sourcePort: Option[Int],
-    destinationIp: Option[String],
-    destinationPort: Option[Int]
-) {
+    sourceIp: Option[IpAddress],
+    sourcePort: Option[PortNumber],
+    destinationIp: Option[IpAddress],
+    destinationPort: Option[PortNumber]
+)
 
-  /** log 行に書く文字列。値が無い欄は - にする（§3.5） */
-  def text: String
-}
+/** リクエストから読んだ検証前の値。無いヘッダ・cf の値は空文字列 */
+final case class RawConnection(connectingIp: String, rayId: String, httpProtocol: String, edgeHeaders: Option[RawEdgeHeaders])
+
+/** 入口（Transform Rule）が上書きするヘッダの検証前の値。入口の保証を確認できたときだけ作る */
+final case class RawEdgeHeaders(sourcePort: String, destinationIp: String, destinationPort: String)
 
 /** 転送に使ったプロトコル */
 enum Transport {
   case Tcp, Udp
 }
-```
 
-`PostingRequest`（bbs、境界）に足すもの。生の値の不在は既存のヘッダと同じく空文字列で表し、検証は `ConnectionInfo` 側で行う：
+/** 妥当性を検証した IP アドレスの文字列表現。正規化はせず受け取った表記のまま持つ */
+opaque type IpAddress = String
+extension (ip: IpAddress) def value: String = ip
+
+/** 1〜65535 のポート番号（依存先の「ports」と区別するため PortNumber とする） */
+opaque type PortNumber = Int
+extension (port: PortNumber) def value: Int = port
+```
 
 ```scala
 package io._3ch.bbs.service.posting
 
-/** Transform Rules が付けるヘッダの検証前の値。無いヘッダは空文字列 */
-final case class EdgeHeaders(sourcePort: String, destinationIp: String, destinationPort: String)
-
-// PostingRequest に足すフィールド（既存テストが直接組み立てているので既定値を付ける）
-    rayId: String = "",                   // CF-Ray
-    httpProtocol: String = "",            // request.cf.httpProtocol
-    edge: Option[EdgeHeaders] = None,     // 信頼できる経路のときだけ Some
+// PostingRequest に足すフィールド（既存テストが直接組み立てているので既定値を付ける）。
+// 既存の PostingPorts.edge・PostingService.edge（EdgeDefense）と名前が重ならないよう connection とする
+    connection: RawConnection = RawConnection("", "", "", None)
 
 object PostingRequest {
-
-  /** 本番ホスト。Referer の検査と X-3ch-* の信頼判定で共用する（既存の Referer 正規表現をこの定数から作る） */
-  private val ProductionHosts: Set[String] = Set("www.3ch.io", "www.3chbbs.com")
-
-  /** X-3ch-* ヘッダを信頼するか。URL のホスト名が本番ホストのときだけ true */
-  def trustsEdgeHeaders(hostname: String): Boolean
+  /** Request から読む。edgeMarker は Worker のシークレット（未設定なら None） */
+  def from(request: Request, edgeMarker: Option[String]): PostingRequest
 }
+```
+
+```scala
+package io._3ch.bbs.external.cloudflare
+
+// Env ファサード（Bindings.scala）に足す。handler/Posting.scala で Option にして PostingRequest.from に渡す
+val EDGE_MARKER: js.UndefOr[String]
 ```
 
 3.3 インターフェース
@@ -146,94 +161,90 @@ object PostingRequest {
 ```scala
 object ConnectionInfo {
 
-  /** 生の値を検証して組み立てる。信頼できない経路では edge 系の3引数に空文字列を渡す */
-  def of(
-      receivedAtMillis: Long,
-      rayId: String,
-      httpProtocol: String,
-      sourcePort: String,
-      destinationIp: String,
-      destinationPort: String
-  ): ConnectionInfo
-
-  /** 1〜65535 の10進整数だけを受け付ける。符号・空白・先頭の 0・範囲外は None */
-  def port(raw: String): Option[Int]
+  /** 検証前の値を検証して組み立てる。edgeHeaders が None なら入口由来の3項目は None */
+  def of(receivedAtMillis: Long, raw: RawConnection): ConnectionInfo
 
   /** CF-Ray の形（英数字とハイフン、1〜64 文字）だけを受け付ける */
   def rayId(raw: String): Option[String]
 
-  /** IPv4 または IPv6 の文字種と長さ（45 文字以下）だけを受け付ける。正規化はしない */
-  def ipAddress(raw: String): Option[String]
-
-  /** 英数字・ピリオド・スラッシュ 1〜16 文字だけを受け付ける（例：HTTP/2） */
-  def httpProtocol(raw: String): Option[String]
-
   /** HTTP/3 は Udp、HTTP/1.0・HTTP/1.1・HTTP/2 は Tcp、それ以外は None */
   def transport(httpProtocol: String): Option[Transport]
 }
+
+object IpAddress {
+
+  /** IPv4（0〜255 の10進4組、先頭の 0 なし）または IPv6（RFC 4291 のテキスト表記。:: 省略・末尾の IPv4 埋め込みを含む。ゾーン ID は不可）だけを受け付ける */
+  def parse(raw: String): Option[IpAddress]
+}
+
+object PortNumber {
+
+  /** 1〜65535 の10進整数だけを受け付ける。符号・空白・先頭の 0・範囲外は None */
+  def parse(raw: String): Option[PortNumber]
+}
+
+object EdgeTrust {
+
+  /**
+   * 入口由来ヘッダを信頼するか。次をすべて満たすときだけ true
+   * - URL のホスト名が本番ホスト（www.3ch.io・www.3chbbs.com）
+   * - 秘密マーカーが設定されており、入口が上書きするマーカーヘッダと一致する
+   * 比較は両方を SHA-256 で固定長にしてから全バイトを比べる（長さの違いで早く分岐しない）
+   */
+  def trusted(hostname: String, markerHeader: String, expectedMarker: Option[String]): Boolean
+}
 ```
 
-- common は JVM/JS 共通の純粋コードなので、検証は `js.RegExp` ではなく文字単位の判定（または `scala.util.matching.Regex`）で書く。
-- 経路の判定は `PostingRequest.from` の中で行う（§3.5）。`EdgeHeaders` はトランスポート寄りの値なので bbs の境界側に置き、common には文字列で渡す。
+- 検証前の値は `RawConnection`・`RawEdgeHeaders`（common）で受け、同じ型の引数が並ぶ取り違えを防ぐ。欠損は検証前は空文字列、検証後は `Option` に揃える。
+- `EdgeTrust` は依存の無い純粋な判定だが、Cloudflare 入口に固有の境界判定なので common ではなく bbs の service/posting に置く。SHA-256 は既存の `Hasher` ポートではなく同期的に計算できる実装を使う（実装時に決める。軽微な差分なら 7.4 に記録）。
+- common は JVM/JS 共通の純粋コードなので、検証は `js.RegExp` ではなく文字単位の判定で書く。
+- マーカーの値はログ・エラー・例外メッセージに出さない。
 
 3.4 関数の組み合わせ
 
 ```scala
 // PostingRequest.from（境界）。secure 判定で作っている URL を再利用する
 val url = new URL(request.url)
-val edge =
-  Option.when(PostingRequest.trustsEdgeHeaders(url.hostname))(
-    EdgeHeaders(header("x-3ch-source-port"), header("x-3ch-destination-ip"), header("x-3ch-destination-port"))
-  )
-PostingRequest(..., rayId = header("cf-ray"), httpProtocol = metadata("httpProtocol").getOrElse(""), edge = edge)
-
-// PostingService.initial：既存の now（nowMillis を1回だけ読んだ値）を PostingContext.receivedAtMillis: Long にも持たせる
-// PostingService.post：ConnectionInfo を1回だけ作り、updateThread の引数 connection: ConnectionInfo で渡す
-val connection = ConnectionInfo.of(
-  checked.receivedAtMillis, request.rayId, request.httpProtocol,
-  request.edge.fold("")(_.sourcePort), request.edge.fold("")(_.destinationIp), request.edge.fold("")(_.destinationPort)
+val trusted = header("cf-worker").isEmpty && EdgeTrust.trusted(url.hostname, header("x-3ch-edge-marker"), edgeMarker)
+val edgeHeaders = Option.when(trusted)(
+  RawEdgeHeaders(header("x-3ch-source-port"), header("x-3ch-destination-ip"), header("x-3ch-destination-port"))
 )
-// PostingService.updateThread
-val logLine = DatLineFormatter.logLine(spaced.number.toString, connection.text + " " + userInfo.text)
-ports.threads.addRes(board.id, form.key, dat, logLine, posting)
+PostingRequest(..., connection = RawConnection(header("cf-connecting-ip"), header("cf-ray"), metadata("httpProtocol").getOrElse(""), edgeHeaders))
+
+// PostingService.initial：nowMillis は1回だけ読み、PostingContext.receivedAtMillis: Long にも持たせる
+//   （既存の time: String は dat・エラー画面向けの表現で、型付きの Long が要るため二重に持つ。time を receivedAtMillis から導出する形に揃える）
+// PostingService.post：ConnectionInfo を1回作り、投稿者ログの保存先へ投稿と同じ書き込みで渡す
+val connection = ConnectionInfo.of(checked.receivedAtMillis, request.connection)
+// 保存の呼び出し形は #72・#112 の投稿者ログの設計に合わせる
 ```
 
-- `PostingContext` に `receivedAtMillis: Long` を足す（`time`・`unixtime` と同じ `now` から作る）。文字列の `time` から戻さない。
-- 受信時刻は厳密なリクエスト到着時刻ではなく、`initial` が呼ばれた処理開始時刻（`sha256Hex(salt)` の後）。差はミリ秒程度。
-- `PostingRequest` の新フィールドは log 行の組み立て以外（`accounts.posted`・連投規制・EdgeDefense 等）で使わない。
-- 規制判定・PHOEBE 上限・識別子生成（`identify`・`makeShikibetsu`）には `ConnectionInfo` を渡さない。
+- `edgeMarker` は Worker のシークレット `EDGE_MARKER`（未設定なら None で、入口由来の値は常に NULL）。値の設定は利用者が行う。
+- `CF-Worker` ヘッダ付きのリクエスト（他ゾーンの Worker から本番ホストへのリクエスト）は別の信頼境界とする。入口のルールが適用されてマーカーが一致しても、接続元は Cloudflare 側で実投稿者ではないため、入口由来の値を採用しない。`source_ip` の扱いは 7.3 Q5。
+- 規制判定・PHOEBE 上限・識別子生成（`identify`・`makeShikibetsu`）・`accounts.posted`・連投規制・EdgeDefense には `ConnectionInfo` も新フィールドも渡さない。
+- 内部サブリクエスト（Worker 内からの呼び出し）は別の信頼境界とする。内部の呼び出し元が bbs.cgi の処理を使う場合は `edgeHeaders = None` で呼び、外部から受けた `X-3ch-*` を転送しない。現状そのような呼び出しは無い。
 
 3.5 業務ルール
 
-- log 行の書式（新）：
-
-  ```
-  {レス番号}<>Recv:{受信時刻ミリ秒} Ray:{Ray ID} Proto:{httpProtocol} Transport:{TCP|UDP} SrcPort:{送信元ポート} DstIP:{宛先IP} DstPort:{宛先ポート} UID:{uid} IP:{host} AS...（以降は現行の userInfo.text）
-  ```
-
-  - 例：`3<>Recv:1765197296789 Ray:8f1a2b3c4d5e6f70-NRT Proto:HTTP/2 Transport:TCP SrcPort:51234 DstIP:- DstPort:443 UID: IP:192.0.2.1 AS...`
-  - 値が無い欄は `-`。
-  - 接続情報を `UID:` の前に置く理由：後ろの欄（host・Device・UA）は利用者が送る任意の文字列を含みうるため、末尾に足すと境界が曖昧になる。前に置けば、検証済みの固定書式の欄（空白を含まない）だけが先に並び、機械的に切り出せる（7.2）。
-  - 受信時刻は UNIX エポックからのミリ秒（UTC）。ISO 8601 文字列にしない理由は 7.2。
-- ヘッダ偽装への対策（信頼できる経路の判定）：
-  - Transform Rules の Set は同名のヘッダを上書きするので、ルールが適用される経路では利用者の送った値は残らない。
-  - ルールが適用されない経路（workers.dev、ローカル、ルールの対象外のホスト）では利用者が同名ヘッダを送れるため、リクエスト URL のホスト名が本番ホスト（`www.3ch.io`・`www.3chbbs.com`。既存の Referer 検査と同じ集合）のときだけ `X-3ch-*` を採用する。それ以外は `edge = None` で、各欄は `-`。
-  - ホスト名判定が成り立つ前提：`request.url` のホスト名は Host ヘッダから作られる。Cloudflare のエッジは Host（と SNI）でゾーンを選ぶため、本番では Host が `www.3ch.io` のリクエストは必ずそのゾーンを通り、ルールが適用される。ローカルの workerd・wrangler dev では Host を本番名にすれば判定を通過できるが、ローカルのログは調査対象ではない。
-  - 限界：この方式は「ルールが本番ホストの bbs.cgi へのリクエストに必ず適用される」ことに依存する。ルールの無効化・削除・フィルタ式の誤り・本番ホスト集合とのずれがあると、利用者が送った `X-3ch-*` が本物として記録される（開示請求で偽のポートを根拠にしうる）。秘密の固定値ヘッダを照合する案ならこの場合も `-` になり安全側に倒れる。どちらにするかは 7.3 Q3。
-  - 内部サブリクエスト（Worker から自分自身への fetch 等）は現状 bbs.cgi に対して行っていない。将来行う場合も本番ホスト名で呼ぶと偽装可能になるため、その時点で別途検討する（7.4）。
-  - `CF-Connecting-IP`・`CF-Ray`・`request.cf` は Cloudflare が付け、利用者が上書きできないため経路判定の対象外。
-- 検証：
-  - ポート：`^[1-9][0-9]{0,4}$` かつ 65535 以下。
-  - Ray ID：`^[0-9A-Za-z-]{1,64}$`。
-  - IP：`^[0-9A-Fa-f:.]{2,45}$`（IPv4・IPv6 の文字種だけ。log の区切りを壊す文字を入れないための検査で、厳密な構文検査はしない）。
-  - httpProtocol：`^[A-Za-z0-9./]{1,16}$` に合わないものは `-`。
-- 公開用識別子：`ConnectionInfo` は `identify`・`makeShikibetsu` に渡らないので、識別子は送信元ポートに依存しない（テストで確かめる。7.1）。
+- 信頼境界（暫定方針 Q3）
+  - 入口（Cloudflare）で、クライアントが送った同名ヘッダ（`X-3ch-Source-Port`・`X-3ch-Destination-IP`・`X-3ch-Destination-Port`・`X-3ch-Edge-Marker`）を先に除去（Remove）してから、信頼できる値を設定（Set）する。Set の結果が空になる場合（`cf.edge.server_ip` が無いなど）にクライアント由来の値が残らないようにするため。
+  - マーカーと3ヘッダは同じ1つのルールで設定する。別ルールにすると、マーカーだけが付きポートが上書きされない状態が起こりうる。
+  - アプリは、ホスト名が本番ホストで、かつ入口が付ける秘密マーカーが一致するときだけ入口由来の値を採用する。ホスト名だけでは信頼しない。マーカーが一致しない・未設定なら、入口の保証を確認できないので NULL にする（拒否はしない）。
+  - 判定の主はマーカーで、ホスト名は多重防御（マーカーが漏れた場合や、ルールの対象外のホストに誤ってマーカーが付いた場合に備える）。そのため workerd 統合テスト（127.0.0.1）では信頼される経路を通せず、信頼される経路は `EdgeTrust` の単体テストと、`PostingRequest.from` にホスト名とマーカーを与える単体テストで確かめる（7.1）。
+  - `CF-Connecting-IP` は Cloudflare の Pseudo IPv4 を「Overwrite headers」にしていると疑似 IPv4（240.0.0.0/4）に置き換わり、加工前の IP ではなくなる。本番確認で Pseudo IPv4 の設定を確かめる（§6、7.3 Q6）。
+  - workers.dev・プレビュー URL 等の迂回経路は、設定で無効化するか（`workers_dev: false`・`preview_urls: false`）、アプリで拒否する。どちらにするかは本番設定に関わるので利用者が判断する（7.3 Q3）。いずれの場合も、迂回経路ではマーカーが付かないため入口由来の値は NULL になる。
+  - `CF-Connecting-IP`・`CF-Ray`・`request.cf` は Cloudflare が付け、クライアントが上書きできないので信頼判定の対象外。ただし値は §3.3 で検証する。
+- 検証
+  - ポート：`PortNumber.parse`。IP：`IpAddress.parse`（形式の妥当性。正規化しない）。Ray ID：英数字とハイフン 1〜64 文字。転送プロトコル：§3.3 の `transport`。
+- 受信時刻
+  - UTC エポックミリ秒。厳密なリクエスト到着時刻ではなく、`initial` が時計を読んだ処理開始時刻（差はミリ秒程度）。
+- 公開識別子への非依存
+  - `ConnectionInfo` は識別子の生成に渡らないので、識別子は送信元ポートに依存しない（テストで確かめる）。
 
 # 4. UI・画面項目
 
 4.1 UI
 
-該当なし（新しい画面・表示項目は作らない。管理画面の「投稿者ログ」は log を生のまま表示するので、追記した欄もそのまま見える）。
+該当なし（画面を追加・変更しない。管理画面での投稿者ログの表示は #10・#72 の範囲）。
 
 4.2 画面項目
 
@@ -249,65 +260,71 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 
 # 5. 異常系
 
-［X-3ch-* ヘッダが無い・不正］
+［入口由来ヘッダが無い・不正］
 
 - 発生箇所：`ConnectionInfo.of`
-- 発生条件：Transform Rules 未設定、値が範囲外・数値でない、`cf.edge.server_ip` が空など
-- エラー型・例外：なし（None にする）
+- 発生条件：Transform Rule 未設定、値が範囲外・数値でない、`cf.edge.server_ip` が空など
+- エラー型・例外：なし（None）
 - 処理継続・中断：継続。投稿は通常どおり受理する
 - 利用者への通知：なし
-- データ・システム状態への影響：該当欄が `-` になる
-- 復旧方法：Transform Rules の設定を見直す（運用手順）
+- データ・システム状態への影響：該当項目が NULL
+- 復旧方法：入口の設定を見直す（運用手順）
 
-［信頼できない経路から X-3ch-* ヘッダが送られた］
+［入口の保証を確認できない（ホスト名が本番でない・マーカー不一致・マーカー未設定）］
 
-- 発生箇所：`PostingRequest.from`
-- 発生条件：workers.dev・ローカル等、本番ホスト以外の URL への投稿
-- エラー型・例外：なし（`edge = None`）
-- 処理継続・中断：継続。ヘッダの値は記録しない
-- 利用者への通知：なし（拒否すると経路の判定方法を利用者に知らせることになるため）
-- データ・システム状態への影響：該当欄が `-`
-- 復旧方法：不要
+- 発生箇所：`EdgeTrust.trusted`
+- 発生条件：workers.dev・プレビュー・ローカル、ルールの無効化や誤設定、クライアントによる偽装
+- エラー型・例外：なし（`edgeHeaders = None`）
+- 処理継続・中断：継続（迂回経路をアプリで拒否する案を採る場合は、その拒否だけ別途。7.3 Q3）
+- 利用者への通知：なし
+- データ・システム状態への影響：入口由来の3項目が NULL。偽装値は記録しない
+- 復旧方法：入口の設定・シークレットを見直す
 
-［CF-Ray・httpProtocol が無い］
+［CF-Connecting-IP・CF-Ray・httpProtocol が無い・不正］
 
 - 発生箇所：`ConnectionInfo.of`
-- 発生条件：ローカル開発、テスト
+- 発生条件：ローカル開発、テスト、想定外の値
 - エラー型・例外：なし
 - 処理継続・中断：継続
 - 利用者への通知：なし
-- データ・システム状態への影響：`Ray:-`、`Proto:-`、`Transport:-`
+- データ・システム状態への影響：該当項目が NULL
 - 復旧方法：不要
 
-［log の保存失敗］
+［投稿者ログの永続化に失敗］
 
-- 現行どおり。dat と同じ `put` なので、失敗すれば投稿自体が失敗（既存の内部エラー）になる。本設計で新たな失敗点は増えない。
+- 発生箇所：保存先（#72・#112）
+- 発生条件：ストレージの障害
+- エラー型・例外：保存先の失敗（現行の `addRes` 失敗と同じ扱い）
+- 処理継続・中断：中断。投稿も保存しない
+- 利用者への通知：既存の内部エラー応答。成功応答は返さない
+- データ・システム状態への影響：投稿・ログとも残らない
+- 復旧方法：利用者が再投稿する
 
 # 6. 非機能要件
 
 性能・スケーラビリティ
 
-- 1投稿あたり log が約 100 バイト増える。Thread DO の値サイズは現行の dat 上限内で問題にならない見込み（dat 1行より小さい）。処理は文字列の検証と連結だけ。
+- 文字列の検証とマーカーの比較だけで、投稿処理への影響は無視できる。保存量は保存先の設計による。
 
 可用性・信頼性
 
-- 接続情報の取得に失敗しても投稿は止めない。
+- 接続情報の取得に失敗しても投稿は止めない。ログの永続化の失敗は投稿の失敗とする（§2.4）。
 
 セキュリティ
 
-- 偽装対策は §3.5。log は非公開で、dat・公開 API・エラー画面・`console.log` に出さない。
-- `PostingRequest` の新フィールドは log 行の組み立て以外に渡さない（`accounts.posted`・連投規制・EdgeDefense で保存・出力しない）。
-- 送信元ポートは個人の特定に近い情報なので、新たなログ出力（Workers Logs 等）には含めない。
+- 信頼境界は §3.5。偽装されうる値は NULL にし、記録しない。
+- 秘密マーカーはシークレットとして扱い、ログ・エラー・コミット・Issue に出さない。
+- 生の IP・ポートは非公開の投稿者ログにだけ渡す。`console.log`・Workers Logs 等の新たな出力に含めない。
+- マーカー・`X-3ch-*` ヘッダをエラー画面・ログ・外部への fetch に流さない。現状、リクエストヘッダを列挙・転送する処理は無い（実装時に `PostingRequest.from` 以外でヘッダを丸ごと扱う箇所が無いことを確かめる）。
+- 管理者による閲覧の権限制御・監査は #10 の範囲。権限制御の無い閲覧機能は追加しない。
 
 保守性・拡張性
 
-- 検証と書式は common の純粋関数にまとめ、単体テストする。新ストレージ（#72）で列に分けるときは、§3.5 の固定書式から機械的に移せる。
+- 抽出・検証・信頼判定を保存先から独立した純粋な部品にし、#72・#112 の保存先がどの形でも結合できるようにする。
 
 互換性
 
-- dat・subject.txt・Monazilla の応答は変わらない。
-- log の既存行は書き換えない。新旧の行が混在し、新しい行は `<>` の直後が `Recv:` で始まるかで判別できる。
-- log 行を解析しているコードは現状ない（管理画面は生表示）。
+- dat・subject.txt・Monazilla の応答・現行の `log`・`UserInfo` は変えない。
 
 アクセシビリティ
 
@@ -315,13 +332,10 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 
 運用・監視
 
-- Transform Rules の設定内容と検証手順を `docs/admin.md`（または新規の運用 docs）に書く：
-  - ルール：対象ホスト（`www.3ch.io`・`www.3chbbs.com`）、Set dynamic で §1.1 の3ヘッダ。
-  - 検証：HTTP/1.1・HTTP/2・HTTP/3、IPv4・IPv6 で投稿し、管理画面のログで各欄を確認する。
-  - 検証：本番ホストへ偽の `X-3ch-Source-Port: 1` を付けて投稿し、ルールで上書きされることを確認する。
-  - 前提：本番ホストの経路（Custom Domain・Routes）はダッシュボード側の設定で `wrangler.jsonc` に無い。Transform Rule が Worker より前に適用される経路であることを確認する。
-- log 行の新書式（§3.5）は `docs/admin.md` の投稿者ログの説明に書く（`docs/現行システム仕様書.md` は v5 の基準なので変更しない）。
-- 設定・検証は利用者が行う。本タスクは実施しない。
+- 入口の設定と本番確認の手順を docs（`docs/admin.md` など）に書く。設定と確認は利用者が行い、本タスクは確認済みとみなさない。
+  - ルール：本番ホスト（`www.3ch.io`・`www.3chbbs.com`）に対し、1つのルールで、クライアント由来の4ヘッダを Remove してから、Set dynamic で入口由来の3ヘッダ、Set static で秘密マーカーを付ける。
+  - 確認：契約プランでの利用可否。HTTP/1.1・HTTP/2・HTTP/3、IPv4・IPv6 での取得値。偽の `X-3ch-*`・マーカーを付けた投稿で上書きされること。workers.dev・プレビュー経由で値が NULL になる（または拒否される）こと。本番ホストの経路（Custom Domain・Routes）でルールが Worker より前に適用されること。Set の値が空のときや同名ヘッダを複数送ったときにもクライアント由来の値が残らないこと。マーカーだけが付く状態が起きないこと。Pseudo IPv4 が無効、または「Add header」のみであること。
+- ActivityPub（#11）では配送元サーバーの接続情報と実際の投稿者の情報を混同しない（#11 の設計に引き継ぐ）。
 
 リソース・コスト
 
@@ -332,83 +346,91 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 7.1 テスト観点
 
 - 正常系
-  - `ConnectionInfo` の単体テスト（common）：各検証関数と `text`。
-  - `PostingRequest.from` の単体テスト：url のホストを `www.3ch.io`・`www.3chbbs.com`・`127.0.0.1`・`x.workers.dev`・`www.3ch.io.evil.example` に変え、`edge` の有無を確かめる。
-  - 投稿スナップショットに、`X-3ch-*`・`cf-ray`・`httpProtocol` ありのスレ立て・レスのケースと不正値のケースを足し、log 行が §3.5 の書式になる。
-  - `PostingServiceSuite`・`PostingAccountServiceSuite` が `PostingRequest(...)` を直接組み立てているので、新フィールドの既定値でそのまま通ることを確かめる。
-  - HTTP/1.1・HTTP/2 → TCP、HTTP/3 → UDP。
+  - `ConnectionInfo.of`：全項目が揃った入力で、各項目が型付きの値になる。HTTP/1.1・HTTP/2 → Tcp、HTTP/3 → Udp。
+  - `EdgeTrust.trusted`：`www.3ch.io`・`www.3chbbs.com` ＋マーカー一致で true。
+  - `PostingRequest.from`：本番ホストの URL とマーカー一致のヘッダを与えると、入口由来の値が `RawEdgeHeaders` に入り、`ConnectionInfo` の各項目になる。
 - 異常系
-  - ヘッダ欠損・数値でない・範囲外 → `-`、投稿は成功。
-  - 本番ホスト以外（127.0.0.1、`*.workers.dev`）への投稿で X-3ch-* を送っても記録されない（workerd 統合テストで 127.0.0.1 の場合を確かめる）。
-  - 値に `<>`・改行・空白を含む偽装 → 検証で弾かれ `-`。
+  - `EdgeTrust.trusted`：ホスト名が `127.0.0.1`・`x.workers.dev`・`www.3ch.io.evil.example`、マーカー不一致・空・未設定のそれぞれで false。
+  - 入口由来ヘッダの欠損・不正値で該当項目が None、投稿は成功。
+  - 数字以外・範囲外・形式外の値（改行・空白・区切り文字を含むものを含む）で None。
+  - クライアントが偽の `X-3ch-*` を送り、マーカーが不一致・無しのとき、入口由来の値は採用されない。
+  - `CF-Worker` 付きのリクエストでは、マーカーが一致しても入口由来の値は採用されない。
+  - マーカーや生の接続情報が、エラー応答・`host`・`UserInfo.text` に出ない。
 - 境界値
-  - ポート `0`・`1`・`65535`・`65536`・`01`・`+80`・` 80`・空文字列。
-  - Ray ID 64 文字・65 文字、IP 45 文字・46 文字。
+  - `PortNumber.parse`：`0`・`1`・`65535`・`65536`・`01`・`+80`・` 80`・空文字列。
+  - `IpAddress.parse`：`0.0.0.0`・`255.255.255.255`・`256.0.0.1`・`01.2.3.4`・`::`・`::1`・`2001:db8::1`・`::ffff:192.0.2.1`・`1::2::3`・9 組の IPv6・`fe80::1%eth0`。
+  - Ray ID 64 文字・65 文字。
+  - マーカーの長さ違い（定数時間比較でも長さ違いは false）。
 - 業務ルール
-  - 識別子（`makeShikibetsu` の結果）と `UserInfo.text` が送信元ポートの有無・値によって変わらない。
-  - 拒否された投稿・吸い込んだ投稿では log が増えない（既存）。
+  - 識別子（`makeShikibetsu` の結果）と `UserInfo.text` が接続情報の有無・値によって変わらない。
+  - 拒否された投稿では `ConnectionInfo` が保存先へ渡らない。
 - 不変条件
-  - 新しい log 行も `{番号}<>` で始まり、`renumberLog` が番号だけを置き換える。
+  - 入口の保証が無いとき、入口由来の3項目は必ず None。
 - 状態遷移
   - 該当なし（状態を持たない）。
 - データ整合性
-  - dat と log の行数が投稿ごとに1行ずつ増える（既存の storage-atomicity テストで担保。変更がないことを確認）。
+  - 投稿者ログの永続化が失敗したとき、投稿も残らず成功応答を返さない（保存先の実装時に workerd 統合テストで確かめる）。
 - 並行実行
-  - 該当なし（既存の Thread DO のロックに変更なし）。
+  - 該当なし（値の組み立てだけ。保存の並行性は保存先の設計）。
 - 既存機能への影響
-  - 投稿スナップショット（log を含む約155件）を既存の更新手順（`--include-tags=update`）で更新し、差分が log 行の先頭の接続情報だけであることを確認する。
-  - dat・subject.txt・応答本文のスナップショットに差分が無い。
-  - 管理画面の投稿者ログ表示・スレ移動・旧スレ取り込みが従来どおり動く。
+  - 既存の投稿スナップショット・dat・log・応答に差分が無い。
+  - `PostingServiceSuite`・`PostingAccountServiceSuite` が新フィールドの既定値でそのまま通る。
 
 7.2 設計上の判断
 
 - 検討事項：保存先
-  - 採用案：既存の Thread DO `log` 行に追記する。
-  - 代替案：(a) Thread DO に別キー（例：`connections`）を追加する。(b) #72 の新 DB スキーマに列を追加する。
-  - 採用理由：dat と同じ `put` で原子的に保存でき、移動・取り込み・管理画面表示が既存のコピー処理のまま対応する。(a) は移動・取り込み・管理画面の変更が増える。(b) は #72 が人手対応専用で、本 Issue だけで新スキーマを作れない。
-- 検討事項：log 行内の位置
-  - 採用案：`{番号}<>` の直後、`UID:` の前。
-  - 代替案：`UA:` の後ろ（末尾）、または `<>` で区切った新しい欄。
-  - 採用理由：末尾は UA の任意文字列と境界が曖昧になる。`<>` 区切りの新欄は「2番目の欄が userInfo」という現行仕様書（§3.2）の前提を変える。先頭なら固定書式の欄だけが並ぶ。
-- 検討事項：受信時刻の表現
-  - 採用案：エポックミリ秒の整数。
-  - 代替案：ISO 8601（`2026-12-08T12:34:56.789Z`）。
-  - 採用理由：UTC・ミリ秒精度の要件を満たし、既存の処理開始時刻（`now`）をそのまま使える。空白を含まず機械的に扱いやすい。ISO 8601 も純粋な算術や `js.Date#toISOString` で作れるので、利用者が読みやすさを優先するなら変更できる（7.3 Q2）。
-- 検討事項：`UserInfo.text` に含めるか
-  - 採用案：含めない（log 行を組み立てるときだけ前に付ける）。
-  - 採用理由：`UserInfo.text` は規制ルール・PHOEBE 上限の照合対象で、ポートや Ray ID を入れると既存ルールの一致結果が変わりうる。
-- 検討事項：偽装ヘッダの判定方法
-  - 採用案：リクエスト URL のホスト名が本番ホストのときだけ採用する。
-  - 代替案：Transform Rules で秘密の固定値ヘッダも付け、Worker 側で Secret と照合する。
-  - 採用理由：秘密値の新設・管理（Secret の設定は人手）が不要で、Set が同名ヘッダを上書きする性質と合わせれば通常は足りる。ただしルールが外れたときに偽装値を通す（代替案ならその場合も `-` になる）ので、7.3 Q3 で確認する。
+  - 採用案：旧 `log` 文字列には追記せず、#72・#112 の `poster_logs` に委ねる。本設計は保存先への契約だけを書く。
+  - 代替案：旧 `log` 行の先頭に固定書式で追記する（初版の案）。
+  - 採用理由：12 月末に #72・#112 で保存形式の変更が予定されており、旧形式への先行追加は二重の移行になる（暫定方針 Q1）。
+- 検討事項：信頼境界
+  - 採用案：本番ホスト名に加え、入口が上書きする秘密マーカーの一致を条件にする。確認できない値は NULL。
+  - 代替案：本番ホスト名だけで信頼する（初版の案）。
+  - 採用理由：ホスト名だけでは、ルールの無効化・誤設定時にクライアントの偽装値を本物として記録してしまう（暫定方針 Q3）。マーカーならルールが外れても NULL になり安全側に倒れる。
+- 検討事項：欠損の表し方
+  - 採用案：`Option`（保存先では NULL）。
+  - 採用理由：暫定方針 Q2。`-` は旧形式に書く場合だけ。
+- 検討事項：IP の検証
+  - 採用案：IPv4・IPv6 の形式の妥当性を検証し、表記は正規化しない。
+  - 代替案：文字種だけの検査（初版）、正規化して保存。
+  - 採用理由：暫定方針 Q2 の「IP は妥当性検証」。正規化は受け取った値を変えるので、開示対応の証跡としては元の表記を残す。
+- 検討事項：先に保存ポートを作るか
+  - 採用案：作らない。保存先が決まってから結合する。
+  - 採用理由：保存先の無いポートや抽出コードは使われないコードになる（AGENTS.md）。
 
 7.3 未決事項・確認事項
 
-- Q1：保存先を現行の Thread DO `log` 行の拡張とし、新ストレージ（#72）での列化は #72 側で扱う方針でよいか。
-  - 選択肢：A. 現行 log 行を拡張（本設計）／B. #72 の新スキーマ完成まで本 Issue を保留／C. Thread DO に別キーを追加。
-  - 推奨：A。#72 は人手対応専用で、本 Issue から新スキーマに手を出せない。A は追記だけで既存データを書き換えず、後で機械的に移せる。
-- Q2：log 行の書式（§3.5、接続情報を `UID:` の前に置く、エポックミリ秒、欠損は `-`）でよいか。
-  - 選択肢：A. 本設計どおり／B. 末尾に付ける／C. 受信時刻を ISO 8601 にする。
-  - 推奨：A（7.2 の理由）。
-- Q3：X-3ch-* を信頼する条件を「URL のホスト名が `www.3ch.io`・`www.3chbbs.com`」としてよいか。Transform Rules はこの2ホストを対象に設定する前提でよいか。また workers.dev を無効化（`workers_dev: false`）する予定はあるか。
-  - 前提：A はルールが無効化・削除・誤設定されると、利用者が送った値を本物として記録する（§3.5「限界」）。B はその場合も `-` になり安全側に倒れるが、Secret の新設と Transform Rule への固定値の設定（どちらも人手）が要る。
-  - 選択肢：A. ホスト名判定（本設計）／B. A に加えて秘密の固定値ヘッダを照合／C. A に加えて workers.dev を無効化。
-  - 推奨：A。運用手順の「偽ヘッダが上書きされることの確認」で誤設定を検出する。開示請求の根拠としての確度を重視するなら B。C は `wrangler.jsonc` の変更でデプロイ設定に関わるため、本 Issue では行わず利用者の判断に委ねる。
-- Q4：保持期間（原則3か月）と削除処理。現行の投稿者ログには保持期間による削除が無く、スレ削除後も保持する仕様（docs/admin.md）。接続情報だけを3か月で消す処理を本 Issue で作るか。
-  - 選択肢：A. 本 Issue では作らず、#72（公開投稿と非公開の監査データを分けて約3か月保持）に委ねる／B. 本 Issue で log の接続情報欄を定期的に消す処理を作る。
-  - 推奨：A。B は既存の log 文字列を書き換える処理になり、AGENTS.md の「保存済みデータを書き換えない」方針と #72 の範囲に触れる。プライバシーポリシーとの整合は利用者が確認する。
-- Q5：管理者による投稿者ログ閲覧の監査記録。docs/admin-spa-auth-plan.md では管理 SPA（#10）の範囲で設計済み。本 Issue では扱わない方針でよいか。
-  - 推奨：扱わない（#10 の範囲。現行の管理画面に監査記録を新設すると #10 と重複する）。
-- Q6：Issue の受け入れ条件のうち「契約プラン・本番ドメインでの Transform Rules の利用可否」「HTTP/1.1・2・3、IPv4/IPv6 での実機検証」は利用者の作業とし、本タスクは手順を docs に書くまでとしてよいか。
-  - 推奨：はい。Cloudflare ダッシュボードの設定と本番での確認はこのタスクでは行えない。
-- Q7：ActivityPub 経由の投稿の扱い（Issue「配送元サーバーと実際の投稿者の接続情報を区別する」）。ActivityPub（#11）は未実装のため、本 Issue では扱わず #11 の設計で引き継ぐ方針でよいか。
-  - 推奨：はい。未実装機能のためのコードは置かない（AGENTS.md）。#11 にこの要件をコメントで残す。
+- 2026-12-16 の暫定方針で回答済み（設計に反映）
+  - Q1 旧 log への先行追加は見送り。保存先は #72・#112 の人間設計。
+  - Q2 UTC エポックミリ秒、ポート 1〜65535、IP は妥当性検証、欠損は NULL（旧形式の場合だけ `-`）。生 IP は非公開ログだけ。
+  - Q3 ホスト名だけで信頼しない。入口で同名ヘッダを除去・上書き、迂回経路を無効化または拒否、内部サブリクエストは別の信頼境界、秘密マーカーを検討、確認できない値は NULL。
+  - Q4 保持は原則 3 か月。削除・例外保全は #72 の人間設計。
+  - Q5 閲覧監査は #10。権限制御の無い閲覧機能は追加しない。
+  - Q6 プラン・Transform Rules の利用可否、HTTP/1.1・2・3／IPv4・IPv6・偽装ヘッダの試験は人間の本番確認。確認済みとみなさない。destination_ip など取れない項目は NULL。
+  - Q7 ActivityPub は #11。配送元と実投稿者の情報を混同しない。
+- 新たな確認事項
+  - Q1（実装の時期）：保存先（`poster_logs`）が無いまま抽出・検証部品だけを実装すると、使われないコードになる。
+    - 選択肢：A. #72・#112 の投稿者ログが develop に入ってから、保存まで一緒に実装する／B. 先に `ConnectionInfo`・`IpAddress`・`Port`・`EdgeTrust` と単体テストだけを入れる。
+    - 推奨：A。AGENTS.md の「現在のタスクで使うコードだけを書く」に沿う。B を選ぶ場合は、未使用の期間を許容する旨の承認が要る。
+  - Q2（吸い込み投稿）：連投規制で吸い込んだ投稿（利用者には成功に見え、公開レスは保存されない）を投稿者ログに残すか。
+    - 選択肢：A. 残さない（現行の log と同じ）／B. 残す（調査対象になりうるため）。
+    - 推奨：A。公開レスと対応しないログになるため。#72 の保存先の設計で B が必要なら合わせる。
+  - Q3（迂回経路）：workers.dev・プレビュー URL を、設定（`wrangler.jsonc` の `workers_dev: false`・`preview_urls: false`）で無効化するか、アプリで拒否するか。
+    - 選択肢：A. 設定で無効化（本番設定の変更で利用者の作業）／B. アプリで、本番ホスト以外への bbs.cgi の投稿を拒否（ローカル開発の扱いを別途決める必要がある）／C. どちらもせず、マーカーで NULL にするだけ。
+    - 推奨：A。アプリの挙動を変えずに迂回を塞げる。設定変更はデプロイ設定に関わるので、本タスクでは行わない。
+  - Q4（秘密マーカー）：マーカーを採用してよいか。採用する場合のヘッダ名（案：`X-3ch-Edge-Marker`）とシークレット名（案：`EDGE_MARKER`）。
+    - 推奨：採用。ルールの無効化・誤設定時にも偽装値を記録しないため。値の生成・設定は利用者が行う。
+  - Q5（他ゾーンの Worker からのリクエスト）：`CF-Worker` 付きのリクエストでは `CF-Connecting-IP` が Cloudflare 側のアドレスになる。`source_ip` をどうするか。
+    - 選択肢：A. 入口由来の値と同じく `source_*` を NULL にする／B. 値は残し、Worker 経由である旨（`CF-Worker` の値）を別項目で記録する。
+    - 推奨：A。実投稿者ではない値を記録しない方針（暫定方針 Q3）に沿う。B は §1.1 に無い項目を足すことになるので、要るなら Issue で決める。
+  - Q6（Pseudo IPv4）：Pseudo IPv4 を「Overwrite headers」にしている場合の扱い。
+    - 選択肢：A. 本番で Pseudo IPv4 を無効または「Add header」にすることを前提とし、疑似アドレス（240.0.0.0/4）は NULL にする／B. `CF-Connecting-IPv6` を読んで元の IPv6 を記録する。
+    - 推奨：A。設定の確認は利用者の作業。B は取得元を増やすので、要るなら Issue で決める。
 
 7.4 特記事項
 
-- 投稿スナップショット（約155件）の更新が必要。#97（スナップショットの整理）と同時期に進む場合は差分が衝突しうるので、実装時に develop の状態を確認する。
-- 将来 Worker 内部から bbs.cgi へのサブリクエストを行う場合、本番ホスト名で呼ぶと X-3ch-* が信頼されてしまう。その際は経路判定を見直す。
-- 実装は `design-approved` 付与後に行う。依存の追加はなし。
+- #112（PHOEBE 周り）が `PostingContext`・`PostingRequest` 等を変更中のため、実装は #112 と #72 の投稿者ログが develop に入った後、その形に合わせて行う。
+- 初版（2026-12-08）の旧 `log` 行への追記案は、暫定方針 Q1 により採らない。
+- 依存の追加はなし。実装は `design-approved` 付与後に行う。
 
 # 8. 詳細設計レビュー
 
@@ -427,15 +449,41 @@ ports.threads.addRes(board.id, form.key, dat, logLine, posting)
 レビュー指摘・対応記録
 
 - 2026-12-08 セルフレビュー（テンプレート §8 の観点）
-  - `ConnectionInfo.text` を extension から case class のメソッドに変更。`trustsEdgeHeaders` のシグネチャを明記。
-- 2026-12-08 サブエージェントレビュー（10件、すべて対応）
+  - `ConnectionInfo.text` を extension から case class のメソッドに変更。`trustsEdgeHeaders` のシグネチャを明記。（2026-12-16 の改訂で `text` は廃止、`trustsEdgeHeaders` は `EdgeTrust.trusted` に置換）
+- 2026-12-08 サブエージェントレビュー（10件、すべて対応。1・2・6・7・9・10 の対応内容の一部は、2026-12-16 の改訂で旧 log 書式とホスト名だけの判定をやめたため、現行版には残っていない）
   1. Medium：ルールが外れると偽装値を記録する性質が Q3 に無い → §3.5「限界」と Q3 の前提に明記、B 案の利点を記載、運用手順に偽ヘッダの上書き確認を追加。
   2. Medium：ホスト名判定が成り立つ理由が無い → §3.5 に Host ヘッダとゾーン選択の前提、ローカルの限界を追記。
-  3. Medium：受信時刻の受け渡しが2通りで矛盾 → `PostingContext.receivedAtMillis: Long` を足し、`post` で `ConnectionInfo` を1回作って `updateThread` に渡す形に統一。処理開始時刻であることを明記。
-  4. Medium：信頼経路でヘッダを採用するケースの試験が無い → 7.1 に `PostingRequest.from` の単体テスト、スナップショット追加、workerd 統合テスト、既存テストの既定値を追記。
-  5. Low：吸い込み投稿の扱いが無い → §1.1 に現行どおり記録しないと明記、7.1 にも追加。
-  6. Low：`Proto:HTTP/2/TCP` が曖昧 → `Proto:` と `Transport:` に分割。httpProtocol の検証関数を §3.3 に追加。
-  7. Low：型と配置 → `EdgeHeaders` を bbs の境界側に移し、`ConnectionInfo.of` は文字列で受ける。生の値の不在を空文字列に統一。common では `js.RegExp` を使わないと明記。本番ホストを定数1つにまとめ、URL を再利用。
-  8. Low：エポックミリ秒の採用理由が過大 → 7.2 の理由を修正。
-  9. Low：新書式の記載先と経路の前提 → §6 に `docs/admin.md` への記載、ダッシュボード側の経路設定の確認を追記。
-  10. Low：新フィールドの流れる先 → §3.4・§6 に log 行以外で使わないと明記。
+  3. Medium：受信時刻の受け渡しが2通りで矛盾 → `PostingContext.receivedAtMillis: Long` を足し、`post` で `ConnectionInfo` を1回作る形に統一。処理開始時刻であることを明記。
+  4. Medium：信頼経路でヘッダを採用するケースの試験が無い → 7.1 に単体テスト・統合テスト・既存テストの既定値を追記。
+  5. Low：吸い込み投稿の扱いが無い → 明記。
+  6. Low：`Proto:HTTP/2/TCP` が曖昧 → 欄を分割（2026-12-16 の改訂で log 書式自体を廃止）。
+  7. Low：型と配置 → `EdgeHeaders` を bbs の境界側に移し、common では `js.RegExp` を使わないと明記。本番ホストを定数1つにまとめ、URL を再利用。
+  8. Low：エポックミリ秒の採用理由が過大 → 修正。
+  9. Low：新書式の記載先と経路の前提 → 運用手順に追記。
+  10. Low：新フィールドの流れる先 → log 行以外で使わないと明記。
+- 2026-12-16 利用者の暫定方針（PR #113 コメント、Q1〜Q7）
+  - Q1：旧 `log` への追記をやめ、保存先を #72・#112 に委ねる構成に改訂（§1・§2・7.2）。保存先への契約を §2.1 に記載。
+  - Q2：欠損を `Option`／NULL に統一、IP の妥当性検証（`IpAddress.parse`）を追加、`UserInfo`・dat に入れないことを明記。
+  - Q3：信頼条件をホスト名＋秘密マーカーに変更（`EdgeTrust`）。迂回経路・内部サブリクエストの扱いを §3.4・§3.5 に記載。新たな確認事項 Q3・Q4 を追加。
+  - Q4〜Q7：対象外として §1.1・§6・7.3 に記録。
+  - 原子性：永続化失敗時に成功応答を返さないことを §2.4・§5 に明記。
+  - 新たな確認事項 Q1（実装の時期）・Q2（吸い込み投稿）を追加。
+- 2026-12-16 サブエージェントレビュー（改訂版、18件、すべて対応）
+  1. Medium：§2.4 が保存先の物理配置を決めつけている → 保存先への要求の形に書き直し、現行の `put` は参考と明記。
+  2. Low：Set の結果が空のときクライアント値が残りうる → 入口で Remove してから Set する手順にし、本番確認項目に追加。
+  3. Low：7.3 の Q6 に「取れない項目は NULL」が無い → 追記。
+  4. Medium：Pseudo IPv4 で `CF-Connecting-IP` が疑似アドレスになる → §3.5・§6 に記載、新たな確認事項 Q6 を追加。
+  5. Medium：他ゾーンの Worker からのリクエスト（`CF-Worker`）が信頼済みになる → 別の信頼境界として入口由来の値を採用しない。§3.4・7.1 に追加、新たな確認事項 Q5 を追加。
+  6. Low：マーカーとポートのルールが別だと片方だけ外れる → 同じ1ルールで設定すると明記し、確認項目に追加。
+  7. Low：定数時間比較の書き方が不正確、マーカーの流出経路 → SHA-256 で固定長にしてから比較と明記。§6 に流さない先と確認方法を追加。
+  8. Low：ホスト名判定を残す理由と、信頼経路の試験方法 → §3.5 に多重防御の理由と試験方法を追記。
+  9. Medium：`PostingRequest.from` が env を受け取らない → `from(request, edgeMarker)` と Env の `EDGE_MARKER` を §3.2 に明記。
+  10. Medium：同じ型が3つ並ぶ組 → `RawConnection`・`RawEdgeHeaders` を common に置き、`ConnectionInfo.of(receivedAtMillis, raw)` に変更。欠損の表し方を揃えた。
+  11. Medium：opaque type の値の取り出しと配置 → extension `value` と配置ファイルを明記。
+  12. Low：`Port`・`edge` の名前が既存と紛らわしい → `PortNumber`・`connection` に改名。
+  13. Low：`time` と `receivedAtMillis` の二重保持 → 理由と、`time` を導出する形に揃えることを明記。
+  14. Low：`EdgeTrust` を bbs に置く理由 → 追記。
+  15. Medium：7.1 に信頼経路の採用・`www.3chbbs.com`・偽ヘッダ無視・非出力の試験が無い → 追加。
+  16. Medium：旧版を参照するレビュー記録 → 注記を追加。
+  17. Low：`<>` 前提の試験観点が残っている → 一般的な検証観点に言い換え。
+  18. Low：§2.4 の現行 `put` の扱い → 1 と合わせて参考と明記。
