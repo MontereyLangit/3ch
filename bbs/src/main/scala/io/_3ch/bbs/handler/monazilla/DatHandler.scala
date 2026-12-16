@@ -14,10 +14,13 @@ import scala.concurrent.Future
 
 /** `/{bbs}/dat/{key}.dat` の配信 */
 private[bbs] object DatHandler {
+
   /** パスの file は `{key}.dat`（key は数字 10 桁）。形式が違えば 404 */
   @route("[bbs]/dat/[file]")
   @JSExportTopLevel("datHandler", "server")
-  def handle(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoardAnd(c, "file", "^[0-9]{10}\\.dat$") { (req, bbs, file) => serve(req, bbs, file.dropRight(4)) }
+  def handle(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoardAnd(c, "file", "^[0-9]{10}\\.dat$") { (req, bbs, file) =>
+    serve(req, bbs, file.dropRight(4))
+  }
 
   private def serve(req: PublicRequest, bbs: String, key: String): Future[Response] = {
     val canonical = s"/$bbs/dat/$key.dat"
@@ -29,7 +32,15 @@ private[bbs] object DatHandler {
         val dat = str(data.dat)
         if !truth(data.dat) then {
           if req.oldDomain && key == DomainMigration.key then
-            Responses.plain(DomainMigration.dat(bbs), "plain", "Shift_JIS", req.header("range"), new js.Date(DomainMigration.modifiedMillis), req.header("if-modified-since"), Seq("cache-control" -> "no-store"))
+            Responses.plain(
+              DomainMigration.dat(bbs),
+              "plain",
+              "Shift_JIS",
+              req.header("range"),
+              new js.Date(DomainMigration.modifiedMillis),
+              req.header("if-modified-since"),
+              Seq("cache-control" -> "no-store")
+            )
           else notFound(canonical)
         } else {
           var modified: js.Date = if truth(data.modifiedAt) then new js.Date(data.modifiedAt.asInstanceOf[Double]) else null
@@ -39,7 +50,15 @@ private[bbs] object DatHandler {
           val edited = truth(data.edited)
           // Last-Modified は秒精度なので、If-Modified-Since との比較も秒に切り捨てた値で行う。
           val lastModified = if modified == null then new js.Date() else new js.Date(js.Math.floor(modified.getTime() / 1000) * 1000)
-          Responses.plain(if req.oldDomain then DomainMigration.annotateDat(dat, bbs, key) else dat, "plain", "Shift_JIS", if edited || req.oldDomain then "" else req.header("range"), lastModified, if edited || req.oldDomain then "" else req.header("if-modified-since"), Seq("cache-control" -> "no-store", "s-maxage" -> "1", "Accept-Ranges" -> (if req.oldDomain then "none" else "bytes")))
+          Responses.plain(
+            if req.oldDomain then DomainMigration.annotateDat(dat, bbs, key) else dat,
+            "plain",
+            "Shift_JIS",
+            if edited || req.oldDomain then "" else req.header("range"),
+            lastModified,
+            if edited || req.oldDomain then "" else req.header("if-modified-since"),
+            Seq("cache-control" -> "no-store", "s-maxage" -> "1", "Accept-Ranges" -> (if req.oldDomain then "none" else "bytes"))
+          )
         }
       }
     }

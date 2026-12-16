@@ -23,7 +23,8 @@ object PublicRoutes {
     // 過去ログ倉庫 (3chiko.html)。kako の subject.txt は専用の route が先に受ける
     else if new js.RegExp("^/[a-zA-Z0-9\\-_]+/kako(/.*)?$").test(path) && !path.endsWith("/subject.txt") then LegacyFrontend.view(req)
     else if new js.RegExp("^/test/(sub)?bbs.cgi").test(path) then Posting.entry(r, e).toFuture
-    else if path == "/auth.js" then Future.successful(Responses.response("/* test */", headers = js.Dictionary("content-type" -> "application/javascript;charset=UTF-8")))
+    else if path == "/auth.js" then
+      Future.successful(Responses.response("/* test */", headers = js.Dictionary("content-type" -> "application/javascript;charset=UTF-8")))
     else Future.successful(PublicSupport.notFound(path))
     result.toJSPromise
   }

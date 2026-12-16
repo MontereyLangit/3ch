@@ -18,22 +18,23 @@ private object renderToStaticMarkup extends js.Function1[React.Element, String] 
  * 文字コードの選択、追加ヘッダー、条件付き応答（304）は Responses.plain に任せる
  */
 object MonazillaRenderer {
+
   /** View を静的 HTML にして返す。DOCTYPE は付けない */
   def respond(
-    view: VdomElement,
-    encoding: String = "Shift_JIS",
-    modified: js.Date = new js.Date(),
-    since: String = "",
-    extra: Seq[(String, String)] = Nil
+      view: VdomElement,
+      encoding: String = "Shift_JIS",
+      modified: js.Date = new js.Date(),
+      since: String = "",
+      extra: Seq[(String, String)] = Nil
   ): Response = respondHtml(markup(view.rawElement), encoding, modified, since, extra)
 
   /** 完成済みの HTML のタグとコメントを変えずに応答する */
   def respondHtml(
-    html: String,
-    encoding: String = "Shift_JIS",
-    modified: js.Date = new js.Date(),
-    since: String = "",
-    extra: Seq[(String, String)] = Nil
+      html: String,
+      encoding: String = "Shift_JIS",
+      modified: js.Date = new js.Date(),
+      since: String = "",
+      extra: Seq[(String, String)] = Nil
   ): Response = Responses.plain(html, "html", encoding, modified = modified, since = since, extra = extra)
 
   /** React 要素を静的 HTML の文字列にする */

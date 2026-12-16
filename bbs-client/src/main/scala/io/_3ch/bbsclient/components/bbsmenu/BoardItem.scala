@@ -10,7 +10,14 @@ object BoardItem {
 
   final val Component = ScalaFnComponent[Props] { props =>
     val link =
-      if props.external then <.a(^.className := "text-[#06f] hover:underline", ^.href := props.board.href, ^.target := "_blank", ^.rel := "noopener", props.board.name)
+      if props.external then
+        <.a(
+          ^.className := "text-[#06f] hover:underline",
+          ^.href := props.board.href,
+          ^.target := "_blank",
+          ^.rel := "noopener",
+          props.board.name
+        )
       else <.a(^.className := "text-[#06f] hover:underline", ^.href := props.board.href, props.board.name)
     <.li(^.className := "py-[3px] pr-4", link)
   }

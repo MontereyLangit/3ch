@@ -20,13 +20,13 @@ object BbsMenuClient {
   private val LegacySelector = "body > font"
 
   private def toNode(node: dom.Node): Option[MenuNode] = node.nodeType match {
-    case TextNode => Some(MenuNode.Text(node.textContent))
+    case TextNode    => Some(MenuNode.Text(node.textContent))
     case ElementNode =>
       val element = node.asInstanceOf[dom.Element]
       element.tagName.toLowerCase match {
         case "a" => Option(element.getAttribute("href")).map(MenuNode.Link(_, element.textContent.trim))
         case "b" => Some(MenuNode.Heading(element.textContent.trim))
-        case _ => None
+        case _   => None
       }
     case _ => None
   }
@@ -61,10 +61,13 @@ object BbsMenuClient {
       menu <- useState(Option.empty[Menu])
       _ <- useEffectOnMount(Callback {
         read(dom.document).foreach { read =>
-          loadStylesheet(dom.document, () => {
-            hideLegacy(dom.document)
-            menu.setState(Some(read)).runNow()
-          })
+          loadStylesheet(
+            dom.document,
+            () => {
+              hideLegacy(dom.document)
+              menu.setState(Some(read)).runNow()
+            }
+          )
         }
       })
     } yield menu.value.fold[VdomNode](EmptyVdom)(m => BbsMenuApp.Component(BbsMenuApp.Props(m)))

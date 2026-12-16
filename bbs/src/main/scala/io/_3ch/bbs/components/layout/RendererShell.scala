@@ -16,18 +16,29 @@ object RendererShell {
     val meta = React.createElement("meta", js.Dictionary("charSet" -> "UTF-8").asInstanceOf[js.Object])
     val viewport = React.createElement(
       "meta",
-      js.Dictionary("name" -> "viewport", "content" -> "width=device-width, initial-scale=1.0").asInstanceOf[js.Object],
+      js.Dictionary("name" -> "viewport", "content" -> "width=device-width, initial-scale=1.0").asInstanceOf[js.Object]
     )
     val script = clientScript(clientScriptSrc)
     val headChildren: Seq[React.Node] =
-      Seq[React.Node](meta.asInstanceOf[React.Node], viewport.asInstanceOf[React.Node],
-        React.createElement("link", js.Dictionary("rel" -> "stylesheet", "href" -> "/static/assets/client.css").asInstanceOf[js.Object]).asInstanceOf[React.Node],
-        script.asInstanceOf[React.Node]) ++
-        title.toOption.map(t => React.createElement("title", new js.Object(), t).asInstanceOf[React.Node]).toSeq
+      Seq[React.Node](
+        meta.asInstanceOf[React.Node],
+        viewport.asInstanceOf[React.Node],
+        React.createElement(
+          "link",
+          js.Dictionary("rel" -> "stylesheet", "href" -> "/static/assets/client.css").asInstanceOf[js.Object]
+        ).asInstanceOf[React.Node],
+        script.asInstanceOf[React.Node]
+      ) ++
+        title.toOption.map(t => React.createElement("title", new js.Object(), t).asInstanceOf[React.Node]).toList
 
     val head = React.createElement("head", new js.Object(), headChildren*)
     val modal = if (authModal) Seq(IslandComponents.AuthModalJs(new js.Object).rawElement.asInstanceOf[React.Node]) else Nil
     val body = React.createElement("body", new js.Object(), (children.asInstanceOf[React.Node] +: modal)*)
-    React.createElement("html", js.Dictionary("lang" -> "ja").asInstanceOf[js.Object], head.asInstanceOf[React.Node], body.asInstanceOf[React.Node])
+    React.createElement(
+      "html",
+      js.Dictionary("lang" -> "ja").asInstanceOf[js.Object],
+      head.asInstanceOf[React.Node],
+      body.asInstanceOf[React.Node]
+    )
   }
 }

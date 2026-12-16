@@ -21,7 +21,11 @@ class MonazillaRendererSuite extends munit.FunSuite {
 
   test("respondはBBSMENUを静的HTMLのShift_JISバイト列にし、Content-LengthとContent-Typeを付ける") {
     val view = BbsMenuView(Seq("sample" -> "日本語 & 案内", "sample2" -> "次の板"), "2026/10/5")
-    val res = MonazillaRenderer.respond(view, modified = new js.Date(1700000000000d), extra = Seq("max-age" -> "60", "s-maxage" -> "60")).asInstanceOf[js.Dynamic]
+    val res = MonazillaRenderer.respond(
+      view,
+      modified = new js.Date(1700000000000d),
+      extra = Seq("max-age" -> "60", "s-maxage" -> "60")
+    ).asInstanceOf[js.Dynamic]
     bytes(res).map { body =>
       assertEquals(status(res), 200)
       assertEquals(body, sjisBytes(MenuHtml))
@@ -42,14 +46,25 @@ class MonazillaRendererSuite extends munit.FunSuite {
       val parsed = Iterator.continually(tokens.exec(html)).takeWhile(_ != null).map { m =>
         m(1).toOption.map(h => s"[$h]").getOrElse(s"${m(2).get} ${m(3).get}")
       }.toList
-      assertEquals(parsed, List(
-        "https://www.3ch.io/ 3chの入口", "https://www.3ch.io/html/guide/ 3ch総合案内", "https://wiki.3chbbs.com/ 3ch Wiki",
-        "[３ちゃんねる]", "https://www.3ch.io/sample/ 日本語 &amp; 案内", "https://www.3ch.io/sample2/ 次の板", "[他のサイト]"))
+      assertEquals(
+        parsed,
+        List(
+          "https://www.3ch.io/ 3chの入口",
+          "https://www.3ch.io/html/guide/ 3ch総合案内",
+          "https://wiki.3chbbs.com/ 3ch Wiki",
+          "[３ちゃんねる]",
+          "https://www.3ch.io/sample/ 日本語 &amp; 案内",
+          "https://www.3ch.io/sample2/ 次の板",
+          "[他のサイト]"
+        )
+      )
       // 追加した要素は head の viewport と client.js、body 先頭の空の island だけで、見出しと板リンクの並びには入らない
       val head = html.substring(html.indexOf("<head>"), html.indexOf("</head>"))
       assert(head.contains("<script type=\"module\" src=\"/static/client.js\"></script>"))
       assert(!html.substring(html.indexOf("<body")).contains("<script"))
-      assert(html.contains("<honox-island component-name=\"/app/islands/bbs-menu.tsx\" data-serialized-props=\"{}\"></honox-island><font size"))
+      assert(
+        html.contains("<honox-island component-name=\"/app/islands/bbs-menu.tsx\" data-serialized-props=\"{}\"></honox-island><font size")
+      )
       assert(!html.toLowerCase.contains("<!doctype"))
     }
   }
@@ -62,7 +77,8 @@ class MonazillaRendererSuite extends munit.FunSuite {
   }
 
   test("respondはUTF-8を指定されたらUTF-8のバイト列とContent-Typeで返す") {
-    val res = MonazillaRenderer.respond(<.main("本文"), encoding = "UTF-8", extra = Seq("X-Threadkey" -> "1700000000")).asInstanceOf[js.Dynamic]
+    val res =
+      MonazillaRenderer.respond(<.main("本文"), encoding = "UTF-8", extra = Seq("X-Threadkey" -> "1700000000")).asInstanceOf[js.Dynamic]
     bytes(res).map { body =>
       assertEquals(body, utf8Bytes("<main>本文</main>"))
       assertEquals(header(res, "content-type"), Option("text/html;charset=UTF-8"))
@@ -72,7 +88,8 @@ class MonazillaRendererSuite extends munit.FunSuite {
   }
 
   test("respondHtmlは専ブラ向けの生HTMLとShift_JISバイト列を保持する") {
-    val html = "<HTML><HEAD><TITLE>日本語</TITLE></HEAD><BODY><!-- 2ch_X:error --><font size=+1 color=#FF0000><b>ERROR: 本文がありません！</b></font>\r\n</BODY></HTML>"
+    val html =
+      "<HTML><HEAD><TITLE>日本語</TITLE></HEAD><BODY><!-- 2ch_X:error --><font size=+1 color=#FF0000><b>ERROR: 本文がありません！</b></font>\r\n</BODY></HTML>"
     val res = MonazillaRenderer.respondHtml(html, extra = Seq("Cache-Control" -> "no-store", "X-Resnum" -> "1")).asInstanceOf[js.Dynamic]
     bytes(res).map { body =>
       assertEquals(status(res), 200)
@@ -87,7 +104,8 @@ class MonazillaRendererSuite extends munit.FunSuite {
   }
 
   test("respondHtmlはUTF-8の投稿応答を通常画面のシェルを付けずに返す") {
-    val html = "<html><head><meta content=5;URL=/test/read.cgi/sample/1700000000/  http-equiv=refresh></head><body><!-- 2ch_X:true -->書きこみました。</body></html>"
+    val html =
+      "<html><head><meta content=5;URL=/test/read.cgi/sample/1700000000/  http-equiv=refresh></head><body><!-- 2ch_X:true -->書きこみました。</body></html>"
     val res = MonazillaRenderer.respondHtml(html, encoding = "UTF-8", extra = Seq("X-Threadkey" -> "1700000000")).asInstanceOf[js.Dynamic]
     bytes(res).map { body =>
       assertEquals(status(res), 200)

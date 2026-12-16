@@ -13,6 +13,7 @@ import scala.concurrent.Future
 
 /** `/{bbs}/kako/{yyyy}/subject.txt`（年ごとの過去ログ一覧）と `/{bbs}/kako/subject.txt`（年の一覧）の配信 */
 private[bbs] object ArchiveHandler {
+
   /** 年ごとの過去ログ一覧。削除済みスレを除き、エッジキャッシュは使わない */
   @route("[bbs]/kako/[year]/subject.txt")
   @JSExportTopLevel("archiveYearHandler", "server")
@@ -23,12 +24,14 @@ private[bbs] object ArchiveHandler {
     guard(canonical) {
       PublicSupport.board(req.env, bbs).getRemoved().toFuture.flatMap { removed =>
         read(req.env, s"$bbs/thread/$year/subject.txt").map {
-          case None => notFound(canonical)
+          case None       => notFound(canonical)
           case Some(text) =>
             val rows = text.split("\n", -1)
             val modified = if rows.length > 1 then date(rows(0)) else new js.Date()
             val fields = rows.drop(1).map(row => trim(row).split("<>", -1))
-            val body = fields.filter(f => f.length >= 6 && f(0).matches("^[0-9]{10}$") && !removed.contains(f(0))).map(_.take(6).mkString("<>") + "\n").mkString
+            val body =
+              fields.filter(f => f.length >= 6 && f(0).matches("^[0-9]{10}$") && !removed.contains(f(0))).map(_.take(6).mkString("<>") +
+                "\n").mkString
             Responses.plain(body, "plain", modified = modified, since = "", extra = Seq("cache-control" -> "no-store"))
         }
       }
@@ -45,13 +48,21 @@ private[bbs] object ArchiveHandler {
     req.cached {
       guard(canonical) {
         read(req.env, s"$bbs/thread/subject.txt").map {
-          case None => notFound(canonical)
+          case None       => notFound(canonical)
           case Some(text) =>
             val rows = text.split("\n", -1)
             val modified = if rows.length > 1 then date(rows(0)) else new js.Date()
             val fields = rows.drop(1).map(row => trim(row).split("<>", -1))
-            val body = fields.filter(f => f.length >= 2 && f(0).matches("^[0-9]{4}$") && f(1).matches("^[0-9]{10}$")).map(_.take(2).mkString("<>") + "\n").mkString
-            Responses.plain(body, "plain", modified = modified, since = req.header("if-modified-since"), extra = Seq("max-age" -> "86400", "s-maxage" -> "86400"))
+            val body =
+              fields.filter(f => f.length >= 2 && f(0).matches("^[0-9]{4}$") && f(1).matches("^[0-9]{10}$")).map(_.take(2).mkString("<>") +
+                "\n").mkString
+            Responses.plain(
+              body,
+              "plain",
+              modified = modified,
+              since = req.header("if-modified-since"),
+              extra = Seq("max-age" -> "86400", "s-maxage" -> "86400")
+            )
         }
       }
     }

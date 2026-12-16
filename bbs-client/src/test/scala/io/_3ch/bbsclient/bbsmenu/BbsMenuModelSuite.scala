@@ -6,18 +6,25 @@ class BbsMenuModelSuite extends FunSuite {
   import MenuNode.*
 
   private val nodes = Seq(
-    Link("https://www.3ch.io/", "3chの入口"), Text("\n"),
-    Heading("３ちゃんねる"), Text("\n"),
-    Link("https://www.3ch.io/sample/", "サンプル板"), Link("https://www.3ch.io/news/", "ニュース速報"),
+    Link("https://www.3ch.io/", "3chの入口"),
+    Text("\n"),
+    Heading("３ちゃんねる"),
+    Text("\n"),
+    Link("https://www.3ch.io/sample/", "サンプル板"),
+    Link("https://www.3ch.io/news/", "ニュース速報"),
     Heading("他のサイト"),
-    Heading("ゲーム"), Link("https://www.3ch.io/game/", "ゲーム総合"),
+    Heading("ゲーム"),
+    Link("https://www.3ch.io/game/", "ゲーム総合"),
     Text("更新日 2026/10/5")
   )
   private val menu = BbsMenuModel.parse(nodes)
 
   test("parse: 見出しで区切って板を集め、先頭のリンクは見出しの無いグループにする") {
     assertEquals(menu.categories.map(_.title), Vector(None, Some("３ちゃんねる"), Some("ゲーム")))
-    assertEquals(menu.categories(1).boards, Vector(Board("https://www.3ch.io/sample/", "サンプル板"), Board("https://www.3ch.io/news/", "ニュース速報")))
+    assertEquals(
+      menu.categories(1).boards,
+      Vector(Board("https://www.3ch.io/sample/", "サンプル板"), Board("https://www.3ch.io/news/", "ニュース速報"))
+    )
     assertEquals(menu.boardCount, 3)
   }
 

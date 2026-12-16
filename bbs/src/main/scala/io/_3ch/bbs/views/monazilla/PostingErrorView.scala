@@ -7,8 +7,10 @@ import japgolly.scalajs.react.vdom.html_<^.*
 object PostingErrorView {
   import LegacyHtml.*
 
-  private val AccessRestrictionWiki = "https://wiki.3chbbs.com/index.php/%E3%82%A2%E3%82%AF%E3%82%BB%E3%82%B9%E8%A6%8F%E5%88%B6%E4%B8%AD%E3%81%A7%E3%82%82%E6%9B%B8%E3%81%91%E3%82%8B%E6%9D%BF"
-  private val TroubleshootingWiki = "https://wiki.3chbbs.com/index.php/%E6%9B%B8%E3%81%8D%E8%BE%BC%E3%82%81%E3%81%AA%E3%81%84%E6%99%82%E3%81%AE%E6%97%A9%E8%A6%8B%E8%A1%A8"
+  private val AccessRestrictionWiki =
+    "https://wiki.3chbbs.com/index.php/%E3%82%A2%E3%82%AF%E3%82%BB%E3%82%B9%E8%A6%8F%E5%88%B6%E4%B8%AD%E3%81%A7%E3%82%82%E6%9B%B8%E3%81%91%E3%82%8B%E6%9D%BF"
+  private val TroubleshootingWiki =
+    "https://wiki.3chbbs.com/index.php/%E6%9B%B8%E3%81%8D%E8%BE%BC%E3%82%81%E3%81%AA%E3%81%84%E6%99%82%E3%81%AE%E6%97%A9%E8%A6%8B%E8%A1%A8"
 
   /**
    * message はエラー文の HTML 断片（改行は br）、form はサニタイズ済みの投稿フォームで、どちらもエスケープ済みなのでそのまま差し込む。
@@ -20,23 +22,35 @@ object PostingErrorView {
         <.titleTag("ＥＲＲＯＲ！"),
         <.meta(^.httpEquiv := "Content-Type", ^.contentAttr := ("text/html; charset=" + charset))
       ),
-      <.body(^.bgcolor := "#FFFFFF",
+      <.body(
+        ^.bgcolor := "#FFFFFF",
         raw(<.span, "<!-- 2ch_X:error -->"),
-        <.font(^.sizeAttr := "+1", ^.colorAttr := "#FF0000",
+        <.font(
+          ^.sizeAttr := "+1",
+          ^.colorAttr := "#FF0000",
           raw(<.b, "ERROR: " + message)
         ),
         <.ul(
           <.br,
-          "ホスト", <.b(host), <.br,
-          raw(<.b, form.subject + " "), <.br,
-          "\n名前： ", raw(<.b, form.name), <.br,
-          raw(<.span, "E-mail： " + form.mail), <.br,
-          "\n内容：", <.br,
-          raw(<.span, form.message), <.br,
+          "ホスト",
+          <.b(host),
+          <.br,
+          raw(<.b, form.subject + " "),
+          <.br,
+          "\n名前： ",
+          raw(<.b, form.name),
+          <.br,
+          raw(<.span, "E-mail： " + form.mail),
+          <.br,
+          "\n内容：",
+          <.br,
+          raw(<.span, form.message),
+          <.br,
           <.br
         ),
         <.a(^.href := AccessRestrictionWiki, "★ アクセス規制中でも書ける板 ★"),
-        <.br, <.br,
+        <.br,
+        <.br,
         <.hr,
         "\nこちらでリロードしてください。",
         <.a(^.href := ("/test/read.cgi/" + form.bbs + "/" + form.key + "/"), " GO! "),
@@ -47,7 +61,8 @@ object PostingErrorView {
         "\n分からないことがあったら",
         <.a(^.href := "https://www.3ch.io/html/guide/", "３ちゃんねるガイド"),
         "へ。。。",
-        <.br, <.br,
+        <.br,
+        <.br,
         <.p
       )
     )

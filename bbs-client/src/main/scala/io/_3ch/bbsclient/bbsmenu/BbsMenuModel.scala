@@ -28,9 +28,14 @@ object BbsMenuModel {
   /** DOM の子の並びを読み取る。見出しで区切り、リンクを板に、空白以外の文を notice にする */
   def parse(nodes: Seq[MenuNode]): Menu = {
     val (groups, notices) = nodes.foldLeft((Vector(Category(None, Vector.empty)), Vector.empty[String])) {
-      case ((acc, texts), MenuNode.Heading(title)) => (acc :+ Category(Some(title), Vector.empty), texts)
+      case ((acc, texts), MenuNode.Heading(title))    => (acc :+ Category(Some(title), Vector.empty), texts)
       case ((acc, texts), MenuNode.Link(href, label)) =>
-        (acc.init :+ acc.last.copy(boards = acc.last.boards :+ Board(href, label)), texts)
+        val board = Board(href, label)
+        val updated = acc match {
+          case init :+ last => init :+ last.copy(boards = last.boards :+ board)
+          case _            => Vector(Category(None, Vector(board)))
+        }
+        (updated, texts)
       case ((acc, texts), MenuNode.Text(value)) =>
         val trimmed = value.trim
         (acc, if trimmed.isEmpty then texts else texts :+ trimmed)
@@ -64,7 +69,8 @@ object BbsMenuModel {
     }
   }
 
-  def toggle(collapsed: Set[String], title: String): Set[String] = if collapsed.contains(title) then collapsed - title else collapsed + title
+  def toggle(collapsed: Set[String], title: String): Set[String] =
+    if collapsed.contains(title) then collapsed - title else collapsed + title
 
   /** 絞り込み中は、閉じているカテゴリでも一致した板を見せる */
   def isOpen(collapsed: Set[String], title: Option[String], query: String): Boolean =

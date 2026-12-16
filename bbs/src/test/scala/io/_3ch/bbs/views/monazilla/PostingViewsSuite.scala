@@ -8,7 +8,14 @@ class PostingViewsSuite extends munit.FunSuite {
 
   private def render(view: VdomElement): String = MonazillaRenderer.markup(view.rawElement)
 
-  private val Form = PostForm(name = "名前 &amp;", mail = "a&amp;b", message = "本文 &lt;script&gt;<br>次行", subject = "題名 &lt;test&gt;", bbs = "sample", key = "1700000000")
+  private val Form = PostForm(
+    name = "名前 &amp;",
+    mail = "a&amp;b",
+    message = "本文 &lt;script&gt;<br>次行",
+    subject = "題名 &lt;test&gt;",
+    bbs = "sample",
+    key = "1700000000"
+  )
 
   test("完了画面は文字コード宣言・5秒後の移動先・固定文言を出し、クライアントスクリプトを含まない") {
     val html = render(PostingSuccessView(Form, "Shift_JIS"))
@@ -27,8 +34,12 @@ class PostingViewsSuite extends munit.FunSuite {
 
   test("エラー画面はプロトコルコメントを先頭のspanに置き、エスケープ済みのフォーム断片を二重にエスケープしない") {
     val html = render(PostingErrorView(Form, "192.0.2.1", "本文がありません！", "Shift_JIS"))
-    assert(html.contains("<body bgcolor=\"#FFFFFF\"><span><!-- 2ch_X:error --></span><font size=\"+1\" color=\"#FF0000\"><b>ERROR: 本文がありません！</b></font>"))
-    assert(html.contains("ホスト<b>192.0.2.1</b><br/><b>題名 &lt;test&gt; </b><br/>\n名前： <b>名前 &amp;</b><br/><span>E-mail： a&amp;b</span><br/>\n内容：<br/><span>本文 &lt;script&gt;<br>次行</span>"))
+    assert(html.contains(
+      "<body bgcolor=\"#FFFFFF\"><span><!-- 2ch_X:error --></span><font size=\"+1\" color=\"#FF0000\"><b>ERROR: 本文がありません！</b></font>"
+    ))
+    assert(html.contains(
+      "ホスト<b>192.0.2.1</b><br/><b>題名 &lt;test&gt; </b><br/>\n名前： <b>名前 &amp;</b><br/><span>E-mail： a&amp;b</span><br/>\n内容：<br/><span>本文 &lt;script&gt;<br>次行</span>"
+    ))
     assert(!html.contains("&amp;lt;"))
     assert(!html.contains("&amp;amp;"))
     assert(html.contains("<a href=\"/test/read.cgi/sample/1700000000/\"> GO! </a>"))

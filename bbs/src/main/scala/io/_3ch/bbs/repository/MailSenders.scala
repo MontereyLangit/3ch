@@ -9,6 +9,7 @@ import scala.scalajs.js
 
 /** メールの送信先を設定から決める。どれも無ければ None を返し、メール認証と再設定を止める */
 object MailSenders {
+
   /** MAIL_SENDER（send を持つ service binding）を使う。提供元を選んだら MAIL_API_KEY を読む実装をここに足す */
   def from(env: WorkerEnv): Option[MailSender] =
     env.MAIL_SENDER.toOption.filter(b => b != null && js.typeOf(b.asInstanceOf[js.Dynamic].send) == "function").map(binding)

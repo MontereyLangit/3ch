@@ -26,18 +26,30 @@ class MonazillaRoutingSuite extends FunSuite {
       }
     }
 
-  for (path <- List(
-    "/bad.board/subject.txt", "/bad.board/head.txt", "/bad.board/SETTING.TXT", "/bad.board/dat/1234567890.dat",
-    "/bad.board/kako/subject.txt", "/bad.board/kako/2020/subject.txt"
-  )) {
+  for (
+    path <- List(
+      "/bad.board/subject.txt",
+      "/bad.board/head.txt",
+      "/bad.board/SETTING.TXT",
+      "/bad.board/dat/1234567890.dat",
+      "/bad.board/kako/subject.txt",
+      "/bad.board/kako/2020/subject.txt"
+    )
+  ) {
     test(s"板 ID の形式が違えば、どの route にも一致しないときと同じ 404: $path") {
       assertNotFound(path)
     }
   }
 
-  for (path <- List(
-    "/board1/dat/123.dat", "/board1/dat/12345678901.dat", "/board1/dat/1234567890", "/board1/dat/1234567890.txt", "/board1/dat/abcdefghij.dat"
-  )) {
+  for (
+    path <- List(
+      "/board1/dat/123.dat",
+      "/board1/dat/12345678901.dat",
+      "/board1/dat/1234567890",
+      "/board1/dat/1234567890.txt",
+      "/board1/dat/abcdefghij.dat"
+    )
+  ) {
     test(s"dat のファイル名が {数字10桁}.dat でなければ 404: $path") {
       assertNotFound(path)
     }
@@ -49,18 +61,32 @@ class MonazillaRoutingSuite extends FunSuite {
     }
   }
 
-  for (path <- List(
-    "/board1/subject.txtX", "/board1/dat/1234567890.datX", "/board1/head.txtX", "/board1/SETTING.TXTX", "/bbsmenu.htmlX"
-  )) {
+  for (
+    path <- List(
+      "/board1/subject.txtX",
+      "/board1/dat/1234567890.datX",
+      "/board1/head.txtX",
+      "/board1/SETTING.TXTX",
+      "/bbsmenu.htmlX"
+    )
+  ) {
     test(s"末尾に余計な文字があるパスは前方一致せず 404: $path") {
       assertNotFound(path)
     }
   }
 
-  for (path <- List(
-    "/bbsmenu.html", "/headline/subject.txt", "/board1/subject.txt", "/board1/dat/1234567890.dat",
-    "/board1/kako/subject.txt", "/board1/kako/2020/subject.txt", "/board1/head.txt", "/board1/SETTING.TXT"
-  )) {
+  for (
+    path <- List(
+      "/bbsmenu.html",
+      "/headline/subject.txt",
+      "/board1/subject.txt",
+      "/board1/dat/1234567890.dat",
+      "/board1/kako/subject.txt",
+      "/board1/kako/2020/subject.txt",
+      "/board1/head.txt",
+      "/board1/SETTING.TXT"
+    )
+  ) {
     test(s"GET 以外は route に一致せず 404: POST $path") {
       assertNotFound(path, "POST")
     }

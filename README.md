@@ -1,6 +1,5 @@
 Cloudflare Workers上の2ch型スレッドフロート式掲示板「３ちゃんねる」（3ch.io）。
 
-
 ## ライセンス
 
 3ch のソフトウェア（サーバー、Web UI、管理画面、掲示板機能）は [GNU Affero General Public License v3.0 のみ](LICENSE)（AGPL-3.0-only）で提供します。依存ライブラリは、それぞれのライセンスに従います。
