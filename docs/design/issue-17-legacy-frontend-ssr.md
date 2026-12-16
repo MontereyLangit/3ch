@@ -84,7 +84,7 @@
   - 3chiko.html の削除で次が壊れるため、同じ区切り（7.4 の 5）で直す。
     - `scripts/ci-dev-smoke.mjs`：`/3chiko.html` が 200 であることを確認している → `/` が 200 で SSR の HTML（例：`<title>[3ch] ３ちゃんねる掲示板へようこそ</title>`）を返すことの確認に置き換える。
     - `bbs/src/test/.../durable/DurableTestKit.scala`（`publicDir()`）：リポジトリルートを `public/3chiko.html` の有無で探している → `public/` に残る別のファイル（実装時に選ぶ。例：`package.json` と `public/` ディレクトリの組）で探すよう変更する。`ASSETS` のテストダブルも合わせて見直す。
-    - `tests/generated-app.test.js`：`app/routes/index.ts` を手書きのルートとして扱っている → 生成ルートとして扱うよう更新する（7.3 Q7）。
+    - `tests/generated-app.test.js` と `.gitignore`：`app/routes/index.ts` を手書きのファイルとして扱っている（`handWrittenRoutes` の一覧と `.gitignore` の `!/app/routes/index.ts`）。生成ルートに置き換えるときは、手書きの `app/routes/index.ts` を Git から削除し、両方の一覧から外す（#43 以降、生成ファイルは Git で追跡しないため。AGENTS.md）。CI は最後に作業ツリーに差分・未追跡ファイルが無いことを確かめるので、外し忘れると失敗する（7.3 Q7）。
     - `tests/integration/monazilla-routing.test.js`（#25 で Vitest に移行済み）：フォールバックの判定に `<!-- 3chiko.html -->` を使っている → 新しいハンドラの応答（または 404）で判定するよう更新する。
   - 専ブラ向けの応答は変えない（`DatHandler` は内部の読み出し経路のみ変更）。
   - `/` の応答が静的ファイルから SSR になるため、Workers の CPU 時間がわずかに増える（6 章）。
@@ -952,6 +952,7 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
 レビュー指摘・対応記録
 
 - 利用者コメント（PR #100、2026-12-16「暫定方針」。実装開始の指示ではない）への対応
+  - develop の #43（生成ファイルを Git で追跡しない）に合わせ、`/` を生成ルートに置き換えるときの手順（手書きの `app/routes/index.ts` の削除、`.gitignore` と `tests/generated-app.test.js` の手書き一覧からの除外）を 1.2 に追記した。
   - 7.3 の Q1〜Q17 に暫定回答を追記した。
   - 回答に合わせて次を変更した：3.5（>>1 を `{n}` を含むすべての範囲指定に残す）、4.1（ヘッダーの下線を `#646464` 0.5px に変更）、7.4（3chiko.html の削除の前提条件、切り替え前の板 ID の棚卸しとクローラー負荷の計測、#112 への依存、先行可能な単位と実装保留）。
   - Q16 は、本 Issue ではクラシック 1 種類とし、UI 種別の型・Cookie の読み取りを先に作らないこととした（別 Issue で扱う）。
