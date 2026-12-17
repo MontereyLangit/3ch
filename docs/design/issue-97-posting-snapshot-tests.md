@@ -736,3 +736,12 @@ AIレビュー（サブエージェント、4 回目：C13–C17 と暫定方針
 | 8 | Low | 境界値の判定は既存の `ReplyThreadSuite`・`ThreadWriteGuardSuite` があるので R | R として使うと直した |
 | 9 | Low | §1.2 で `PostingRequestSuite` が重複 | 削除した |
 | 10 | Low | 日付は秒単位なので、範囲の端を秒に丸めないと失敗しうる | 切り捨て・切り上げを書いた |
+
+Codex レビュー（ローカル Codex CLI、4 回目：fbf6d38 時点の再レビュー。IntelliJ inspect は文書のみの変更のため省略）の指摘と対応：
+
+| # | 重要度 | 指摘 | 対応 |
+| --- | --- | --- | --- |
+| C18 | Medium | 識別子の正規化規則が強キャップの固定表示と矛盾する。§3.5 の動的項目の規則では `(★)` を固定で比較するとしているが、`create-web`・`create-sjis` 以外の golden の識別子を一律に正規化する記述（430 行付近）があり、`create-cap-strong-sjis`（`tests/snapshots/posting/create-cap-strong-sjis.json:32`）の `(★)` まで正規化すると、形式検証に失敗するか固定表示の回帰を見逃す。正規化の対象をハッシュ由来の可変識別子に限り、`(★)` などの固定表示は全 golden で完全一致と明記する | 未対応 |
+| C19 | Medium | `sbt bbs/test` だけでは `common` の移行先テストを CI で実行できない。満杯境界の保証を `common` の既存スイート（`ThreadWriteGuardSuite` 等）に置く方針だが、`build.sbt:116,142,254` の `test->test` はテストコードの依存関係で、`bbs/test` は `commonJS/test` を実行しない。§6 の「D・S・C・P を `bbs/test` で実行できる」という説明も不正確。CI のコマンドを `sbt commonJS/test bbs/test` にするか、`common` の保証が CI 対象外になることを明記して Q9 の確認事項に加える | 未対応 |
+| C20 | Medium | Q12（workerd でのキャップ事前投入）の「認証経由では golden と同じキャップ名を再現できない」という前提が不正確な可能性がある。`AuthHandler.scala:799` の発行 API は `name` と `strong=1` を受け取り（`CapIssuing.scala:70–77`、`AccountCap.scala:20,29–39`）、`PostingSnapshotSuite.scala:136,217` の名前は固定ではなく入力例。パスワードは変わるが表示名は golden と同じにできる。Q12 に、現行の認証経路で同名の強キャップを発行し、返されたパスワードで投稿する案を追加し、必要な権限と #112 の影響を確認する | 未対応 |
+| C21 | Low | 配信 dat の末尾 LF が比較対象として明示されていない。配信バイト列を行・列に分割して比較する規則（§3.5）では、分割時に末尾の空要素を除く実装にすると、配信経路（`DatHandler.scala:31–54`）で最後の LF が欠落しても検出できない（`tests/snapshots/posting/reply-sjis.json:37`）。分割前に配信 dat の末尾が `0x0A` であることを検証し、対象行数と余分な空行が無いことも確認する | 未対応 |
