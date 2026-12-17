@@ -403,7 +403,7 @@ workerd に移すケース（移行先 I）は、`tests/integration/posting.test
 
 配信の確認（I、`tests/integration/`）
 
-- `create-sjis`・`reply-sjis`・`create-cap-strong-sjis` に相当する投稿を workerd で行い、`/<板>/dat/<key>.dat` の配信バイト列の `datFrom` 行目から末尾までを、下の「動的項目の比較規則」で golden の `datTail` と比べる。`create-cap-strong-sjis` は、名前欄の `★`（Shift_JIS で 0x81 0x9A）が配信バイト列に含まれることも確かめる。キャップの設定を workerd でどう用意するか（テスト用の KV `CAP` に事前投入する方法、golden と同じキャップ名の再現）は未定で、Q12 で確認する。3 件は、同じ秒のスレキーの衝突やスレ立て規制（狭域・同題）で互いに干渉しないよう、ケースごとに別の板（または基盤が用意する独立したストレージ）を使う。
+- `create-sjis`・`reply-sjis`・`create-cap-strong-sjis` に相当する投稿を workerd で行い、`/<板>/dat/<key>.dat` の配信バイト列の `datFrom` 行目から末尾までを、下の「動的項目の比較規則」で golden の `datTail` と比べる。`create-cap-strong-sjis` は、名前欄の `★`（Shift_JIS で 0x81 0x9A）が配信バイト列に含まれることも確かめる。キャップを workerd でどう用意するかは Q12 で確認する（推奨は #112 の取り込み後の認証の経路）。`create-cap-strong-sjis` は、Q12 の方法によっては mail 欄と worker の設定が golden と違う（表示名だけを揃える）ので、「golden と同じフォーム」は表示名と本文・題名などに限り、mail 欄と認証の設定は Q12 の方法に従う。3 件は、同じ秒のスレキーの衝突やスレ立て規制（狭域・同題）で互いに干渉しないよう、ケースごとに別の板（または基盤が用意する独立したストレージ）を使う。
 - 準備はケースごとに分ける。
   - `create-sjis`・`create-cap-strong-sjis`（スレ立て）：対象の板にスレッドが無い状態から、golden と同じ接続元・UA・フォームでスレ立てする。`datFrom` は 1。
   - `reply-sjis`（返信）：golden の元のケースは `existing` で dat・log・settings だけを事前投入し、owner は記録していない（スレ主表示が付かない状態）。workerd では DO の storage を直接書かないので、まず別の接続元（golden と違う `CF-Connecting-IP` と UA、未ログイン。識別子は IP でなく `cf` と UA から作られるので、識別子による一致を避けるには UA を変えることが要る）から題名「既存スレ」でスレ立てして既存スレとし、続いて golden と同じ接続元・UA・フォームで返信する。`ThreadOwner.matches` は IP・識別子・アカウントのどれかが一致すると `(主)` を付けるので、別の接続元にするのは返信に `(主)` を付けないためである。`(主)` は動的項目ではないので、付いたら比較は失敗し、準備の誤りとして検出される。`datFrom` は 2 で、比べるのは返信の 1 行だけ（>>1 は golden の元のケースと内容が違うので比べない）。golden の元のケースにある「別スレ」は事前投入しない。
@@ -417,7 +417,8 @@ workerd に移すケース（移行先 I）は、`tests/integration/posting.test
   - スレキー：応答の `x-threadkey` から取り、取得する URL と subject の行の `<key>.dat` に使う。
   - 日付欄（dat の 3 番目の欄）：golden では固定時刻の値なので、バイト列では比べない。形式（`YYYY/MM/DD(曜) hh:mm:ss`）に加えて、妥当性（実在する日付・時刻で、曜日がその日付と合い、投稿のリクエストの直前に取った時刻を秒に切り捨てた値から、応答の直後に取った時刻を秒に切り上げた値までの範囲（JST）に入ること）を確かめる（Q11 暫定方針）。
   - 名前欄の識別子：名前欄の最初の `</b>(…)<b>` の括弧内だけ。日付・接続元・UA・salt から決まる（workerd のテスト環境の salt は MUnit と異なる）ので、golden でそこが `★` などの固定値でなければバイト列では比べず、形を確かめる（Q11 暫定方針）。識別子は `ShikibetsuFormat.checked` の `国.県.市 AS-UA` で、`request.cf` の country・region・city・asn と UA から作られ（IP には依存しない）、workerd のテスト環境では `cf` を HTTP から設定できず、`cf` が無いと国が `unknown`・県が `catv?` になりうる。そこで形は「区切り（`.`・空白・`-`）の位置と、県・市・AS の 2 文字と UA の 16 文字の長さ」とし、国の部分の文字列は比べない。workerd で実際に得られる `cf` の値は段 5 で確かめて PR に書く。それ以上の対応関係を確かめるかは Q11 の確認事項とする。名前欄の残り（名前の文字列、2 つ目以降の `(主)` などの固定の表示、キャップの `(★)`）はバイト単位で比べる。
-- 比較は、配信バイト列を行（0x0A）で区切り、各行を `<>` のバイト列（0x3C 0x3E）で 5 欄に分けて（0x0A・0x3C・0x3E は Shift_JIS の 2 バイト目に現れないので、バイト列のまま区切ってよい）、日付欄は形式だけ、名前欄は識別子の括弧内を除いて、それ以外はすべて、golden の行を `SjisEncoding` で変換したバイト列と欄ごとに一致することを確かめる。golden の Shift_JIS 変換は MUnit 側（Scala）で行い、その結果を I が読む期待値ファイルとして golden と一緒に置く（JS 側で別の Shift_JIS 実装を使わない。`docs/sjis差異一覧.md` の差異で誤検出しないため）。期待値ファイルは golden と同じ `tests/golden/posting/` に置き、golden から `SjisEncoding` だけで生成する（手で編集しない）。期待値ファイルは UTF-8 の JSON とし、Shift_JIS のバイト列は Base64 の文字列で持つ（生の Shift_JIS のバイト列をファイルに置かない）。こうすると `.gitattributes` の `text eol=lf` による改行の正規化がバイト列を変えない。golden を更新する PR では期待値ファイルも再生成して差分に含め、MUnit で golden と期待値ファイルが一致していること（再生成しても差分が出ないこと）を確かめる。JSON の項目名などの細部は段 5 の PR で決める。
+- 行に分ける前に、配信バイト列の最後のバイトが 0x0A（LF）であることを確かめる（golden の元のケースの dat はどれも末尾が LF で、末尾改行の無い dat を扱う `error-internal-update-thread-full-no-newline` は I の配信の確認の対象外）。分けたあとは、最後の LF の後ろの空要素 1 つだけを除き、行数が `datFrom - 1 + datTail の行数` と一致すること、途中や末尾に余分な空行が無いことを確かめる。これで配信経路（`DatHandler`）で最後の LF が落ちる回帰や、余分な LF が足される回帰を検出する。
+- 比較は、配信バイト列を行（0x0A）で区切り、各行を `<>` のバイト列（0x3C 0x3E）で 5 欄に分けて（0x0A・0x3C・0x3E は Shift_JIS の 2 バイト目に現れないので、バイト列のまま区切ってよい）、日付欄は形式だけ、名前欄は識別子の括弧内を除いて、それ以外はすべて、golden の行を `SjisEncoding` で変換したバイト列と欄ごとに一致することを確かめる。golden の Shift_JIS 変換は MUnit 側（Scala）で行い、その結果を I が読む期待値ファイルとして golden と一緒に置く（JS 側で別の Shift_JIS 実装を使わない。`docs/sjis差異一覧.md` の差異で誤検出しないため）。期待値ファイルは golden と同じ `tests/golden/posting/` に置き、golden から `SjisEncoding` だけで生成する（手で編集しない）。期待値ファイルは UTF-8 の JSON とし、Shift_JIS のバイト列は Base64 の文字列で持つ（生の Shift_JIS のバイト列をファイルに置かない）。こうすると `.gitattributes` の `text eol=lf` による改行の正規化がバイト列を変えない。golden を更新する PR では期待値ファイルも再生成して差分に含め、MUnit で golden と期待値ファイルが一致していること（再生成しても差分が出ないこと）を確かめる。golden で識別子を `<識別子>` の目印に置き換えている場合（`reply-sjis` など）、期待値ファイルは目印の文字列を Shift_JIS に変換せず、名前欄を「最初の `</b>(` まで」「`)<b>` 以降」のバイト列に分けて持ち、その間を識別子の形の検査に回す（目印の文字列そのものを配信バイト列と比べない）。JSON の項目名などの細部は段 5 の PR で決める。
 - subject.txt の行（`<key>.dat<>題名 (レス数)`）は、スレキー以外に動的項目が無いので、そのまま比べる。
 
 golden の更新・レビュー方針（文書化する内容）
@@ -427,7 +428,7 @@ golden の更新・レビュー方針（文書化する内容）
 - 配信の確認用の期待値ファイル（§3.5「動的項目の比較規則」）は golden から生成するもので、golden と同じ PR で再生成し、一緒にレビューする。
 - 保存形式の変更（#72・#75）では golden を更新しないことを確認の基準にする。更新が必要になったら、golden に保存表現が混ざっているので、その項目を golden から外す。
 - `.gitattributes` に `tests/golden/posting/** text eol=lf` を足す（既存の指定は `tests/snapshots/**` だけで、Windows の `core.autocrlf=true` では CRLF に変わって比較に失敗しうる。CI は `core.autocrlf false` にしているが、手元の Windows の設定には頼らない）。`tests/golden/posting/` には UTF-8 の JSON だけを置き、Shift_JIS のバイト列は golden の `bodySjisBase64` と配信の期待値ファイルのどちらも Base64 で持つ。生のバイト列のファイルが必要になった場合は、そのファイルに `-text` を指定する。
-- dat 行の識別子欄（例：`(JP.Tw.fv wA-…)`）は外部契約だが、Q4 暫定方針（#58・#74 で変える部分を過剰に golden にしない）に従い、識別子のバイト列をそのまま固定する golden は `create-web` と `create-sjis` の 2 件に限る。他の golden では、識別子の括弧内を比較の前に形（区切りの位置と各部の長さ）の検査に置き換え、固定しない（`ProtocolGolden.render` で `<識別子>` のような目印に置き換えて保存し、比較時に形を確かめる。細部は段 1 で決める）。#58・#74 で識別子の仕様が変わるときは、この 2 件と形の検査を、その Issue の PR で更新理由を書いて更新する。この扱いでよいかを Q4 で確認する。PON Cookie の値は IP と salt から決まり、保存形式には依存しない。
+- dat 行の識別子欄（例：`(JP.Tw.fv wA-…)`）は外部契約だが、Q4 暫定方針（#58・#74 で変える部分を過剰に golden にしない）に従い、識別子のバイト列をそのまま固定する golden は `create-web` と `create-sjis` の 2 件に限る。他の golden では、名前欄の最初の `</b>(…)<b>` の括弧内がハッシュ由来の可変の識別子（`ShikibetsuFormat.checked` の `国.県.市 AS-UA` の形）のときだけ、比較の前に形（区切りの位置と各部の長さ）の検査に置き換え、固定しない（`ProtocolGolden.render` で `<識別子>` のような目印に置き換えて保存し、比較時に形を確かめる。細部は段 1 で決める）。強キャップの `(★)`（`create-cap-strong-sjis`）や 2 つ目以降の `(主)` などの固定の表示は置き換えず、すべての golden でバイト単位の完全一致で比べる。置き換えるかどうかは括弧内の値が識別子の形に合うかで決め、合わない値（`★` など）を目印にしない（固定表示の回帰を見逃さないため）。#58・#74 で識別子の仕様が変わるときは、この 2 件と形の検査を、その Issue の PR で更新理由を書いて更新する。この扱いでよいかを Q4 で確認する。PON Cookie の値は IP と salt から決まり、保存形式には依存しない。
 
 # 4. UI・画面項目
 
@@ -490,8 +491,8 @@ golden の更新・レビュー方針（文書化する内容）
 CI での実行
 
 - 現行の CI（`.github/workflows/ci.yml`）は `npm run test:prepare`（`sbt bbs/Test/fastLinkJS …` でテストをリンクするだけ）、`npm run test:node`、`npm run test:integration:run`（#25 で取り込まれた `tests/integration/` の Vitest）を実行し、`sbt test` を実行しない。したがって MUnit のテスト（現行の `PostingSnapshotSuite` を含む）は CI ではコンパイル・リンクだけが確かめられ、実行されない。
-- 移行先のうち、D・S・C・P（MUnit）は手元の `sbt test`（または `sbt bbs/test`）で実行する。I（workerd）は `tests/integration/` に置き、CI の `test:integration:run` で実行される。
-- P の golden を CI で守るため、段 1 の PR で `ci.yml` に `sbt bbs/test` の段を足す（Q9 暫定方針。取り込み時点で同等の段が既にあれば重複させない）。実行の失敗や未実行を成功扱いしない。
+- 移行先のうち、D・S・C・P（MUnit）は手元の `sbt test`（または `sbt commonJS/test bbs/test`）で実行する。`build.sbt` の `commonJS % "compile->compile;test->test"` はテストコードの依存関係で、`bbs/test` は `commonJS/test` を実行しない。満杯境界の D（`common/src/test/…/ThreadWriteGuardSuite.scala`）など `common` に置く移行先は `commonJS/test` で実行される。I（workerd）は `tests/integration/` に置き、CI の `test:integration:run` で実行される。
+- P の golden を CI で守るため、段 1 の PR で `ci.yml` に `sbt bbs/test` の段を足す（Q9 暫定方針。取り込み時点で同等の段が既にあれば重複させない）。このままでは `common` に置く移行先（満杯境界の `ThreadWriteGuardSuite` など）は CI で実行されない。`commonJS/test` を加えるかは Q9 の確認事項とし、回答が出るまで本設計は暫定方針の `sbt bbs/test` のままにする。実行の失敗や未実行を成功扱いしない。
 
 可用性・信頼性
 
@@ -589,12 +590,13 @@ CI での実行
 - Q7：プロトコル golden の初版 10 件（§3.5）で足りるか。追加したい契約（例：`set-cookie` の属性、エラー応答のヘッダ）があれば指定してほしい。
   - 暫定方針（2026-12-16、利用者）：初期 golden 10 件で始める。件数は目標にしない。215 ケースの保証対応表と重複除去の根拠に基づき、不足するときだけ足す。
 - Q8：PR の分け方。
-  - 推奨案：(1) ベースライン・共通キット・golden・方針文書・棚卸し表・`ci.yml` への `sbt bbs/test` の追加（Q9）、`docs/posting-regression-tests.md`（Q1）、既知不具合台帳への `error-moderation-r2-failure` の記録（Q6）と、F01 の移行（golden 4 件 `create-web`・`create-sjis`・`reply-web`・`reply-sjis` と、残り 7 件 `create-sjis-sage`・`create-web-named`・`create-web-sage`・`reply-sjis-sage`・`reply-web-sage`・`reply-web-sage-upper`・`reply-web-subject-ignored` の C への移行）、(2) F02・F03・F04・F05（入力検査系）、(3) F06〜F10・F13〜F17（規則系）、(4) F11・F12（F11 のアカウント関連は #112 の後。段 1〜3 でも旧認証仕様に依存するケースは残す、Q3。F12 は #29 取り込み済みの現行動作を基準にする、Q5）、(5) F08・F18・F19 の I と `PostingSnapshotSuite` の廃止。1 回の夜間実行で 1 段ずつ進める。
+  - 推奨案：(1) ベースライン・共通キット・golden・方針文書・棚卸し表・`ci.yml` への `sbt bbs/test` の追加（Q9。`commonJS/test` を加えるかは Q9 の確認事項）、`docs/posting-regression-tests.md`（Q1）、既知不具合台帳への `error-moderation-r2-failure` の記録（Q6）と、F01 の移行（golden 4 件 `create-web`・`create-sjis`・`reply-web`・`reply-sjis` と、残り 7 件 `create-sjis-sage`・`create-web-named`・`create-web-sage`・`reply-sjis-sage`・`reply-web-sage`・`reply-web-sage-upper`・`reply-web-subject-ignored` の C への移行）、(2) F02・F03・F04・F05（入力検査系）、(3) F06〜F10・F13〜F17（規則系）、(4) F11・F12（F11 のアカウント関連は #112 の後。段 1〜3 でも旧認証仕様に依存するケースは残す、Q3。F12 は #29 取り込み済みの現行動作を基準にする、Q5）、(5) F08・F18・F19 の I と `PostingSnapshotSuite` の廃止。1 回の夜間実行で 1 段ずつ進める。
   - 暫定方針（2026-12-16、利用者）：5 段階の PR 分割を採用する。各 PR で既存の保証とテストの実行結果を確かめ、置き換え先の無いスナップショットを消さない。一括再生成をしない。（F01 を段 1 に明記したのは Codex 再レビュー C17 への対応で、5 段階の分割自体は変えていない）
 - Q9：MUnit（D・S・C・P）を CI で実行するか。現行 CI は `sbt test` を実行しない（§6「CI での実行」）。
   - 選択肢：(a) 段 1 の PR で `ci.yml` に `sbt bbs/test` の段を足す（Ubuntu・Windows）。(b) 本 Issue では CI を変えず、手元の `sbt test` と夜間タスクのビルド・テストに頼る。(c) CI の変更は #23（CI/CD）など別 Issue で扱う。
   - 推奨案：(a)。プロトコル golden の目的（R2）は回帰を自動で検出することで、CI で実行しないと守れない。CI の時間が増えるので、増分を段 1 の PR に記録する。CI の変更は本 Issue の範囲を広げるので、承認が必要。
   - 暫定方針（2026-12-16、利用者）：CI に `sbt bbs/test` を足す（(a) を採用）。#105 で既に足されていれば重複させない（2026-12-16 時点の develop の `ci.yml` には無い）。実行の失敗・未実行を成功扱いしない。
+  - 確認事項（Codex 4 回目 C19）：`bbs/test` は `commonJS/test` を実行しない（`test->test` はテストコードの依存関係で、テストの実行は伝わらない）。移行先のうち `common` に置くもの（満杯境界の `ThreadWriteGuardSuite` など）は `bbs/test` だけでは CI で実行されない。選択肢：(a) CI のコマンドを `sbt commonJS/test bbs/test` にする。(b) `sbt bbs/test` のままにし、`common` の保証は CI の対象外であることを `docs/posting-regression-tests.md` に書く。(c) `sbt test`（`commonJVM`・`bbsClient`・`codegen` も含む）にする。推奨案：(a)（暫定方針の変更になるので、回答があるまでは §6・Q8 を `sbt bbs/test` のままにする）。`common` の移行先は本 Issue で保証の置き場所にしているので CI で実行しないと守れず、(c) より時間の増分が小さい。`commonJVM/test` は同じテストを JVM で実行するだけで、本 Issue の保証には要らない。CI の時間の増分は段 1 の PR に記録する。
 - Q10：Codex レビューへの対応で、現行のスナップショットに無い保証を足した（§2.4 の `addRes` の書き込み時ガード、§3.5「配信の確認」の公開 GET、`assertContentLength`）。これを #97 の範囲に含めるか。
   - 選択肢：(a) 含める。(b) 書き込み時ガードと公開 GET は別 Issue にし、#97 は既存スナップショットの保証の移行だけにする。
   - 推奨案：(a)。どれも移行で golden から外す項目（`content-length` の固定値、DO 以外の配信経路、同時スレ立ての名前で固定していた振る舞い）の保証を失わないための置き換えで、テストだけの追加である。
@@ -606,9 +608,11 @@ CI での実行
   - 反映：§3.5「動的項目の比較規則」を、日付欄は形式と妥当性（実在の日時・曜日・投稿前後の時刻の範囲）、識別子は golden と同じ形を確かめるように直した。
   - 確認事項：識別子の「必要な対応関係」の範囲。選択肢：(a) 形だけを確かめる。(b) 加えて、`reply-sjis` の準備のスレ立て（UA が違う）と返信の識別子が一致しないことを確かめる。(c) さらに、同じ UA・同じ日の 2 件の投稿で識別子が一致することも確かめる（追加の投稿が 1 件要る）。推奨案：(b)。識別子は IP ではなく `cf` と UA から作られるので、UA を変えた準備の投稿と比べれば、追加の投稿なしで識別子が UA によって変わることを確かめられる。(c) は段 5 の PR で費用を示して確認する。
 
-- Q12：workerd の配信の確認で、キャップ（`create-cap-strong-sjis` と、全板共通スレを含む subject.txt の確認のための 924 のスレ立て）をどう用意するか（サブエージェントレビュー 4 回目の指摘）。workerd のテストは HTTP だけを使い、DO の storage を直接書かない。既存の workerd のキャップの経路は `/auth/cap/issue`（認証に依存し、#112 の範囲）で、golden とは別のキャップ名になる。
-  - 選択肢：(a) `tests/integration/support/harness.js` の設定（`kv_namespaces`）で、テスト用の KV `CAP` に golden と同じキャップを事前投入できるかを段 5 で確かめ、できればそれを使う。(b) この 2 件の確認は #112 の取り込み後に、そのときの認証の経路で行う。(c) この 2 件は I の配信の確認から外し、`create-sjis`・`reply-sjis` だけにする。
-  - 推奨案：(a)、できなければ (b)。本番コードを変えずに済み、#112 の人間主導部分にも触れない。
+- Q12：workerd の配信の確認で、キャップ（`create-cap-strong-sjis` と、全板共通スレを含む subject.txt の確認のための 924 のスレ立て）をどう用意するか（サブエージェントレビュー 4 回目の指摘）。workerd のテストは HTTP だけを使い、DO の storage を直接書かない。既存の workerd のキャップの経路は `/auth/cap/issue`（認証に依存し、#112 の範囲）である。
+  - 前提の訂正（Codex 4 回目 C20）：以前は「認証経由では golden と同じキャップ名を再現できない」と書いたが、不正確だった。`AuthHandler` の `/auth/cap/issue` は `name` と `strong=1` を受け取り（`CapIssuing.issue`）、表示名は入力どおりにできる（golden の `つよいキャップ` は `PostingSnapshotSuite` の入力例で、固定の値ではない）。強キャップと他人宛ての発行は admin だけができる（`CapIssuing.issue` の Doc）。develop の `tests/integration/auth.test.js` には、認証を有効にした worker（`auth-worker.mjs` と認証用の vars）で、テスト用の worker の RPC（`claimFirstAdmin`・`grantFirstAdmin`・`confirm`）によってアカウントを admin にし、`/auth/cap/issue` で発行したパスワードで `運営 ★ </b>(★)<b>` の書き込みを確かめる例が既にある（そこでは `strong` を付けていない）。
+  - ただし、この経路は golden と同じではない。違いは次の 3 点で、表示名だけが揃う。(1) mail 欄：golden は `#!strongpass`（旧形式の生のキーで、`CapKey.of` が `!` を落として所有者の無い `LegacyCap` に解決する）、この経路は発行された `#<トークン>`（アカウントが所有するキャップで、`AccountVia.Cap` としてアカウントが付く）。(2) worker の設定：golden は認証が無効（`ports.accounts` が無い）、この経路は認証が有効で、`PostingService` は `MailCommands` の解析・`authenticate`・`capLevel`・`admit` などの別の分岐を通る。(3) 識別子の salt と `UserInfo` の項目（端末情報など）も変わりうる（log は golden にしないので比べない）。配信の確認で比べるのは dat の行（名前欄の `つよいキャップ ★ </b>(★)<b>` を含む、動的項目以外のバイト列）と subject の行だけで、キャップの解決経路の違いは確かめない（それは C と P が golden の経路で確かめる）。
+  - 選択肢：(a) `tests/integration/support/harness.js` の設定（`kv_namespaces`）で、テスト用の KV `CAP` に golden と同じキャップを事前投入できるかを段 5 で確かめ、できればそれを使う。(b) この 2 件の確認は #112 の取り込み後に、そのときの認証の経路で行う。(c) この 2 件は I の配信の確認から外し、`create-sjis`・`reply-sjis` だけにする。(d) #112 の取り込みを待たずに、`auth.test.js` と同じ手順（認証を有効にした worker、テスト用の RPC での admin の付与）で、`/auth/cap/issue` に `name=つよいキャップ`・`strong=1` を送って同名の強キャップを発行し、返されたパスワードを mail 欄に入れて投稿する。924 のスレ立てにはキャップがあればよく、弱いキャップで足りる（golden の `create-global-924-cap` は `#!weakpass`）ので、`strong` を付けずに発行する。
+  - 推奨案：(b)。段 5 が #112 の取り込みより前になる場合は、その時点で (a) を試す。(d) はアカウント・admin の役割・AccountIndex の RPC・認証の vars に依存し、Q3 暫定方針（旧認証仕様に依存する実装は #112 の前に先行しない）の例外になるので推奨しない。(a) は KV `CAP` の保存表現（値の形）をテストに持ち込み、#75・#112 で壊れやすいので、試す場合も保存表現を共通の準備関数 1 か所に閉じ込める。(d) を #112 の前に行いたい場合は、Q3 の例外として承認がほしい。
 
 - 暫定方針の位置づけ：上記の暫定方針は設計レビュー用の回答で、実装の承認ではない（`design-approved` は付いていない）。
 
@@ -741,7 +745,17 @@ Codex レビュー（ローカル Codex CLI、4 回目：fbf6d38 時点の再レ
 
 | # | 重要度 | 指摘 | 対応 |
 | --- | --- | --- | --- |
-| C18 | Medium | 識別子の正規化規則が強キャップの固定表示と矛盾する。§3.5 の動的項目の規則では `(★)` を固定で比較するとしているが、`create-web`・`create-sjis` 以外の golden の識別子を一律に正規化する記述（430 行付近）があり、`create-cap-strong-sjis`（`tests/snapshots/posting/create-cap-strong-sjis.json:32`）の `(★)` まで正規化すると、形式検証に失敗するか固定表示の回帰を見逃す。正規化の対象をハッシュ由来の可変識別子に限り、`(★)` などの固定表示は全 golden で完全一致と明記する | 未対応 |
-| C19 | Medium | `sbt bbs/test` だけでは `common` の移行先テストを CI で実行できない。満杯境界の保証を `common` の既存スイート（`ThreadWriteGuardSuite` 等）に置く方針だが、`build.sbt:116,142,254` の `test->test` はテストコードの依存関係で、`bbs/test` は `commonJS/test` を実行しない。§6 の「D・S・C・P を `bbs/test` で実行できる」という説明も不正確。CI のコマンドを `sbt commonJS/test bbs/test` にするか、`common` の保証が CI 対象外になることを明記して Q9 の確認事項に加える | 未対応 |
-| C20 | Medium | Q12（workerd でのキャップ事前投入）の「認証経由では golden と同じキャップ名を再現できない」という前提が不正確な可能性がある。`AuthHandler.scala:799` の発行 API は `name` と `strong=1` を受け取り（`CapIssuing.scala:70–77`、`AccountCap.scala:20,29–39`）、`PostingSnapshotSuite.scala:136,217` の名前は固定ではなく入力例。パスワードは変わるが表示名は golden と同じにできる。Q12 に、現行の認証経路で同名の強キャップを発行し、返されたパスワードで投稿する案を追加し、必要な権限と #112 の影響を確認する | 未対応 |
-| C21 | Low | 配信 dat の末尾 LF が比較対象として明示されていない。配信バイト列を行・列に分割して比較する規則（§3.5）では、分割時に末尾の空要素を除く実装にすると、配信経路（`DatHandler.scala:31–54`）で最後の LF が欠落しても検出できない（`tests/snapshots/posting/reply-sjis.json:37`）。分割前に配信 dat の末尾が `0x0A` であることを検証し、対象行数と余分な空行が無いことも確認する | 未対応 |
+| C18 | Medium | 識別子の正規化規則が強キャップの固定表示と矛盾する。§3.5 の動的項目の規則では `(★)` を固定で比較するとしているが、`create-web`・`create-sjis` 以外の golden の識別子を一律に正規化する記述（430 行付近）があり、`create-cap-strong-sjis`（`tests/snapshots/posting/create-cap-strong-sjis.json:32`）の `(★)` まで正規化すると、形式検証に失敗するか固定表示の回帰を見逃す。正規化の対象をハッシュ由来の可変識別子に限り、`(★)` などの固定表示は全 golden で完全一致と明記する | 対応した。§3.5「golden の更新・レビュー方針」の識別子の扱いを、括弧内がハッシュ由来の識別子の形に合うときだけ形の検査に置き換え、`(★)`・`(主)` などの固定表示はすべての golden で完全一致と直した。§3.5「動的項目の比較規則」（I）とも揃った |
+| C19 | Medium | `sbt bbs/test` だけでは `common` の移行先テストを CI で実行できない。満杯境界の保証を `common` の既存スイート（`ThreadWriteGuardSuite` 等）に置く方針だが、`build.sbt:116,142,254` の `test->test` はテストコードの依存関係で、`bbs/test` は `commonJS/test` を実行しない。§6 の「D・S・C・P を `bbs/test` で実行できる」という説明も不正確。CI のコマンドを `sbt commonJS/test bbs/test` にするか、`common` の保証が CI 対象外になることを明記して Q9 の確認事項に加える | 対応した。§6「CI での実行」に、`bbs/test` が `commonJS/test` を実行しないことと、そのままでは `common` の移行先が CI で実行されないことを書いた。利用者の暫定方針は `sbt bbs/test` なので §6・Q8 はそのままにし、Q9 に確認事項（推奨 (a) `sbt commonJS/test bbs/test`）を足した。`ThreadWriteGuardSuite` が `common/src/test` にあることを確かめた |
+| C20 | Medium | Q12（workerd でのキャップ事前投入）の「認証経由では golden と同じキャップ名を再現できない」という前提が不正確な可能性がある。`AuthHandler.scala:799` の発行 API は `name` と `strong=1` を受け取り（`CapIssuing.scala:70–77`、`AccountCap.scala:20,29–39`）、`PostingSnapshotSuite.scala:136,217` の名前は固定ではなく入力例。パスワードは変わるが表示名は golden と同じにできる。Q12 に、現行の認証経路で同名の強キャップを発行し、返されたパスワードで投稿する案を追加し、必要な権限と #112 の影響を確認する | 対応した。Q12 の前提を訂正し、選択肢 (d)（admin のアカウントで `/auth/cap/issue` に `name`・`strong=1` を送り、返されたパスワードで投稿する）を足した。表示名以外（mail 欄・キャップの解決経路・認証の設定）が golden と違うことも書いた。(d) は Q3 暫定方針の例外になるので推奨は (b) とした。強キャップの発行に admin が要ること（`CapIssuing.issue`）と、develop の `tests/integration/auth.test.js` に admin の付与とキャップの発行の例があることを確かめた。Q3 との関係は確認事項として Q12 に書いた |
+| C21 | Low | 配信 dat の末尾 LF が比較対象として明示されていない。配信バイト列を行・列に分割して比較する規則（§3.5）では、分割時に末尾の空要素を除く実装にすると、配信経路（`DatHandler.scala:31–54`）で最後の LF が欠落しても検出できない（`tests/snapshots/posting/reply-sjis.json:37`）。分割前に配信 dat の末尾が `0x0A` であることを検証し、対象行数と余分な空行が無いことも確認する | 対応した。§3.5「動的項目の比較規則」に、行に分ける前に最後のバイトが 0x0A であること、最後の空要素 1 つだけを除いたあとの行数と、余分な空行が無いことを確かめる手順を足した |
+
+サブエージェントレビュー（C18〜C21 の対応後）の指摘と対応：
+
+| # | 重要度 | 指摘 | 対応 |
+| --- | --- | --- | --- |
+| 1 | Medium | §6・Q8 で、利用者の Q9 暫定方針（`sbt bbs/test`）を回答前に `sbt commonJS/test bbs/test` に変えている | §6・Q8 を `sbt bbs/test` に戻し、`common` の移行先が CI で実行されないことと、`commonJS/test` を加えるかは Q9 の確認事項であることを書いた |
+| 2 | Medium | Q12 の「違うのはパスワードだけ」は誤り。golden は旧形式の `#!strongpass`（`LegacyCap`）で認証が無効、(d) はアカウント所有のキャップで認証が有効な worker を使い、`PostingService` の分岐も違う。§3.5 の「golden と同じフォーム」とも合わない | Q12 に 3 点の違いと、配信の確認で比べる範囲（dat・subject の行だけ）を書いた。§3.5 の `create-cap-strong-sjis` の準備の記述を直した |
+| 3 | Medium | (d) は Q3 暫定方針（#112 の前に旧認証仕様に依存する実装を先行しない）の例外になるのに、そう書いていない | 推奨を (b) にし、(d) を #112 の前に行うなら Q3 の例外として承認が要ると書いた |
+| 4 | Low | 924 のスレ立てには弱いキャップで足りる | (d) に、924 用は `strong` を付けずに発行すると書いた |
+| 5 | Low | golden の `<識別子>` の目印を、I の期待値ファイルでどう持つかが未定義 | §3.5「動的項目の比較規則」に、目印を変換せず名前欄を前後のバイト列に分けて持つと書いた |
