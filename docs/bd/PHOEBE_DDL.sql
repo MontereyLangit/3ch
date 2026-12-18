@@ -46,7 +46,6 @@ CREATE TABLE accounts (
     CHECK (password IS NULL OR (username IS NOT NULL AND email IS NOT NULL AND email_verified_at IS NOT NULL)),
     CHECK (email_verified_at IS NULL OR email IS NOT NULL)
 );
-CREATE INDEX idx_accounts_devices ON accounts(devices_id);
 -- Store a canonical email; uniqueness of verified email is a provisional policy.
 CREATE UNIQUE INDEX uq_accounts_verified_email ON accounts(email) WHERE email_verified_at IS NOT NULL;
 
@@ -69,7 +68,6 @@ CREATE TABLE oauth_identities (
     created_at INTEGER NOT NULL,
     UNIQUE (oauth_providers_id, subject)
 );
-CREATE INDEX idx_oauth_identities_accounts ON oauth_identities(accounts_id);
 
 CREATE TABLE email_verifications (
     id TEXT PRIMARY KEY NOT NULL,
@@ -82,8 +80,6 @@ CREATE TABLE email_verifications (
     expires_at INTEGER NOT NULL CHECK (expires_at > created_at),
     consumed_at INTEGER
 );
-CREATE INDEX idx_email_verifications_accounts ON email_verifications(accounts_id, created_at DESC);
-CREATE INDEX idx_email_verifications_expiry ON email_verifications(expires_at);
 
 CREATE TABLE roles (
     id TEXT PRIMARY KEY NOT NULL,
@@ -102,7 +98,6 @@ CREATE TABLE account_roles (
     CHECK (target_boards IS NULL OR length(target_boards) > 0)
 );
 CREATE UNIQUE INDEX uq_account_roles_scope ON account_roles(accounts_id, roles_id, coalesce(target_boards,''));
-CREATE INDEX idx_account_roles_roles ON account_roles(roles_id);
 
 CREATE TABLE cap_roles (
     id TEXT PRIMARY KEY NOT NULL,
@@ -122,7 +117,6 @@ CREATE TABLE caps (
     updated_at INTEGER NOT NULL,
     CHECK (target_boards IS NULL OR length(target_boards) > 0)
 );
-CREATE INDEX idx_caps_cap_roles ON caps(cap_roles_id);
 
 CREATE TABLE account_caps (
     accounts_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -130,7 +124,6 @@ CREATE TABLE account_caps (
     created_at INTEGER NOT NULL,
     PRIMARY KEY (accounts_id, caps_id)
 );
-CREATE INDEX idx_account_caps_caps ON account_caps(caps_id);
 
 -- ActivityPub actors (can be moved to a separate federation D1).
 -- Apply to PHOEBE D1 initially, or independently to a federation D1.
@@ -169,7 +162,6 @@ CREATE TABLE actor_keys (
     created_at INTEGER NOT NULL,
     revoked_at INTEGER
 );
-CREATE INDEX idx_actor_keys_actor ON actor_keys(actors_id,revoked_at);
 
 CREATE TABLE actor_follows (
     follower_id TEXT NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
@@ -181,7 +173,6 @@ CREATE TABLE actor_follows (
     PRIMARY KEY (follower_id,following_id),
     CHECK (follower_id <> following_id)
 );
-CREATE INDEX idx_actor_follows_following ON actor_follows(following_id,status);
 
 CREATE TABLE actor_blocks (
     blocker_id TEXT NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
@@ -190,7 +181,6 @@ CREATE TABLE actor_blocks (
     PRIMARY KEY (blocker_id,blocked_id),
     CHECK (blocker_id <> blocked_id)
 );
-CREATE INDEX idx_actor_blocks_blocked ON actor_blocks(blocked_id);
 
 
 /* =========================================================================
@@ -209,9 +199,6 @@ CREATE TABLE session_logs (
     user_agent TEXT,
     created_at INTEGER NOT NULL
 );
-CREATE INDEX idx_session_logs_account ON session_logs(accounts_id,created_at DESC);
-CREATE INDEX idx_session_logs_session ON session_logs(sessions_id,created_at DESC);
-CREATE INDEX idx_session_logs_created ON session_logs(created_at);
 
 CREATE TABLE client_token_logs (
     id TEXT PRIMARY KEY NOT NULL,
@@ -224,9 +211,6 @@ CREATE TABLE client_token_logs (
     user_agent TEXT,
     created_at INTEGER NOT NULL
 );
-CREATE INDEX idx_client_token_logs_account ON client_token_logs(accounts_id,created_at DESC);
-CREATE INDEX idx_client_token_logs_token ON client_token_logs(client_tokens_id,created_at DESC);
-CREATE INDEX idx_client_token_logs_created ON client_token_logs(created_at);
 
 CREATE TABLE account_logs (
     id TEXT PRIMARY KEY NOT NULL,
@@ -237,8 +221,6 @@ CREATE TABLE account_logs (
     details_json TEXT, -- allowlisted, no secrets
     created_at INTEGER NOT NULL
 );
-CREATE INDEX idx_account_logs_account ON account_logs(accounts_id,created_at DESC);
-CREATE INDEX idx_account_logs_created ON account_logs(created_at);
 
 CREATE TABLE mail_send_logs (
     id TEXT PRIMARY KEY NOT NULL,
@@ -249,9 +231,6 @@ CREATE TABLE mail_send_logs (
     reason TEXT,
     created_at INTEGER NOT NULL
 );
-CREATE INDEX idx_mail_send_logs_account ON mail_send_logs(accounts_id,created_at DESC);
-CREATE INDEX idx_mail_send_logs_recipient ON mail_send_logs(recipient_hash,created_at DESC);
-CREATE INDEX idx_mail_send_logs_created ON mail_send_logs(created_at);
 
 CREATE TABLE auth_failed_logs (
     id TEXT PRIMARY KEY NOT NULL,
@@ -263,9 +242,6 @@ CREATE TABLE auth_failed_logs (
     reason TEXT NOT NULL,
     created_at INTEGER NOT NULL
 );
-CREATE INDEX idx_auth_failed_logs_ip ON auth_failed_logs(ip,created_at DESC);
-CREATE INDEX idx_auth_failed_logs_account ON auth_failed_logs(accounts_id,created_at DESC);
-CREATE INDEX idx_auth_failed_logs_created ON auth_failed_logs(created_at);
 
 CREATE TABLE admin_audits (
     id TEXT PRIMARY KEY NOT NULL,
@@ -277,8 +253,6 @@ CREATE TABLE admin_audits (
     details_json TEXT,
     created_at INTEGER NOT NULL
 );
-CREATE INDEX idx_admin_audits_account ON admin_audits(accounts_id,created_at DESC);
-CREATE INDEX idx_admin_audits_created ON admin_audits(created_at);
 
 
 /* =========================================================================
@@ -300,9 +274,6 @@ CREATE TABLE client_tokens (
     CHECK (bound_at IS NULL OR user_agent IS NOT NULL),
     UNIQUE (id,accounts_id)
 );
-CREATE INDEX idx_client_tokens_active ON client_tokens(created_at,id) WHERE revoked_at IS NULL;
-CREATE INDEX idx_client_tokens_active_ua ON client_tokens(user_agent,created_at,id) WHERE revoked_at IS NULL;
-CREATE INDEX idx_client_tokens_expiry ON client_tokens(expires_at);
 
 CREATE TABLE sessions (
     id TEXT PRIMARY KEY NOT NULL,
@@ -321,8 +292,6 @@ CREATE TABLE sessions (
     CHECK (client_tokens_id IS NULL OR user_agent IS NOT NULL),
     CHECK (revoked_at IS NULL OR is_disabled = 1)
 );
-CREATE INDEX idx_sessions_active ON sessions(created_at,id) WHERE is_disabled = 0;
-CREATE INDEX idx_sessions_expiry ON sessions(expires_at);
 
 -- Never bind a revoked, previously bound, or expired token. Bind in a DO transaction;
 -- set bound_at and UA, issue session, enforce limits, enqueue audit together.
@@ -360,8 +329,6 @@ CREATE TABLE latest_posts (
     created_at INTEGER NOT NULL,
     UNIQUE (board_id,thread_key,res_no)
 );
-CREATE INDEX idx_latest_posts_created ON latest_posts(created_at DESC,id DESC);
-CREATE INDEX idx_latest_posts_session ON latest_posts(sessions_id,created_at DESC,id DESC);
 
 -- Additional infrastructure proposal for retryable D1 updates/audit events.
 CREATE TABLE outbox_events (
@@ -372,7 +339,6 @@ CREATE TABLE outbox_events (
     next_attempt_at INTEGER NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0)
 );
-CREATE INDEX idx_outbox_events_due ON outbox_events(next_attempt_at,created_at);
 
 
 /* =========================================================================
@@ -396,7 +362,5 @@ CREATE TABLE poster_logs (
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL CHECK (expires_at > created_at)
 );
-CREATE INDEX idx_poster_logs_expiry ON poster_logs(expires_at);
-CREATE INDEX idx_poster_logs_accounts ON poster_logs(accounts_id,res_no);
 -- The post and its required audit data must be committed together where possible.
 -- Delete expired rows using alarms, bounded batches, and a re-armed next expiry.
