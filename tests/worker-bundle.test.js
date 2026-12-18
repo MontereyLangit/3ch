@@ -11,7 +11,7 @@ test('Worker ビルドが全 Durable Object クラスを公開する', {
   const declaration = [...source.matchAll(/\bexport\s*\{([^}]*)\}/g)].at(-1);
   assert.ok(declaration, 'Worker の名前付き export が必要');
   const names = declaration[1].split(',').map(entry => entry.trim().split(/\s+as\s+/).at(-1));
-  for (const name of ['Board', 'Thread', 'Account', 'AccountIndex', 'AuthRate', 'default']) {
+  for (const name of ['Board', 'Thread', 'default']) {
     assert.ok(names.includes(name), `Worker ビルドに ${name} の export がない`);
   }
 });

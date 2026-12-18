@@ -20,7 +20,7 @@ Instructions for contributors and coding agents (Codex, Claude Code and Gemini C
 - hx4s, the independent Scala.js/HonoX integration framework: https://github.com/MontereyLangit/hx4s. It provides typed route/island wiring, SSR integration, props validation and Vite support. Keep reusable framework functionality in hx4s, not in the application.
 - HonoX / Hono / Vite for routing, rendering, hydration, bundling and the Workers entry point. Public pages use server-side rendering with interactive React islands where migrated; a legacy HTML frontend remains for unmigrated pages. The admin scalajs-react SPA is a migration target, not a description of the entire current admin UI.
 - Cloudflare Workers, Durable Objects, R2 and KV. Consult wrangler.jsonc for actual bindings, compatibility flags and migrations, and build.sbt, package.json and hx4s.lock for dependency versions.
-- The current Board and Thread DOs use the legacy KV-backed storage model. Account, AccountIndex and AuthRate are SQLite-backed DO classes, but their application-level state is not yet fully relational. D1 catalog/feed projections are planned, not deployed by the current configuration.
+- The current Board and Thread DOs use the legacy KV-backed storage model. D1 catalog/feed projections are planned, not deployed by the current configuration.
 - R2 (ch3www) stores board settings, static resources, archive indexes and other legacy data. CAP and TEST are KV bindings.
 - Monazilla-compatible dat, subject.txt, SETTING.TXT, BBSMENU and bbs.cgi interfaces. Shift_JIS conversion uses the project's own SjisEncoding implementation.
 
@@ -44,12 +44,12 @@ Scala packages use `io._3ch.*`.
 Within `bbs/src/main/scala/io/_3ch/bbs/`:
 
 - Main.scala: Scala.js server exports used by handwritten wiring and diagnostics.
-- handler/: HTTP/protocol adapters and their @route declarations, including auth/ and monazilla/. PublicRoutes handles requests that match no file route.
+- handler/: HTTP/protocol adapters and their @route declarations, including monazilla/. PublicRoutes handles requests that match no file route.
 - views/, components/, rendering/: page and protocol views, reusable UI and layouts, and the renderer for Shift_JIS/UTF-8 protocol responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in bbs-client).
 - service/: use-case orchestration; service/*/ports defines external capabilities.
 - domain/: typed domain models and rules, including posting-specific rules; platform-independent rules belong in common/.
 - repository/: persistence and external service adapters implementing ports.
-- durable/: Board, Thread, Account, AccountIndex and AuthRate; codecs in durable/codec/ and infrastructure helpers in durable/support/.
+- durable/: Board and Thread; codecs in durable/codec/ and infrastructure helpers in durable/support/.
 - external/cloudflare/: Cloudflare facades and generated RPC interfaces; hash/ and util/ contain hashing and encoding utilities.
 
 The server and browser Scala.js projects link separately. Do not introduce dependencies from bbsClient to bbs or vice versa, or ship server logic and secrets to browsers.
@@ -62,7 +62,7 @@ The vanilla JS to Scala.js/HonoX migration and extraction of reusable integratio
 
 ### Phase 1 — Essential features, quality and refactoring (through the end of 2026)
 
-- Finish authentication, accounts, posting restrictions and management functionality. Authentication code exists on develop, but this does not establish production rollout or completion of all requirements. Finalize the authentication/account schema and migration (#75) before production authentication rollout; dedicated-browser bootstrap/session and abuse-control redesigns are #77 and #78.
+- Finish authentication, accounts, posting restrictions and management functionality. The previous PHOEBE (authentication/account) implementation was removed for a redesign; reimplement it on the redesigned schema. Finalize the authentication/account schema and migration (#75) before production authentication rollout; dedicated-browser bootstrap/session and abuse-control redesigns are #77 and #78.
 - Adopt handler-owned declarative routing and the layered/DDD-oriented structure (#73, #76); remove obsolete dispatch paths only after verifying equivalent behavior.
 - Continue the public Web UI migration (#17, #31), admin SPA migration (#10), and core features such as the thread feed (#12). Remove public placeholders and unused migration scaffolding (#45), without deleting planned functionality from the backlog. Remove 3chiko.html only after all dependent routes have replacements.
 - Improve reliability, compatibility, bundle size, CI and regression coverage (#43, #50, #53, #56, #59, #68). Keep existing working features intact.
@@ -116,7 +116,7 @@ DOs are infrastructure boundaries, not the home of business rules.
 
 ### hx4s, HonoX and generated code
 
-- build.sbt scans handler/ recursively for @route declarations and the client Main.scala for @islands declarations. Authentication API dispatch is handled in app/server.ts and AuthHandler (#76).
+- build.sbt scans handler/ recursively for @route declarations and the client Main.scala for @islands declarations.
 - Use supported @route / @islands[P] declarations and @JSExportTopLevel exports. Route/island extensions are optional in current hx4s. Preserve public paths, HTTP methods, trailing-slash and fallback semantics during migration.
 - Declare island props as shared typed JS traits in common/src/main/scala-js/io/_3ch/common/islands/. Use the shared fields/validation contract, typed IslandExport[P] and generated IslandComponents. Props must be serializable; use js.UndefOr only for truly optional fields, and do not pass functions, Scala collections or private server data across hydration. Verify SSR and hydration compatibility. Do not claim that runtime descriptors remove every possible schema drift.
 - Generated app/routes/, app/islands/, app/scalajs-durable-objects.generated.d.ts and managed Scala sources must never be edited by hand. Modify source declarations and regenerate instead. These files are not tracked by Git: .gitignore excludes app/* except the handwritten files (app/client.ts, renderer.d.ts, scalajs-server.d.ts, server.ts, style.css, routes/_renderer.tsx, routes/index.ts, routes/auth.js.ts, routes/admin/index.ts). On a fresh clone run npm run v6:generate (or v6:build) first; typecheck and test scripts also generate. When adding a handwritten file under app/, add a ! exception to .gitignore and to the handwritten lists in tests/generated-app.test.js, otherwise it is silently ignored.
@@ -163,7 +163,7 @@ sbt scalafmtAll scalafmtSbt   # Scala と sbt ファイルの整形（CI は sca
 - sbt test runs munit unit tests across the Scala modules, including golden fixtures. Add domain unit tests for changed rules, boundary values, rejection precedence and compatibility.
 - WartRemover runs as part of compilation; the enabled rules are wartsForMain / wartsForTest in build.sbt. Fix the code rather than suppressing a wart (docs/development.md).
 - npm test runs pretest (generation, Scala.js test/client linking and generatedAppCheck), then test:node (Node tests for SSR, hydration and generated files) and test:integration. test:prepare is pretest without the generation step.
-- Workerd integration tests live in tests/integration/ and run with Vitest and Wrangler's createTestHarness against the built dist/; they cover HTTP, DO RPC, posting, auth and storage atomicity. test:integration builds first; test:integration:run uses the existing dist/ and fails if it is missing. See docs/development.md.
+- Workerd integration tests live in tests/integration/ and run with Vitest and Wrangler's createTestHarness against the built dist/; they cover HTTP, DO RPC, posting and storage atomicity. test:integration builds first; test:integration:run uses the existing dist/ and fails if it is missing. See docs/development.md.
 - generatedAppCheck regenerates routes/islands under target/generated-app-check, not app/; tests/generated-app.test.js compares that with the generated files in app/ (reproducibility, no stale generated files, handwritten files untouched and tracked). It changes sbt session settings, so keep it last in that invocation.
 - CI checks formatting (scalafmtCheckAll / scalafmtSbtCheck), generates once from a clean checkout, then builds, typechecks, runs test:prepare, Node tests and workerd integration tests (test:integration:run), checks development startup and finally verifies that the working tree has no diff or untracked files, on Ubuntu/Windows. Do not assume it runs the full sbt test task or Playwright; E2E coverage is tracked in #53.
 - npm run deploy builds and deploys via Wrangler; use it only with explicit deployment authorization.
@@ -183,7 +183,7 @@ Read only the task-relevant documents, then verify against source, tests and new
 | docs/トリップ・ID廃止とスレ主表示.md | Tripcode/date-field ID removal, !id and thread-owner display. |
 | docs/auth-phoebe-rate-limit-design.md | Authentication, PHOEBE levels, posting restrictions and UI design. |
 | docs/claude-handoff.md | Historical authentication implementation handoff and remaining work; newer issues may supersede plans. |
-| docs/auth-integration.md | Auth configuration, local development, external providers and integration checks. |
+| docs/auth-integration.md | Auth configuration and integration checks for the removed PHOEBE implementation (historical; reference for the redesign). |
 | docs/auth-implementation-review.md, docs/auth-password-implementation-notes.md, docs/auth-phoebe-review.md | Auth reviews and implementation rationale. |
 | docs/admin.md, docs/admin-spa-auth-plan.md, docs/admin-spa-auth-review.md | Admin operations and migration design. |
 | docs/bbs-cgi-ddd-refactoring-plan.md, docs/bbs-cgi-fp-refactoring-plan.md | Posting pipeline refactoring and domain/service boundaries. |

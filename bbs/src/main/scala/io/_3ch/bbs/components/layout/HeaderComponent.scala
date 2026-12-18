@@ -1,20 +1,11 @@
 package io._3ch.bbs.components.layout
 
-import io._3ch.bbs.components.PostingFormComponent
 import io._3ch.bbs.generated.IslandComponents
-import io._3ch.common.domain.account.SessionView
-import io._3ch.common.islands
 import japgolly.scalajs.react.ScalaFnComponent
-import scala.scalajs.js.JSConverters.*
 
-final case class HeaderProps(authEnabled: Boolean = false, session: Option[SessionView] = None, returnPath: String = "/")
+import scala.scalajs.js
 
-/** 共通ヘッダーの表示情報をislandへ渡す */
+/** 共通ヘッダー。表示と動作は island が行う */
 object HeaderComponent {
-  def islandProps(props: HeaderProps): islands.SiteHeaderProps = new islands.SiteHeaderProps {
-    val authEnabled = props.authEnabled
-    val returnPath = props.returnPath
-    val session = props.session.map(PostingFormComponent.sessionProps).orUndefined
-  }
-  final val Component = ScalaFnComponent[HeaderProps] { props => IslandComponents.SiteHeaderJs(islandProps(props)) }
+  final val Component = ScalaFnComponent[Unit] { _ => IslandComponents.SiteHeaderJs(new js.Object) }
 }

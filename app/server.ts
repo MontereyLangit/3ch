@@ -4,10 +4,6 @@ import { appendTrailingSlash } from "hono/trailing-slash";
 import {
   Board,
   Thread,
-  Account,
-  AccountIndex,
-  AuthRate,
-  authApi,
   acceptClientHints,
   // @ts-expect-error scalajs:server.js is resolved by the Scala.js Vite plugin.
   publicHandler,
@@ -26,15 +22,10 @@ const app = createApp({
     }));
   },
 });
-// 認証 API。画面（/auth/ と /auth/account/）はファイルルートが描画する。
-app.get("/auth/session/", (c) => authApi(c.req.raw, c.env));
-app.get("/auth/google/callback/", (c) => authApi(c.req.raw, c.env));
-app.post("/auth/*", (c) => authApi(c.req.raw, c.env));
-
 // ファイルルートに一致しないリクエストは既存の公開ハンドラで処理する(LegacyDispatch)
 app.all("*", (c) => publicHandler(c));
 
 export default app;
 
 // Workers に Durable Object を公開する。
-export { Board, Thread, Account, AccountIndex, AuthRate };
+export { Board, Thread };

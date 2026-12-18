@@ -1,8 +1,6 @@
 package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.domain.posting.{ArchiveIndexFile, PostRateObservation}
-import io._3ch.bbs.service.posting.ports.PostingAccount
-import io._3ch.bbs.domain.account.{AuthenticationFailure, EdgeDefense, EdgeSignal}
 import io._3ch.bbs.domain.posting.{
   ClientIdentity, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRouting, PostingContext, PostingError,
   PostingIdentity, PostingStage, PostingUser, ReplyThread, ThreadOwner, ThreadPosting, ThreadWriteResult
@@ -13,19 +11,14 @@ import io._3ch.bbs.domain.posting.moderation.{
 }
 import io._3ch.bbs.external.web.URL
 import io._3ch.common.domain.{BbsSettings, BoardId, ThreadKey}
-import io._3ch.common.domain.account.Phoebe
-import io._3ch.common.domain.identity.{DateSalt, IdentifierAxes, IdentifierAxis, ShikibetsuFormat, ShikibetsuMode, ShikibetsuSeeds}
-import io._3ch.common.domain.posting.{
-  ArchiveIndexText, CapHandle, MailCommands, DatLineFormatter, NameField, PhoebeAdmission, PhoebeCommand, PostForm, PostKind, SageRule,
-  ThreadPhoebeRequest, UserInfo
-}
+import io._3ch.common.domain.identity.{DateSalt, ShikibetsuFormat, ShikibetsuMode, ShikibetsuSeeds}
+import io._3ch.common.domain.posting.{ArchiveIndexText, CapHandle, DatLineFormatter, NameField, PostForm, PostKind, SageRule, UserInfo}
 import io._3ch.common.text.JsNumber
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.util.Try
-import scala.util.control.NonFatal
 
 /** bbs.cgi の書き込み。段の並びはこのクラスの post だけで決まる。salt は投稿者の照合値に混ぜる秘密の値 */
 final class PostingService(ports: PostingPorts, salt: String) {
@@ -42,43 +35,35 @@ final class PostingService(ports: PostingPorts, salt: String) {
         GlobalThread.postingError(capped.form.key, capped.form.kind == PostKind.NewThread, capped.cap.isDefined).foreach(reject(_, capped))
       (board, boardRead) <- boardSettings(capped)
       threadRead <- threadSettings(boardRead, board)
-      identifiedRaw <- identify(threadRead)
-      authenticated <- authenticate(identifiedRaw, request)
-      identified = identifiedRaw.copy(sessionCookie = authenticated.sessionCookie)
-      user = authenticated.user
+      identified <- identify(threadRead)
+      user <- ports.users.current()
       userInfo = UserInfo(
-        if (authEnabled) user.fold("")(_.displayId) else "",
+        "",
         identified.identity.host,
         identified.identity.asn,
         identified.identity.country,
         identified.identity.region,
         identified.identity.city,
-        if (authEnabled && authenticated.device.nonEmpty) authenticated.device else identified.identity.deviceInfo,
+        identified.identity.deviceInfo,
         identified.identity.userAgent
       )
-      account <- capLevel(authenticated, userInfo)
-      bypass = BypassPoster(account.roles, identified.cap.isDefined, user.isDefined, account.lv)
-      _ = admit(identified, account, request)
-      _ <- edge(identified, account, authenticated.lv, request)
+      bypass = BypassPoster(identified.cap.isDefined)
       moderated <- moderate(identified, userInfo, bypass)
       sized = PostFormLimits.check(moderated.form, moderated.settings, moderated.number, moderated.cap.exists(_.strong))
         .fold(reject(_, moderated), form => moderated.copy(form = form))
       creationLimit <- threadCreationLimit(sized, request, board.settings, bypass)
-      named <- makeShikibetsu(sized, account, request)
+      named <- makeShikibetsu(sized, user)
       (marked, owner) <- markNusi(named, user, board.settings)
       decided = marked.copy(sage =
         SageRule.sage(marked.number, marked.form.mail, marked.form.key, marked.unixtime, marked.settings, ports.random.next())
       )
       rateLimit <- postRateCheck(decided, board.settings, user, bypass, request)
-      phoebe <- phoebeCommand(decided, account, board.settings)
-      (written, swallowed) <-
-        updateThread(decided, board, creationLimit, owner, rateLimit, phoebe, admissionOf(account, board.settings), account, userInfo)
-      recorded <- if (swallowed) Future.successful(written) else record(written, request, account)
+      (written, swallowed) <- updateThread(decided, board, creationLimit, owner, rateLimit, userInfo)
       outcome <- if (swallowed) Future.successful(PostingOutcome.Swallowed(written, headers(written)))
       else for {
-        _ <- updateSubback(recorded)
-        _ <- updateHeadline(recorded)
-      } yield PostingOutcome.Posted(recorded, headers(recorded))
+        _ <- updateSubback(written)
+        _ <- updateHeadline(written)
+      } yield PostingOutcome.Posted(written, headers(written))
     } yield outcome).recover {
       case Rejected(error, context) => PostingOutcome.Rejected(error, context, headers(context))
     }
@@ -100,61 +85,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
     PostingContext(PostForm(), identity, time = now.toString, unixtime = math.floor(now / 1000).toString)
   }
 
-  private def headers(context: PostingContext)
-      : Seq[(String, String)] = (context.ponCookie.toList ++ context.sessionCookie).map("Set-Cookie" -> _)
-
-  private def authEnabled: Boolean = ports.accounts.isDefined
-
-  /** 認証を有効にした環境だけアカウントで投稿者を決める。無効なら従来どおり users から引く */
-  private def authenticate(context: PostingContext, request: PostingRequest): Future[PostingAccount] = ports.accounts match {
-    case None           => ports.users.current().map(user => PostingAccount(user))
-    case Some(accounts) => accounts.authenticate(context.mailCommands, context.capKey, request, context.unixtime.toDouble)
-        .map(_.fold(reason => reject(PostingError.Authentication(reason), context), identity))
-  }
-
-  /** 認証を有効にした環境で、書き込みの条件を確かめる。Web 版と !auth ではログインが必須で、BBS_PHOEBE（スレ設定を優先）では Lv を求める。旧キャップは対象外 */
-  private def admit(context: PostingContext, account: PostingAccount, request: PostingRequest): Unit =
-    if (authEnabled && !account.legacyCap) {
-      if (account.user.isEmpty && (!request.isMonazilla || context.mailCommands.auth))
-        reject(PostingError.Authentication(AuthenticationFailure.LoginRequired), context)
-      val required = Phoebe.required(context.settings.get("BBS_PHOEBE"))
-      if (!Phoebe.admits(account.lv, required, account.staff)) reject(levelError(account, required), context)
-    }
-
-  /** Lv 不足の拒否。未ログインならログインを求め、認証済みなら必要 Lv を示す */
-  private def levelError(account: PostingAccount, required: Int): PostingError =
-    if (account.user.isEmpty) PostingError.Authentication(AuthenticationFailure.LoginRequired)
-    else PostingError.AuthenticationLevel(required)
-
-  /** 認証を有効にした環境で、phoebe.cgi の上限ルールに当てはまる投稿の実効 Lv を抑える。アカウントの Lv は変えず、旧キャップは対象外 */
-  private def capLevel(account: PostingAccount, userInfo: UserInfo): Future[PostingAccount] =
-    if (!authEnabled || account.user.isEmpty || account.legacyCap) Future.successful(account)
-    else ports.phoebe.load().map(rules => account.copy(lv = rules.cap(account.lv, userInfo.text)))
-
-  /**
-    * 認証を有効にした環境のエッジ防御として、データセンターの AS からの投稿を判定する。
-    * 免除するのは、役割（admin・delete・regulate）の保持者とキャップ付きの投稿、および、認証済みでアカウント作成から7日以上たち、phoebe.cgi の上限をかける前の Lv が3以上の投稿者。旧キャップは対象外
-    */
-  private def edge(context: PostingContext, account: PostingAccount, accountLv: Int, request: PostingRequest): Future[Unit] =
-    if (!authEnabled || account.legacyCap) Future.unit
-    else ports.edge.load().map { rules =>
-      val signal = EdgeSignal(request.asn.getOrElse(""), request.country.getOrElse(""), None, None, request.userAgent)
-      val exempted = account.staff || context.cap.isDefined ||
-        (account.user.isDefined && EdgeDefense.exempt(accountLv, account.createdAt, context.unixtime.toDouble))
-      val decision = EdgeDefense.check(rules, signal, browser = false, exempted)
-      Try(ports.edge.report("bbs.cgi", signal, decision))
-      if (decision.reject) reject(PostingError.Authentication(AuthenticationFailure.Datacenter), context)
-    }
-
-  /** 成功した投稿をアカウントに記録する。記録の失敗は投稿の成否に含めず、発行し直した Cookie だけを差し替える */
-  private def record(context: PostingContext, request: PostingRequest, account: PostingAccount): Future[PostingContext] =
-    ports.accounts match {
-      case None           => Future.successful(context)
-      case Some(accounts) =>
-        Future.unit.flatMap(_ => accounts.posted(context, request, account))
-          .recover { case NonFatal(error) => Try(accounts.recordFailed(error)); None }
-          .map(_.fold(context)(cookie => context.copy(sessionCookie = Some(cookie))))
-    }
+  private def headers(context: PostingContext): Seq[(String, String)] = context.ponCookie.toList.map("Set-Cookie" -> _)
 
   private def checkRequest(context: PostingContext, request: PostingRequest): Future[PostingContext] = Future {
     request.validate.foreach(reject(_, context))
@@ -165,26 +96,19 @@ final class PostingService(ports: PostingPorts, salt: String) {
 
   private def readForm(context: PostingContext, request: PostingRequest): Future[PostingContext] = request.body().map { bytes =>
     PostingFormDecoder.decode(bytes, request.isMonazilla).flatMap(PostRouting.route(_, context.unixtime)) match {
-      case Left((error, form)) =>
-        reject(error, context.copy(form = if (authEnabled) form.copy(mail = MailCommands.parse(form.mail).plain) else form))
-      case Right(form) =>
-        if (!authEnabled) context.copy(form = form)
-        else {
-          val commands = MailCommands.parse(form.mail)
-          context.copy(form = form.copy(mail = commands.plain), mailCommands = commands)
-        }
+      case Left((error, form)) => reject(error, context.copy(form = form))
+      case Right(form)         => context.copy(form = form)
     }
   }
 
   private def processCap(context: PostingContext): Future[PostingContext] =
-    (if (authEnabled) context.mailCommands.capPassword else CapHandle.password(context.form.mail)) match {
+    CapHandle.password(context.form.mail) match {
       case None           => Future.successful(context)
       case Some(password) =>
         CapKey.of(ports.hasher, password, context.identity.salt).flatMap(value => ports.caps.find(value).map(cap => (value, cap))).map {
           case (value, cap) =>
             context.copy(
               cap = cap,
-              capKey = Option.when(cap.isDefined)(value),
               form = cap.fold(context.form)(handle => context.form.copy(name = handle.displayName(context.form.name)))
             )
         }
@@ -258,8 +182,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
       }
     }
 
-  private def makeShikibetsu(context: PostingContext, account: PostingAccount, request: PostingRequest): Future[PostingContext] = {
-    val user = account.user
+  private def makeShikibetsu(context: PostingContext, user: Option[PostingUser]): Future[PostingContext] = {
     val identity = context.identity
     val date = DateSalt.window(context.unixtime, context.settings.orElse("BBS_ID_RESET", "86400")).toString
     val seeds = ShikibetsuSeeds(
@@ -282,16 +205,6 @@ final class PostingService(ports: PostingPorts, salt: String) {
           asn <- id(seeds.asnSeed)
           userAgent <- hasher.sha256Hex(seeds.userAgentSeed)
         } yield ShikibetsuFormat.checked(identity.country, region, city, asn, userAgent)
-      case ShikibetsuMode.Phoebe =>
-        for {
-          axes <- identifierAxes(account, request)
-          region <- id(seeds.regionSeed)
-          asn <- id(seeds.asnSeed)
-          parts <- Future.traverse(IdentifierAxis.values.toSeq) { axis =>
-            val value = axes.value(axis)
-            if (value.isEmpty) Future.successful(IdentifierAxes.Missing) else id(seeds.axisSeed(axis, value)).map(_.take(3))
-          }
-        } yield ShikibetsuFormat.phoebe(identity.country, region, asn, parts, account.lv)
       case mode => Future.successful(ShikibetsuFormat.plain(mode, identity.country, identity.region, identity.city, identity.asn))
     }
     shikibetsu.map { value =>
@@ -299,20 +212,6 @@ final class PostingService(ports: PostingPorts, salt: String) {
       context.copy(shikibetsu = value, form = context.form.copy(name = NameField.withIdentity(context.form.name, suffix, value)))
     }
   }
-
-  /** phoebe 書式の5軸を決める。認証済みで端末ハッシュがあればそれを使い、無ければ UA 解析表で解析した値を使う */
-  private def identifierAxes(account: PostingAccount, request: PostingRequest): Future[IdentifierAxes] =
-    IdentifierAxes.fromDevice(account.device).filter(_ => authEnabled) match {
-      case Some(axes) => Future.successful(axes)
-      case None       => ports.agents.load().map { table =>
-          IdentifierAxes.fromAgent(
-            table.profile(request.userAgent),
-            request.userAgent,
-            request.secChUaFullVersionList.getOrElse(request.secChUa),
-            request.acceptLanguage
-          )
-        }
-    }
 
   /** スレ立てなら保存するスレ主を返し、>>1 を含めスレ主なら名前欄に (主) を付ける。キャップは対象外（docs/トリップ・ID廃止とスレ主表示.md §2.4） */
   private def markNusi(
@@ -357,32 +256,6 @@ final class PostingService(ports: PostingPorts, salt: String) {
     } yield Some(PostRateCheck(settings.level, PostRateIdentity(ip, shiki, aid), settings.board, settings.thread))
   }
 
-  /** 書き込む直前に Thread DO で判定し直す BBS_PHOEBE の条件を作る。認証を有効にしていない環境と旧キャップでは None を返す */
-  private def admissionOf(account: PostingAccount, boardSettings: BbsSettings): Option[PhoebeAdmission] =
-    Option.when(authEnabled && !account.legacyCap)(PhoebeAdmission(
-      account.lv,
-      account.staff,
-      Phoebe.required(boardSettings.get("BBS_PHOEBE"))
-    ))
-
-  /** 本文先頭の !バルサン と !SETTING:BBS_PHOEBE:n をスレ設定の変更として扱う。スレ立て人と staff 以外が書いたコマンドは無視して、通常の投稿にする */
-  private def phoebeCommand(
-      context: PostingContext,
-      account: PostingAccount,
-      boardSettings: BbsSettings
-  ): Future[Option[ThreadPhoebeRequest]] =
-    PhoebeCommand.parse(context.form.message).filter(_ => authEnabled) match {
-      case None          => Future.successful(None)
-      case Some(command) =>
-        val nusiDisabled = boardSettings.checked("BBS_DISABLE_NUSI") || context.settings.checked("BBS_DISABLE_NUSI")
-        val owner = account.user.filter(_ => !nusiDisabled) match {
-          case None                        => Future.successful(false)
-          case Some(_) if context.creating => Future.successful(true)
-          case Some(user)                  => digest(context, user.accountKey).map(hash => context.threadOwner().exists(_.ownedBy(hash)))
-        }
-        owner.map(command.request(_, account.staff, Phoebe.required(boardSettings.get("BBS_PHOEBE")), account.lv))
-    }
-
   /** dat に追記する。連投規制のコピペ吸い込みで捨てた場合は真を返す */
   private def updateThread(
       context: PostingContext,
@@ -390,9 +263,6 @@ final class PostingService(ports: PostingPorts, salt: String) {
       creationLimit: Option[ThreadCreationLimit],
       owner: Option[ThreadOwner],
       rateLimit: Option[PostRateCheck],
-      phoebe: Option[ThreadPhoebeRequest],
-      admission: Option[PhoebeAdmission],
-      account: PostingAccount,
       userInfo: UserInfo
   ): Future[(PostingContext, Boolean)] = {
     val spaced = context.copy(form = context.form.copy(message = DatLineFormatter.spaceFirstBreak(context.form.message)))
@@ -415,9 +285,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
         initialSettings = Option.when(create)(PostRateSettings.copiedToThread(spaced.settings).toThreadSettings),
         creationLimit = creationLimit,
         owner = owner,
-        rateLimit = rateLimit,
-        phoebe = phoebe,
-        admission = admission
+        rateLimit = rateLimit
       )
       ports.threads.addRes(board.id, form.key, dat, DatLineFormatter.logLine(spaced.number.toString, userInfo.text), posting).map {
         case ThreadWriteResult.Written(number, observed) =>
@@ -435,7 +303,6 @@ final class PostingService(ports: PostingPorts, salt: String) {
         case ThreadWriteResult.Swallowed(number)  => (spaced.copy(number = number), true)
         case ThreadWriteResult.Refused(rejection) =>
           reject(PostingError.ThreadRefused(rejection, site(spaced, FailureClock.Unixtime, spaced.time)), spaced)
-        case ThreadWriteResult.LevelRequired(required)    => reject(levelError(account, required), spaced)
         case ThreadWriteResult.CreationLimited(rejection) => reject(PostingError.ThreadCreation(rejection), spaced)
         case ThreadWriteResult.RateLimited(rejection)     => reject(PostingError.PostRate(rejection), spaced)
       }

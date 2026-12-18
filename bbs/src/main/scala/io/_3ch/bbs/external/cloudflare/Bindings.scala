@@ -18,19 +18,13 @@ trait DurableObjectStorage extends js.Object {
   /** 複数のキーをまとめて扱う版 */
   def get(keys: js.Array[String]): js.Promise[js.Map[String, js.Any]] = js.native
   def put(entries: js.Dictionary[js.Any]): js.Promise[Unit] = js.native
-
-  /** すべてのキーと値を返す。件数の少ない索引でだけ使う */
-  def list(): js.Promise[js.Map[String, js.Any]] = js.native
 }
 
 @js.native
-trait DurableObjectId extends js.Object {
-  val name: js.UndefOr[String] = js.native
-}
+trait DurableObjectId extends js.Object
 
 @js.native
 trait DurableObjectState extends js.Object {
-  val id: DurableObjectId = js.native
   val storage: DurableObjectStorage = js.native
 
   /** コールバックが終わるまで、同じ DO への他の処理をブロックする */
@@ -110,12 +104,6 @@ trait Fetcher extends js.Object {
   def fetch(request: Request): js.Promise[Response] = js.native
 }
 
-/** メールを送る service binding。send({to, subject, text}) を RPC で呼ぶ */
-@js.native
-trait MailBinding extends js.Object {
-  def send(message: js.Object): js.Promise[js.Any] = js.native
-}
-
 /** Workers バインディング一式。`env.THREAD_DO` などへ型付きでアクセスするためのキャスト先 */
 @js.native
 trait WorkerEnv extends js.Object {
@@ -124,33 +112,12 @@ trait WorkerEnv extends js.Object {
   val THREAD_DO: DurableObjectNamespace[ThreadDoStub] = js.native
   val BOARD_DO: DurableObjectNamespace[BoardDoStub] = js.native
 
-  /** アカウント本体、一意索引、認証回数の記録 */
-  val ACCOUNT_DO: DurableObjectNamespace[AccountDoStub] = js.native
-  val ACCOUNT_INDEX_DO: DurableObjectNamespace[AccountIndexDoStub] = js.native
-  val AUTH_RATE_DO: DurableObjectNamespace[AuthRateDoStub] = js.native
   val ch3www: R2Bucket = js.native
   val CAP: KVNamespace = js.native
   val ASSETS: Fetcher = js.native
 
   /** 板 top の画像アップロード用の imgur Client-ID。未設定のときは、アップロード欄を出さない */
   val IMGUR_CLIENT_ID: js.UndefOr[String] = js.native
-
-  /** セッションと認証用索引の署名鍵 */
-  val AUTH_SECRET: js.UndefOr[String] = js.native
-
-  /** Turnstile のサーバ検証鍵と公開サイトキー */
-  val TURNSTILE_SECRET_KEY: js.UndefOr[String] = js.native
-  val TURNSTILE_SITE_KEY: js.UndefOr[String] = js.native
-
-  /** Google ログインのクライアント ID と秘密。どちらかが欠けているときは、Google ログインを出さない */
-  val GOOGLE_CLIENT_ID: js.UndefOr[String] = js.native
-  val GOOGLE_CLIENT_SECRET: js.UndefOr[String] = js.native
-
-  /** 確認メール・再設定メールの送信先。無いときは、メール機能を「準備中」にする */
-  val MAIL_SENDER: js.UndefOr[MailBinding] = js.native
-
-  /** 現在の法的投稿確認の版 */
-  val AGREEMENT_VERSION: js.UndefOr[String] = js.native
 
   /** 投稿者の照合値に混ぜるソルト（wrangler.jsonc の vars） */
   val salt: js.Any = js.native

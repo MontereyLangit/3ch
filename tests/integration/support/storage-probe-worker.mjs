@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 
-// 固定値だけを使う独立した SQLite DO。本番の Account と保存領域を共有しない。
+// 固定値だけを使う独立した SQLite DO。本番の DO と保存領域を共有しない。
 export class TestStorageProbe extends DurableObject {
   constructor(context, env) {
     super(context, env);

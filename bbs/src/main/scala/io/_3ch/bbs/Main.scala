@@ -18,10 +18,9 @@ object Main {
   def renderShell(
       children: js.Any,
       title: js.UndefOr[String],
-      clientScriptSrc: String,
-      authModal: js.UndefOr[Boolean] = js.undefined
+      clientScriptSrc: String
   ): React.Element =
-    RendererShell.render(children, title, clientScriptSrc, authModal.getOrElse(false))
+    RendererShell.render(children, title, clientScriptSrc)
 
   @JSExportTopLevel("admin", "server")
   def admin(request: Request, env: WorkerEnv): js.Promise[Response] = handler.AdminHandler.handle(request, env)
@@ -46,8 +45,4 @@ object Main {
     )
     copy
   }
-
-  /** 認証と本人向け操作の API を受け付ける */
-  @JSExportTopLevel("authApi", "server")
-  def authApi(request: Request, env: WorkerEnv): js.Promise[Response] = handler.auth.AuthHandler.handle(request, env)
 }

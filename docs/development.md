@@ -74,7 +74,7 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 | `npm run test:integration` | `v6:build` で生成・ビルドしてから統合テストを実行する。手元ではこれを使う |
 | `npm run test:integration:run` | ビルドせずに統合テストを実行する（CI はビルド済みの成果物でこれを使う）。`dist/` が無ければ失敗する。古い `dist/` が残っていればそれを対象にするので、ソースを変えた後は `test:integration` を使う |
 
-1 ファイルや 1 件だけ動かすときは、ビルドの後に `npx vitest run tests/integration/auth.test.js -t '<テスト名>'`。
+1 ファイルや 1 件だけ動かすときは、ビルドの後に `npx vitest run tests/integration/rpc.test.js -t '<テスト名>'`。
 
 - `describe` ごとに `useWorker` で自分の Worker を起動し、メモリ上のストレージを使う。ファイル間・`describe` 間で状態を共有しない。ファイルは並列、ファイル内のテストは宣言順に実行する。
   前のテストが作ったデータを使う手順は 1 つの `test` にまとめ、どの `test` も単独で（`-t` で絞っても）成り立つようにする。独立したテストを足すときは新しいファイルか `describe` にする。
