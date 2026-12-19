@@ -930,6 +930,28 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
   - クローラーの負荷：wrangler dev またはステージングで read.cgi の 1 表示あたりの DO 呼び出し数（`getPublicData`・`getSettings`）を計測し、PR に記録する。robots.txt とキャッシュの方針は、計測結果を添えて利用者が判断する（本 Issue では robots.txt・キャッシュの設定を独自に追加しない）。
   - 新しい DB 設計（#72）との整合は人間のレビューに委ねる。
 - 依存：PR #112（PHOEBE 周り。未マージ）は `PostingFormIsland`・`SiteHeaderIsland`・`HeaderComponent`・PHOEBE の扱いを変更する。マージ後に、書き込み欄の props・必要 Lv（`requiredPhoebe`）・ヘッダーの変更（Q9）を再確認して設計を更新する。
+- 次回レビュー用：クラシック版で先行する範囲と、#72・#112 に追従が必要な箇所（PR #100 の利用者レビュー 2026-12-19 の依頼。実装の保留は解除しない）
+  - #72 は人間が設計・移行を担当する Issue のため、ここでは本設計のどこが #72 の決定に依存するかを挙げるだけで、#72 の設計そのものは行わない。
+  - #112（PHOEBE 周り）は 2026-12-19 時点で未マージ。変更ファイルに `PostingFormIsland`・`PostingSubmit`・`SiteHeaderIsland`・`HeaderComponent`・`PostingFormComponent`・`ThreadRepository`・`ThreadSettingsCodec`・`durable/Thread.scala`・`SessionReader`・`PostingContext` を含む。
+  - (A) #72・#112 に依存せず、クラシック版で先行できるもの
+    - common の解析（`DatThread`・`PostBody`・`ReadRange`・`ArchiveListing`）。入力は dat と subject.txt の形式で、#72 は Monazilla 互換の dat 出力を維持する方針のため、保存方式が変わっても入力の形は変わらない。
+    - `ReadingService` とポートの型（`ThreadDatSource`・`RemovedThreadSource`。ポートの実装は (C) を参照）。
+    - read.cgi のクラシック版の表示（`views/ThreadPageView`）のうち、レス一覧・範囲リンク・アンカー・URL のリンク・パンくず・404。
+    - 既読レス数の島（`ThreadSeenJs`・`ThreadSeenStore`）。localStorage のみで、サーバーの保存形式に依存しない。
+    - トップページ（ストレージを読まない）。
+    - ルート（`test/read.cgi/[bbs]/[key]/index`・`[range]/index`、`index`）。
+  - (B) #112 のマージ後に合わせるもの
+    - read.cgi の書き込み欄（`PostingFormJs` の props、必要 Lv の `requiredPhoebe`、`SessionReader` の使い方）。#112 が `PostingFormIsland`・`PostingFormComponent`・PHOEBE の規則（`PhoebeCapRules` 等）・スレ設定の codec を変えるため、#112 の後の形に合わせる。書き込み欄は互換要件（Q4）なので、read.cgi の公開は #112 の取り込み後とする。
+    - スレ設定の読み出し（`ThreadSettingsSource` の実装。`ThreadRepository.getSettings`・`ThreadSettingsCodec` が #112 で変わる）。
+    - ヘッダーの下線の変更（Q9）。#112 が `SiteHeaderIsland`・`HeaderComponent` を変えるため、競合を避けて #112 の後に行う。
+  - (C) #72 の決定に合わせるもの（#72 の人間の設計・レビュー待ち）
+    - ポートの実装の差し替え：`ThreadDatSource`（現行 Thread DO の `getPublicData` → ThreadV2）、`ThreadSettingsSource`（ThreadV2 のスレ状態）、`RemovedThreadSource`（Board DO の `getRemoved` → BoardIndexV2）。サービス・表示はポートの型を通すので、実装の差し替えで済む想定。ThreadV2 がレスを構造化して返す場合に dat を経由するかどうかは #72 側の判断とする。
+    - Q12 の遅延取り込み（存在しない番号への GET で空の dat が保存され得る）と、read.cgi の 1 表示あたりの DO 呼び出し数の計測。ThreadV2 で挙動と呼び出し数が変わるため、計測は切り替えの時点の実装で行う。
+    - **過去ログ倉庫の URL（要確認）**：#72 は `/{bbs}/kako/` を Web の過去ログの入口、`/{bbs}/kako/YYYY/MM/DD/` を日ごとのフィード、`/{bbs}/kako/threads/` を全スレッド一覧とし、旧 `/{bbs}/kako/subject.txt`・`/{bbs}/kako/{prefix}/subject.txt` を残す方針としている。本設計の `/{bbs}/kako/{band}/`（band はスレッド番号の先頭 4 桁）は `/{bbs}/kako/YYYY/` と同じ 4 桁の位置を使うため、意味が衝突する（例：`1763` は帯、`2026` は年）。また `/{bbs}/kako/` の内容（帯一覧か、#72 の入口か）も #72 の決定に依存する。
+      - 質問：過去ログ倉庫の 2 画面は、(1) 旧画面と同じ内容の暫定版として本 Issue で置き換え、#72 で入口・URL を作り直す、(2) #72 の `/kako/` の設計が決まるまで 3chiko.html の過去ログ表示を残し、本 Issue の 3chiko.html 削除をその後にする、のどちらにするか。
+      - 推奨：(2)。(1) では、#72 の URL 体系と衝突する `/{bbs}/kako/{band}/` を新たに公開し、後で互換のために残すことになる。(2) では read.cgi とトップページは先に置き換え、過去ログの 2 画面だけ 3chiko.html に残せる（`PublicRoutes` の kako の分岐を残す）。
+    - 仮想板（タグ）経由の read.cgi の URL（#72 の `virtual_thread_aliases`）は本設計の範囲外とし、物理的な板・スレッド番号の URL だけを扱う。
+  - 先行する順序の案（承認後。保留中は着手しない）：(A) の common の解析・サービス → トップページ → #112 の取り込み後に read.cgi（(B) を含む） → 過去ログ倉庫は上の質問の回答による → 3chiko.html の削除（7.3 Q1 の前提条件と、切り替え前の確認の後）。
 - 専ブラの実機確認は不要（Monazilla 向け応答を変更しないため）。Web 画面は wrangler dev で PC・スマートフォン幅のスクリーンショットを PR に添付する。
 - read.cgi は仮実装（7.3 Q15）。UI の最終形は人が書く。画面の見た目はオーナーが再検討中（7.3 Q16・Q17）。Q17 の暫定回答により、上の 1 と 2 のうち UI に依存しない部分（common の解析、ポート・リポジトリ・サービス）は先行できる単位として分けてあるが、実装は `design-approved` と人間の明示的な承認の後に行う。UI の実装と 3chiko.html の削除は先行しない。利用者の詳細設計レビュー（PR #100、2026-12-19、対象 `b6de125b`）により、UI に依存しない部分の先行実装も含めて着手を見合わせている。
 - develop の PR #101（handler-owned routes・`views/` の分離）と PR #93（未使用コードの削除）を作業ブランチに取り込み済み（2026-12-03）。2026-12-16 に develop を再度取り込んだ（#25 の Vitest 移行で統合テストが `tests/integration/` に移ったため、本書の参照先を更新）。
@@ -951,6 +973,9 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
 
 レビュー指摘・対応記録
 
+- 利用者の詳細設計レビュー（PR #100、2026-12-19 の編集版「For the next review, identify which parts of the classic UI would ship first and which need to follow the changes in #72 and #112」）への対応
+  - 7.4 に、(A) クラシック版で先行できるもの、(B) #112 の後に合わせるもの、(C) #72 の決定に合わせるもの、と先行する順序の案を追記した。実装の保留は維持する。
+  - #72 の `/kako/` の URL 計画と、本設計の `/{bbs}/kako/{band}/` が衝突することを確認事項として挙げた（過去ログの 2 画面は #72 の決定まで 3chiko.html に残す案を推奨）。
 - 利用者の詳細設計レビュー（PR #100、2026-12-19、対象 `b6de125b`。保留）への対応
   - UI の再検討と 7.3 Q17 の実装保留を維持する。UI に依存しない部分の先行実装も含め、現時点では着手しない（7.4 に追記）。
   - 再レビューでは、クラシック版を先行する範囲と、#72・#112 の変更に合わせる箇所が確認される。
