@@ -437,7 +437,7 @@ private def threadCommands(context: PostingContext, account: PostingAccount, boa
   val directives = if (authEnabled) CommandBlock.parse(context.form.message) else Nil
   if (directives.isEmpty) Future.successful(Nil)
   else isOwner(context, account, boardSettings).map { owner =>
-    val board = boardIdOf(context)   // 板別の権限の判定に使う（7.3 Q19）
+    val board = postingBoard.id   // 板別の権限の判定に使う（7.3 Q19）。post の boardSettings の段で得た PostingBoard を threadCommands に渡す
     ThreadCommandPolicy.decide(directives, CommandActor(owner, account.staffOn(board), account.staffElsewhere(board), account.lv, context.creating), boardSettings) match {
       case CommandOutcome.Ignored             => Nil
       case CommandOutcome.Changes(changes)    => changes
