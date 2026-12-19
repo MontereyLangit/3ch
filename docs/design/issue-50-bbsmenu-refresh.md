@@ -56,7 +56,7 @@
   - C2（既存キャッシュ）：Cache API のエントリは無効化されない。応答ヘッダーを直しても、修正前に入ったエントリはキーが同じなので残る。
   - C3（板名の同期なし）：管理画面で `BBS_TITLE` を変えても、その板で sage でない投稿があるまで `headline.txt` の板名は古いまま。`Last-Modified` も進まない。
   - C4（更新日の表示）：「更新日」が UTC の時刻で表示され、JST の利用者には 9 時間古く見える。
-  - C5（検証子）：200 に `Last-Modified`・`ETag` が無いため、クライアントは正しい条件付き GET ができない。一方 `If-Modified-Since` は秒単位でしか比べないため、同じ秒の 2 回目以降の更新は 304 になり得る。
+  - C5（検証子）：200 に `Last-Modified`・`ETag` が無いため、クライアントは正しい条件付き GET ができない。一方 `If-Modified-Since` は秒単位でしか比べないため、`Last-Modified` と同じ秒の値で 304 を返すと、同じ秒の 2 回目以降の更新が届かない（7.2 D11）。
   - 参考：スレ設定の `BBS_TITLE` を持つスレへの返信で、BBSMENU の板名がスレの値に変わる（Q8 回答で不整合と判断）。
   - 参考：板の追加は、その板で最初の sage でない投稿があるまで BBSMENU に出ない（v5 と同じ）。投稿時の ETag 競合で `headline.txt` の更新が落ちる（KB-07）。
   - 参考：Issue 起票（2026-11-04）時点では R2 の手動 `bbsmenu.html` を優先する経路（v5 由来、`cache-control: no-store`）が残っていた。管理画面の手動保存（`/admin/menu`）は 75425267 で、R2 `bbsmenu.html` を読む経路は 5e4c5636 で削除済み。
@@ -205,7 +205,8 @@ object ConditionalGet {
   /**
     * 304 を返すか。空文字列のヘッダーは無いものとして扱う。
     * If-None-Match があればそれだけで判定し（弱い比較、`*` を含む）、If-Modified-Since は無視する。
-    * 無ければ If-Modified-Since（HTTP-date のみ。読めない値と nowSeconds より後の値は無視）と lastModified を秒単位で比べる
+    * 無ければ If-Modified-Since（HTTP-date のみ。読めない値と nowSeconds より後の値は無視）と比べ、lastModified がそれより前の秒のときだけ true。
+    * 同じ秒では更新の有無を判別できないため false（本文付きの 200）
     */
   def notModified(
       etag: String,
@@ -344,9 +345,10 @@ private def render(req: PublicRequest): Future[Response] = guard("/bbsmenu.html"
   - 1 行目を `unixtime` に置き換える。1 行目しか無い・空の `headline.txt` は対象行が無いので None。
 - `ConditionalGet.notModified`
   - `If-None-Match` があれば：`*` なら true。カンマ区切りの各値を、`W/` を除いて `etag` と比べ（弱い比較）、どれかが一致すれば true。`If-Modified-Since` は見ない。
-  - 無ければ：`If-Modified-Since` を HTTP-date（IMF-fixdate、RFC 850 形式、asctime 形式）として読み、`lastModifiedSeconds <= その秒` なら true。HTTP-date でない値、`nowSeconds` より後の値は無視して false（RFC 9110 §13.1.3）。
+  - 無ければ：`If-Modified-Since` を HTTP-date（IMF-fixdate、RFC 850 形式、asctime 形式）として読み、`lastModifiedSeconds < その秒`（厳密に前）のときだけ true。同じ秒なら false（本文付きの 200）。HTTP-date でない値、`nowSeconds` より後の値は無視して false（RFC 9110 §13.1.3）。
   - エッジが圧縮時に強い ETag を `W/"…"` にして返すことがあるため、弱い比較で一致させる。
-  - 同じ秒に 2 回更新された場合、`If-Modified-Since` だけを送るクライアントは 2 回目の更新で 304 を受け得る。時刻を未来へ進める対策は取らず（Q9 回答）、ETag を使うクライアントでは検出できる。残る影響は Q10 で確認する。
+  - 同じ秒の扱い（D11）：`Last-Modified` と `If-Modified-Since` が同じ秒のときは、その秒のうちに更新が 2 回あったかを判別できないため、304 にせず本文付きの 200 を返す。時刻は未来へ進めない（Q9 回答）。`If-None-Match` を送るクライアントは ETag で判定され、この影響を受けない（`If-None-Match` 優先は維持）。
+  - 結果として、直前の `Last-Modified` をそのまま `If-Modified-Since` に入れて ETag を送らないクライアントには、変更が無くても 200 を返す。BBSMENU は数 KB で、エッジのキャッシュ（60 秒）から返るため R2 の読み込みは増えない（6 章）。
 - 更新日（C4）：`toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })`。表記の形式（`2023/11/15 7:13:20` 形式）は変えず、時刻だけ JST にする。`Last-Modified` は `toUTCString()`（GMT）のまま。
 - キャッシュキー（C2）：`PublicRequest.cached(Some(...))` に、要求 URL へ固定の内部クエリ（例：`__v=2`。名前は実装時に定数で決める）を付けた URL を渡す。公開 URL・応答は変えない。
 - 板の並び：既存どおり headline の行順。投稿による並びの変化は、キャッシュ期限（最大約 2 分）後に反映される。
@@ -481,7 +483,7 @@ private def render(req: PublicRequest): Future[Response] = guard("/bbsmenu.html"
 
 - 本文バイト列：更新日の時刻部分だけ変わる（UTC → JST）。
 - ヘッダー：裸の `max-age`／`s-maxage` をやめ、`Cache-Control`・`ETag`・`Last-Modified` を出す。304 にも同じ 3 ヘッダーを付ける。非標準ヘッダーを読む専ブラは確認されていない（7.4）。
-- `If-None-Match` を送るクライアントは ETag で、送らないクライアントは従来どおり `If-Modified-Since` で判定する。
+- `If-None-Match` を送るクライアントは ETag で、送らないクライアントは `If-Modified-Since` で判定する。従来は `Last-Modified` 以前の日時で 304 だったが、同じ秒は 200 にする（D11）。
 - `headline.txt` の形式は変えない。投稿時の板名は板レベルの値になる（スレ設定の `BBS_TITLE` を持つスレへの返信で板名が変わらなくなる）。
 
 アクセシビリティ
@@ -526,9 +528,11 @@ private def render(req: PublicRequest): Future[Response] = guard("/bbsmenu.html"
   - 1 行目が投稿で `now` より新しい時刻になった後の再試行 → 1 行目は投稿の時刻のまま（戻らない、未来へ進めない）。
   - `BBS_TITLE` が空、または `<>`・CR・LF を含む → 400、何も保存しない。
 - 境界値
-  - `ConditionalGet`：`*`、複数値、`W/"<hash>"` と強い ETag の一致、一致なし、空文字列のヘッダー（無いものとして扱い、`If-Modified-Since` で判定）、`If-None-Match` と `If-Modified-Since` の両方（前者優先）、HTTP-date の 3 形式、HTTP-date でない日付（`2023-11-15` など JS は読める形式）、現在時刻より後の日付、同じ秒・1 秒前・1 秒後。
+  - `ConditionalGet`：`*`、複数値、`W/"<hash>"` と強い ETag の一致、一致なし、空文字列のヘッダー（無いものとして扱い、`If-Modified-Since` で判定）、`If-None-Match` と `If-Modified-Since` の両方（前者優先）、HTTP-date の 3 形式、HTTP-date でない日付（`2023-11-15` など JS は読める形式）、現在時刻より後の日付、`Last-Modified` と同じ秒（200）・1 秒後（304）・1 秒前（200）。
   - 1 行目しか無い `headline.txt`：200 に 3 ヘッダーが付き、`Last-Modified` は要求時刻。
-  - 同じ秒に 2 回更新：ETag 付きの条件付き要求は 200、`If-Modified-Since` だけの要求は 304（既知の残存影響として固定、Q10）。
+  - 同秒更新の再現（Q10 保留時の指摘で追加）：時計を固定した秒 S で初版を取得（`Last-Modified` = S）→ 同じ秒 S に板名を再変更（1 行目は S のまま）→ キャッシュテストダブルの時計を 60 秒以上進めて失効 → `If-Modified-Since: <S>` だけで再取得 → 200 で最新の板名が返る。
+  - 同じ手順で、初版の ETag を `If-None-Match` に入れ、`If-Modified-Since` に S より後の日時を入れた要求 → 200（`If-None-Match` 優先、ETag 不一致）。最新版の ETag なら 304。
+  - 変更が無い状態で `If-Modified-Since` が `Last-Modified` より後の秒 → 304。
   - 1 行目だけの `headline.txt`、空文字、末尾改行の有無、前後空白付きの行、5 項目を超える行、同じ板 ID の行が複数ある（最初の行だけ）。
   - `BBS_TITLE` が無い → `undefined`、保存済みの空・不正値 → `undefined`。`<DIR_NAME>` を含む板名、キーの前後空白（投稿処理の解析と同じ結果になること）。
   - 板 ID が `BoardId` の形式でない → 検証・同期しない。
@@ -565,6 +569,11 @@ private def render(req: PublicRequest): Future[Response] = guard("/bbsmenu.html"
 - D10：条件付き判定をキャッシュの外側で行い、キャッシュのキーから条件付きヘッダーを除く
   - 検討事項：`PublicRequest.cached` は当たりをそのまま返すため、判定を `work` の中に置くとキャッシュに当たった要求（60 秒以内の大半）で判定されない。キーにクライアントのヘッダーが入ると、`cache.match` が自分で 304 を返すかどうか（未確認）に挙動が左右される。
   - 採用理由：当たり・外れとも同じ規則で判定でき、テストダブルと本番の差が小さくなる。条件付き要求の外れでも 200 をキャッシュできる。
+- D11：`If-Modified-Since` は `Last-Modified` より後の秒のときだけ 304 にする（同じ秒は 200）
+  - 検討事項：`Last-Modified` は秒精度で、時刻を未来へ進めない（Q9 回答）ため、同じ秒に 2 回更新されると版を区別できない。同じ秒で 304 を返すと、初版を持つ専ブラはキャッシュが失効しても次の更新まで古い一覧を使い続ける（#50 の症状そのもの）。
+  - 採用案：同じ秒は「判別できない」として本文付きの 200（2026-12-19 のレビュー指摘）。
+  - 代替案：(a) 残存影響として受け入れる（旧推奨、保留された） (b) 応答を生成した秒と `Last-Modified` が同じときは `Last-Modified` を付けない（付与の方針と合わず、`Date` を `If-Modified-Since` に使うクライアントには効かない）。
+  - 採用理由：誤った 304 を確実に避けられる。代償は、`Last-Modified` をそのまま返すだけで ETag を使わないクライアントでは 304 が返らなくなること。BBSMENU は小さく、エッジのキャッシュから返るので負荷は小さい。
 - D8：条件付き GET の判定を BBSMENU 内で行い、`Responses.plain` は変えない
   - 採用理由：`Responses.plain` は dat・subject.txt と共有しており、変えると Q5 の範囲外の経路に影響する。判定は純粋関数 `ConditionalGet` にし、ほかの経路で必要になったら再利用する。
 - D9：保存済みの不正な板名は `undefined` として headline に書く（Q6 回答「区切りを破壊しない」。Q11 の回答待ち）
@@ -573,7 +582,7 @@ private def render(req: PublicRequest): Future[Response] = guard("/bbsmenu.html"
 
 7.3 未決事項・確認事項
 
-2026-12-16 の暫定方針で Q1〜Q9 に回答を得た（下記）。実装の承認（`design-approved`）はまだ。
+2026-12-16 の暫定方針で Q1〜Q9 に回答を得た（下記）。Q10 は 2026-12-19 のレビューで残存影響案が保留され、D11 で設計を変えた。実装の承認（`design-approved`）はまだ。
 
 - Q1（回答済み）：観測された更新種別・クライアントは未確認。板名変更・板の並び・更新日 × 通常 GET・条件付き GET を再現対象にし、原因を断定しない → 1.1・7.1。
 - Q2（回答済み）：`Cache-Control: max-age=60, s-maxage=60` と一度のキャッシュキー変更を採用。200 にも `Last-Modified` を付け、ETag と同秒更新を考慮して誤った 304 を避ける。反映時間の検証を追加 → 3.4・3.5・7.1・D5・D7。
@@ -584,9 +593,8 @@ private def render(req: PublicRequest): Future[Response] = guard("/bbsmenu.html"
 - Q7（回答済み）：保存は成功扱い。同期失敗は構造化ログで記録し、再同期手順を明示する。管理 UI の表示は別途 → 6 章 運用・監視。
 - Q8（回答済み）：板の表示名は板レベルの正本だけを使い、スレ設定の上書きを防ぐ → 3.4（投稿処理の変更）。
 - Q9（回答済み）：板名変更で更新情報を進める。ETag で同秒変更も検出し、時刻を不自然に未来へ進めない → D4・D7。
-- Q10：同じ秒に 2 回更新され、クライアントが `If-None-Match` を送らず `If-Modified-Since` だけを送る場合は、2 回目の更新が次の更新まで 304 になり得る。
-  - 選択肢：(a) 残存影響として受け入れる（本設計） (b) `Last-Modified` が要求時刻と同じ秒の応答では、`If-Modified-Since` による 304 を返さない（RFC 9110 §8.8.2.2 の「Date と同じ秒の Last-Modified は弱い検証子」に沿う）。ただし応答を受け取った後の要求では効かず、根本対策にはならない。
-  - 推奨案：(a)。理由：時刻を未来へ進めない方針（Q9）の下では `If-Modified-Since` だけでは区別できない。60 秒のキャッシュ・次の投稿で解消し、ETag を使うクライアントでは起きない。
+- Q10（2026-12-19 のレビューで残存影響案を保留 → D11 で対応）：同じ秒に 2 回更新されたとき、`If-Modified-Since` だけの専ブラに 304 を返し続ける問題。`Last-Modified` と同じ秒の `If-Modified-Since` には本文付きの 200 を返すことにし、`If-None-Match` 優先は維持した。
+  - 確認事項：その代償として、`Last-Modified` をそのまま送り返すだけで ETag を使わないクライアントには、変更が無くても毎回 200 になる（エッジのキャッシュから返る）。これでよいか。
 - Q11：保存済みの不正な板名（空、`<>`・改行を含む）を headline に `undefined` と書く扱い（D9）でよいか。あわせて、保存時に空の `BBS_TITLE` を拒否してよいか（空の行は BBSMENU から消え、次の投稿で headline から失われるため、「既存形式に適合しない値」として扱った）。
   - 推奨案：どちらもはい。理由：未設定時と同じ既存の扱いで、管理画面で直せば反映される。
 
@@ -651,3 +659,4 @@ private def render(req: PublicRequest): Future[Response] = guard("/bbsmenu.html"
 - （AIレビュー・低）`forHeadline` の戻り値と `headline` の引数の型が合わない → `headline` の板名を `String` にし、`undefined` の決定を `BoardTitle` に一本化。
 - （AIレビュー・低）`If-Modified-Since` の日付解析が緩い → HTTP-date のみ、現在時刻より後は無視（`nowSeconds`）とし、テストを追加。
 - （AIレビュー・低）1 行目しか無い headline の期待値、`BoardId` と管理画面・BBSMENU の板 ID 規則の違い、C1 のヒューリスティック鮮度の書き方、Q11 前提の箇所の明示、新規スレ・未設定時・304 のヘッダーのテスト → それぞれ 3.4・3.5・1.2・5 章・7.1・7.4 に反映。
+- （利用者・2026-12-19 詳細設計レビュー、対象 d89ab75c）Q10 の同秒更新を残存影響として残す案は #50 の症状を再現し得るため保留 → `If-Modified-Since` は `Last-Modified` より後の秒のときだけ 304、同じ秒は本文付きの 200 に変更（D11、3.3・3.5）。`If-None-Match` 優先は維持。7.1 に「初版取得 → 同秒に再更新 → キャッシュ失効後に旧日時だけで再取得 → 最新の板名」のテストを追加。Q10 は代償（ETag を使わず `Last-Modified` を送り返すだけのクライアントは毎回 200）の確認に改めた。
