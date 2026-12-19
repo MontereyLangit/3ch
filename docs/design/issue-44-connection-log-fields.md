@@ -76,7 +76,29 @@
 
 2.3 インターフェース
 
-- 保存先のポートは #72・#112 の投稿者ログの設計で定義される。本設計では新しいポートを先に作らない（使われないコードを置かないため。AGENTS.md）。結合のしかたは §3.4。
+- 本設計では新しいポートを先に作らない（使われないコードを置かないため。AGENTS.md）。#72・#112 の投稿者ログが develop に入った時点で、次の形で結合する。
+- 前提にする保存先（2026-12-19 時点。PR #112 の `feature/phoebe` ブランチにある草案 `docs/bd/PHOEBE_DDL.sql`。人間の設計で未マージのため、変われば合わせる）
+  - `poster_logs` はスレッドごとの SQLite-backed DO にあり、主キーは `res_no`。板・スレッドは DO の識別で決まる。
+  - 既存の `ip` 列（外部連合の投稿では NULL）に `ConnectionInfo.sourceIp` を入れる。
+- 保存先の設計に求める列（本設計からの要求。DDL は人間の設計なので本タスクでは変更しない）
+
+  | `ConnectionInfo` | 列（案） | 型・制約（案） |
+  | --- | --- | --- |
+  | `sourceIp` | `ip`（既存） | TEXT、NULL 可 |
+  | `sourcePort` | `source_port` | INTEGER、NULL 可、1〜65535 |
+  | `destinationIp` | `destination_ip` | TEXT、NULL 可 |
+  | `destinationPort` | `destination_port` | INTEGER、NULL 可、1〜65535 |
+  | `transport` | `transport` | TEXT、NULL 可、'TCP'・'UDP' のどちらか |
+  | `rayId` | `cf_ray_id` | TEXT、NULL 可 |
+  | `receivedAtMillis` | `received_at` | INTEGER、NOT NULL（UTC エポックミリ秒） |
+
+  草案の `created_at` との関係（同じ値にするか、保存時刻として別に持つか）は 7.3 Q7。
+- 呼び出しの流れ
+  1. `PostingService.post` が `ConnectionInfo` を1回作る（§3.4）。
+  2. 公開レスの書き込み要求（現行の `ThreadPosting`）に `connection: ConnectionInfo` を足し、Thread DO への RPC で渡す。RPC 用の変換は `durable/codec`（現行の `PostingCodec` と同じ場所）に置き、DO の中で型付きの値に戻す。
+  3. Thread DO は、公開レスの行と `poster_logs` の行を同じ `storage.transactionSync` の中で書く。`res_no` はこのトランザクションで確定したレス番号。
+  4. どちらかの書き込みが失敗すればトランザクション全体を取り消し、RPC を失敗させる。`PostingService` は既存の `addRes` 失敗と同じく内部エラーを返し、成功応答を返さない。
+- #72 の物理設計で公開レスと `poster_logs` が同じ DO に置かれない場合は、この流れは使えない。その場合は §2.4 の要求（成功応答の前にログを確定させる手順）を保存先の設計で示してもらい、結合のしかたを見直す。
 
 2.4 データ整合性
 
@@ -205,11 +227,14 @@ object EdgeTrust {
 ```scala
 // PostingRequest.from（境界）。secure 判定で作っている URL を再利用する
 val url = new URL(request.url)
-val trusted = header("cf-worker").isEmpty && EdgeTrust.trusted(url.hostname, header("x-3ch-edge-marker"), edgeMarker)
+// Worker 経由（CF-Worker 付き）では実投稿者を確認できないので、送信元の IP・ポートを両方とも渡さない
+val viaWorker = header("cf-worker").nonEmpty
+val trusted = !viaWorker && EdgeTrust.trusted(url.hostname, header("x-3ch-edge-marker"), edgeMarker)
 val edgeHeaders = Option.when(trusted)(
   RawEdgeHeaders(header("x-3ch-source-port"), header("x-3ch-destination-ip"), header("x-3ch-destination-port"))
 )
-PostingRequest(..., connection = RawConnection(header("cf-connecting-ip"), header("cf-ray"), metadata("httpProtocol").getOrElse(""), edgeHeaders))
+val connectingIp = if (viaWorker) "" else header("cf-connecting-ip")
+PostingRequest(..., connection = RawConnection(connectingIp, header("cf-ray"), metadata("httpProtocol").getOrElse(""), edgeHeaders))
 
 // PostingService.initial：nowMillis は1回だけ読み、PostingContext.receivedAtMillis: Long にも持たせる
 //   （既存の time: String は dat・エラー画面向けの表現で、型付きの Long が要るため二重に持つ。time を receivedAtMillis から導出する形に揃える）
@@ -219,7 +244,8 @@ val connection = ConnectionInfo.of(checked.receivedAtMillis, request.connection)
 ```
 
 - `edgeMarker` は Worker のシークレット `EDGE_MARKER`（未設定なら None で、入口由来の値は常に NULL）。値の設定は利用者が行う。
-- `CF-Worker` ヘッダ付きのリクエスト（他ゾーンの Worker から本番ホストへのリクエスト）は別の信頼境界とする。入口のルールが適用されてマーカーが一致しても、接続元は Cloudflare 側で実投稿者ではないため、入口由来の値を採用しない。`source_ip` の扱いは 7.3 Q5。
+- `CF-Worker` ヘッダ付きのリクエスト（他ゾーンの Worker から本番ホストへのリクエスト）は別の信頼境界とする。入口のルールが適用されてマーカーが一致しても、接続元は Cloudflare 側で実投稿者ではないため、`CF-Connecting-IP` と入口由来の値をどちらも採用しない。`source_ip` と `source_port` はともに NULL になる（2026-12-19 のレビューで決定）。
+- この判定は投稿者ログに渡す値だけに効く。既存の `connectingIp`（`host`・識別子・規制で使う値）は変えない。
 - 規制判定・PHOEBE 上限・識別子生成（`identify`・`makeShikibetsu`）・`accounts.posted`・連投規制・EdgeDefense には `ConnectionInfo` も新フィールドも渡さない。
 - 内部サブリクエスト（Worker 内からの呼び出し）は別の信頼境界とする。内部の呼び出し元が bbs.cgi の処理を使う場合は `edgeHeaders = None` で呼び、外部から受けた `X-3ch-*` を転送しない。現状そのような呼び出しは無い。
 
@@ -279,6 +305,16 @@ val connection = ConnectionInfo.of(checked.receivedAtMillis, request.connection)
 - 利用者への通知：なし
 - データ・システム状態への影響：入口由来の3項目が NULL。偽装値は記録しない
 - 復旧方法：入口の設定・シークレットを見直す
+
+［Worker 経由のリクエスト（CF-Worker 付き）］
+
+- 発生箇所：`PostingRequest.from`
+- 発生条件：他ゾーンの Worker から本番ホストへの投稿
+- エラー型・例外：なし（`connectingIp` を空文字列、`edgeHeaders = None` にする）
+- 処理継続・中断：継続
+- 利用者への通知：なし
+- データ・システム状態への影響：マーカーが一致していても、`source_ip`・`source_port` をはじめ入口由来の値がすべて NULL。中継元の IP を実投稿者の値として記録しない
+- 復旧方法：不要
 
 ［CF-Connecting-IP・CF-Ray・httpProtocol が無い・不正］
 
@@ -354,7 +390,7 @@ val connection = ConnectionInfo.of(checked.receivedAtMillis, request.connection)
   - 入口由来ヘッダの欠損・不正値で該当項目が None、投稿は成功。
   - 数字以外・範囲外・形式外の値（改行・空白・区切り文字を含むものを含む）で None。
   - クライアントが偽の `X-3ch-*` を送り、マーカーが不一致・無しのとき、入口由来の値は採用されない。
-  - `CF-Worker` 付きのリクエストでは、マーカーが一致しても入口由来の値は採用されない。
+  - `CF-Worker` 付きのリクエストでは、本番ホストでマーカーが一致し、`CF-Connecting-IP` と `X-3ch-Source-Port` に妥当な値があっても、`sourceIp` と `sourcePort` がともに None になる（`PostingRequest.from` から `ConnectionInfo.of` までを通す単体テスト）。入口由来の他の項目も None。
   - マーカーや生の接続情報が、エラー応答・`host`・`UserInfo.text` に出ない。
 - 境界値
   - `PortNumber.parse`：`0`・`1`・`65535`・`65536`・`01`・`+80`・` 80`・空文字列。
@@ -369,7 +405,10 @@ val connection = ConnectionInfo.of(checked.receivedAtMillis, request.connection)
 - 状態遷移
   - 該当なし（状態を持たない）。
 - データ整合性
-  - 投稿者ログの永続化が失敗したとき、投稿も残らず成功応答を返さない（保存先の実装時に workerd 統合テストで確かめる）。
+  - 投稿者ログの永続化が失敗したとき、投稿も残らず成功応答を返さない。次の3か所で確かめる（いずれも保存先の実装と同時に追加する）。
+    - sbt の単体テスト：`ConnectionInfo` の RPC 用変換の往復（`durable/codec`）。`PostingServiceSuite` で `ThreadStore.addRes` を失敗させ、結果が `Posted` にならないこと。
+    - workerd 統合テスト（Vitest、`tests/integration/`）：本番の Thread DO を使い、先に同じ `res_no` の `poster_logs` 行を置いて挿入を主キーの重複で失敗させる。本番コードに試験用の失敗フックは足さない。公開レスが増えていないこと、bbs.cgi の応答が成功ではない（既存の内部エラー応答）ことを確かめる。試験用の行の準備は既存の試験用 Worker（`tests/integration/support/`）で行う。
+    - 既存の `tests/integration/storage-atomicity.test.js`：SQLite-backed DO の `transactionSync` で SQL と KV がまとめて取り消されることを既に確かめている。新しい試験はこの前提の上に、実際の Thread DO での取り消しを確かめる。
 - 並行実行
   - 該当なし（値の組み立てだけ。保存の並行性は保存先の設計）。
 - 既存機能への影響
@@ -409,7 +448,7 @@ val connection = ConnectionInfo.of(checked.receivedAtMillis, request.connection)
   - Q7 ActivityPub は #11。配送元と実投稿者の情報を混同しない。
 - 新たな確認事項
   - Q1（実装の時期）：保存先（`poster_logs`）が無いまま抽出・検証部品だけを実装すると、使われないコードになる。
-    - 選択肢：A. #72・#112 の投稿者ログが develop に入ってから、保存まで一緒に実装する／B. 先に `ConnectionInfo`・`IpAddress`・`Port`・`EdgeTrust` と単体テストだけを入れる。
+    - 選択肢：A. #72・#112 の投稿者ログが develop に入ってから、保存まで一緒に実装する／B. 先に `ConnectionInfo`・`IpAddress`・`PortNumber`・`EdgeTrust` と単体テストだけを入れる。
     - 推奨：A。AGENTS.md の「現在のタスクで使うコードだけを書く」に沿う。B を選ぶ場合は、未使用の期間を許容する旨の承認が要る。
   - Q2（吸い込み投稿）：連投規制で吸い込んだ投稿（利用者には成功に見え、公開レスは保存されない）を投稿者ログに残すか。
     - 選択肢：A. 残さない（現行の log と同じ）／B. 残す（調査対象になりうるため）。
@@ -419,12 +458,14 @@ val connection = ConnectionInfo.of(checked.receivedAtMillis, request.connection)
     - 推奨：A。アプリの挙動を変えずに迂回を塞げる。設定変更はデプロイ設定に関わるので、本タスクでは行わない。
   - Q4（秘密マーカー）：マーカーを採用してよいか。採用する場合のヘッダ名（案：`X-3ch-Edge-Marker`）とシークレット名（案：`EDGE_MARKER`）。
     - 推奨：採用。ルールの無効化・誤設定時にも偽装値を記録しないため。値の生成・設定は利用者が行う。
-  - Q5（他ゾーンの Worker からのリクエスト）：`CF-Worker` 付きのリクエストでは `CF-Connecting-IP` が Cloudflare 側のアドレスになる。`source_ip` をどうするか。
-    - 選択肢：A. 入口由来の値と同じく `source_*` を NULL にする／B. 値は残し、Worker 経由である旨（`CF-Worker` の値）を別項目で記録する。
-    - 推奨：A。実投稿者ではない値を記録しない方針（暫定方針 Q3）に沿う。B は §1.1 に無い項目を足すことになるので、要るなら Issue で決める。
+  - Q5（他ゾーンの Worker からのリクエスト）：2026-12-19 のレビューで A に決定。Worker 経由では `source_ip` と `source_port` をともに NULL にする（§3.4・§5・7.1 に反映）。
   - Q6（Pseudo IPv4）：Pseudo IPv4 を「Overwrite headers」にしている場合の扱い。
     - 選択肢：A. 本番で Pseudo IPv4 を無効または「Add header」にすることを前提とし、疑似アドレス（240.0.0.0/4）は NULL にする／B. `CF-Connecting-IPv6` を読んで元の IPv6 を記録する。
     - 推奨：A。設定の確認は利用者の作業。B は取得元を増やすので、要るなら Issue で決める。
+  - Q7（受信時刻と `created_at`）：`poster_logs` 草案の `created_at`（NOT NULL）と `received_at` の関係。
+    - 選択肢：A. `received_at` を別の列にし、`created_at` は保存時刻とする／B. `created_at` に処理開始時刻を入れ、別の列を作らない。
+    - 推奨：A。`expires_at` の基準になる保存時刻と、開示対応で使う受信時刻を分けておくため。列を足すかどうかは保存先の人間設計で決める。
+  - Q8（列の追加）：§2.3 の6列（`source_port`・`destination_ip`・`destination_port`・`transport`・`cf_ray_id`・`received_at`）を `poster_logs` に足してもらえるか。名前・型は案で、DDL は人間の設計で決める。
 
 7.4 特記事項
 
@@ -487,3 +528,8 @@ val connection = ConnectionInfo.of(checked.receivedAtMillis, request.connection)
   16. Medium：旧版を参照するレビュー記録 → 注記を追加。
   17. Low：`<>` 前提の試験観点が残っている → 一般的な検証観点に言い換え。
   18. Low：§2.4 の現行 `put` の扱い → 1 と合わせて参考と明記。
+- 2026-12-19 利用者の設計レビュー（PR #113 コメント、対象 `0fbf2d9e`、保留）
+  1. `CF-Worker` 付きのとき `edgeHeaders` は None になるが、`CF-Connecting-IP` は `RawConnection` に入り、中継元の IP が `source_ip` として記録されうる → Worker 経由では `connectingIp` を空文字列にし、`source_ip`・`source_port` をともに NULL にした（§3.4・§5）。7.3 Q5 は A で決定と記録。
+  2. マーカーが一致していても両方が欠損するテストを追加 → 7.1 の異常系に追加。
+  3. `poster_logs` との結合方法を明確に → §2.3 に、PR #112 の草案 DDL を前提にした列の対応・RPC の流れ・同じ DO でない場合の扱いを追加。新たな確認事項 Q7（`created_at` との関係）・Q8（列の追加）を追加。
+  4. ログ保存の失敗時に投稿も残らないことをどこで確かめるか → 7.1 のデータ整合性に、sbt の単体テスト・workerd 統合テスト（主キーの重複で挿入を失敗させる）・既存の storage-atomicity テストとの関係を追加。
