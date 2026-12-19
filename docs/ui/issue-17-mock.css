@@ -1,0 +1,57 @@
+/* #17 画面モック共通（docs/design/issue-17-legacy-frontend-ssr.md 4.1）。角丸は使わない */
+:root{--page:#fafafa;--thread:#efefef;--text:#333;--sub:#666;--link:#0000ee;--line:#dcdcdc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--text);font:14px/1.6 system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;overflow-wrap:anywhere}
+a{color:var(--link)}
+/* 既存 SiteHeaderJs の見た目（border-b 1.5px #f66、bg #f9f9f9）。変更は 7.3 Q9 の承認後 */
+.site-header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:20px;min-height:64px;padding:10px 15px;background:#f9f9f9;border-bottom:1.5px solid #f66;box-shadow:0 1px 4px #0002}
+.site-header img{height:30px;display:block}
+.site-header nav{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.site-header nav a{color:#333;text-decoration:none}
+.site-header .account{margin-left:auto}
+.wrap{max-width:960px;margin:0 auto;padding:12px 15px 0}
+.crumbs{font-size:12px;color:var(--sub);margin:4px 0 8px}
+.crumbs a{text-decoration:none}
+.nav-links{display:flex;flex-wrap:wrap;gap:4px 10px;padding:8px 0;border-bottom:1px solid #646464}
+.nav-links a[aria-current=page]{color:var(--text);font-weight:700;text-decoration:none}
+.thread-title{color:#d00;font-size:20px;font-weight:400;margin:14px 0 2px}
+.thread-meta{font-size:12px;color:var(--sub);margin-bottom:8px}
+.thread{background:var(--thread);padding:4px 12px}
+.post{padding:8px 0;border-bottom:1px solid #e2e2e2}
+.post:last-child{border-bottom:0}
+.post-head{font-size:13px;color:var(--sub)}
+.post-head .num{color:var(--text);margin-right:4px}
+.post-head .name{font-weight:700}
+.post-head .name.plain{color:#008000}
+.post-body{margin:4px 0 0 24px;color:#111}
+.empty{padding:16px;text-align:center;color:var(--sub)}
+.compose{margin:14px 0;border:1px solid var(--line);background:#fff}
+.compose summary{padding:10px 12px;cursor:pointer;font-weight:700}
+.compose form{padding:0 12px 12px}
+.compose .fields{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.compose input,.compose textarea{font:inherit;border:1px solid #bbb;padding:6px 8px;border-radius:0;background:#fff}
+.compose input{width:200px;max-width:100%}
+.compose textarea{width:100%;min-height:110px}
+.compose button{font:inherit;padding:6px 16px;border:1px solid #888;background:#f3f3f3;border-radius:0;cursor:pointer}
+.compose .note{font-size:12px;color:var(--sub);margin-top:6px}
+.footer{text-align:center;color:var(--sub);font-size:12px;padding:32px 0 24px}
+h1.page{font-size:22px;margin:16px 0 4px}
+h2.page{font-size:16px;margin:0 0 12px;color:var(--sub);font-weight:400}
+.back{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:12px}
+table.kako{border-collapse:collapse;background:#fff;width:100%;max-width:640px}
+table.kako th,table.kako td{border:1px solid #bbb;padding:6px 10px;text-align:left}
+table.kako th{background:#f3f3f3;font-weight:400;color:var(--sub)}
+table.kako td.n{text-align:right;font-variant-numeric:tabular-nums}
+.kako-list{background:#fff;border:1px solid var(--line);padding:8px 12px}
+.kako-list div{padding:3px 0}
+.kako-list .key{color:var(--sub);font-variant-numeric:tabular-nums;margin-right:8px}
+.notice{font-size:12px;color:var(--sub);margin:10px 0}
+.top-links{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 0;margin:0;list-style:none;border-bottom:1px solid #646464}
+.legacy{background:#fff;border:1px solid var(--line);padding:16px;margin:16px 0}
+.legacy h1{font-size:20px}.legacy h2{font-size:16px;margin-top:20px}
+.mock-note{background:#fffbe6;border:1px dashed #c9a400;font-size:12px;padding:6px 10px;margin:10px 0}
+@media (max-width:480px){
+  .site-header{flex-wrap:wrap;gap:6px 10px;min-height:0;padding:8px}.site-header img{height:24px}.site-header nav{gap:6px;font-size:12px;flex-wrap:nowrap}
+  .wrap{padding:8px 8px 0}.thread{padding:2px 8px}.post-body{margin-left:12px}
+  .thread-title{font-size:18px}.nav-links{gap:4px 8px;font-size:13px}
+}

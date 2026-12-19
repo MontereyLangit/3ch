@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>[3ch] ３ちゃんねる掲示板へようこそ</title>
+<link rel="stylesheet" href="issue-17-mock.css">
+</head>
+<body>
+<!-- #17 トップページ / の画面モック。文面は旧 3chiko.html から変えない（7.3 Q6）。長文は抜粋 -->
+<header class="site-header">
+  <a href="#"><img src="3ch_logo.png" alt="３ちゃんねる"></a>
+  <nav aria-label="メインメニュー"><a href="#">ホーム</a><span>|</span><a href="#">板一覧</a><span>|</span><a href="#">検索</a></nav>
+  <nav class="account" aria-label="アカウント"><a href="#">認証・登録</a><span>|</span><a href="#">ログイン</a></nav>
+</header>
+<main class="wrap">
+  <h1 class="page">[3ch] ３ちゃんねる掲示板へようこそ</h1>
+  <ul class="top-links">
+    <li><a href="#">トップページ</a></li><li><a href="#">掲示板一覧</a></li><li><a href="#">３ちゃんねるガイド</a></li>
+    <li><a href="#">利用規約</a></li><li><a href="#">プライバシー・ポリシー</a></li><li><a href="#">削除ガイドライン</a></li>
+    <li><a href="#">使い方＆注意</a></li><li><a href="#">運用情報板</a></li><li><a href="#">削除依頼板</a></li>
+    <li><a href="#">荒らし報告板</a></li><li><a href="#">管理人メール</a></li>
+  </ul>
+  <div class="legacy">
+    <h1>３ちゃんねる掲示板 利用規約</h1>
+    <h2>第1条（適用）</h2>
+    本規約は、３ちゃんねる掲示板運営者（以下「運営者」といいます）が管理・運営するウェブサイト（以下「本サービス」といいます）に適用されます。<br>
+    利用者の方は、本サービスを利用することにより、本規約の全ての記載内容について同意したものとみなされます。
+    <h2>第2条（定義）</h2>
+    …（旧 3chiko.html の本文をそのまま表示。以降、削除ガイドライン・投稿の心得まで続く）
+  </div>
+  <div class="mock-note">※ モック注記：リンク一覧と見出しは VDOM、規約・ガイドラインの本文は旧 3chiko.html の HTML 断片を定数としてそのまま表示する（設計書 7.2）。リンク先の URL は旧画面と同じ。</div>
+</main>
+<footer class="footer">３ちゃんねる</footer>
+</body>
+</html>

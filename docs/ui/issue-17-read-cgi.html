@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ご飯のおともを語るスレ</title>
+<link rel="stylesheet" href="issue-17-mock.css">
+</head>
+<body>
+<!-- #17 read.cgi の画面モック（仮実装。設計書 4.1・7.3 Q15）。データは架空。JS 無しで閲覧・範囲切り替え・書き込みができる -->
+<header class="site-header">
+  <a href="#"><img src="3ch_logo.png" alt="３ちゃんねる"></a>
+  <nav aria-label="メインメニュー"><a href="#">ホーム</a><span>|</span><a href="#">板一覧</a><span>|</span><a href="#">検索</a></nav>
+  <nav class="account" aria-label="アカウント"><a href="#">認証・登録</a><span>|</span><a href="#">ログイン</a></nav>
+</header>
+<main class="wrap">
+  <div class="crumbs"><a href="#">３ちゃんねる</a> › <a href="#">料理掲示板</a></div>
+  <nav class="nav-links" aria-label="表示範囲">
+    <a href="#">■掲示板に戻る■</a>
+    <a href="#" aria-current="page">全部</a>
+    <a href="#">1-</a><a href="#">101-</a><a href="#">201-</a>
+    <a href="#">最新50</a>
+  </nav>
+  <h1 class="thread-title">ご飯のおともを語るスレ</h1>
+  <div class="thread-meta">料理掲示板 · 214レス</div>
+  <section class="thread" aria-label="レス">
+    <article class="post" id="1">
+      <div class="post-head"><span class="num">1</span>：<span class="name plain">名無しさん</span>：2026/12/01(火) 21:03:11.52 ID:aB3dE5fG 主</div>
+      <div class="post-body">ご飯が進むおかずを教えてくれ<br>自分は明太子派</div>
+    </article>
+    <article class="post" id="2">
+      <div class="post-head"><span class="num">2</span>：<a class="name" href="mailto:sage">名無しさん</a>：2026/12/01(火) 21:05:40.08 ID:Qw9Er8Ty</div>
+      <div class="post-body"><a href="#1">&gt;&gt;1</a><br>生卵一択</div>
+    </article>
+    <article class="post" id="3">
+      <div class="post-head"><span class="num">3</span>：<span class="name plain">名無しさん</span>：2026/12/01(火) 21:07:02.77 ID:Zx1Cv2Bn</div>
+      <div class="post-body">海苔の佃煮も強い<br>レシピはここ <a href="#" rel="nofollow ugc noopener noreferrer">https://example.com/recipe/tsukudani?id=12&amp;ref=3ch</a></div>
+    </article>
+    <article class="post" id="4">
+      <div class="post-head"><span class="num">4</span>：<span class="name plain"></span>：</div>
+      <div class="post-body"></div>
+    </article>
+    <article class="post" id="5">
+      <div class="post-head"><span class="num">5</span>：<span class="name plain">名無しさん</span>：2026/12/01(火) 21:12:45.30 ID:aB3dE5fG 主</div>
+      <div class="post-body"><a href="#2">&gt;&gt;2</a> <a href="#3">&gt;&gt;3</a><br>どっちも明日買ってくる<br>&lt;script&gt; のような文字列も、そのまま文字として表示される</div>
+    </article>
+  </section>
+  <div class="mock-note">※ モック注記：4 は dat の壊れた行・あぼーん行の例（番号を保った空レス）。範囲外のアンカー（例：&gt;&gt;150 を 1-100 表示中）は /test/read.cgi/{bbs}/{key}/150/ へのリンクになる。</div>
+  <details class="compose" open>
+    <summary>レスを書き込む</summary>
+    <form method="post" action="#">
+      <div class="fields"><input placeholder="名前（省略可）" aria-label="名前"><input placeholder="メール（省略可）" aria-label="メール"></div>
+      <textarea aria-label="本文"></textarea>
+      <button type="submit">書き込む</button>
+      <div class="note">既存の PostingFormJs 島（threadKey 付き）。ログイン・必要 Lv の表示は島の既存挙動</div>
+    </form>
+  </details>
+</main>
+<footer class="footer">３ちゃんねる</footer>
+</body>
+</html>
