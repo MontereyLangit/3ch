@@ -661,9 +661,9 @@ ScalaFnComponent[SubmitButtonProps] { props =>
 
 設計からの差分（軽微）
 
-- `pageshow` の `persisted` は、`PostingFields` の `js.Dynamic` による取り出しではなく、型付きの `dom.PageTransitionEvent` で受けた（AGENTS.md §4 の、`js.Dynamic` を広げない方針に合わせた。振る舞いは同じ）。
+- `pageshow` の `persisted` は、`PostingFields` の `js.Dynamic` による取り出しではなく、型付きの `dom.PageTransitionEvent` で受けた（AGENTS.md §4 の、`js.Dynamic` を広げない方針に合わせた）。ブラウザの `pageshow` は常に `persisted` を持つ `PageTransitionEvent` なので、振る舞いは同じ。テストでも `PageTransitionEvent` を使う。
 - 読み上げ要素と `aria-busy` は設計どおり送信ボタンの側に置いた。`useActionStateAsync` の `isPending` を form に回す形（7.2）は、段階 A では必要が無いので確かめていない。
-- 7.1 の「送信中にタイトル欄で Enter を押しても送信されない」は、jsdom が既定のボタンによる暗黙の送信を再現しないため自動テストにしていない。二度押しで送信が 1 回だけになることは確かめた。
+- 7.1 の「送信中にタイトル欄で Enter を押しても送信されない」と「すばやい二度押し」は、jsdom が既定のボタンによる暗黙の送信を再現せず、無効なボタンのクリックも何もしないため、自動テストでは「送信中はボタンが無効で、もう一度押しても送信が 1 回のまま」を確かめるにとどめた。
 - テストでは、未完了の送信を残すと React の action（transition）が後続のテストを巻き込むので、各テストで応答を返して片付けている。
 
 # 8. 詳細設計レビュー
@@ -719,3 +719,12 @@ AI レビュー（サブエージェント、2026-12-16、暫定方針の反映�
 10. [低] `button` への `autocomplete` は HTML の仕様に適合しない。→ 意図した既知の対処であること、form には付けない理由を 5 章・7.2 に書いた。
 11. [低] 送信中に欄を編集すると `clearPosted` は両方の欄を残すので、`LeaveTimeout` 後に押すと別の投稿になる。→ 3.4・5 章と Q7 の考慮点に書いた。
 12. [低] テスト観点の不足（閉じたときの一瞬の表示、`ch3s:auth-cancel`・時間切れ、アンマウント、タイマー後の再送、読み上げ要素の数え方、既存の SSR のテスト、既存の認証モーダルのテストの再利用）。→ 7.1 に加えた。
+
+AI コードレビュー（サブエージェント、2026-12-19、段階 A の実装 d160d0a）
+
+1. [中] `pageshow` の `persisted = false` のテストが素の `Event` を使っており、型付きのリスナーが例外を出して何もしないまま通っていた。→ テストを `PageTransitionEvent` に直した。7.4 の「振る舞いは同じ」の根拠も書き足した。
+2. [低] MutationObserver のテストが、同じ `act` の中で一瞬だけ元に戻った場合を見逃しうる。→ `disabled` の `oldValue` と、追加・変更された文言を記録して確かめる形にした。
+3. [低] 二度押しのテストは、ボタンが無効なことしか確かめていない。→ テスト名を実際に確かめている内容に合わせ、7.4 に記録した。
+4. [低] テストの細かな整理（不要なスプレッド、スレッドのフォームでも読み上げとタイマーを確かめる、タイマーの差し替えが 10 秒に依存していることの注記）。→ 直した。
+5. [低] `TagMod` の `when`、`CallbackTo(Callback.empty)` の理由、Scaladoc の TODO。→ 直した（TODO は「返信は暫定でリロード」と書き換えた）。
+6. [情報] Enter・Firefox の確認は自動化していない。→ 7.4 に記録済み。

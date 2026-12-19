@@ -593,7 +593,10 @@ function holdPost() {
   };
 }
 
-/** island が使う window.setTimeout/clearTimeout を差し替え、移動待ちのタイマーを手で進める */
+/**
+ * island が使う window.setTimeout/clearTimeout を差し替え、移動待ちのタイマーを手で進める
+ * PostingSubmit の LeaveTimeout（10 秒）と同じ時間のタイマーだけを捕まえる
+ */
 function holdLeaveTimers() {
   const original = { set: window.setTimeout, clear: window.clearTimeout };
   const timers = new Map();
@@ -616,12 +619,22 @@ function holdLeaveTimers() {
   };
 }
 
-/** ボタンの文言・disabled の変化をすべて記録する */
+/**
+ * ボタンの disabled と文言の変化を、変更前の値も含めてすべて記録する
+ * 同じ act の中で元に戻ってまた変わった場合も、記録の oldValue・追加された文言で分かる
+ */
 function recordButton(button) {
-  const states = [buttonState(button)];
-  const observer = new window.MutationObserver(() => states.push(buttonState(button)));
-  observer.observe(button, { attributes: true, childList: true, characterData: true, subtree: true });
-  return { states, stop: () => observer.disconnect() };
+  const enabled = [];
+  const labels = [];
+  const observer = new window.MutationObserver(records => {
+    for (const record of records) {
+      if (record.type === 'attributes' && record.attributeName === 'disabled' && record.oldValue !== null) enabled.push(record);
+      if (record.type === 'characterData') labels.push(record.target.data);
+      if (record.type === 'childList') for (const node of record.addedNodes) labels.push(node.textContent);
+    }
+  });
+  observer.observe(button, { attributes: true, attributeOldValue: true, attributeFilter: ['disabled'], childList: true, characterData: true, subtree: true });
+  return { enabled, labels, stop: () => observer.disconnect() };
 }
 
 test('フォーム送信: SSR は送信ボタンに autocomplete="off"・aria-busy="false" と空の読み上げ要素を出す', () => {
@@ -653,13 +666,14 @@ test('フォーム送信: 成功後は移動するまで「書き込み中…」
     const post = holdPost();
     await mountForm();
     await fillForm();
-    const record = recordButton(submitButton());
     await click(submitButton());
+    const record = recordButton(submitButton());
     await post.release(POSTED_HTML);
     record.stop();
     assert.deepEqual(buttonState(submitButton()), BUSY);
     assert.deepEqual(statusText(), ['書き込み中…']);
-    assert.deepEqual(record.states.slice(1).filter(state => state.text !== BUSY.text || !state.disabled), [], '送信後に元の文言・押せる状態へ戻らない');
+    assert.deepEqual(record.enabled, [], '送信後に一度も押せる状態へ戻らない');
+    assert.deepEqual(record.labels.filter(label => label !== BUSY.text), [], '送信後に一度も元の文言へ戻らない');
     assert.equal(leave.timers.size, 1);
   } finally {
     leave.restore();
@@ -720,11 +734,9 @@ test('フォーム送信: 移動待ちは bfcache 復帰（pageshow persisted）
     await fillForm();
     await click(submitButton());
     await post.release(POSTED_HTML);
-    await act(async () => { window.dispatchEvent(new window.Event('pageshow')); });
+    await act(async () => { window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: false })); });
     assert.deepEqual(buttonState(submitButton()), BUSY);
-    const pageshow = new window.Event('pageshow');
-    Object.defineProperty(pageshow, 'persisted', { value: true });
-    await act(async () => { window.dispatchEvent(pageshow); });
+    await act(async () => { window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true })); });
     assert.deepEqual(buttonState(submitButton()), IDLE);
     assert.equal(leave.timers.size, 0);
     assert.equal(leave.cleared.length, 1, '元に戻ったらタイマーを解除する');
@@ -776,7 +788,9 @@ test('フォーム送信: スレッドを指定したフォームでも成功後
     assert.equal(button.textContent, '書き込む');
     await click(button);
     await post.release(POSTED_HTML);
-    assert.deepEqual(buttonState(button), { ...BUSY });
+    assert.deepEqual(buttonState(button), BUSY);
+    assert.deepEqual(statusText(), ['書き込み中…']);
+    assert.equal(leave.timers.size, 1);
   } finally {
     leave.restore();
   }
@@ -817,7 +831,7 @@ test('フォーム送信: Cookie 確認の再送が失敗したら両方のボ�
   assert.deepEqual(buttonState(submitButton()), IDLE);
 });
 
-test('フォーム送信: 送信中の二度押しでは再送しない', async () => {
+test('フォーム送信: 送信中は送信ボタンが無効で、もう一度押しても送信しない', async () => {
   const post = holdPost();
   await mountForm();
   await fillForm();

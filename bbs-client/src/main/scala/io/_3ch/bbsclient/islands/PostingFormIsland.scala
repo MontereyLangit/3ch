@@ -158,7 +158,7 @@ object PostingFormIsland {
         ^.disabled := busy.isDefined,
         ^.aria.busy := busy.isDefined,
         ^.autoComplete := "off",
-        if props.resend then VdomAttr("data-cookie-resend") := "" else TagMod.empty,
+        (VdomAttr("data-cookie-resend") := "").when(props.resend),
         busy.getOrElse(props.label)
       )
       if props.resend then button

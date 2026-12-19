@@ -104,7 +104,7 @@ private[islands] object PostingSubmit {
 
   /** 
    * form action
-   * 成功時は下書きを消し、送信ボタンを移動中にして遷移する（TODO: 返信は暫定でリロード）
+   * 成功時は下書きを消し、送信ボタンを移動中にして遷移する（返信は暫定でリロード）
    * 失敗時は入力を残して結果を返す
    */
   private def submitAction(props: PostingFormIsland.Props, fields: PostingFields, upload: ImgurUpload, setPhase: SubmitPhase => Callback)(
@@ -186,6 +186,7 @@ private[islands] object PostingSubmit {
             val timer = dom.window.setTimeout(() => phase.setState(SubmitPhase.Ready).runNow(), LeaveTimeout.toMillis.toDouble)
             Callback(dom.window.clearTimeout(timer))
           }
+        // Leaving の分岐と同じく、cleanup を返す CallbackTo[Callback] にする
         case SubmitPhase.Ready => CallbackTo(Callback.empty)
       }
     } yield {
