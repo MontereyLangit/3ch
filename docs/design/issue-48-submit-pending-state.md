@@ -630,7 +630,7 @@ ScalaFnComponent[SubmitButtonProps] { props =>
   - 方針：クッキー確認の再送ボタンにも適用し、共通化する。
 - Q6. Firefox の `disabled` 復元への対策【暫定決定】
   - 方針：`autocomplete="off"` を採用する。Firefox の履歴復帰は、手動か #53 の E2E で検証する。
-- Q7. 移動しなかったとみなすまでの時間（`LeaveTimeout`）（新規）
+- Q7. 移動しなかったとみなすまでの時間（`LeaveTimeout`）【2026-12-19 の設計承認により推奨案 A（10 秒）で実装】
   - 質問：Q1 の「遷移失敗・キャンセル時は復帰可能にする」を、移動を始めてから一定時間たってもページが残っていたら元に戻す、という形で実現する（7.2）。その時間を何秒にするか。
   - 選択肢：A）10 秒。B）30 秒。C）時間では戻さず、Navigation API に対応したブラウザでだけ中止を検知する。
   - 推奨案：A。理由：
@@ -638,7 +638,7 @@ ScalaFnComponent[SubmitButtonProps] { props =>
     - 移動が遅くて 10 秒を超えても、成功時にタイトル・本文が空になっているので、ふつうは同じ内容は再送されない。
     - 考慮点：送信中に欄を編集していた場合は内容が残るので、10 秒後に押すと別の投稿として送られる（3.4）。これを避けたいなら長め（B）にする。
     - C は対応ブラウザが限られ、読み込みを止めた場合を確実には拾えない。
-- Q8. #112 との関係（新規）
+- Q8. #112 との関係【2026-12-19 の設計承認により C で進める（段階 A から実装し、段階 B は #112 の取り込み後に `requestLogin` による再送が残るかを再確認する）】
   - 質問：PR #112 の現在の差分は、認証の island（`AuthClient`・`AuthModalIsland` など）と、`PostingSubmit` からログイン画面を開いて再送する処理（`requestLogin`）、Lv 不足・`x-post-error` の分類を外している（1.2）。#112 が入った後は、どうするか。
   - 選択肢：A）#112 が develop に入るまで本 Issue の実装を待つ。B）先に全体を実装し、#112 が `requestLogin` を外したら `AwaitingAuth` も一緒に外す。C）段階 A（1.3）を先に実装し、段階 B（認証待ち）は #112 の後に、`requestLogin` が残る場合だけ実装する。
   - 推奨案：C。理由：
@@ -652,6 +652,19 @@ ScalaFnComponent[SubmitButtonProps] { props =>
 - `PostingFormIsland` は現在、板top の新規スレッド作成フォームでだけ使われている。#17（PR #100）で read.cgi の書き込み欄を移行してこのフォームを使う場合も、本変更の表示がそのまま適用される。
 - 依存の追加は無い。サーバー（bbs）、common、island の props、生成物（app/）にも変更は無い。
 - 認証待ちの表示（Q4）は段階 B とし、#112 の認証 UI の変更に合わせて実装前に再確認する（1.3、Q8）。
+
+実装進捗
+
+- [x] 段階 A（2026-12-19）：`SubmitPhase`（`Ready` / `Leaving`）、`LeaveTimeout`（10 秒）、`pageshow` での復帰、送信ボタンと再送ボタンの共通化、`aria-busy`・`role="status"`、`autocomplete="off"`、`tests/board-islands.test.js` のテスト。
+- [ ] 段階 B（認証待ち）：#112 の取り込み後に `requestLogin` による再送が残るかを確かめてから判断する。
+- [ ] Firefox の履歴移動で `disabled` が復元されないことの確認（手動または #53 の E2E）。
+
+設計からの差分（軽微）
+
+- `pageshow` の `persisted` は、`PostingFields` の `js.Dynamic` による取り出しではなく、型付きの `dom.PageTransitionEvent` で受けた（AGENTS.md §4 の、`js.Dynamic` を広げない方針に合わせた。振る舞いは同じ）。
+- 読み上げ要素と `aria-busy` は設計どおり送信ボタンの側に置いた。`useActionStateAsync` の `isPending` を form に回す形（7.2）は、段階 A では必要が無いので確かめていない。
+- 7.1 の「送信中にタイトル欄で Enter を押しても送信されない」は、jsdom が既定のボタンによる暗黙の送信を再現しないため自動テストにしていない。二度押しで送信が 1 回だけになることは確かめた。
+- テストでは、未完了の送信を残すと React の action（transition）が後続のテストを巻き込むので、各テストで応答を返して片付けている。
 
 # 8. 詳細設計レビュー
 

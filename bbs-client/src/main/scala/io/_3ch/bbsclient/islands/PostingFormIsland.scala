@@ -125,38 +125,48 @@ object PostingFormIsland {
 
   private val buttonClass = s"$controlClass cursor-pointer disabled:cursor-wait"
 
+  /** 送信中の送信ボタンの文言 */
+  private val PendingLabel = "書き込み中…"
+
+  /** 送信ボタンの props。resend はクッキー確認後の再送ボタン */
+  private final case class SubmitButtonProps(label: String, phase: SubmitPhase, resend: Boolean = false)
+
   /**
-   * 書き込む/新規スレッド作成submitボタン．
-   * 送信中（useFormStatus）は押せなくする
+   * 送信中・移動中の文言。どちらでもなければ None
+   * pending は useFormStatus の送信中
+   */
+  private def busyLabel(pending: Boolean, phase: SubmitPhase): Option[String] = {
+    Option.when(pending || phase == SubmitPhase.Leaving)(PendingLabel)
+  }
+
+  /**
+   * 書き込む/新規スレッド作成/再送の submit ボタン
+   * 送信中・移動中は文言を PendingLabel にして押せなくし、aria-busy を付ける
+   * 再送ボタンでなければ、支援技術向けに状態を role="status" で読み上げる
+   * autocomplete="off" は Firefox が履歴移動で disabled を復元しないようにするため（button には仕様外だが意図して付ける）
    * form の子でないと効かないため独立させる */
-  private final val SubmitButton = ScalaFnComponent[String] { label =>
+  private final val SubmitButton = ScalaFnComponent[SubmitButtonProps] { props =>
     for {
       status <- useFormStatus
-    } yield <.button(
-      ^.className := buttonClass,
-      ^.`type` := "submit",
-      ^.name := "submit",
-      ^.value := "書き込む",
-      ^.disabled := status.pending,
-      label
-    )
+    } yield {
+      val busy = busyLabel(status.pending, props.phase)
+      val button = <.button(
+        ^.className := buttonClass,
+        ^.`type` := "submit",
+        ^.name := "submit",
+        ^.value := "書き込む",
+        ^.disabled := busy.isDefined,
+        ^.aria.busy := busy.isDefined,
+        ^.autoComplete := "off",
+        if props.resend then VdomAttr("data-cookie-resend") := "" else TagMod.empty,
+        busy.getOrElse(props.label)
+      )
+      if props.resend then button
+      else React.Fragment(button, <.span(^.className := "sr-only", ^.role := "status", busy.getOrElse("")))
+    }
   }
 
-  private final val ResendButton = ScalaFnComponent[Unit] { _ =>
-    for {
-      status <- useFormStatus
-    } yield <.button(
-      ^.className := buttonClass,
-      ^.`type` := "submit",
-      ^.name := "submit",
-      ^.value := "書き込む",
-      ^.disabled := status.pending,
-      VdomAttr("data-cookie-resend") := "",
-      "上記を承諾して書き込む"
-    )
-  }
-
-  private def resultView(result: SubmitResult): VdomNode = result match {
+  private def resultView(result: SubmitResult, phase: SubmitPhase): VdomNode = result match {
     case SubmitResult.Idle           => EmptyVdom
     case SubmitResult.Level(message) =>
       <.p(
@@ -186,7 +196,7 @@ object PostingFormIsland {
         VdomAttr("data-post-result") := "cookie",
         <.p(^.className := "m-0 whitespace-pre-wrap", summary),
         <.p(^.className := "my-2 whitespace-pre-wrap", terms),
-        ResendButton()
+        SubmitButton(SubmitButtonProps("上記を承諾して書き込む", phase, resend = true))
       )
   }
 
@@ -219,7 +229,7 @@ object PostingFormIsland {
         submit.action,
         VdomAttr("data-draft-key") := props.draftKey,
         imgurAttr,
-        resultView(submit.result),
+        resultView(submit.result, submit.phase),
         <.fieldset(
           ^.className := "m-0 min-w-0 border-0 p-0",
           <.details(
@@ -259,7 +269,7 @@ object PostingFormIsland {
               " ユーザーIDを名前欄に出す"
             )
           else EmptyVdom,
-          SubmitButton(if props.threadKey.isEmpty then "新規スレッド作成" else "書き込む"),
+          SubmitButton(SubmitButtonProps(if props.threadKey.isEmpty then "新規スレッド作成" else "書き込む", submit.phase)),
           if showCommands then commandHelper(props.commands, fields, toggleCommand) else EmptyVdom,
           <.label(
             ^.className := "message-label block!",

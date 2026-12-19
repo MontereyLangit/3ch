@@ -575,15 +575,275 @@ test('フォーム送信: 不明な応答・通信失敗は汎用文言を出し
   assert.deepEqual(values(), FILLED);
 });
 
-test('フォーム送信: 送信中は送信ボタンを無効にする（useFormStatus）', async () => {
-  let release;
-  globalThis.fetch = () => new Promise(resolve => { release = () => resolve(postResponse(ERROR_HTML)); });
+const submitButton = () => query('form.posting-form button[type="submit"]:not([data-cookie-resend])');
+const statusText = () => [...document.querySelectorAll('form.posting-form [role="status"]')].map(node => node.textContent);
+const buttonState = button => ({ text: button.textContent, disabled: button.disabled, busy: button.getAttribute('aria-busy') });
+const IDLE = { text: '新規スレッド作成', disabled: false, busy: 'false' };
+const BUSY = { text: '書き込み中…', disabled: true, busy: 'true' };
+const POSTED_NO_REDIRECT_HTML = '<html><head><title>書きこみました。</title></head><body>書きこみが終わりました。</body></html>';
+const LEAVE_TIMEOUT_MS = 10000;
+
+/** 応答を手で返す fetch。release(html) で直近の要求に応答する */
+function holdPost() {
+  const pending = [];
+  globalThis.fetch = (url, init) => new Promise(resolve => { pending.push({ url, init, resolve }); });
+  return {
+    requests: pending,
+    release: html => act(async () => { pending.at(-1).resolve(postResponse(html)); await new Promise(resolve => setTimeout(resolve, 20)); }),
+  };
+}
+
+/** island が使う window.setTimeout/clearTimeout を差し替え、移動待ちのタイマーを手で進める */
+function holdLeaveTimers() {
+  const original = { set: window.setTimeout, clear: window.clearTimeout };
+  const timers = new Map();
+  const cleared = [];
+  let next = 1;
+  window.setTimeout = (fn, ms, ...args) => {
+    if (ms !== LEAVE_TIMEOUT_MS) return original.set.call(window, fn, ms, ...args);
+    const id = 1_000_000 + next++;
+    timers.set(id, fn);
+    return id;
+  };
+  window.clearTimeout = id => {
+    if (timers.delete(id)) cleared.push(id);
+    else original.clear.call(window, id);
+  };
+  return {
+    timers, cleared,
+    fire: () => act(async () => { for (const [id, fn] of [...timers]) { timers.delete(id); fn(); } }),
+    restore: () => { window.setTimeout = original.set; window.clearTimeout = original.clear; },
+  };
+}
+
+/** ボタンの文言・disabled の変化をすべて記録する */
+function recordButton(button) {
+  const states = [buttonState(button)];
+  const observer = new window.MutationObserver(() => states.push(buttonState(button)));
+  observer.observe(button, { attributes: true, childList: true, characterData: true, subtree: true });
+  return { states, stop: () => observer.disconnect() };
+}
+
+test('フォーム送信: SSR は送信ボタンに autocomplete="off"・aria-busy="false" と空の読み上げ要素を出す', () => {
+  const html = renderToString(createElement(client.PostingFormJs, formProps));
+  const button = html.match(/<button type="submit"[^>]*>新規スレッド作成<\/button>/)?.[0] ?? '';
+  assert.match(button, / autocomplete="off"/i);
+  assert.match(button, / aria-busy="false"/);
+  assert.match(html, /<\/button><span (?=[^>]*role="status")(?=[^>]*class="sr-only")[^>]*><\/span>/);
+  assert.doesNotMatch(button, / disabled=""/);
+});
+
+test('フォーム送信: 送信中は「書き込み中…」で無効にし、読み上げる。エラー後は元に戻る', async () => {
+  const post = holdPost();
   await mountForm();
   await fillForm();
-  await click(query('button[type="submit"]'));
-  assert.equal(query('button[type="submit"]').disabled, true);
-  await act(async () => { release(); await new Promise(resolve => setTimeout(resolve, 20)); });
-  assert.equal(query('button[type="submit"]').disabled, false);
+  assert.deepEqual(buttonState(submitButton()), IDLE);
+  assert.deepEqual(statusText(), ['']);
+  await click(submitButton());
+  assert.deepEqual(buttonState(submitButton()), BUSY);
+  assert.deepEqual(statusText(), ['書き込み中…']);
+  await post.release(ERROR_HTML);
+  assert.deepEqual(buttonState(submitButton()), IDLE);
+  assert.deepEqual(statusText(), ['']);
+});
+
+test('フォーム送信: 成功後は移動するまで「書き込み中…」を保ち、途中で元に戻らない', async () => {
+  const leave = holdLeaveTimers();
+  try {
+    const post = holdPost();
+    await mountForm();
+    await fillForm();
+    const record = recordButton(submitButton());
+    await click(submitButton());
+    await post.release(POSTED_HTML);
+    record.stop();
+    assert.deepEqual(buttonState(submitButton()), BUSY);
+    assert.deepEqual(statusText(), ['書き込み中…']);
+    assert.deepEqual(record.states.slice(1).filter(state => state.text !== BUSY.text || !state.disabled), [], '送信後に元の文言・押せる状態へ戻らない');
+    assert.equal(leave.timers.size, 1);
+  } finally {
+    leave.restore();
+  }
+});
+
+test('フォーム送信: 移動しないまま時間がたつと元に戻り、もう一度送信できる', async () => {
+  const leave = holdLeaveTimers();
+  try {
+    const post = holdPost();
+    await mountForm();
+    await fillForm();
+    await click(submitButton());
+    await post.release(POSTED_HTML);
+    assert.deepEqual(buttonState(submitButton()), BUSY);
+    await leave.fire();
+    assert.deepEqual(buttonState(submitButton()), IDLE);
+    assert.deepEqual(statusText(), ['']);
+    await fillForm();
+    await click(submitButton());
+    assert.equal(post.requests.length, 2);
+    assert.deepEqual(buttonState(submitButton()), BUSY);
+    await post.release(ERROR_HTML);
+    assert.deepEqual(buttonState(submitButton()), IDLE);
+  } finally {
+    leave.restore();
+  }
+});
+
+test('フォーム送信: 送信中に編集した内容は、移動待ちが時間切れで戻った後も残り、別の投稿として送れる', async () => {
+  const leave = holdLeaveTimers();
+  try {
+    const post = holdPost();
+    await mountForm();
+    await fillForm();
+    await click(submitButton());
+    await type('[name="MESSAGE"]', '次の書き込み');
+    await post.release(POSTED_HTML);
+    assert.deepEqual(buttonState(submitButton()), BUSY, '移動待ちの間は押せない');
+    await leave.fire();
+    assert.deepEqual(buttonState(submitButton()), IDLE);
+    assert.equal(field('subject').value, 'タイトル');
+    assert.equal(field('MESSAGE').value, '次の書き込み');
+    await click(submitButton());
+    assert.equal(post.requests.length, 2);
+    assert.equal(new URLSearchParams(post.requests[1].init.body.toString()).get('MESSAGE'), '次の書き込み');
+    await post.release(ERROR_HTML); // 未完了の action は後続のテストの transition を巻き込むので片付ける
+  } finally {
+    leave.restore();
+  }
+});
+
+test('フォーム送信: 移動待ちは bfcache 復帰（pageshow persisted）で元に戻り、persisted でなければ変わらない', async () => {
+  const leave = holdLeaveTimers();
+  try {
+    const post = holdPost();
+    await mountForm();
+    await fillForm();
+    await click(submitButton());
+    await post.release(POSTED_HTML);
+    await act(async () => { window.dispatchEvent(new window.Event('pageshow')); });
+    assert.deepEqual(buttonState(submitButton()), BUSY);
+    const pageshow = new window.Event('pageshow');
+    Object.defineProperty(pageshow, 'persisted', { value: true });
+    await act(async () => { window.dispatchEvent(pageshow); });
+    assert.deepEqual(buttonState(submitButton()), IDLE);
+    assert.equal(leave.timers.size, 0);
+    assert.equal(leave.cleared.length, 1, '元に戻ったらタイマーを解除する');
+  } finally {
+    leave.restore();
+  }
+});
+
+test('フォーム送信: 移動待ちのままアンマウントしたらタイマーを解除する', async () => {
+  const leave = holdLeaveTimers();
+  try {
+    const post = holdPost();
+    await mountForm();
+    await fillForm();
+    await click(submitButton());
+    await post.release(POSTED_HTML);
+    assert.equal(leave.timers.size, 1);
+    await act(async () => { for (const entry of mounted.splice(0)) entry.unmount(); });
+    assert.equal(leave.timers.size, 0);
+    assert.equal(leave.cleared.length, 1);
+  } finally {
+    leave.restore();
+  }
+});
+
+test('フォーム送信: 成功しても移動先が無いときは元に戻る', async () => {
+  const leave = holdLeaveTimers();
+  try {
+    const post = holdPost();
+    await mountForm();
+    await fillForm();
+    await click(submitButton());
+    await post.release(POSTED_NO_REDIRECT_HTML);
+    assert.match(query('[data-post-result="unknown"]').textContent, /移動先を取得できませんでした/);
+    assert.deepEqual(buttonState(submitButton()), IDLE);
+    assert.equal(leave.timers.size, 0);
+  } finally {
+    leave.restore();
+  }
+});
+
+test('フォーム送信: スレッドを指定したフォームでも成功後は「書き込み中…」を保つ', async () => {
+  const leave = holdLeaveTimers();
+  try {
+    const post = holdPost();
+    await mount(client.PostingFormJs, { ...formProps, threadKey: '1800000001', commands: [] });
+    await type('[name="MESSAGE"]', '本文');
+    const button = query('form.posting-form button[type="submit"]');
+    assert.equal(button.textContent, '書き込む');
+    await click(button);
+    await post.release(POSTED_HTML);
+    assert.deepEqual(buttonState(button), { ...BUSY });
+  } finally {
+    leave.restore();
+  }
+});
+
+test('フォーム送信: Cookie 確認の再送中は両方のボタンを「書き込み中…」にし、成功後は再送ボタンが消える', async () => {
+  const leave = holdLeaveTimers();
+  try {
+    const post = holdPost();
+    await mountForm();
+    await fillForm();
+    await click(submitButton());
+    await post.release(COOKIE_HTML);
+    const resend = query('[data-cookie-resend]');
+    assert.equal(resend.textContent, '上記を承諾して書き込む');
+    assert.equal(resend.getAttribute('autocomplete'), 'off');
+    assert.equal(statusText().length, 1, '読み上げ要素は送信ボタンの 1 つだけ');
+    await click(resend);
+    assert.deepEqual(buttonState(resend), BUSY);
+    assert.deepEqual(buttonState(submitButton()), BUSY);
+    await post.release(POSTED_HTML);
+    assert.equal(query('[data-cookie-resend]'), null);
+    assert.deepEqual(buttonState(submitButton()), BUSY);
+  } finally {
+    leave.restore();
+  }
+});
+
+test('フォーム送信: Cookie 確認の再送が失敗したら両方のボタンを元に戻す', async () => {
+  const post = holdPost();
+  await mountForm();
+  await fillForm();
+  await click(submitButton());
+  await post.release(COOKIE_HTML);
+  await click(query('[data-cookie-resend]'));
+  await post.release(COOKIE_HTML);
+  assert.deepEqual(buttonState(query('[data-cookie-resend]')), { ...IDLE, text: '上記を承諾して書き込む' });
+  assert.deepEqual(buttonState(submitButton()), IDLE);
+});
+
+test('フォーム送信: 送信中の二度押しでは再送しない', async () => {
+  const post = holdPost();
+  await mountForm();
+  await fillForm();
+  await click(submitButton());
+  await click(submitButton());
+  await flush();
+  assert.equal(post.requests.length, 1);
+  await post.release(ERROR_HTML);
+  assert.equal(post.requests.length, 1, '無効なボタンの押下は送信として残らない');
+});
+
+test('フォーム送信: 画像アップロード中に送信したら、最終的に元の文言に戻る', async () => {
+  let finish;
+  const posts = [];
+  globalThis.fetch = (url, init) => {
+    if (url === '/test/bbs.cgi') { posts.push({ url, init }); return Promise.resolve(postResponse(ERROR_HTML)); }
+    return new Promise(resolve => { finish = () => resolve(imgurOk()); });
+  };
+  await mountForm();
+  await type('[name="subject"]', 'タイトル');
+  await type('[name="MESSAGE"]', '本文');
+  await upload(png());
+  await submitForm();
+  assert.equal(posts.length, 0);
+  assert.deepEqual(buttonState(submitButton()), IDLE);
+  await act(async () => { finish(); await new Promise(resolve => setTimeout(resolve, 20)); });
 });
 
 test('フォーム: 同一コミットでの別欄の変更でも名前・下書きの両方を保存する', async () => {
