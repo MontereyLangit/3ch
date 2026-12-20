@@ -728,3 +728,15 @@ AI コードレビュー（サブエージェント、2026-12-19、段階 A の�
 4. [低] テストの細かな整理（不要なスプレッド、スレッドのフォームでも読み上げとタイマーを確かめる、タイマーの差し替えが 10 秒に依存していることの注記）。→ 直した。
 5. [低] `TagMod` の `when`、`CallbackTo(Callback.empty)` の理由、Scaladoc の TODO。→ 直した（TODO は「返信は暫定でリロード」と書き換えた）。
 6. [情報] Enter・Firefox の確認は自動化していない。→ 7.4 に記録済み。
+
+Codex レビュー（ローカル Codex CLI、2026-12-20、対象 b2ddb26）
+
+IntelliJ inspect は、IDE の起動ロック（DirectoryLock）のエラーで実行できず、スキップした。Codex のみのレビューのため、次回も再レビュー対象とする。Codex は静的レビューのみで、テスト実行・Firefox・実機確認はしていない。
+
+1. [中] `PostingSubmit.scala:143-151`：`Leaving` に設定した後で `location.assign()` / `reload()` が例外を投げると、action が異常終了し、React のエラー処理に入る。`LeaveTimeout` による復帰では防げない。→ 遷移の例外を捕捉して `Ready` に戻すこと。
+2. [低] `tests/board-islands.test.js:632-636`：MutationObserver が文字列の変更で現在値しか取っておらず、同じ通知の中で通常の文言に戻ってから再び送信中の文言になった場合を見逃す。→ `characterDataOldValue: true` を指定し、`oldValue` も確かめること。
+3. [低] `tests/board-islands.test.js:838-843`：クリックごとに `await` しているため、無効化が反映される前の連打を確かめられない。Enter による暗黙の送信も未検証。→ 7.4 に既知の制約として記録済み。#53 の実ブラウザ E2E で POST 回数を確かめること。
+4. [低] `tests/board-islands.test.js:810-815`：Cookie 再送時の `role="status"` は送信前の要素数しか見ていない。再送中の読み上げ文言と重複しないことが未検証。
+5. [低] `tests/board-islands.test.js:822-831,565-575`：Cookie 再送の失敗が実際のエラー応答（`ERROR_HTML`）で確かめられておらず、通信失敗・応答不明の後にボタンの文言・`disabled`・`aria-busy`・`role="status"` が元に戻ることも未検証（7.1 の異常系）。7.1 の「失敗すると両方とも元に戻る」と、再送ボタンの表示条件も合わせて明記すること。
+
+設計との整合：`Ready` / `Leaving` の状態管理、10 秒のタイムアウト復帰、bfcache 復帰、タイマー・リスナーの cleanup、`aria-busy`・単一の `role="status"`、再送ボタンの共通化は設計どおり。段階 B は対象外。high の指摘は無し。
