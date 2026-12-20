@@ -22,6 +22,8 @@ nav .container{width:100%;margin-right:auto;margin-left:auto;padding-left:15px;p
 /* リンク色（個別に色を決めているリンクはそのまま） */
 :where(a:link){color:#0187e8}
 :where(a:visited){color:#609}
+/* 書き込み欄は cols の幅のまま広がらないよう、本文の幅に収める */
+#bbs-textarea{max-width:100%;box-sizing:border-box}
 </style>
 <link rel="stylesheet" href="left-menu.css">
 </head><body style="">
