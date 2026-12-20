@@ -409,12 +409,8 @@ erDiagram
 
 監査ログのAccount・Session等との関連は概念上の参照を表し、削除済み・未特定の主体の記録保持を妨げる物理FK制約を要求するものではない。認証失敗ログはAccount・Deviceともに不明でも記録できる。AdminAuditのRoleは操作時点の情報を保持する。
 
-
 ## Storage
 - NOTE: SessionやTokenまわり、一時的な規制データ等はAccount DOに持たせる。Account情報やパスワード認証系、OAuth identify, 端末情報、Lv、権限やCap、Actor等は正本をD1に持ち(更新は非同期)、必要あればAccount DOにキャッシュする形で。各レスに付随するログはThread DO、それ以外のPHOEBE関連ログはD1
 
-
-
 ## DDL
 @PHOEBE_DDL.spl
-
