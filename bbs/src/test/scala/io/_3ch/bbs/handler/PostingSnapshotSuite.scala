@@ -1,211 +1,25 @@
 package io._3ch.bbs.handler
 
 import munit.FunSuite
-import io._3ch.bbs.durable.DurableTestKit
 import io._3ch.bbs.durable.DurableTestKit.Env
 import io._3ch.bbs.domain.posting.PostingUser
-import io._3ch.bbs.external.web.{Request, TextEncoder}
-import io._3ch.bbs.util.SjisEncoding
-import scala.collection.mutable
+import io._3ch.bbs.handler.posting.{PostingFs, PostingPath, Scenario}
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
-import scala.scalajs.js.annotation.JSImport
-import scala.scalajs.js.typedarray.{ArrayBuffer, Uint8Array}
-
-@js.native
-@JSImport("node:fs", JSImport.Namespace)
-private object SnapshotFs extends js.Object {
-  def readFileSync(path: String, encoding: String): String = js.native
-  def writeFileSync(path: String, data: String, encoding: String): Unit = js.native
-  def existsSync(path: String): Boolean = js.native
-  def mkdirSync(path: String, options: js.Dynamic): Unit = js.native
-  def readdirSync(path: String): js.Array[String] = js.native
-  def unlinkSync(path: String): Unit = js.native
-}
-
-@js.native
-@JSImport("node:path", JSImport.Namespace)
-private object SnapshotPath extends js.Object {
-  def join(paths: String*): String = js.native
-  def resolve(paths: String*): String = js.native
-}
 
 /**
  * bbs.cgi 投稿処理の入出力スナップショット（tests/snapshots/posting の JSON）。固定時刻・固定乱数で応答と保存内容を照合する。
- * 再生成は `sbt "bbs/testOnly io._3ch.bbs.handler.PostingSnapshotSuite -- --include-tags=update"`
+ * 移行期の特性テストで、保証を移したケースから外す（docs/posting-regression-tests.md）。
+ * 移行中は一括再生成（`sbt "bbs/testOnly io._3ch.bbs.handler.PostingSnapshotSuite -- --include-tags=update"`）をしない
  */
 class PostingSnapshotSuite extends FunSuite {
-  import HandlerTestKit.*
+  import io._3ch.bbs.handler.posting.PostingScenarioKit.*
 
-  private val Now = 1700000000d
-  private val NowKey = "1700000000"
-  private val ExistingKey = "1699990000"
-  private val OtherKey = "1699980000"
   private val Update = new munit.Tag("update")
 
-  private final case class Case(
-      name: String,
-      fields: Seq[(String, String)] = Nil,
-      headers: Seq[(String, String)] = Nil,
-      removeHeaders: Set[String] = Set.empty,
-      cf: Option[Seq[(String, String)]] = None,
-      sjis: Boolean = false,
-      submit: Option[String] = Some("書き込む"),
-      method: String = "POST",
-      random: Double = 0.5,
-      user: Option[PostingUser] = None,
-      setup: Env => Future[Unit] = _ => Future.unit,
-      boards: Seq[String] = Seq("sample")
-  )
-
-  private val DefaultHeaders: Seq[(String, String)] = Seq(
-    "content-type" -> "application/x-www-form-urlencoded",
-    "referer" -> "https://www.3chbbs.com/test/read.cgi/sample/1/",
-    "user-agent" -> "Mozilla/5.0 (TestBrowser)",
-    "CF-Connecting-IP" -> "192.0.2.1"
-  )
-  private val MonazillaUa = Seq("user-agent" -> "Monazilla/1.00 (TestNavi/1.0)")
-  private val DefaultCf: Seq[(String, String)] = Seq("country" -> "JP", "asn" -> "2516", "region" -> "Tokyo", "city" -> "Chiyoda")
-  private val CreateFields: Seq[(String, String)] = Seq(
-    "FROM" -> "",
-    "mail" -> "",
-    "MESSAGE" -> "テスト本文",
-    "subject" -> "テストスレ",
-    "bbs" -> "sample",
-    "key" -> "",
-    "time" -> "1699999000"
-  )
-  private val ReplyFields: Seq[(String, String)] = Seq("subject" -> "", "key" -> ExistingKey, "MESSAGE" -> "返信本文")
-
-  private def merge(base: Seq[(String, String)], over: Seq[(String, String)]): Seq[(String, String)] = {
-    val overrides = over.toMap
-    val keys = base.map(_._1.toLowerCase).toSet
-    base.map((k, v) => k -> overrides.getOrElse(k, v)) ++ over.filterNot((k, _) => keys.contains(k.toLowerCase))
-  }
-
-  private def sjisPercentEncode(text: String): String = sjisBytes(text).map(b => "%" + f"$b%02X").mkString
-
-  private def encode(value: String, sjis: Boolean): String =
-    if sjis then sjisPercentEncode(value) else js.URIUtils.encodeURIComponent(value)
-
-  private def makeRequest(c: Case): Request = {
-    val headers = merge(DefaultHeaders, c.headers).filterNot((k, _) => c.removeHeaders.contains(k.toLowerCase))
-    val lowered = headers.map((k, v) => k.toLowerCase -> v).toMap
-    val form = merge(CreateFields, c.fields).map((k, v) => s"$k=${encode(v, c.sjis)}").mkString("&")
-    val body = form + c.submit.map(s => s"&submit=${encode(s, c.sjis)}").getOrElse("")
-    js.Dynamic.literal(
-      url = "https://www.3ch.io/test/bbs.cgi",
-      method = c.method,
-      cf = js.Dictionary(c.cf.getOrElse(DefaultCf)*),
-      headers = js.Dynamic.literal(get = ((name: String) => lowered.getOrElse(name.toLowerCase, null)): js.Function1[String, String]),
-      arrayBuffer = (() => js.Promise.resolve[js.Any](new TextEncoder().encode(body).buffer)): js.Function0[js.Promise[js.Any]]
-    ).asInstanceOf[Request]
-  }
-
-  // ---- 準備 ----
-
-  private val ThreadSettings = "BBS_TITLE=sample＠3ch掲示板<>BBS_NONAME_NAME=名無しさん＠３ちゃんねる<>BBS_SHIKIBETSU=off<>"
-  private val ExistingDat = "名無しさん＠３ちゃんねる </b>(JP.ab.cd ef-0123456789abcdef)<b><><>2023/11/14(火) 19:26:40<> 最初の本文 <>既存スレ\n"
-  private val ExistingLog = "1<>UID: IP:192.0.2.100 AS2516-JP,Tokyo,ChiyodaDevice: UA:Mozilla/5.0\n"
-
-  private def seedThread(env: Env, name: String, entries: (String, js.Any)*): Future[Unit] =
-    DurableTestKit.seed(env.threadInstance(name), entries*)
-
-  private def existing(
-      settings: String = ThreadSettings,
-      dat: String = ExistingDat,
-      bbs: String = "sample",
-      extra: Seq[(String, js.Any)] = Nil,
-      key: String = ExistingKey
-  ): Env => Future[Unit] = env =>
-    for {
-      _ <- seedThread(env, s"$bbs/$key", (Seq[(String, js.Any)]("dat" -> dat, "log" -> ExistingLog, "settings" -> settings) ++ extra)*)
-      _ <- env.board(bbs).updateThread(js.Dynamic.literal(key = key, title = "既存スレ", resNum = 1)).toFuture
-      _ <- env.board(bbs).updateThread(js.Dynamic.literal(key = OtherKey, title = "別スレ", resNum = 5)).toFuture
-    } yield ()
-
-  private def boardSetting(text: String, bbs: String = "sample"): Env => Future[Unit] =
-    env => Future.successful(env.putR2(s"$bbs/SETTING.TXT", text))
-
-  private def r2(key: String, text: String): Env => Future[Unit] = env => Future.successful(env.putR2(key, text))
-
-  private def caps: Env => Future[Unit] = env =>
-    Future.successful {
-      env.putCap("weakpass", "キャップ")
-      env.putCap("strongpass", "つよいキャップ★")
-      env.putCap("+3470EAMAflrDvV5NQgr8kedQTI", "通常キャップ")
-    }
-
-  private def all(steps: (Env => Future[Unit])*): Env => Future[Unit] = env =>
-    steps.foldLeft(Future.unit)((acc, step) => acc.flatMap(_ => step(env)))
-
-  /** 準備として at 秒に投稿処理を通し、スレ立て規制の履歴を作る */
-  private def priorPost(at: Double, c: Case): Env => Future[Unit] = env =>
-    withFixedTime(at * 1000)(fut[js.Dynamic](Posting.entry(makeRequest(c), env.worker, resolver(c)))).map(_ => ())
-
-  /** 以後の THREAD_DO.get(...) が返すスタブの method を失敗させる */
-  private def failThread(method: String, message: String): Env => Future[Unit] = env =>
-    Future.successful {
-      val worker = env.worker.asInstanceOf[js.Dynamic]
-      val original = worker.THREAD_DO
-      worker.THREAD_DO = js.Dynamic.literal(
-        idFromName = ((name: String) => original.idFromName(name)): js.Function1[String, js.Any],
-        get = ((id: js.Any) => {
-          val proxy = js.Object.create(original.get(id).asInstanceOf[js.Object]).asInstanceOf[js.Dynamic]
-          proxy.updateDynamic(method)((() => js.Promise.reject(new js.Error(message))): js.Function0[js.Promise[js.Any]])
-          proxy
-        }): js.Function1[js.Any, js.Any]
-      )
-    }
-
-  private def failR2Get(key: String): Env => Future[Unit] = env =>
-    Future.successful {
-      env.onR2Get(k => if k == key then throw js.JavaScriptException(new js.Error(s"R2 get failed: $k")))
-    }
-
-  private def conflictOnR2Get(key: String): Env => Future[Unit] = env =>
-    Future.successful {
-      var done = false
-      env.onR2Get(k => if k == key && !done then { done = true; env.replaceR2Etag(k, "etag-conflict") })
-    }
-
-  private def resolver(c: Case): PostingUserResolver.Resolver = (_, _) => Future.successful(c.user)
-
-  private val Alice = Some(PostingUser("aid1", "alice"))
-  private val OtherClient = Seq("CF-Connecting-IP" -> "192.0.2.77", "user-agent" -> "Mozilla/5.0 (OtherBrowser)")
-
-  /** IP だけが違い、識別子は既定の投稿者と同じになる */
-  private val SameShikiClient = Seq("CF-Connecting-IP" -> "192.0.2.78")
-
-  /** 準備として at 秒に ExistingKey へ返信し、連投規制の履歴を作る */
-  private def priorReply(at: Double, headers: Seq[(String, String)] = Nil, fields: Seq[(String, String)] = Nil): Env => Future[Unit] =
-    priorPost(at, Case("prior", fields = merge(ReplyFields, fields), headers = headers))
-
-  /** 準備としてスレ ExistingKey を投稿処理で立て、スレ主の情報を残す */
-  private def ownThread(headers: Seq[(String, String)] = Nil, user: Option[PostingUser] = None): Env => Future[Unit] =
-    priorPost(Now - 10000, Case("prior", headers = headers, user = user))
-
-  /** 板 924 に共通スレ key を置く */
-  private def globalThread(key: String): Env => Future[Unit] =
-    existing(bbs = "924", key = key)
-
-  // ---- ケース ----
-
-  private def create(name: String, c: Case => Case = identity): Case = c(Case(name))
-  private def reply(name: String, c: Case => Case = identity): Case = {
-    val base = Case(name, fields = ReplyFields, setup = existing())
-    c(base)
-  }
-  private def withFields(c: Case, fields: (String, String)*): Case = c.copy(fields = merge(c.fields, fields))
-
-  private val cases: Seq[Case] = Seq(
+  private val cases: Seq[Scenario] = Seq(
     // スレ立て × 投稿者 × sage × 文字コード
-    create("create-web"),
-    create("create-web-sage", withFields(_, "mail" -> "sage")),
-    create("create-web-named", withFields(_, "FROM" -> "名前", "mail" -> "メール")),
-    create("create-sjis", _.copy(sjis = true, headers = MonazillaUa)),
-    create("create-sjis-sage", c => withFields(c.copy(sjis = true, headers = MonazillaUa), "mail" -> "sage")),
     create("create-cap-weak", c => withFields(c.copy(setup = caps), "mail" -> "#!weakpass")),
     create("create-cap-weak-named", c => withFields(c.copy(setup = caps), "FROM" -> "名前", "mail" -> "＃!weakpass")),
     create("create-cap-hashed", c => withFields(c.copy(setup = caps), "mail" -> "#mynormalpass")),
@@ -379,14 +193,14 @@ class PostingSnapshotSuite extends FunSuite {
       "create-creation-limit-zero",
       c =>
         c.copy(setup =
-          all(boardSetting("BBS_THREAD_TATESUGI=0\nBBS_THREAD_JUNBAN=0\nBBS_FR_LEVEL=off\n"), priorPost(Now - 1, Case("prior")))
+          all(boardSetting("BBS_THREAD_TATESUGI=0\nBBS_THREAD_JUNBAN=0\nBBS_FR_LEVEL=off\n"), priorPost(Now - 1, Scenario("prior")))
         )
     ),
     create(
       "create-creation-after-reset",
       c =>
         c.copy(setup =
-          all(boardSetting("BBS_THREAD_TATESUGI_RESET=1\nBBS_THREAD_JUNBAN=1/1\nBBS_FR_LEVEL=off\n"), priorPost(Now - 2, Case("prior")))
+          all(boardSetting("BBS_THREAD_TATESUGI_RESET=1\nBBS_THREAD_JUNBAN=1/1\nBBS_FR_LEVEL=off\n"), priorPost(Now - 2, Scenario("prior")))
         )
     ),
     create(
@@ -395,12 +209,6 @@ class PostingSnapshotSuite extends FunSuite {
     ),
 
     // 返信
-    reply("reply-web"),
-    reply("reply-web-sage", withFields(_, "mail" -> "sage")),
-    reply("reply-web-sage-upper", withFields(_, "mail" -> "SAGE")),
-    reply("reply-web-subject-ignored", withFields(_, "subject" -> "無視される題名")),
-    reply("reply-sjis", _.copy(sjis = true, headers = MonazillaUa)),
-    reply("reply-sjis-sage", c => withFields(c.copy(sjis = true, headers = MonazillaUa), "mail" -> "sage")),
     reply("reply-cap-weak", c => withFields(c.copy(setup = all(existing(), caps)), "mail" -> "#!weakpass")),
     reply("reply-cap-weak-sage", c => withFields(c.copy(setup = all(existing(), caps)), "mail" -> "sage#!weakpass")),
     reply(
@@ -459,6 +267,7 @@ class PostingSnapshotSuite extends FunSuite {
       c =>
         c.copy(
           fields = merge(c.fields, Seq("key" -> "1600000000")),
+          extraThreads = Seq("sample/1600000000"),
           setup = r2(
             "sample/thread/1600/1600000000.cgi",
             "過去スレ\nBBS_NONAME_NAME=過去の名無し<>\n1<>名前<>識別<>1600000000<>ID:old<>過去本文<>HOST\n3<><><>1600000100<><>三番目<>HOST\n"
@@ -537,14 +346,14 @@ class PostingSnapshotSuite extends FunSuite {
     create("error-moderation-broken-rules", _.copy(setup = r2("deny.cgi", "broken line\n"))),
     create("error-moderation-broken-action", _.copy(setup = r2("ngwords.cgi", "<><>x<>block\n"))),
     create("error-moderation-broken-regex", _.copy(setup = r2("deny.cgi", "<>(<><>deny\n"))),
-    create("error-creation-narrow", c => c.copy(setup = priorPost(Now - 1, Case("prior", fields = Seq("subject" -> "前のスレ"))))),
+    create("error-creation-narrow", c => c.copy(setup = priorPost(Now - 1, Scenario("prior", fields = Seq("subject" -> "前のスレ"))))),
     create(
       "error-creation-same-title",
       c =>
         c.copy(setup =
           priorPost(
             Now - 1,
-            Case(
+            Scenario(
               "prior",
               headers = Seq("CF-Connecting-IP" -> "192.0.2.9", "user-agent" -> "Mozilla/5.0 Other"),
               cf = Some(Seq("country" -> "JP", "asn" -> "2516", "region" -> "Osaka", "city" -> "Osaka"))
@@ -561,7 +370,7 @@ class PostingSnapshotSuite extends FunSuite {
           fields = merge(c.fields, Seq("subject" -> "海外2")),
           setup = priorPost(
             Now - 1,
-            Case(
+            Scenario(
               "prior",
               fields = Seq("subject" -> "海外1"),
               headers = Seq("CF-Connecting-IP" -> "198.51.100.1", "user-agent" -> "Mozilla/5.0 Other"),
@@ -578,7 +387,7 @@ class PostingSnapshotSuite extends FunSuite {
       "error-creation-spaced-keys",
       c =>
         c.copy(setup =
-          all(boardSetting(" BBS_THREAD_TATESUGI = 0\n BBS_THREAD_JUNBAN =0\nBBS_FR_LEVEL=off\n"), priorPost(Now - 1, Case("prior")))
+          all(boardSetting(" BBS_THREAD_TATESUGI = 0\n BBS_THREAD_JUNBAN =0\nBBS_FR_LEVEL=off\n"), priorPost(Now - 1, Scenario("prior")))
         )
     ),
     // 連投規制。キーが無ければ規制し、log は拒否せず記録だけする。BBS_FR_LEVEL が 0 か空なら広域連投規制だけを外す
@@ -654,27 +463,22 @@ class PostingSnapshotSuite extends FunSuite {
     ),
     create("error-internal-headline", _.copy(setup = all(r2("headline.txt", "1\n"), failR2Get("headline.txt")))),
     reply("error-internal-headline-reply", c => c.copy(setup = all(existing(), r2("headline.txt", "1\n"), failR2Get("headline.txt")))),
+    // KB-45: 規制ルールの R2 読み込み障害では応答を返さず例外で終わる
     create("error-moderation-r2-failure", _.copy(setup = all(r2("deny.cgi", "<><>x<>deny\n"), failR2Get("deny.cgi"))))
   )
 
   // ---- 実行と記録 ----
 
-  private def base64(buffer: ArrayBuffer): String =
-    js.Dynamic.global.Buffer.from(buffer).applyDynamic("toString")("base64").asInstanceOf[String]
-
   private def nullable(value: Option[String]): js.Any = value.fold(null.asInstanceOf[js.Any])(v => v)
 
   private def responseJson(res: js.Dynamic): Future[js.Any] =
-    fut[ArrayBuffer](res.arrayBuffer()).map { buffer =>
-      val headers = js.Array[js.Any]()
-      res.headers.forEach((
-          (value: String, name: String) => { headers.push(js.Array(name, value)); () }
-      ): js.Function2[String, String, Unit])
-      val contentType = Option(res.headers.get("content-type").asInstanceOf[String]).getOrElse("")
-      val bytes = new Uint8Array(buffer)
-      val text = if contentType.contains("Shift_JIS") then SjisEncoding.decode(bytes)
-      else js.Dynamic.newInstance(js.Dynamic.global.TextDecoder)("utf-8").decode(bytes).asInstanceOf[String]
-      js.Dynamic.literal(status = res.status, headers = headers, bodyBase64 = base64(buffer), bodyText = text)
+    protocolResponse(res).map { r =>
+      js.Dynamic.literal(
+        status = r.status,
+        headers = js.Array(r.headers.map((k, v) => js.Array(k, v))*),
+        bodyBase64 = base64(r.bytes),
+        bodyText = r.text
+      )
     }
 
   private def threadJson(env: Env, name: String): Future[(String, js.Any)] = {
@@ -687,52 +491,30 @@ class PostingSnapshotSuite extends FunSuite {
     } yield name -> js.Dynamic.literal(dat = dat, log = log, settings = settings, owner = owner)
   }
 
-  private def run(c: Case): Future[String] =
-    withFixedTime(Now * 1000) {
-      withRandom(c.random) {
-        val env = DurableTestKit.newEnv()
-        for {
-          _ <- c.setup(env)
-          outcome <- fut[js.Dynamic](Posting.entry(makeRequest(c), env.worker, resolver(c))).transformWith {
-            case scala.util.Success(res) => responseJson(res).map(json => "response" -> json)
-            case scala.util.Failure(e)   => Future.successful("failure" -> (DurableTestKit.messageOf(e): js.Any))
-          }
-          _ = env.onR2Get(_ => ())
-          threadNames = c.boards.flatMap(b =>
-            Seq(s"$b/$NowKey", s"$b/$ExistingKey") ++
-              (if b == "924" then Seq("924/9240000000", "924/9000000000", s"924/924${NowKey.drop(3)}", s"924/900${NowKey.drop(3)}")
-               else Nil)
-          ) ++ (if c.name == "reply-legacy-import" then Seq("sample/1600000000") else Nil)
-          threads <- Future.traverse(threadNames)(threadJson(env, _))
-          subjects <- Future.traverse(c.boards)(b => env.board(b).getSubject().toFuture.map(s => b -> (s: js.Any)))
-        } yield {
-          val r2Keys = c.boards.flatMap(b =>
-            Seq(s"$b/thread/1700/subject.txt", s"$b/thread/1699/subject.txt", s"$b/thread/subject.txt") ++
-              (if b == "924" then Seq("924/thread/9240/subject.txt", "924/thread/9000/subject.txt") else Nil)
-          ) :+ "headline.txt"
-          val result = js.Dictionary[js.Any](
-            "case" -> c.name,
-            outcome,
-            "threads" -> js.Dictionary(threads*),
-            "boards" -> js.Dictionary(subjects*),
-            "r2" -> js.Dictionary(r2Keys.map(k => k -> nullable(env.r2Text(k)))*)
-          )
-          js.JSON.stringify(result, null.asInstanceOf[js.Array[js.Any]], 2) + "\n"
-        }
+  private def run(c: Scenario): Future[String] =
+    execute(c)(_ => Future.unit) { (env, _, response) =>
+      for {
+        outcome <- response.fold(
+          e => Future.successful("failure" -> (e: js.Any)),
+          res => responseJson(res).map(json => "response" -> json)
+        )
+        threads <- Future.traverse(threadNames(c))(threadJson(env, _))
+        subjects <- Future.traverse(c.boards)(b => env.board(b).getSubject().toFuture.map(s => b -> (s: js.Any)))
+      } yield {
+        val result = js.Dictionary[js.Any](
+          "case" -> c.name,
+          outcome,
+          "threads" -> js.Dictionary(threads*),
+          "boards" -> js.Dictionary(subjects*),
+          "r2" -> js.Dictionary(r2Keys(c).map(k => k -> nullable(env.r2Text(k)))*)
+        )
+        js.JSON.stringify(result, null.asInstanceOf[js.Array[js.Any]], 2) + "\n"
       }
     }
 
-  private lazy val snapshotDir: String = {
-    var dir = SnapshotPath.resolve(".")
-    var depth = 0
-    while depth < 8 && !SnapshotFs.existsSync(SnapshotPath.join(dir, "tests", "golden")) do {
-      dir = SnapshotPath.resolve(SnapshotPath.join(dir, ".."))
-      depth += 1
-    }
-    SnapshotPath.join(dir, "tests", "snapshots", "posting")
-  }
+  private lazy val snapshotDir: String = PostingPath.join(repositoryRoot, "tests", "snapshots", "posting")
 
-  private def file(name: String): String = SnapshotPath.join(snapshotDir, name + ".json")
+  private def file(name: String): String = PostingPath.join(snapshotDir, name + ".json")
 
   private var verified = false
 
@@ -742,8 +524,8 @@ class PostingSnapshotSuite extends FunSuite {
     test(c.name) {
       verified = true
       run(c).map { actual =>
-        if !SnapshotFs.existsSync(file(c.name)) then fail(s"スナップショットがない: ${file(c.name)}（-- --include-tags=update で生成）")
-        assertEquals(actual, SnapshotFs.readFileSync(file(c.name), "utf8"))
+        if !PostingFs.existsSync(file(c.name)) then fail(s"スナップショットがない: ${file(c.name)}（-- --include-tags=update で生成）")
+        assertEquals(actual, PostingFs.readFileSync(file(c.name), "utf8"))
       }
     }
   }
@@ -751,13 +533,13 @@ class PostingSnapshotSuite extends FunSuite {
   test("update".tag(Update)) {
     if verified then Future.unit
     else {
-      SnapshotFs.mkdirSync(snapshotDir, js.Dynamic.literal(recursive = true))
+      PostingFs.mkdirSync(snapshotDir, js.Dynamic.literal(recursive = true))
       val names = cases.map(_.name).toSet
-      SnapshotFs.readdirSync(snapshotDir).filter(f => f.endsWith(".json") && !names.contains(f.stripSuffix(".json"))).foreach(f =>
-        SnapshotFs.unlinkSync(SnapshotPath.join(snapshotDir, f))
+      PostingFs.readdirSync(snapshotDir).filter(f => f.endsWith(".json") && !names.contains(f.stripSuffix(".json"))).foreach(f =>
+        PostingFs.unlinkSync(PostingPath.join(snapshotDir, f))
       )
       cases.foldLeft(Future.unit) { (acc, c) =>
-        acc.flatMap(_ => run(c)).map(json => SnapshotFs.writeFileSync(file(c.name), json, "utf8"))
+        acc.flatMap(_ => run(c)).map(json => PostingFs.writeFileSync(file(c.name), json, "utf8"))
       }
     }
   }

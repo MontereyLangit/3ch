@@ -11,7 +11,7 @@
 
 ## 0. 不変条件
 
-- 振る舞いを変えない。`PostingSnapshotSuite`（`tests/snapshots/posting/*.json`）と golden を再生成せずに通す。
+- 振る舞いを変えない。投稿の回帰テスト（`PostingSnapshotSuite` の `tests/snapshots/posting/*.json`、`tests/golden/posting/*.json` などの golden、`PostingScenarioSuite`。`docs/posting-regression-tests.md`）を再生成せずに通す。
 - 各段は単独でマージできる。DO / R2 / KV のキーと保存形式は変えない（AGENTS.md 3.2）。
 
 ## 1. FP 観点のレビュー所見（2026-11-15、Fable 5.2）

@@ -89,6 +89,10 @@ jobs:
       - name: npm run test:prepare
         run: npm run test:prepare
 
+      # 投稿の golden・シナリオなどの MUnit。common に置く移行先も実行するため commonJS/test も含める（docs/posting-regression-tests.md）
+      - name: sbt commonJS/test bbs/test
+        run: sbt commonJS/test bbs/test
+
       # pretest は飛ばす（test:prepare で済んでいる）。test:node には pre スクリプトが無い
       - name: npm run test:node
         run: npm run test:node

@@ -622,6 +622,37 @@ CI での実行
 - 実装は `design-approved` の付与後に始める。最初の段で、現行 develop のベースライン（215 件の一致）を取り、結果を本節に記録する。段 1 の PR は「215 件すべて一致」または「不一致の各ケースを既知不具合台帳に記録済み」を完了条件とする。
 - 本設計の作成時点ではビルド・テストを実行していない（設計フェーズのため）。
 
+承認（2026-12-19、利用者。`design-approved`）で示された方針
+
+- 初版 golden 10 件と 5 段階の移行で進める。各 PR に、保証の移し先、重複とみなした理由、テストの実行結果を書く。置き換えの確認が済むまで旧スナップショットを消さない。
+- Q9 は `sbt commonJS/test bbs/test` を推奨（`bbs/test` だけでは `common` に移したテストが実行されない）。段 1 の CI の段はこれに従った。
+- 旧認証仕様に依存するケースは #112 の取り込み後に見直す。#72 のストレージ変更とは分ける。
+
+実装進捗
+
+- [x] 段 1-a（2026-12-21）：ベースライン、`PostingScenarioKit`（共通キット）、`ProtocolGolden`・`PostingProtocolGoldenSuite`、`PostingScenarioSuite`、F01 の 11 ケースの移行（golden 4 件・C 7 件）とスナップショットの削除、`docs/posting-regression-tests.md`（方針と棚卸し表）、`ci.yml` の `sbt commonJS/test bbs/test`、`.gitattributes`、既知不具合台帳 KB-45（`error-moderation-r2-failure`）、関連文書（`v6s実装メモ.md`・`bbs-cgi-fp-refactoring-plan.md`）の更新
+- [ ] 段 1-b：初版 golden の残り 6 件（`create-escape`・`create-cap-strong-sjis`・`error-method`・`error-heisa-board-reply-monazilla`・`error-sjis-from-web`・`reply-moderation-mark-sjis`）。元のケースは段 2〜3 のファミリーに属するので、そのファミリーの移行と合わせて追加する（下の「設計からの差分」）
+- [ ] 段 2：F02〜F05
+- [ ] 段 3：F06〜F10・F13〜F17
+- [ ] 段 4：F11・F12（F11 のアカウント関連は #112 の後）
+- [ ] 段 5：F08・F18・F19 の I、`PostingSnapshotSuite` の廃止
+
+段 1-a の記録
+
+- ベースライン：現行 develop（5171733）で `PostingSnapshotSuite` の 215 ケースすべてが一致した（`sbt "bbs/testOnly io._3ch.bbs.handler.PostingSnapshotSuite"`、216 件成功。1 件は更新用のテスト）。
+- golden 4 件は、削除した旧スナップショットの応答（`content-length` 以外のヘッダ、本文、Shift_JIS のバイト列）・dat 行・subject の行と一致することをスクリプトで確かめた。
+- 置き換えの確認：`SageRule.sage` を一時的に「スレ立てでも sage」「大文字の SAGE も sage」に変えると、`PostingScenarioSuite` の `create-web-sage`・`create-sjis-sage`・`reply-web-sage-upper` が失敗した（変更は戻した）。
+
+設計からの差分（軽微）
+
+- `Scenario` に `extraThreads`（板から決まるスレッドの他に観測するスレッド）を足した。旧スイートはケース名 `reply-legacy-import` で観測するスレッドを足していたので、名前に依存しないようにした。
+- `PostingScenarioKit` に、旧スイートのシリアライズを保つための `execute`（setup・実行前の観測・`Posting.entry`・実行後の観測を固定時刻・固定乱数のもとで行う）と、`threadNames`・`r2Keys`・`protocolResponse`・`lines`・`datFields`・`repositoryRoot`、シナリオの組み立て（`create`・`reply`・`withFields`）を公開した。`PostingSnapshotSuite` はこれを使い、旧スナップショットの JSON の形は変えていない。
+- 識別子を目印に置き換える処理は `ProtocolGolden.render` ではなく `ProtocolGolden.from` で行い、固定する 2 件を `ProtocolGolden.IdentifierPinned` に置いた（`render` は JSON にするだけにした）。
+- §3.2・§3.3 のうち、段 1 で使わない部分（`ThreadObservation` の log・settings・owner・hidden、`OwnerObservation`、`Observation.hiddenBefore`、`assertHidden`、`DatExpectation.Exactly`）は、AGENTS.md の「使うコードだけを書く」に従って実装せず、最初に使う段（F09・F11・F18 など）で足す。
+- `DatExpectation.Appended(n > 0)` と `ProtocolGolden.from` は、実行前の dat が空か改行で終わることも確かめる（末尾改行の無い dat に追記して行が連結される回帰を見逃さないため。サブエージェントレビュー）。
+- golden の 4 件でも、書き込み先でないスレッドの dat が変わらないこと（`Appended(0)`）と headline（保存表現なので golden に入れず明示アサーション）を確かめる。旧スナップショットはこれらも見ていたため。
+- 段 1 の golden は F01 の 4 件だけにした。残りの 6 件の元のケースは F02・F03・F05・F06・F13・F16 に属し、そのファミリーの C・R と一緒に移さないと旧スナップショットを消せないため、各ファミリーの段で追加する。初版 10 件という件数は変えない。
+
 # 8. 詳細設計レビュー
 
 - [ ] 機能要件・外部設計と整合している。
@@ -794,3 +825,15 @@ Codex レビュー（ローカル Codex CLI、6 回目：3ebdb42 時点の再レ
 | 3 | Low | subject の行の期待値ファイル（Shift_JIS の題名と、スレキーの置き換え方）が定義されていない | subject の行も期待値ファイルに持ち、スレキーの前後でバイト列を分けて持つと書いた |
 | 4 | Low | Q11 の反映に C25 との関係が無い | Q11 の反映に、スレキーの規則を暫定方針より強めたことを書いた |
 | 5 | 補足 | 全体の比較は、同じ worker の他のテストが全板共通スレを立てると失敗する | 「全板共通スレの無い worker」の意味（他のテストも `!924`・`!900` のスレを立てない）を書いた |
+
+AIレビュー（サブエージェント、段 1-a の実装）の指摘と対応：
+
+| # | 重要度 | 指摘 | 対応 |
+| --- | --- | --- | --- |
+| 1 | Medium | `assertHidden`・`DatExpectation.Exactly`・`OwnerObservation`・`ThreadObservation` の log 等・`hiddenBefore` は段 1 で使われず、AGENTS.md の「使うコードだけ」に反する | 削除し、最初に使う段で足すと §7.4 に書いた |
+| 2 | Low | Shift_JIS の返信の headline と、書き込み先でないスレッドが変わらないことを確かめなくなった | golden の 4 件と C の 7 件で、他のスレッドの `Appended(0)` を確かめ、golden の 4 件で headline を明示アサーションにした |
+| 3 | Low | 末尾改行の無い dat への追記を `Appended(n > 0)` と `ProtocolGolden.from` が受け入れる | 実行前の dat が空か改行で終わることを確かめるようにした |
+| 4 | Low | `PostingSnapshotSuite.responseJson` が `protocolResponse` と重複 | `ProtocolResponse` から組み立てるようにした（JSON は同じ） |
+| 5 | Low | Scaladoc が一括再生成を案内している／シナリオスイートの説明がまだ無い確認（索引・拒否理由）を挙げている | 直した |
+| 6 | Low | §7.4 のファミリーの範囲の誤り、AGENTS.md §6 の CI の説明が古い | 直した |
+| 7 | Low | Windows の CI では未実行 | PR に記載し、CI の結果で確かめる |
