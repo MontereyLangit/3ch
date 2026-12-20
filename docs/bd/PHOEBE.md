@@ -416,5 +416,1612 @@ erDiagram
 
 
 ## DDL
-@PHOEBE_DDL.spl
+@PHOEBE_DDL.sql
+
+## 想定SQL一覧と実行計画
+
+詳細仕様から想定される問い合わせ・更新を、[PHOEBE_DDL.sql](PHOEBE_DDL.sql) を適用したローカルの D1 / SQLite-backed Durable Object で実行し、結果と `EXPLAIN QUERY PLAN` を記録したもの。SQLは設計段階の想定であり、実装済みの処理ではない。
+
+### 検証方法
+
+- `node scripts/phoebe-sql-check.mjs docs/bd/PHOEBE.md` で再生成する（`npm run hx4s:setup` 済みで wrangler が node_modules にあること）。下の BEGIN/END マーカーの間を置き換える。期待と異なる結果が1件でもあれば終了コード1。
+- Wrangler の `createTestHarness` で一時ディレクトリにローカル Worker を起動し、PHOEBE D1・LOGGING D1・Account DO・Thread DO（`new_sqlite_classes`）を別々のストレージとして持たせる。DDL のセクションごとに各ストレージへ適用する。本番の wrangler.jsonc・本番データには触れない。
+- 想定クエリごとにテストデータに対する結果（件数・値）を確かめる。あわせて、制約による拒否（username・検証済みメールの一意性、sessions と client_tokens の Account 一致・1対1、使用中トークンの削除禁止、板Actorの重複など）とログ INSERT の冪等性も確認している。
+- パラメータは `?1`, `?2` …（D1・DO の `sql.exec` とも利用可）。時刻はUnixミリ秒。DO の各表は Account・Thread ごとのインスタンスに閉じるため、`accounts_id`・板/スレッドIDで絞り込まない。
+- `sqlite_version()` は D1・DO とも認可されないため、ランタイムの版（wrangler・workerd）を記録する。インデックスは DDL にあるもの（PK・UNIQUE・部分UNIQUE）だけで、ANALYZE は実行していない。
+
+### 実行計画の所見
+
+実行計画の要約で `SCAN` はテーブル（または索引）全体の走査を表す。インデックス名の付かない `SEARCH t` も、min/max や索引の無い条件で表全体を読むため走査として扱った。
+
+PHOEBE D1
+
+- 全件走査になるのは P-06（`accounts.devices_id`）、P-09・P-17（`email_verifications` の Account・期限）、P-22～P-25（`oauth_identities.accounts_id`）、P-34（`account_roles.roles_id`）、P-40（`account_caps.caps_id`）、P-51（`actor_keys.actors_id`）、P-56（`actor_follows.following_id`）、P-61（`actor_blocks.blocked_id`）。いずれも性能用インデックスを先送りした列（6cf10cb で DDL から外したもの）と一致する。
+- 優先度が高いのは、認証状態の導出・OAuth 解除・パスワード解除で毎回読む `oauth_identities(accounts_id)`（P-22～P-25）と、配送のたびに読む `actor_keys(actors_id, revoked_at)`（P-51）・`actor_follows(following_id, status)`（P-56）。P-06・P-09・P-17・P-34・P-40・P-61 は管理画面・バッチ・再送制限で、件数が増えるまでは許容できる。
+- username（`COLLATE NOCASE` の UNIQUE）は等価検索・前方一致 LIKE（P-30）ともインデックスを使う。検証済みメール（P-13）、WebFinger（P-46、`COLLATE NOCASE` 付き）、板Actor（P-48）は部分インデックスを使う。Role の板判定（P-33）・剥奪（P-35）は `uq_account_roles_scope` を使う。
+- 検証済みメールの部分UNIQUEインデックスは大文字小文字を区別する（`ALICE@example.com` と `alice@example.com` を別に登録できた）。DDL のコメントどおり、アプリケーションで正規化したメールアドレスを保存する必要がある。
+
+LOGGING D1
+
+- INSERT 以外は全件走査（L-07～L-18）。L-12（IP単位の認証失敗数）は認証試行のたびに実行するため、`auth_failed_logs(ip, created_at)` を用意するか、試行回数の計数を DO 等の別の仕組みに移す必要がある。
+- それ以外の参照は管理・調査用で、本番投入前に `(accounts_id, created_at)`、`(sessions_id)`、`(client_tokens_id, created_at)`、`(email_verifications_id)`、`(devices_id, created_at)`、`admin_audits(created_at)`・`(target_type, target_id, created_at)` などを検討する。保存期限切れの削除（L-18）は各表の `created_at` にインデックスが無いと、バッチごとに表全体を読む。
+
+Account DO
+
+- `client_tokens`・`sessions`・`outbox_events` の件数・一覧・上限超過の失効（A-04、A-06、A-11～A-16、A-20、A-34、A-36）は全件走査だが、走査範囲は1 Account の行に限られる。失効・期限切れ行の削除（A-31、A-32）を続ければ件数は上限＋失効履歴程度に収まる。DO は読んだ行数で課金されるため、削除を止めると走査コストが増える。
+- `latest_posts` の新しい順（A-28）は INTEGER PRIMARY KEY を逆順に読んで LIMIT で止まるため、要約上は SCAN でも読む行数は N 件程度。Session 別（A-29）と、Session 削除時の `ON DELETE SET NULL`（A-31 の `SCAN latest_posts`）は全件走査だが、A-30 で N 件に切り詰める前提では小さい。
+- 使用中トークンの削除は外部キー（RESTRICT）で拒否されるため、削除は Session → トークンの順に行う（A-31 → A-32）。A-32 の存在確認は `sessions.client_tokens_id` の UNIQUE インデックスを使う。
+
+Thread DO
+
+- レス番号での参照（T-02・T-03）は INTEGER PRIMARY KEY を使う。同一 Account・同一 IP の抽出（T-04・T-05）と期限切れの削除・次回期限（T-06・T-07）は全件走査だが、範囲は1スレッドのレスに限られる。保存期間が一定であれば期限はレス番号の順に並ぶため、スレッドが大きい場合は `expires_at` のインデックスか、レス番号順に読む方法を検討する。
+
+### SQL一覧
+
+<!-- BEGIN phoebe-sql-check: node scripts/phoebe-sql-check.mjs の出力。手で編集しない -->
+
+検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×2（PHOEBE / LOGGING）、SQLite-backed Durable Object ×2（Account / Thread）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/PHOEBE_DDL.sql をセクションごとに各ストレージへ適用した（BBS D1 セクションは空のため対象外）。インデックスは DDL に定義されたもの（PK・UNIQUE・部分UNIQUE）のみで、ANALYZE は実行していない。
+
+結果: 想定クエリ 123 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 196 ステップ中 196 件が期待どおり。
+
+#### PHOEBE D1
+
+| ID | 用途 | 結果 | 実行計画の要約 |
+| --- | --- | --- | --- |
+| P-01 | 端末登録（フィンガープリントが既存なら何もしない） | OK | — |
+| P-02 | フィンガープリントから端末IDを取得 | OK | INDEX/PK |
+| P-03 | 未認証Account作成（専ブラ初回書き込みの投稿確認時） | OK | — |
+| P-04 | 端末の初回紐づけ（紐づけ済みなら更新しない） | OK | INDEX/PK |
+| P-05 | Client-ID認証（Turnstile成功時のUAを保存） | OK | INDEX/PK |
+| P-06 | 端末に紐づくAccount一覧（端末とAccountの対応管理・複垢調査） | OK | SCAN accounts / TEMP B-TREE |
+| P-07 | username重複確認（大文字小文字無視） | OK | INDEX/PK |
+| P-08 | メール認証の発行 | OK | — |
+| P-09 | メール認証の再送制限（Account単位の直近発行数） | OK | SCAN email_verifications |
+| P-10 | メール認証トークンの照会 | OK | INDEX/PK |
+| P-11 | メール認証の失敗回数加算 | OK | INDEX/PK |
+| P-12 | メール認証の消費（未消費・期限内・試行上限内のみ） | OK | INDEX/PK |
+| P-13 | 検証済みメールアドレスの重複確認・アカウント復旧時の検索 | OK | INDEX/PK |
+| P-14 | Client-IDからID/PASSへのUpgrade（client_id解除） | OK | INDEX/PK |
+| P-15 | ID/PASSログイン（usernameから資格情報取得） | OK | INDEX/PK |
+| P-16 | メールアドレス変更の反映 | OK | INDEX/PK |
+| P-17 | 期限切れメール認証の削除（バッチ） | OK | SCAN email_verifications |
+| P-18 | OAuthプロバイダ登録 | OK | — |
+| P-19 | issuerからOAuthプロバイダ取得（コールバック時） | OK | INDEX/PK |
+| P-20 | OAuthログイン（provider + subject からAccount取得） | OK | INDEX/PK |
+| P-21 | OAuthIdentity登録（新規登録・追加連携） | OK | — |
+| P-22 | Accountの認証状態・OAuth最大信頼度の導出（キャッシュ再構築時） | OK | SCAN i, i |
+| P-23 | 連携済みOAuthIdentity一覧 | OK | SCAN i / TEMP B-TREE |
+| P-24 | OAuthIdentity解除（最後の認証手段は解除不可） | OK | SCAN oauth_identities |
+| P-25 | パスワード解除（OAuthIdentityが残る場合のみ） | OK | SCAN oauth_identities |
+| P-26 | Account取得（Account DOキャッシュの再構築・セッション解決時） | OK | INDEX/PK |
+| P-27 | Lv更新（楽観的排他：旧Lv一致時のみ） | OK | INDEX/PK |
+| P-28 | セッション・専ブラトークン上限の変更（管理者） | OK | INDEX/PK |
+| P-29 | アカウント停止・削除（論理） | OK | INDEX/PK |
+| P-30 | 管理画面のusername前方一致検索 | OK | INDEX/PK |
+| P-31 | Role付与 | OK | — |
+| P-32 | AccountのRole一覧（認可キャッシュ） | OK | INDEX/PK |
+| P-33 | 板に対するRole保有判定（NULLは全板） | OK | INDEX/PK |
+| P-34 | Role保有者一覧（管理画面） | OK | SCAN ar / TEMP B-TREE |
+| P-35 | Role剥奪 | OK | INDEX/PK |
+| P-36 | Cap発行 | OK | — |
+| P-37 | Cap付与 | OK | — |
+| P-38 | 板で利用可能なAccountのCap一覧 | OK | INDEX/PK / TEMP B-TREE |
+| P-39 | 投稿時のCap検証（保有・有効・対象板） | OK | INDEX/PK |
+| P-40 | Cap保有者一覧（管理画面） | OK | SCAN ac |
+| P-41 | Cap最終投稿時刻の非同期反映（単調増加） | OK | INDEX/PK |
+| P-42 | Cap無効化 | OK | INDEX/PK |
+| P-43 | Cap剥奪 | OK | INDEX/PK |
+| P-44 | ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor） | OK | — |
+| P-45 | 外部Actorの取得結果をupsert | OK | — |
+| P-46 | WebFinger: ローカルActorをusernameで解決（大文字小文字無視） | OK | INDEX/PK |
+| P-47 | ActorをURIで取得（署名検証・配送時） | OK | INDEX/PK |
+| P-48 | 板のGroup Actor・匿名Actor取得 | OK | INDEX/PK |
+| P-49 | Accountの公開Actor取得 | OK | INDEX/PK |
+| P-50 | Actor鍵の登録 | OK | — |
+| P-51 | Actorの有効な署名鍵取得（送信署名用） | OK | SCAN actor_keys / TEMP B-TREE |
+| P-52 | keyIdから公開鍵取得（受信署名検証） | OK | INDEX/PK |
+| P-53 | Actor鍵の失効 | OK | INDEX/PK |
+| P-54 | Follow受信（再送は無視） | OK | — |
+| P-55 | Follow承認・拒否（Activity IDで特定） | OK | INDEX/PK |
+| P-56 | 配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除） | OK | SCAN f / TEMP B-TREE |
+| P-57 | フォロー中一覧 | OK | INDEX/PK / TEMP B-TREE |
+| P-58 | Undo Follow | OK | INDEX/PK |
+| P-59 | Block登録 | OK | — |
+| P-60 | 受信Activityのブロック判定 | OK | INDEX/PK |
+| P-61 | Actorをブロックしているローカル Actor一覧 | OK | SCAN actor_blocks USING COVERING INDEX sqlite_autoindex_actor_blocks_1 |
+
+##### P-01 端末登録（フィンガープリントが既存なら何もしない）
+
+```sql
+INSERT INTO devices(id, fingerprint, platform, architecture, hardware_concurrency, screen_width, screen_height, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+ON CONFLICT(fingerprint) DO NOTHING;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-02 フィンガープリントから端末IDを取得
+
+```sql
+SELECT id FROM devices WHERE fingerprint = ?1;
+```
+
+```text
+SEARCH devices USING INDEX sqlite_autoindex_devices_2 (fingerprint=?)
+```
+
+##### P-03 未認証Account作成（専ブラ初回書き込みの投稿確認時）
+
+```sql
+INSERT INTO accounts(id, devices_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?3);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-04 端末の初回紐づけ（紐づけ済みなら更新しない）
+
+```sql
+UPDATE accounts SET devices_id = ?2, updated_at = ?3 WHERE id = ?1 AND devices_id IS NULL;
+```
+
+```text
+SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)
+```
+
+##### P-05 Client-ID認証（Turnstile成功時のUAを保存）
+
+```sql
+UPDATE accounts SET client_id = ?2, updated_at = ?3
+WHERE id = ?1 AND username IS NULL AND password IS NULL AND status = 'active';
+```
+
+```text
+SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)
+```
+
+##### P-06 端末に紐づくAccount一覧（端末とAccountの対応管理・複垢調査）
+
+```sql
+SELECT id, username, lv, status, created_at FROM accounts WHERE devices_id = ?1 ORDER BY created_at;
+```
+
+```text
+SCAN accounts
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### P-07 username重複確認（大文字小文字無視）
+
+```sql
+SELECT 1 AS taken FROM accounts WHERE username = ?1;
+```
+
+```text
+SEARCH accounts USING COVERING INDEX sqlite_autoindex_accounts_2 (username=?)
+```
+
+##### P-08 メール認証の発行
+
+```sql
+INSERT INTO email_verifications(id, accounts_id, email, purpose, token_hash, created_at, expires_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-09 メール認証の再送制限（Account単位の直近発行数）
+
+```sql
+SELECT count(*) AS n FROM email_verifications WHERE accounts_id = ?1 AND created_at > ?2;
+```
+
+```text
+SCAN email_verifications
+```
+
+##### P-10 メール認証トークンの照会
+
+```sql
+SELECT id, accounts_id, email, purpose, attempts, expires_at, consumed_at
+FROM email_verifications WHERE token_hash = ?1;
+```
+
+```text
+SEARCH email_verifications USING INDEX sqlite_autoindex_email_verifications_2 (token_hash=?)
+```
+
+##### P-11 メール認証の失敗回数加算
+
+```sql
+UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ?1 AND consumed_at IS NULL;
+```
+
+```text
+SEARCH email_verifications USING INDEX sqlite_autoindex_email_verifications_1 (id=?)
+```
+
+##### P-12 メール認証の消費（未消費・期限内・試行上限内のみ）
+
+```sql
+UPDATE email_verifications SET consumed_at = ?2
+WHERE id = ?1 AND consumed_at IS NULL AND expires_at > ?2 AND attempts < ?3
+RETURNING accounts_id, email, purpose;
+```
+
+```text
+SEARCH email_verifications USING INDEX sqlite_autoindex_email_verifications_1 (id=?)
+```
+
+##### P-13 検証済みメールアドレスの重複確認・アカウント復旧時の検索
+
+```sql
+SELECT id, username, status FROM accounts WHERE email = ?1 AND email_verified_at IS NOT NULL;
+```
+
+```text
+SEARCH accounts USING INDEX uq_accounts_verified_email (email=?)
+```
+
+##### P-14 Client-IDからID/PASSへのUpgrade（client_id解除）
+
+```sql
+UPDATE accounts
+SET username = ?2, password = ?3, email = ?4, email_verified_at = ?5, client_id = NULL, updated_at = ?5
+WHERE id = ?1 AND password IS NULL AND status = 'active';
+```
+
+```text
+SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)
+```
+
+##### P-15 ID/PASSログイン（usernameから資格情報取得）
+
+```sql
+SELECT id, password, status, lv FROM accounts WHERE username = ?1;
+```
+
+```text
+SEARCH accounts USING INDEX sqlite_autoindex_accounts_2 (username=?)
+```
+
+##### P-16 メールアドレス変更の反映
+
+```sql
+UPDATE accounts SET email = ?2, email_verified_at = ?3, updated_at = ?3 WHERE id = ?1 AND status = 'active';
+```
+
+```text
+SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)
+```
+
+##### P-17 期限切れメール認証の削除（バッチ）
+
+```sql
+DELETE FROM email_verifications
+WHERE id IN (SELECT id FROM email_verifications WHERE expires_at <= ?1 LIMIT ?2);
+```
+
+```text
+SEARCH email_verifications USING COVERING INDEX sqlite_autoindex_email_verifications_1 (id=?)
+LIST SUBQUERY 1
+  `-- SCAN email_verifications
+```
+
+##### P-18 OAuthプロバイダ登録
+
+```sql
+INSERT INTO oauth_providers(id, name, issuer, trust_level, is_enabled, created_at, updated_at)
+VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-19 issuerからOAuthプロバイダ取得（コールバック時）
+
+```sql
+SELECT id, trust_level, is_enabled FROM oauth_providers WHERE issuer = ?1;
+```
+
+```text
+SEARCH oauth_providers USING INDEX sqlite_autoindex_oauth_providers_2 (issuer=?)
+```
+
+##### P-20 OAuthログイン（provider + subject からAccount取得）
+
+```sql
+SELECT a.id, a.status, a.lv
+FROM oauth_identities i JOIN accounts a ON a.id = i.accounts_id
+WHERE i.oauth_providers_id = ?1 AND i.subject = ?2;
+```
+
+```text
+SEARCH i USING INDEX sqlite_autoindex_oauth_identities_2 (oauth_providers_id=? AND subject=?)
+SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)
+```
+
+##### P-21 OAuthIdentity登録（新規登録・追加連携）
+
+```sql
+INSERT INTO oauth_identities(id, accounts_id, oauth_providers_id, subject, preferred_username, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-22 Accountの認証状態・OAuth最大信頼度の導出（キャッシュ再構築時）
+
+```sql
+SELECT a.id, a.status, a.lv, a.username,
+       a.client_id IS NOT NULL AS has_client_id,
+       a.password IS NOT NULL AS has_password,
+       (SELECT count(*) FROM oauth_identities i WHERE i.accounts_id = a.id) AS oauth_count,
+       (SELECT max(p.trust_level) FROM oauth_identities i
+          JOIN oauth_providers p ON p.id = i.oauth_providers_id
+         WHERE i.accounts_id = a.id AND p.is_enabled = 1) AS oauth_trust
+FROM accounts a WHERE a.id = ?1;
+```
+
+```text
+SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)
+CORRELATED SCALAR SUBQUERY 1
+  `-- SCAN i
+CORRELATED SCALAR SUBQUERY 2
+  `-- SEARCH i
+  `-- SEARCH p USING INDEX sqlite_autoindex_oauth_providers_1 (id=?)
+```
+
+##### P-23 連携済みOAuthIdentity一覧
+
+```sql
+SELECT i.id, p.name, i.preferred_username, i.created_at
+FROM oauth_identities i JOIN oauth_providers p ON p.id = i.oauth_providers_id
+WHERE i.accounts_id = ?1 ORDER BY i.created_at;
+```
+
+```text
+SCAN i
+SEARCH p USING INDEX sqlite_autoindex_oauth_providers_1 (id=?)
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### P-24 OAuthIdentity解除（最後の認証手段は解除不可）
+
+```sql
+DELETE FROM oauth_identities
+WHERE id = ?1 AND accounts_id = ?2
+  AND ((SELECT password FROM accounts WHERE id = ?2) IS NOT NULL
+       OR (SELECT count(*) FROM oauth_identities WHERE accounts_id = ?2) > 1);
+```
+
+```text
+SEARCH oauth_identities USING INDEX sqlite_autoindex_oauth_identities_1 (id=?)
+SCALAR SUBQUERY 1
+  `-- SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)
+SCALAR SUBQUERY 2
+  `-- SCAN oauth_identities
+```
+
+##### P-25 パスワード解除（OAuthIdentityが残る場合のみ）
+
+```sql
+UPDATE accounts SET password = NULL, updated_at = ?2
+WHERE id = ?1 AND password IS NOT NULL
+  AND EXISTS (SELECT 1 FROM oauth_identities WHERE accounts_id = ?1);
+```
+
+```text
+SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)
+SCALAR SUBQUERY 1
+  `-- SCAN oauth_identities
+```
+
+##### P-26 Account取得（Account DOキャッシュの再構築・セッション解決時）
+
+```sql
+SELECT id, username, devices_id, name, email, email_verified_at, client_id, lv,
+       session_limit, client_token_limit, client_token_per_ua_limit, status, updated_at
+FROM accounts WHERE id = ?1;
+```
+
+```text
+SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)
+```
+
+##### P-27 Lv更新（楽観的排他：旧Lv一致時のみ）
+
+```sql
+UPDATE accounts SET lv = ?3, updated_at = ?4 WHERE id = ?1 AND lv = ?2 RETURNING lv;
+```
+
+```text
+SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)
+```
+
+##### P-28 セッション・専ブラトークン上限の変更（管理者）
+
+```sql
+UPDATE accounts SET session_limit = ?2, client_token_limit = ?3, client_token_per_ua_limit = ?4, updated_at = ?5
+WHERE id = ?1;
+```
+
+```text
+SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)
+```
+
+##### P-29 アカウント停止・削除（論理）
+
+```sql
+UPDATE accounts SET status = ?2, updated_at = ?3 WHERE id = ?1 AND status <> ?2;
+```
+
+```text
+SEARCH accounts USING INDEX sqlite_autoindex_accounts_1 (id=?)
+```
+
+##### P-30 管理画面のusername前方一致検索
+
+```sql
+SELECT id, username, lv, status FROM accounts WHERE username LIKE ?1 ORDER BY username LIMIT ?2;
+```
+
+```text
+SEARCH accounts USING INDEX sqlite_autoindex_accounts_2 (username>? AND username<?)
+```
+
+##### P-31 Role付与
+
+```sql
+INSERT INTO account_roles(id, accounts_id, roles_id, target_boards, created_at) VALUES (?1, ?2, ?3, ?4, ?5);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-32 AccountのRole一覧（認可キャッシュ）
+
+```sql
+SELECT ar.roles_id, ar.target_boards FROM account_roles ar WHERE ar.accounts_id = ?1;
+```
+
+```text
+SEARCH ar USING INDEX uq_account_roles_scope (accounts_id=?)
+```
+
+##### P-33 板に対するRole保有判定（NULLは全板）
+
+```sql
+SELECT EXISTS (
+  SELECT 1 FROM account_roles
+  WHERE accounts_id = ?1 AND roles_id = ?2
+    AND (target_boards IS NULL OR instr(',' || target_boards || ',', ',' || ?3 || ',') > 0)
+) AS allowed;
+```
+
+```text
+SCAN CONSTANT ROW
+SCALAR SUBQUERY 1
+  `-- SEARCH account_roles USING INDEX uq_account_roles_scope (accounts_id=? AND roles_id=?)
+```
+
+##### P-34 Role保有者一覧（管理画面）
+
+```sql
+SELECT ar.accounts_id, a.username, ar.target_boards, ar.created_at
+FROM account_roles ar JOIN accounts a ON a.id = ar.accounts_id
+WHERE ar.roles_id = ?1 ORDER BY ar.created_at;
+```
+
+```text
+SCAN ar
+SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### P-35 Role剥奪
+
+```sql
+DELETE FROM account_roles WHERE accounts_id = ?1 AND roles_id = ?2 AND coalesce(target_boards, '') = coalesce(?3, '');
+```
+
+```text
+SEARCH account_roles USING INDEX uq_account_roles_scope (accounts_id=? AND roles_id=? AND <expr>=?)
+```
+
+##### P-36 Cap発行
+
+```sql
+INSERT INTO caps(id, name, target_boards, cap_roles_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-37 Cap付与
+
+```sql
+INSERT INTO account_caps(accounts_id, caps_id, created_at) VALUES (?1, ?2, ?3);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-38 板で利用可能なAccountのCap一覧
+
+```sql
+SELECT c.id, c.name, c.cap_roles_id
+FROM account_caps ac JOIN caps c ON c.id = ac.caps_id
+WHERE ac.accounts_id = ?1 AND c.is_disabled = 0
+  AND (c.target_boards IS NULL OR instr(',' || c.target_boards || ',', ',' || ?2 || ',') > 0)
+ORDER BY c.cap_roles_id;
+```
+
+```text
+SEARCH ac USING COVERING INDEX sqlite_autoindex_account_caps_1 (accounts_id=?)
+SEARCH c USING INDEX sqlite_autoindex_caps_1 (id=?)
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### P-39 投稿時のCap検証（保有・有効・対象板）
+
+```sql
+SELECT c.id, c.name, c.cap_roles_id, c.target_boards
+FROM caps c JOIN account_caps ac ON ac.caps_id = c.id AND ac.accounts_id = ?1
+WHERE c.id = ?2 AND c.is_disabled = 0;
+```
+
+```text
+SEARCH ac USING COVERING INDEX sqlite_autoindex_account_caps_1 (accounts_id=? AND caps_id=?)
+SEARCH c USING INDEX sqlite_autoindex_caps_1 (id=?)
+```
+
+##### P-40 Cap保有者一覧（管理画面）
+
+```sql
+SELECT ac.accounts_id, a.username, ac.created_at
+FROM account_caps ac JOIN accounts a ON a.id = ac.accounts_id
+WHERE ac.caps_id = ?1;
+```
+
+```text
+SCAN ac
+SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)
+```
+
+##### P-41 Cap最終投稿時刻の非同期反映（単調増加）
+
+```sql
+UPDATE caps SET last_posted = max(coalesce(last_posted, 0), ?2), updated_at = ?3 WHERE id = ?1;
+```
+
+```text
+SEARCH caps USING INDEX sqlite_autoindex_caps_1 (id=?)
+```
+
+##### P-42 Cap無効化
+
+```sql
+UPDATE caps SET is_disabled = 1, updated_at = ?2 WHERE id = ?1 AND is_disabled = 0;
+```
+
+```text
+SEARCH caps USING INDEX sqlite_autoindex_caps_1 (id=?)
+```
+
+##### P-43 Cap剥奪
+
+```sql
+DELETE FROM account_caps WHERE accounts_id = ?1 AND caps_id = ?2;
+```
+
+```text
+SEARCH account_caps USING INDEX sqlite_autoindex_account_caps_1 (accounts_id=? AND caps_id=?)
+```
+
+##### P-44 ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor）
+
+```sql
+INSERT INTO actors(id, type, accounts_id, board_id, preferred_username, name, inbox, outbox, followers, following, created_at, updated_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-45 外部Actorの取得結果をupsert
+
+```sql
+INSERT INTO actors(id, type, preferred_username, name, inbox, shared_inbox, document_json, fetched_at, created_at, updated_at)
+VALUES (?1, 'external', ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7)
+ON CONFLICT(id) DO UPDATE SET
+  preferred_username = excluded.preferred_username, name = excluded.name, inbox = excluded.inbox,
+  shared_inbox = excluded.shared_inbox, document_json = excluded.document_json,
+  fetched_at = excluded.fetched_at, updated_at = excluded.updated_at;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-46 WebFinger: ローカルActorをusernameで解決（大文字小文字無視）
+
+```sql
+SELECT id, type, inbox FROM actors
+WHERE preferred_username = ?1 COLLATE NOCASE AND type <> 'external';
+```
+
+```text
+SEARCH actors USING INDEX uq_actors_local_username (preferred_username=?)
+```
+
+##### P-47 ActorをURIで取得（署名検証・配送時）
+
+```sql
+SELECT id, type, accounts_id, board_id, preferred_username, name, inbox, shared_inbox, outbox, followers, following, fetched_at
+FROM actors WHERE id = ?1;
+```
+
+```text
+SEARCH actors USING INDEX sqlite_autoindex_actors_1 (id=?)
+```
+
+##### P-48 板のGroup Actor・匿名Actor取得
+
+```sql
+SELECT id, preferred_username, inbox FROM actors WHERE board_id = ?1 AND type = ?2;
+```
+
+```text
+SEARCH actors USING INDEX uq_actors_board_type (board_id=? AND type=?)
+```
+
+##### P-49 Accountの公開Actor取得
+
+```sql
+SELECT id, preferred_username FROM actors WHERE accounts_id = ?1;
+```
+
+```text
+SEARCH actors USING INDEX sqlite_autoindex_actors_2 (accounts_id=?)
+```
+
+##### P-50 Actor鍵の登録
+
+```sql
+INSERT INTO actor_keys(id, actors_id, public_key, private_key_encrypted, created_at) VALUES (?1, ?2, ?3, ?4, ?5);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-51 Actorの有効な署名鍵取得（送信署名用）
+
+```sql
+SELECT id, public_key, private_key_encrypted FROM actor_keys
+WHERE actors_id = ?1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1;
+```
+
+```text
+SCAN actor_keys
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### P-52 keyIdから公開鍵取得（受信署名検証）
+
+```sql
+SELECT actors_id, public_key, revoked_at FROM actor_keys WHERE id = ?1;
+```
+
+```text
+SEARCH actor_keys USING INDEX sqlite_autoindex_actor_keys_1 (id=?)
+```
+
+##### P-53 Actor鍵の失効
+
+```sql
+UPDATE actor_keys SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL;
+```
+
+```text
+SEARCH actor_keys USING INDEX sqlite_autoindex_actor_keys_1 (id=?)
+```
+
+##### P-54 Follow受信（再送は無視）
+
+```sql
+INSERT INTO actor_follows(follower_id, following_id, activity_id, status, created_at, updated_at)
+VALUES (?1, ?2, ?3, 'pending', ?4, ?4)
+ON CONFLICT(follower_id, following_id) DO NOTHING;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-55 Follow承認・拒否（Activity IDで特定）
+
+```sql
+UPDATE actor_follows SET status = ?2, updated_at = ?3 WHERE activity_id = ?1 AND status = 'pending';
+```
+
+```text
+SEARCH actor_follows USING INDEX sqlite_autoindex_actor_follows_1 (activity_id=?)
+```
+
+##### P-56 配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除）
+
+```sql
+SELECT DISTINCT coalesce(a.shared_inbox, a.inbox) AS inbox
+FROM actor_follows f JOIN actors a ON a.id = f.follower_id
+WHERE f.following_id = ?1 AND f.status = 'accepted';
+```
+
+```text
+SCAN f
+SEARCH a USING INDEX sqlite_autoindex_actors_1 (id=?)
+USE TEMP B-TREE FOR DISTINCT
+```
+
+##### P-57 フォロー中一覧
+
+```sql
+SELECT following_id, status FROM actor_follows WHERE follower_id = ?1 ORDER BY created_at;
+```
+
+```text
+SEARCH actor_follows USING INDEX sqlite_autoindex_actor_follows_2 (follower_id=?)
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### P-58 Undo Follow
+
+```sql
+DELETE FROM actor_follows WHERE follower_id = ?1 AND following_id = ?2;
+```
+
+```text
+SEARCH actor_follows USING INDEX sqlite_autoindex_actor_follows_2 (follower_id=? AND following_id=?)
+```
+
+##### P-59 Block登録
+
+```sql
+INSERT INTO actor_blocks(blocker_id, blocked_id, created_at) VALUES (?1, ?2, ?3)
+ON CONFLICT(blocker_id, blocked_id) DO NOTHING;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-60 受信Activityのブロック判定
+
+```sql
+SELECT EXISTS (SELECT 1 FROM actor_blocks WHERE blocker_id = ?1 AND blocked_id = ?2) AS blocked;
+```
+
+```text
+SCAN CONSTANT ROW
+SCALAR SUBQUERY 1
+  `-- SEARCH actor_blocks USING COVERING INDEX sqlite_autoindex_actor_blocks_1 (blocker_id=? AND blocked_id=?)
+```
+
+##### P-61 Actorをブロックしているローカル Actor一覧
+
+```sql
+SELECT blocker_id FROM actor_blocks WHERE blocked_id = ?1;
+```
+
+```text
+SCAN actor_blocks USING COVERING INDEX sqlite_autoindex_actor_blocks_1
+```
+
+#### LOGGING D1
+
+| ID | 用途 | 結果 | 実行計画の要約 |
+| --- | --- | --- | --- |
+| L-01 | セッションログ記録（id重複は再送とみなし無視） | OK | — |
+| L-02 | 専ブラトークン利用ログ記録 | OK | — |
+| L-03 | アカウント操作・Lv変動ログ記録 | OK | — |
+| L-04 | メール送信ログ記録 | OK | — |
+| L-05 | 認証失敗ログ記録（Account・Device不明でも記録） | OK | — |
+| L-06 | 管理者操作ログ記録 | OK | — |
+| L-07 | Accountのセッションログ（新しい順） | OK | SCAN session_logs / TEMP B-TREE |
+| L-08 | Sessionのログ | OK | SCAN session_logs / TEMP B-TREE |
+| L-09 | 専ブラトークンの利用履歴 | OK | SCAN client_token_logs / TEMP B-TREE |
+| L-10 | Account操作・Lv変動履歴 | OK | SCAN account_logs / TEMP B-TREE |
+| L-11 | メール認証ごとの送信結果 | OK | SCAN mail_send_logs / TEMP B-TREE |
+| L-12 | IP単位の直近認証失敗数（試行制限・不正検知） | OK | SCAN auth_failed_logs |
+| L-13 | Account単位の直近認証失敗数 | OK | SCAN auth_failed_logs |
+| L-14 | Device単位の認証失敗履歴 | OK | SCAN auth_failed_logs / TEMP B-TREE |
+| L-15 | 管理者操作ログ一覧（新しい順） | OK | SCAN admin_audits / TEMP B-TREE |
+| L-16 | 操作主体別の管理者操作ログ | OK | SCAN admin_audits / TEMP B-TREE |
+| L-17 | 対象別の管理者操作ログ | OK | SCAN admin_audits / TEMP B-TREE |
+| L-18 | 保存期限切れログの削除（バッチ、各ログテーブル同形） | OK | SCAN session_logs |
+
+##### L-01 セッションログ記録（id重複は再送とみなし無視）
+
+```sql
+INSERT INTO session_logs(id, accounts_id, sessions_id, event, auth_method, ip, user_agent, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(id) DO NOTHING;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### L-02 専ブラトークン利用ログ記録
+
+```sql
+INSERT INTO client_token_logs(id, accounts_id, client_tokens_id, sessions_id, result, reason, ip, user_agent, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT(id) DO NOTHING;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### L-03 アカウント操作・Lv変動ログ記録
+
+```sql
+INSERT INTO account_logs(id, accounts_id, event, old_lv, new_lv, details_json, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(id) DO NOTHING;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### L-04 メール送信ログ記録
+
+```sql
+INSERT INTO mail_send_logs(id, email_verifications_id, accounts_id, recipient_hash, result, reason, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(id) DO NOTHING;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### L-05 認証失敗ログ記録（Account・Device不明でも記録）
+
+```sql
+INSERT INTO auth_failed_logs(id, accounts_id, devices_id, ip, user_agent, auth_method, reason, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(id) DO NOTHING;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### L-06 管理者操作ログ記録
+
+```sql
+INSERT INTO admin_audits(id, accounts_id, roles, operation, target_type, target_id, details_json, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(id) DO NOTHING;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### L-07 Accountのセッションログ（新しい順）
+
+```sql
+SELECT id, sessions_id, event, auth_method, ip, user_agent, created_at
+FROM session_logs WHERE accounts_id = ?1 ORDER BY created_at DESC LIMIT ?2;
+```
+
+```text
+SCAN session_logs
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### L-08 Sessionのログ
+
+```sql
+SELECT event, ip, user_agent, created_at FROM session_logs WHERE sessions_id = ?1 ORDER BY created_at;
+```
+
+```text
+SCAN session_logs
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### L-09 専ブラトークンの利用履歴
+
+```sql
+SELECT result, reason, sessions_id, ip, user_agent, created_at
+FROM client_token_logs WHERE client_tokens_id = ?1 ORDER BY created_at DESC LIMIT ?2;
+```
+
+```text
+SCAN client_token_logs
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### L-10 Account操作・Lv変動履歴
+
+```sql
+SELECT event, old_lv, new_lv, details_json, created_at
+FROM account_logs WHERE accounts_id = ?1 ORDER BY created_at DESC LIMIT ?2;
+```
+
+```text
+SCAN account_logs
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### L-11 メール認証ごとの送信結果
+
+```sql
+SELECT result, reason, created_at FROM mail_send_logs WHERE email_verifications_id = ?1 ORDER BY created_at;
+```
+
+```text
+SCAN mail_send_logs
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### L-12 IP単位の直近認証失敗数（試行制限・不正検知）
+
+```sql
+SELECT count(*) AS n FROM auth_failed_logs WHERE ip = ?1 AND created_at > ?2;
+```
+
+```text
+SCAN auth_failed_logs
+```
+
+##### L-13 Account単位の直近認証失敗数
+
+```sql
+SELECT count(*) AS n FROM auth_failed_logs WHERE accounts_id = ?1 AND created_at > ?2;
+```
+
+```text
+SCAN auth_failed_logs
+```
+
+##### L-14 Device単位の認証失敗履歴
+
+```sql
+SELECT ip, auth_method, reason, created_at FROM auth_failed_logs WHERE devices_id = ?1 ORDER BY created_at DESC LIMIT ?2;
+```
+
+```text
+SCAN auth_failed_logs
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### L-15 管理者操作ログ一覧（新しい順）
+
+```sql
+SELECT id, accounts_id, roles, operation, target_type, target_id, created_at
+FROM admin_audits WHERE created_at < ?1 ORDER BY created_at DESC LIMIT ?2;
+```
+
+```text
+SCAN admin_audits
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### L-16 操作主体別の管理者操作ログ
+
+```sql
+SELECT operation, target_type, target_id, roles, created_at
+FROM admin_audits WHERE accounts_id = ?1 ORDER BY created_at DESC LIMIT ?2;
+```
+
+```text
+SCAN admin_audits
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### L-17 対象別の管理者操作ログ
+
+```sql
+SELECT accounts_id, operation, roles, created_at
+FROM admin_audits WHERE target_type = ?1 AND target_id = ?2 ORDER BY created_at DESC;
+```
+
+```text
+SCAN admin_audits
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### L-18 保存期限切れログの削除（バッチ、各ログテーブル同形）
+
+```sql
+DELETE FROM session_logs WHERE id IN (SELECT id FROM session_logs WHERE created_at < ?1 LIMIT ?2);
+```
+
+```text
+SEARCH session_logs USING COVERING INDEX sqlite_autoindex_session_logs_1 (id=?)
+LIST SUBQUERY 1
+  `-- SCAN session_logs
+```
+
+#### Account DO（SQLite）
+
+| ID | 用途 | 結果 | 実行計画の要約 |
+| --- | --- | --- | --- |
+| A-01 | 初期化：経験値の単一行 | OK | — |
+| A-02 | 初期化：投稿規制状態の単一行 | OK | — |
+| A-03 | 専ブラトークン発行 | OK | — |
+| A-04 | 有効な専ブラトークン数 | OK | SCAN client_tokens |
+| A-05 | トークンハッシュからトークン取得（初回利用・投稿時） | OK | INDEX/PK |
+| A-06 | 同一UAの有効な紐づけ済みトークン数 | OK | SCAN client_tokens |
+| A-07 | トークンの紐づけ（未紐づけ・未失効・期限内のみ） | OK | INDEX/PK |
+| A-08 | 専ブラSession発行（トークンと1対1） | OK | — |
+| A-09 | Web Session発行 | OK | — |
+| A-10 | Sessionハッシュから認証状態を解決（紐づくトークンの状態を含む） | OK | INDEX/PK |
+| A-11 | 有効なSession数 | OK | SCAN sessions |
+| A-12 | 同時セッション数上限超過分を古い順に失効 | OK | SCAN sessions / TEMP B-TREE |
+| A-13 | 失効したSessionに紐づくトークンを連動失効 | OK | SCAN sessions |
+| A-14 | トークン上限超過分を発行の古い順に失効 | OK | SCAN client_tokens / TEMP B-TREE |
+| A-15 | 失効・期限切れトークンに紐づくSessionを連動失効 | OK | SCAN client_tokens |
+| A-16 | Session一覧（ユーザー設定画面） | OK | SCAN sessions / TEMP B-TREE |
+| A-17 | Session最終投稿時刻の更新 | OK | INDEX/PK |
+| A-18 | 個別ログアウト | OK | INDEX/PK |
+| A-19 | 未連携トークンの個別失効 | OK | INDEX/PK |
+| A-20 | トークン一覧（ユーザー設定画面） | OK | SCAN client_tokens / TEMP B-TREE |
+| A-21 | 投稿規制状態の取得（bbs.cgi） | OK | INDEX/PK |
+| A-22 | 書き込み後の投稿規制状態の保存（ドメインで計算した値） | OK | INDEX/PK |
+| A-23 | スレ立て後の投稿規制状態の保存 | OK | INDEX/PK |
+| A-24 | 経験値の取得 | OK | INDEX/PK |
+| A-25 | 書き込みによる経験値加算 | OK | INDEX/PK |
+| A-26 | Lv変動時の経験値リセット | OK | INDEX/PK |
+| A-27 | 最新投稿の記録 | OK | — |
+| A-28 | Accountの最新N件 | OK | SCAN latest_posts |
+| A-29 | Sessionの最新N件 | OK | SCAN latest_posts |
+| A-30 | 最新N件を超えた古い履歴の削除 | OK | SCAN latest_posts |
+| A-31 | 期限切れSessionの削除（バッチ、latest_posts.sessions_idはNULL化） | OK | SCAN sessions, latest_posts |
+| A-32 | Sessionの紐づかない期限切れトークンの削除（バッチ） | OK | SCAN t |
+| A-33 | Outboxイベント登録（D1反映・監査ログ） | OK | — |
+| A-34 | 送信期限に達したOutboxイベント取得 | OK | SCAN outbox_events / TEMP B-TREE |
+| A-35 | Outbox再試行のスケジュール | OK | INDEX/PK |
+| A-36 | 次回アラーム時刻 | OK | SCAN outbox_events |
+| A-37 | Outbox送信完了 | OK | INDEX/PK |
+
+##### A-01 初期化：経験値の単一行
+
+```sql
+INSERT INTO account_exps(id, post_count, lv_started_at, updated_at) VALUES (1, 0, ?1, ?1)
+ON CONFLICT(id) DO NOTHING;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### A-02 初期化：投稿規制状態の単一行
+
+```sql
+INSERT INTO account_post_audits(id) VALUES (1) ON CONFLICT(id) DO NOTHING;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### A-03 専ブラトークン発行
+
+```sql
+INSERT INTO client_tokens(id, accounts_id, token_hash, scope, created_at, expires_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### A-04 有効な専ブラトークン数
+
+```sql
+SELECT count(*) AS n FROM client_tokens WHERE revoked_at IS NULL AND expires_at > ?1;
+```
+
+```text
+SCAN client_tokens
+```
+
+##### A-05 トークンハッシュからトークン取得（初回利用・投稿時）
+
+```sql
+SELECT id, accounts_id, user_agent, scope, expires_at, bound_at, revoked_at
+FROM client_tokens WHERE token_hash = ?1;
+```
+
+```text
+SEARCH client_tokens USING INDEX sqlite_autoindex_client_tokens_2 (token_hash=?)
+```
+
+##### A-06 同一UAの有効な紐づけ済みトークン数
+
+```sql
+SELECT count(*) AS n FROM client_tokens
+WHERE user_agent = ?1 AND revoked_at IS NULL AND expires_at > ?2;
+```
+
+```text
+SCAN client_tokens
+```
+
+##### A-07 トークンの紐づけ（未紐づけ・未失効・期限内のみ）
+
+```sql
+UPDATE client_tokens SET bound_at = ?2, user_agent = ?3
+WHERE id = ?1 AND bound_at IS NULL AND revoked_at IS NULL AND expires_at > ?2
+RETURNING id;
+```
+
+```text
+SEARCH client_tokens USING INDEX sqlite_autoindex_client_tokens_1 (id=?)
+```
+
+##### A-08 専ブラSession発行（トークンと1対1）
+
+```sql
+INSERT INTO sessions(id, accounts_id, client_tokens_id, session_hash, type, user_agent, created_at, expires_at)
+VALUES (?1, ?2, ?3, ?4, 'client', ?5, ?6, ?7);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### A-09 Web Session発行
+
+```sql
+INSERT INTO sessions(id, accounts_id, session_hash, type, user_agent, created_at, expires_at)
+VALUES (?1, ?2, ?3, 'web', ?4, ?5, ?6);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### A-10 Sessionハッシュから認証状態を解決（紐づくトークンの状態を含む）
+
+```sql
+SELECT s.id, s.type, s.user_agent, s.is_disabled, s.expires_at, s.revoked_at, s.client_tokens_id,
+       t.revoked_at AS token_revoked_at, t.expires_at AS token_expires_at
+FROM sessions s LEFT JOIN client_tokens t ON t.id = s.client_tokens_id
+WHERE s.session_hash = ?1;
+```
+
+```text
+SEARCH s USING INDEX sqlite_autoindex_sessions_3 (session_hash=?)
+SEARCH t USING INDEX sqlite_autoindex_client_tokens_1 (id=?) LEFT-JOIN
+```
+
+##### A-11 有効なSession数
+
+```sql
+SELECT count(*) AS n FROM sessions WHERE is_disabled = 0 AND expires_at > ?1;
+```
+
+```text
+SCAN sessions
+```
+
+##### A-12 同時セッション数上限超過分を古い順に失効
+
+```sql
+UPDATE sessions SET is_disabled = 1, revoked_at = ?1
+WHERE id IN (
+  SELECT id FROM sessions WHERE is_disabled = 0 AND expires_at > ?1
+  ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?2
+)
+RETURNING id, client_tokens_id;
+```
+
+```text
+SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (id=?)
+LIST SUBQUERY 1
+  `-- SCAN sessions
+  `-- USE TEMP B-TREE FOR ORDER BY
+```
+
+##### A-13 失効したSessionに紐づくトークンを連動失効
+
+```sql
+UPDATE client_tokens SET revoked_at = ?1
+WHERE revoked_at IS NULL
+  AND id IN (SELECT client_tokens_id FROM sessions WHERE revoked_at IS NOT NULL AND client_tokens_id IS NOT NULL)
+RETURNING id;
+```
+
+```text
+SEARCH client_tokens USING INDEX sqlite_autoindex_client_tokens_1 (id=?)
+LIST SUBQUERY 1
+  `-- SCAN sessions
+```
+
+##### A-14 トークン上限超過分を発行の古い順に失効
+
+```sql
+UPDATE client_tokens SET revoked_at = ?1
+WHERE id IN (
+  SELECT id FROM client_tokens WHERE revoked_at IS NULL AND expires_at > ?1
+  ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?2
+)
+RETURNING id;
+```
+
+```text
+SEARCH client_tokens USING COVERING INDEX sqlite_autoindex_client_tokens_1 (id=?)
+LIST SUBQUERY 1
+  `-- SCAN client_tokens
+  `-- USE TEMP B-TREE FOR ORDER BY
+```
+
+##### A-15 失効・期限切れトークンに紐づくSessionを連動失効
+
+```sql
+UPDATE sessions SET is_disabled = 1, revoked_at = ?1
+WHERE revoked_at IS NULL
+  AND client_tokens_id IN (SELECT id FROM client_tokens WHERE revoked_at IS NOT NULL OR expires_at <= ?1)
+RETURNING id;
+```
+
+```text
+SEARCH sessions USING INDEX sqlite_autoindex_sessions_2 (client_tokens_id=?)
+LIST SUBQUERY 1
+  `-- SCAN client_tokens
+```
+
+##### A-16 Session一覧（ユーザー設定画面）
+
+```sql
+SELECT id, type, user_agent, is_disabled, last_posted, created_at, expires_at, revoked_at
+FROM sessions ORDER BY created_at DESC;
+```
+
+```text
+SCAN sessions
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### A-17 Session最終投稿時刻の更新
+
+```sql
+UPDATE sessions SET last_posted = ?2 WHERE id = ?1 AND is_disabled = 0;
+```
+
+```text
+SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (id=?)
+```
+
+##### A-18 個別ログアウト
+
+```sql
+UPDATE sessions SET is_disabled = 1, revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL RETURNING client_tokens_id;
+```
+
+```text
+SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (id=?)
+```
+
+##### A-19 未連携トークンの個別失効
+
+```sql
+UPDATE client_tokens SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL AND bound_at IS NULL;
+```
+
+```text
+SEARCH client_tokens USING INDEX sqlite_autoindex_client_tokens_1 (id=?)
+```
+
+##### A-20 トークン一覧（ユーザー設定画面）
+
+```sql
+SELECT id, user_agent, scope, created_at, expires_at, bound_at, revoked_at FROM client_tokens ORDER BY created_at DESC;
+```
+
+```text
+SCAN client_tokens
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### A-21 投稿規制状態の取得（bbs.cgi）
+
+```sql
+SELECT last_posted_message, last_posted_message2, last_created_subject, last_created_message,
+       last_posted, last_created, recently_posts_lengths, recently_posts_counts,
+       recently_thread_creations_counts, recently_posts_count_started, recently_thread_creations_count_started
+FROM account_post_audits WHERE id = 1;
+```
+
+```text
+SEARCH account_post_audits USING INTEGER PRIMARY KEY (rowid=?)
+```
+
+##### A-22 書き込み後の投稿規制状態の保存（ドメインで計算した値）
+
+```sql
+UPDATE account_post_audits SET
+  last_posted_message2 = last_posted_message, last_posted_message = ?1, last_posted = ?2,
+  recently_posts_lengths = ?3, recently_posts_counts = ?4, recently_posts_count_started = ?5
+WHERE id = 1;
+```
+
+```text
+SEARCH account_post_audits USING INTEGER PRIMARY KEY (rowid=?)
+```
+
+##### A-23 スレ立て後の投稿規制状態の保存
+
+```sql
+UPDATE account_post_audits SET
+  last_created_subject = ?1, last_created_message = ?2, last_created = ?3,
+  recently_thread_creations_counts = ?4, recently_thread_creations_count_started = ?5
+WHERE id = 1;
+```
+
+```text
+SEARCH account_post_audits USING INTEGER PRIMARY KEY (rowid=?)
+```
+
+##### A-24 経験値の取得
+
+```sql
+SELECT post_count, lv_started_at, updated_at FROM account_exps WHERE id = 1;
+```
+
+```text
+SEARCH account_exps USING INTEGER PRIMARY KEY (rowid=?)
+```
+
+##### A-25 書き込みによる経験値加算
+
+```sql
+UPDATE account_exps SET post_count = post_count + 1, updated_at = ?1 WHERE id = 1 RETURNING post_count, lv_started_at;
+```
+
+```text
+SEARCH account_exps USING INTEGER PRIMARY KEY (rowid=?)
+```
+
+##### A-26 Lv変動時の経験値リセット
+
+```sql
+UPDATE account_exps SET post_count = 0, lv_started_at = ?1, updated_at = ?1 WHERE id = 1;
+```
+
+```text
+SEARCH account_exps USING INTEGER PRIMARY KEY (rowid=?)
+```
+
+##### A-27 最新投稿の記録
+
+```sql
+INSERT INTO latest_posts(sessions_id, caps_id, board_id, thread_key, res_no, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### A-28 Accountの最新N件
+
+```sql
+SELECT sessions_id, caps_id, board_id, thread_key, res_no, created_at FROM latest_posts ORDER BY id DESC LIMIT ?1;
+```
+
+```text
+SCAN latest_posts
+```
+
+##### A-29 Sessionの最新N件
+
+```sql
+SELECT board_id, thread_key, res_no, created_at FROM latest_posts WHERE sessions_id = ?1 ORDER BY id DESC LIMIT ?2;
+```
+
+```text
+SCAN latest_posts
+```
+
+##### A-30 最新N件を超えた古い履歴の削除
+
+```sql
+DELETE FROM latest_posts
+WHERE id <= (SELECT id FROM latest_posts ORDER BY id DESC LIMIT 1 OFFSET ?1);
+```
+
+```text
+SEARCH latest_posts USING INTEGER PRIMARY KEY (rowid<?)
+SCALAR SUBQUERY 1
+  `-- SCAN latest_posts
+```
+
+##### A-31 期限切れSessionの削除（バッチ、latest_posts.sessions_idはNULL化）
+
+```sql
+DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE expires_at <= ?1 LIMIT ?2);
+```
+
+```text
+SEARCH sessions USING COVERING INDEX sqlite_autoindex_sessions_1 (id=?)
+LIST SUBQUERY 1
+  `-- SCAN sessions
+SCAN latest_posts
+```
+
+##### A-32 Sessionの紐づかない期限切れトークンの削除（バッチ）
+
+```sql
+DELETE FROM client_tokens
+WHERE id IN (
+  SELECT t.id FROM client_tokens t
+  WHERE t.expires_at <= ?1 AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.client_tokens_id = t.id)
+  LIMIT ?2
+);
+```
+
+```text
+SEARCH client_tokens USING COVERING INDEX sqlite_autoindex_client_tokens_1 (id=?)
+LIST SUBQUERY 2
+  `-- SCAN t
+  `-- CORRELATED SCALAR SUBQUERY 1
+    `-- SEARCH s USING COVERING INDEX sqlite_autoindex_sessions_2 (client_tokens_id=?)
+SEARCH sessions USING INDEX sqlite_autoindex_sessions_2 (client_tokens_id=?)
+```
+
+##### A-33 Outboxイベント登録（D1反映・監査ログ）
+
+```sql
+INSERT INTO outbox_events(id, type, payload_json, created_at, next_attempt_at) VALUES (?1, ?2, ?3, ?4, ?4);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### A-34 送信期限に達したOutboxイベント取得
+
+```sql
+SELECT id, type, payload_json, attempts FROM outbox_events
+WHERE next_attempt_at <= ?1 ORDER BY next_attempt_at, id LIMIT ?2;
+```
+
+```text
+SCAN outbox_events
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### A-35 Outbox再試行のスケジュール
+
+```sql
+UPDATE outbox_events SET attempts = attempts + 1, next_attempt_at = ?2 WHERE id = ?1;
+```
+
+```text
+SEARCH outbox_events USING INDEX sqlite_autoindex_outbox_events_1 (id=?)
+```
+
+##### A-36 次回アラーム時刻
+
+```sql
+SELECT min(next_attempt_at) AS next_at FROM outbox_events;
+```
+
+```text
+SEARCH outbox_events
+```
+
+##### A-37 Outbox送信完了
+
+```sql
+DELETE FROM outbox_events WHERE id = ?1;
+```
+
+```text
+SEARCH outbox_events USING INDEX sqlite_autoindex_outbox_events_1 (id=?)
+```
+
+#### Thread DO（SQLite）
+
+| ID | 用途 | 結果 | 実行計画の要約 |
+| --- | --- | --- | --- |
+| T-01 | 投稿者情報ログ記録（レス保存と同一トランザクション） | OK | — |
+| T-02 | レス番号から投稿者情報取得 | OK | INDEX/PK |
+| T-03 | レス番号範囲の投稿者情報 | OK | INDEX/PK |
+| T-04 | スレ内の同一Accountの投稿 | OK | SCAN poster_logs |
+| T-05 | スレ内の同一IPの投稿 | OK | SCAN poster_logs |
+| T-06 | 保存期限切れの削除（アラーム、バッチ） | OK | SCAN poster_logs |
+| T-07 | 次回期限（アラーム再設定） | OK | SCAN poster_logs |
+
+##### T-01 投稿者情報ログ記録（レス保存と同一トランザクション）
+
+```sql
+INSERT INTO poster_logs(res_no, accounts_id, sessions_id, devices_id, caps_id, ip, user_agent, asn, country, region, actor_id, created_at, expires_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13);
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### T-02 レス番号から投稿者情報取得
+
+```sql
+SELECT res_no, accounts_id, sessions_id, devices_id, caps_id, ip, user_agent, asn, country, region, actor_id, created_at
+FROM poster_logs WHERE res_no = ?1;
+```
+
+```text
+SEARCH poster_logs USING INTEGER PRIMARY KEY (rowid=?)
+```
+
+##### T-03 レス番号範囲の投稿者情報
+
+```sql
+SELECT res_no, accounts_id, ip, asn, country FROM poster_logs WHERE res_no BETWEEN ?1 AND ?2 ORDER BY res_no;
+```
+
+```text
+SEARCH poster_logs USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+```
+
+##### T-04 スレ内の同一Accountの投稿
+
+```sql
+SELECT res_no, ip, created_at FROM poster_logs WHERE accounts_id = ?1 ORDER BY res_no;
+```
+
+```text
+SCAN poster_logs
+```
+
+##### T-05 スレ内の同一IPの投稿
+
+```sql
+SELECT res_no, accounts_id, created_at FROM poster_logs WHERE ip = ?1 ORDER BY res_no;
+```
+
+```text
+SCAN poster_logs
+```
+
+##### T-06 保存期限切れの削除（アラーム、バッチ）
+
+```sql
+DELETE FROM poster_logs WHERE res_no IN (SELECT res_no FROM poster_logs WHERE expires_at <= ?1 LIMIT ?2);
+```
+
+```text
+SEARCH poster_logs USING INTEGER PRIMARY KEY (rowid=?)
+LIST SUBQUERY 1
+  `-- SCAN poster_logs
+```
+
+##### T-07 次回期限（アラーム再設定）
+
+```sql
+SELECT min(expires_at) AS next_at FROM poster_logs;
+```
+
+```text
+SEARCH poster_logs
+```
+
+<!-- END phoebe-sql-check -->
 
