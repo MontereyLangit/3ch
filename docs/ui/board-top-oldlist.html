@@ -1,12 +1,12 @@
 <html lang="ja" data-left-menu="closed"><head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>livegalileo＠3ch掲示板（旧スレ一覧版）</title>
+<title>livegalileo＠3ch掲示板</title>
 <!--
   現行の板top（BoardIndexView + SiteHeader / BoardDetails / ThreadList の各 island）の再現モック
   - 部品の並びと動きは現行どおり。見た目（色・文字・区切り線・右サイドバー・フッター）は readcgi_v6.html に合わせた
   - 共通ヘッダーは廃止し、read.cgi と同じパンくず + hr と左サイドバー（left-menu.css / left-menu.js）に置き換えた
-  - board-top-oldlist.html は、スレ一覧部分を thread-list.old.html の一覧に差し替えた版
+  - スレ一覧部分は thread-list.old.html の一覧を移植したもの
   - データはダミー
 -->
 <style>
@@ -92,8 +92,9 @@ summary{cursor:pointer}
 .old-list .modified{color:#ff9025}
 .old-list .created{color:#ccc}
 .old-list .m{text-align:center;margin-top:.5em;padding-bottom:.5em}
-.old-list .new{position:absolute;right:10px;top:16px;display:flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 4px;box-sizing:border-box;border:1px solid #fff;border-radius:9999px;background:#1d9bf0;color:#fff;font-size:10px;font-weight:700;line-height:1}
-.old-list .threads:has(.new) .date .right{right:36px}
+.old-list .t>.right{display:flex;align-items:center;gap:4px}
+.old-list .new{display:inline-flex;align-items:center;justify-content:center;min-width:15px;height:15px;padding:0 3px;box-sizing:border-box;border-radius:9999px;background:#1d9bf0;color:#fff;font-size:10px;font-weight:700;line-height:1}
+.old-list .threads:has(.new) .title{margin-right:48px}
 
 /* ===== 右サイドバー（read.cgi モックと同じ） ===== */
 .side-panel{font-size:.85em;color:#333;word-break:break-all;border-top:1px solid #bdbdbd;margin:15px 0}
@@ -228,13 +229,13 @@ BBS_PHOEBE=0</pre>
         </div>
         <div class="old-list">
           <div class="threads"><b>最新スレッド</b></div>
-          <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10"><span class="right">517</span><span class="new" title="新着 12 件">12</span><div class="title">🤥YuMechanOnly🤥 [448996054]</div><span class="date"><span class="right"><span class="speed">136/日</span></span><span class="created">2023/03/20 02:25</span> <span class="modified">2分</span></span></a></div>
+          <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10"><span class="right"><span class="new" title="新着 12 件">12</span>517</span><div class="title">🤥YuMechanOnly🤥 [448996054]</div><span class="date"><span class="right"><span class="speed">136/日</span></span><span class="created">2023/03/20 02:25</span> <span class="modified">2分</span></span></a></div>
           <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10"><span class="right">7</span><div class="title">板に関する各種依頼所</div><span class="date"><span class="right"><span class="speed">82.5/日</span></span><span class="created">2023/03/23 19:19</span> <span class="modified">4分</span></span></a></div>
-          <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10"><span class="right">558</span><span class="new" title="新着 5 件">5</span><div class="title">春になっても開発中です Part3</div><span class="date"><span class="right"><span class="speed">317/日</span></span><span class="created">2023/03/22 03:10</span> <span class="modified">18分</span></span></a></div>
+          <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10"><span class="right"><span class="new" title="新着 5 件">5</span>558</span><div class="title">春になっても開発中です Part3</div><span class="date"><span class="right"><span class="speed">317/日</span></span><span class="created">2023/03/22 03:10</span> <span class="modified">18分</span></span></a></div>
           <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10"><span class="right">26</span><div class="title">3G、逝く</div><span class="date"><span class="right"><span class="speed">17.2/日</span></span><span class="created">2023/03/22 09:01</span> <span class="modified">25分</span></span></a></div>
           <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/l10"><span class="right">27</span><div class="title">なんGが落ちたようですが</div><span class="date"><span class="right"><span class="speed">2.6/日</span></span><span class="created">2023/03/13 15:44</span> <span class="modified">26分</span></span></a></div>
           <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679552206/l10"><span class="right">9</span><div class="title">新板報告所</div><span class="date"><span class="right"><span class="speed">35.5/日</span></span><span class="created">2023/03/23 15:16</span> <span class="modified">37分</span></span></a></div>
-          <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/l10"><span class="right">285</span><span class="new" title="新着 1 件">1</span><div class="title">ゆめちゃん落とされたよぉ🤥💢</div><span class="date"><span class="right"><span class="speed">15.5/日</span></span><span class="created">2023/03/05 13:12</span> <span class="modified">1時間</span></span></a></div>
+          <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/l10"><span class="right"><span class="new" title="新着 1 件">1</span>285</span><div class="title">ゆめちゃん落とされたよぉ🤥💢</div><span class="date"><span class="right"><span class="speed">15.5/日</span></span><span class="created">2023/03/05 13:12</span> <span class="modified">1時間</span></span></a></div>
           <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10"><span class="right">5</span><div class="title">delightで初完走を目指すスレ</div><span class="date"><span class="right"><span class="speed">53.5/日</span></span><span class="created">2023/03/23 19:06</span> <span class="modified">1時間</span></span></a></div>
           <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678525799/l10"><span class="right">42</span><div class="title">🥺ぷゆゆもきたよぉ🥺</div><span class="date"><span class="right"><span class="speed">3.5/日</span></span><span class="created">2023/03/11 18:09</span> <span class="modified">1時間</span></span></a></div>
           <div class="threads"><a class="t" href="https://web.archive.org/web/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679567738/l10"><span class="right">1</span><div class="title">過疎で草🥺</div><span class="date"><span class="right"><span class="speed">13.6/日</span></span><span class="created">2023/03/23 19:35</span> <span class="modified">1時間</span></span></a></div>
