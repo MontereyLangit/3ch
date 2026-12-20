@@ -10,7 +10,10 @@
     "deploy": "npm run v6:build && wrangler deploy --config wrangler.jsonc --minify",
     "pretest": "sbt bbs/hx4sGenerate codegen/run bbs/Test/fastLinkJS bbsClient/fastLinkJS generatedAppCheck",
     "test:prepare": "sbt bbs/Test/fastLinkJS bbsClient/fastLinkJS generatedAppCheck",
-    "test": "node --test tests/*.test.js",
+    "test": "npm run test:node && npm run test:integration",
+    "test:node": "node --test tests/*.test.js",
+    "test:integration": "npm run v6:build && npm run test:integration:run",
+    "test:integration:run": "vitest run",
     "v6:generate": "sbt bbs/hx4sGenerate codegen/run",
     "v6:build:client": "vite build --mode client",
     "v6:build:server": "vite build --mode workers",
@@ -29,6 +32,7 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vite": "8.3.8",
+    "vitest": "5.1.2",
     "wrangler": "^4.170.0"
   },
   "dependencies": {
