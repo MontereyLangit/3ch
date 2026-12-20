@@ -1407,7 +1407,7 @@ $.ajax({
   url: 'https://web.archive.org/web/20230323122143/https://api.imgur.com/3/image',
   method: 'POST',
   headers: {
-	"Authorization": 'Client-ID 34ee59e33373302'
+	"Authorization": 'Client-ID 34e..'
   },
   data: {
     image: base64,
