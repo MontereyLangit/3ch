@@ -6,150 +6,141 @@
 <title>livegalileo＠3ch掲示板</title>
 <!--
   現行の板top（BoardIndexView + SiteHeader / BoardDetails / ThreadList の各 island）の再現モック
-  - Tailwind のクラスを素の CSS に移したもの。データはダミー
-  - body の背景と文字色だけは readcgi_v6.html に合わせている（現行は #fafafa / #333）
+  - 部品の並びと動きは現行どおり。見た目（色・文字・区切り線・右サイドバー・フッター）は readcgi_v6.html に合わせた
+  - 共通ヘッダーは廃止し、read.cgi と同じパンくず + hr と左サイドバー（left-menu.css / left-menu.js）に置き換えた
+  - データはダミー
 -->
 <style>
-/* ===== Tailwind preflight のうち表示に効くもの ===== */
-*,::before,::after{box-sizing:border-box;margin:0;padding:0;border:0 solid}
-html{line-height:1.5;-webkit-text-size-adjust:100%}
-h1,h2{font-size:inherit;font-weight:inherit}
-a{color:inherit;text-decoration:inherit}
-b{font-weight:bolder}
-pre{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
-button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit;background-color:transparent;border-radius:0}
-button{cursor:pointer}
-img,svg{display:block;vertical-align:middle;max-width:100%;height:auto}
-summary{display:list-item}
-[hidden]:where(:not([hidden="until-found"])){display:none!important}
-
-/* ===== app/style.css ===== */
-body{font-family:ArialMT,"hiragino kaku gothic pron","ヒラギノ角ゴ pron w3"!important;background:#F2F3F7}
-
-/* ===== .board-ui（BoardIndexView） ===== */
-.board-ui{--header-height:64px;min-height:100vh;background:#F2F3F7;color:#606D90;font-size:14px;line-height:1.4286;overflow-wrap:anywhere}
-.board-ui summary{cursor:pointer}
-.board-layout{display:grid;padding:8px;grid-template-columns:minmax(0,3fr) minmax(0,1fr);align-items:start}
-.board-main{min-width:0;padding-right:8px}
-.board-title{margin:8px 0;font-size:18px;line-height:1.556;font-weight:700}
-.link{color:#06f}
-.link:hover{text-decoration:underline}
-
-/* ===== 共通ヘッダー（SiteHeaderIsland） ===== */
-.site-header{position:sticky;top:0;z-index:10;display:flex;min-height:64px;align-items:center;gap:20px;border-bottom:1.5px solid #f66;background:#f9f9f9;padding:10px 15px;box-shadow:0 1px 4px #0002;transition:transform .2s}
-.site-header.header-hidden{transform:translateY(-100%);box-shadow:none}
-.site-header nav{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
-.site-header nav a{color:#333;text-decoration:none}
-.site-logo{margin-left:15px;flex-shrink:0}
-.site-logo img{display:inline-block;height:30px;width:auto;vertical-align:middle}
-.account-nav{margin-left:auto}
-.dropBtn{cursor:pointer;border:0;background:transparent;padding:0}
-.dropBtn img{display:inline;margin-left:5px;margin-bottom:2px}
+/* ===== read.cgi モック（readcgi_v6.html）に合わせた土台 ===== */
+body{background:#F2F3F7;color:#606D90;font-size:14px;word-break:break-word;overflow-wrap:break-word}
+a{word-break:break-all}
+.topmenu{font-size:16px}
+.topmenu a[href],.topmenu a[href]:visited{font-family:hiragino sans,sans-serif;color:#00f}
+.topmenu-sep{background-color:#888;color:#888;border-width:0;height:1px;position:relative;top:-.4em}
+.title{color:red;font-size:18px;font-weight:400;margin:-10px 0 4px}
+.link,.link:visited{color:#00f}
+summary{cursor:pointer}
 
 /* ===== 板概要・板設定・新規スレッド作成（BoardDetailsIsland） ===== */
 .board-details{margin-top:9px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.board-details button{cursor:pointer;border:0;background:transparent;padding:3px 4px;font-size:12px;line-height:1.333}
+.board-details button{cursor:pointer;border:0;background:transparent;padding:3px 4px;font:inherit;font-size:12px;color:inherit}
 .board-details button:hover{color:#2464b5}
-.details-content{margin:8px 0 12px 2em;font-size:13px}
-.details-content a{color:#06f}
-.details-content a:hover{text-decoration:underline}
-.settings-text{margin:0;white-space:pre-wrap;font-size:12px;line-height:1.333}
+.details-content{margin:8px 0 12px 2em;font-size:13px;color:#333}
+.settings-text{margin:0;white-space:pre-wrap;font-size:12px}
 
-/* 書き込みフォーム（PostingFormIsland） */
-.control{max-width:100%;border:1px solid #d6dce3;background:#fff;padding:4px 10px}
-.control:hover{border-color:#b9c4d0}
-.posting-form{margin:8px 0 12px 2em;font-size:16px;line-height:1.5}
-.posting-form label{display:inline-block;max-width:100%}
+/* 書き込みフォーム（PostingFormIsland）。read.cgi の書き込み欄と同じく素の部品で並べる */
+.posting-form{margin:8px 0 12px 2em}
 .posting-form fieldset{margin:0;min-width:0;border:0;padding:0}
-.posting-form .message-label{display:block}
-.posting-form textarea{display:block;width:100%;resize:vertical}
+.posting-form p{margin:0 0 4px}
+.posting-form textarea{display:block;width:100%;max-width:40em;box-sizing:border-box;font-size:16px}
 
-/* ===== 検索・並び順（BoardIndexView の toolbar） ===== */
-.toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:13px}
-.right-controls{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:7px}
-#board-search{width:220px;min-width:0;max-width:100%;scroll-margin-top:calc(var(--header-height) + 8px);border:1px solid #d6dce3;background:#fff;padding:4px 10px;font-size:16px;line-height:1.5}
-#board-search:hover,.sort-select:hover{border-color:#b9c4d0}
-.sort-select{cursor:pointer;border-radius:6px;border:1px solid #d6dce3;background:#fff;padding:7px;font-size:11px;color:#465565}
-.toolbar-submit{cursor:pointer;border:1px solid #d6dce3;background:#fff;padding:4px 10px}
+/* ===== 検索・並び順 ===== */
+.toolbar{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.toolbar form{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#board-search{width:220px;max-width:100%;font-size:16px}
 
 /* ===== スレ一覧（ThreadListIsland） ===== */
-.newposts{border-bottom:2px solid #e0e0e0;padding:2px 0;text-align:center}
-.reload{display:inline-flex;cursor:pointer;align-items:center;gap:2px;border:0;background:transparent;padding:4px;font-size:16px;line-height:1.5;color:#0187e8}
+.newposts{font-size:16px;text-align:center}
+.newposts hr{margin:4px 0}
+.reload{display:inline-flex;align-items:center;gap:2px;border:0;background:transparent;padding:2px 4px;font:inherit;color:#00f;cursor:pointer}
 .reload:hover{text-decoration:underline}
 .reload:disabled{cursor:wait}
-.reload img{display:inline;width:16px;height:16px}
+.reload img{width:16px;height:16px}
 .reload img.spin{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.reload-status{display:block;font-size:12px;line-height:1.333;color:#777}
+.reload-status{display:block;font-size:12px;color:#777}
 
-.list-head,.list-row{display:grid;grid-template-columns:minmax(0,1fr) 110px 60px 50px 60px;align-items:center;gap:10px;border-bottom:1px solid #dce1e6}
-.list-head{padding:12px 16px;font-size:12px;line-height:1.333}
-.list-row{position:relative;cursor:pointer;padding:11px 16px;font-size:13px}
+.list-head,.list-row{display:grid;grid-template-columns:minmax(0,1fr) 110px 60px 50px 60px;align-items:center;gap:10px;border-bottom:1px dotted #DCDCDC;padding:8px}
+.list-head{font-size:12px}
+.list-row{position:relative;font-size:15px}
 .list-row:hover{background:#fafdff}
 .numeric{text-align:right;font-variant-numeric:tabular-nums}
-.thread-link{color:#000;text-decoration:none}
+.thread-link,.thread-link:visited{color:#00f}
+.thread-link:visited{color:#609}
 .thread-link::after{content:'';position:absolute;inset:0}
-.thread-link:hover{color:#2464b5}
-.list-row .sub{display:none;font-size:12px;line-height:1.333;color:#697785}
-.created{font-variant-numeric:tabular-nums;color:#aaa}
+.list-row .sub{display:none;font-size:12px;color:#697785}
+.created{font-size:13px;font-variant-numeric:tabular-nums;color:#aaa}
 .list-row .speed{color:#cc3d3d}
 .new{font-weight:700;color:#000}
 .new.cap-update{color:#d00}
-.common-threads{margin:8px 0;border-top:1px solid #dce1e6}
-.common-threads>summary{padding:9px 16px}
-.common-threads>summary>span{margin-left:10px;font-size:12px;line-height:1.333;color:#4d4d4d}
-.thread-list{margin-top:5px;border-top:1px solid #dcdcdc}
-.empty-state{margin:8px;font-size:12px;line-height:1.333;color:#697785}
-.board-admin{padding:12px;text-align:right}
+.common-threads{margin:8px 0}
+.common-threads>summary{padding:8px}
+.common-threads>summary>span{margin-left:10px;font-size:12px;color:#4d4d4d}
+.board-admin{padding:12px 8px;text-align:right}
 
-/* ===== 右サイドバー（RightSidebarComponent） ===== */
-.side-panel{min-width:0;align-self:stretch;border-left:1px solid #bdbdbd;font-size:.85em}
-.side-panel section{min-height:50px;border-bottom:1px solid #c8c8c8;padding:8px 10px}
-.side-panel h2{margin-bottom:4px;font-size:1em;font-weight:700}
-.side-inner{position:sticky;top:var(--header-height);max-height:calc(100dvh - var(--header-height));overflow-y:auto;scrollbar-width:thin;transition:top .2s}
-.side-panel a{color:#06f}
-.side-panel a:hover{text-decoration:underline}
+/* ===== 右サイドバー（read.cgi モックと同じ） ===== */
+.side-panel{font-size:.85em;color:#333;word-break:break-all;border-top:1px solid #bdbdbd;margin:15px 0}
+.side-panel section{padding:8px 10px;border-bottom:1px dotted #DCDCDC}
+.side-panel h2{font-size:1em;font-weight:700;margin:0 0 4px}
+.side-panel a{color:#00f}
 
-/* ===== フッター（FooterComponent） ===== */
-.site-footer{padding:12px 8px;font-size:12px;line-height:1.333}
-.author{text-decoration:none;color:rgb(254,100,46);font-weight:700}
+/* ===== フッター（read.cgi モックと同じ） ===== */
+.footer{margin-top:12px}
+.footer .ver{color:#333;font-weight:700;text-decoration:none}
+.orange{text-decoration:none;color:#fe642e;font-weight:700}
 
-@media (width < 768px){
-  .site-header{flex-wrap:wrap;gap:12px;padding-left:8px;padding-right:8px}
-  .site-header nav{gap:8px;font-size:12px;line-height:1.333}
-  .board-layout{display:block}
-  .board-main{padding-right:0}
-  .side-panel{margin-top:15px;border-top:1px solid #bdbdbd;border-left:0}
-  .side-inner{position:static;max-height:none}
+@media (min-width:768px){
+  body{position:relative;padding-right:25%}
+  .side-panel{position:absolute;top:0;right:-8px;bottom:0;width:25%;margin:0;border-top:0;border-left:1px solid #bdbdbd}
+  .side-panel .side-inner{position:sticky;top:0;max-height:100vh;overflow-y:auto;scrollbar-width:none}
+  .side-panel .side-inner::-webkit-scrollbar{display:none}
 }
 @media (width < 660px){
   .details-content,.posting-form{margin-left:12px}
-  .toolbar{padding:9px}
-  .right-controls{margin-left:0;width:100%}
-  #board-search{width:100%;flex:1}
-  .list-head,.list-row{grid-template-columns:minmax(0,1fr) 40px 50px;gap:8px;padding-left:9px;padding-right:9px}
+  .toolbar,.toolbar form{width:100%}
+  #board-search{flex:1;width:auto}
+  .list-head,.list-row{grid-template-columns:minmax(0,1fr) 40px 50px;gap:8px}
   .list-head .col-created,.list-head .speed,.list-row .created,.list-row .speed{display:none}
   .list-row .sub{display:block}
-  .common-threads>summary{padding-left:9px;padding-right:9px}
 }
 </style>
+<link rel="stylesheet" href="left-menu.css">
 </head>
 <body>
-<div class="board-ui">
+<!-- 左サイドバー（旧2chのフレーム左側の bbsmenu） -->
+<button type="button" class="left-menu-tab" aria-label="メニューを開く">▶ メニュー</button>
+<nav class="left-menu" aria-label="サイドメニュー">
+  <div class="left-menu-scroll">
+    <div class="left-menu-head"><span>■ ３ちゃんねる</span><button type="button" class="left-menu-close" aria-label="メニューを閉じる" title="閉じる">◀</button></div>
+    <ul>
+      <li><a href="/">ホーム</a></li>
+      <li><a href="/bbsmenu.html">板一覧</a></li>
+      <li><a href="#board-search" data-focus-search>検索</a></li>
+    </ul>
+    <details open>
+      <summary>■ 板一覧</summary>
+      <ul>
+      <li><a href="/livegalileo/" aria-current="page">なんでも実況（ガリレオ）</a></li>
+      <li><a href="/news/">ニュース速報</a></li>
+      <li><a href="/news4vip/">ニュース速報(VIP)</a></li>
+      <li><a href="/delight/">レンタル掲示板運用情報</a></li>
+      <li><a href="/tech/">プログラム技術</a></li>
+      <li><a href="/cook/">料理</a></li>
+      </ul>
+    </details>
+    <details>
+      <summary>■ 人気スレ</summary>
+      <ul>
+      <li><a href="/test/read.cgi/livegalileo/1797424800/l50">雑談スレ 其の百二十三</a></li>
+      <li><a href="/test/read.cgi/livegalileo/1797597600/l50">【実況】年末特番を見ながら語るスレ Part2</a></li>
+      <li><a href="/test/read.cgi/delight/1679422234/l50">春になっても開発中です Part3</a></li>
+      <li><a href="/test/read.cgi/livegalileo/1797756000/l50">3chのブラウザ版が新しくなるらしい</a></li>
+      </ul>
+    </details>
+  </div>
+  <div class="left-menu-account">
+    <div class="left-menu-label">■ アカウント：<div class="account-name">@MontereyLangit</div></div>
+    <ul>
+      <li><a href="/account">アカウント設定</a></li>
+      <li><a href="/account/client-token">専ブラ連携管理</a></li>
+      <li><a href="/admin">管理者ログイン</a></li>
+    </ul>
+  </div>
+</nav>
 
-  <header class="site-header">
-    <a href="/" class="site-logo" aria-label="３ちゃんねる ホーム"><img src="3ch_logo.png" alt="３ちゃんねる"></a>
-    <nav aria-label="メインメニュー">
-      <a href="/">ホーム</a><span>|</span><a href="/bbsmenu.html">板一覧</a><span>|</span><a href="#board-search" data-focus-search>検索</a>
-    </nav>
-    <nav class="account-nav" aria-label="アカウント">
-      <span title="準備中">認証・登録</span><span>|</span><span><span title="準備中">ログイン</span><button type="button" class="dropBtn" title="準備中" aria-label="アカウントメニュー" aria-expanded="false"><img src="icon_extend.png" alt=""></button></span>
-    </nav>
-  </header>
-
-  <div class="board-layout">
-    <main class="board-main">
-      <h1 class="board-title">livegalileo＠3ch掲示板</h1>
+<div class="topmenu"><a href="/">３ちゃんねる</a>＞<a href="/bbsmenu.html">BBS</a>＞<a href="/livegalileo/">livegalileo＠3ch掲示板</a></div>
+<hr class="topmenu-sep">
+<h1 class="title">livegalileo＠3ch掲示板</h1>
 
       <div class="board-details">
         <button type="button" data-board-panel="board-rules" aria-expanded="false" aria-controls="board-rules"><span aria-hidden="true">▸ </span>板概要・ローカルルール</button>
@@ -172,14 +163,9 @@ BBS_PHOEBE=0</pre>
       <div id="board-new-thread" class="board-panel" hidden>
         <form class="posting-form" method="POST" action="/test/bbs.cgi" accept-charset="UTF-8">
           <fieldset>
-            <details>
-              <summary>名前・E-mail</summary>
-              <label>名前：<input class="control" type="text" name="FROM" size="24"></label>
-              <label> E-mail：<input class="control" type="text" name="mail" size="24"></label>
-            </details>
-            <label>タイトル：<input class="control" type="text" name="subject" size="80" required></label>
-            <button class="control" type="submit" name="submit" value="書き込む">新規スレッド作成</button>
-            <label class="message-label">本文<textarea class="control" name="MESSAGE" rows="8" cols="80" required></textarea></label>
+            <p>タイトル：<input type="text" name="subject" size="60" required></p>
+            <p><input type="submit" name="submit" value="新規スレッド作成">名前：<input name="FROM" size="19">E-mail：<input name="mail" size="19"></p>
+            <textarea name="MESSAGE" rows="8" cols="70" required aria-label="本文"></textarea>
             <input type="hidden" name="bbs" value="livegalileo">
             <input type="hidden" name="time" value="1797770400">
           </fieldset>
@@ -187,21 +173,21 @@ BBS_PHOEBE=0</pre>
       </div>
 
       <div class="toolbar">
-        <form class="right-controls" method="get">
+        <form method="get">
           <input id="board-search" type="search" name="q" placeholder="スレッドを検索" aria-label="スレッドを検索">
-          <select class="sort-select" name="sort" aria-label="並び順">
+          <select name="sort" aria-label="並び順">
             <option value="new">新着順</option>
             <option value="speed">勢い順</option>
             <option value="res">レス数順</option>
           </select>
-          <button class="toolbar-submit" type="submit">表示</button>
+          <button type="submit">表示</button>
         </form>
       </div>
 
       <div id="thread-list">
-        <div class="newposts">
+        <div class="newposts"><hr>
           <button class="reload" type="button" data-board-reload>リロード<img src="reload.svg" alt=""></button>
-          <span class="reload-status" data-board-reload-status aria-live="polite"></span>
+          <span class="reload-status" data-board-reload-status aria-live="polite"></span><hr>
         </div>
         <div class="subback">
           <details class="common-threads">
@@ -382,9 +368,7 @@ BBS_PHOEBE=0</pre>
       </div>
 
       <div class="board-admin"><a class="link" href="/admin/board?bbs=livegalileo">管理画面へ</a></div>
-    </main>
-
-    <aside class="side-panel" aria-label="板の情報">
+<aside class="side-panel" aria-label="板の情報">
       <div class="side-inner">
         <section>
           <h2>■ 板概要・ローカルルール</h2>
@@ -403,42 +387,18 @@ BBS_PHOEBE=0</pre>
         </section>
       </div>
     </aside>
-  </div>
 
-  <footer class="site-footer">
-    <a class="link" href="https://github.com/MontereyLangit/3ch">3ch</a> ver 1.2.1 2026-12-20 <a class="author" href="https://github.com/MontereyLangit/">†Monterey Langit ★</a> <a class="link" href="https://github.com/MontereyLangit/3ch/tree/1.2.1">ソースコード (1.2.1)</a>
-  </footer>
-</div>
+<div class="footer"><a class="link" href="https://github.com/MontereyLangit/3ch">３ちゃんねる</a> - <a class="ver" href="https://github.com/MontereyLangit/3ch/tree/1.2.1">ver 1.2.1 2026/12/20</a> <a class="orange" href="https://github.com/MontereyLangit/">Monterey Langit ★</a> <a class="link" href="https://github.com/MontereyLangit/3ch/tree/1.2.1">ソースコード</a></div>
 
 <script>
 // モック用：island の動作を素の JS で再現する
 (function () {
-  var board = document.querySelector('.board-ui');
-  var header = document.querySelector('.site-header');
-
-  // 下スクロールで隠れ、上スクロール・フォーカスで現れるヘッダー（AutoHideHeader）
-  var lastY = scrollY, hidden = false, focused = false;
-  function setHidden(v) {
-    if (v === hidden) return;
-    hidden = v;
-    header.classList.toggle('header-hidden', v);
-    board.style.setProperty('--header-height', (v ? 0 : header.offsetHeight) + 'px');
-  }
-  addEventListener('scroll', function () {
-    var y = scrollY;
-    if (Math.abs(y - lastY) < 5) return;
-    setHidden(y > lastY && y > header.offsetHeight && !focused);
-    lastY = y;
-  }, { passive: true });
-  header.addEventListener('focusin', function () { focused = true; setHidden(false); });
-  header.addEventListener('focusout', function (e) { if (!header.contains(e.relatedTarget)) focused = false; });
-
   // 検索リンクで検索欄へ移動
   document.querySelector('[data-focus-search]').addEventListener('click', function (e) {
     e.preventDefault();
     var input = document.getElementById('board-search');
     input.focus({ preventScroll: true });
-    input.scrollIntoView({ block: 'start' });
+    input.scrollIntoView({ block: 'center' });
   });
 
   // 板概要・板設定・新規スレッド作成の開閉（BoardDetailsIsland）
@@ -466,5 +426,6 @@ BBS_PHOEBE=0</pre>
   });
 })();
 </script>
+<script src="left-menu.js"></script>
 </body>
 </html>

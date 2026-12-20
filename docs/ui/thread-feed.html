@@ -120,8 +120,50 @@ a.orange[href]{color:#fe642e}
   .side-panel .side-inner{position:sticky;top:0;max-height:100vh;overflow-y:auto;scrollbar-width:none}
 }
 </style>
+<link rel="stylesheet" href="left-menu.css">
 </head>
 <body>
+<!-- 左サイドバー（旧2chのフレーム左側の bbsmenu） -->
+<button type="button" class="left-menu-tab" aria-label="メニューを開く">▶ メニュー</button>
+<nav class="left-menu" aria-label="サイドメニュー">
+  <div class="left-menu-scroll">
+    <div class="left-menu-head"><span>■ ３ちゃんねる</span><button type="button" class="left-menu-close" aria-label="メニューを閉じる" title="閉じる">◀</button></div>
+    <ul>
+      <li><a href="/">ホーム</a></li>
+      <li><a href="/bbsmenu.html">板一覧</a></li>
+      <li><a href="/livegalileo/#board-search">検索</a></li>
+    </ul>
+    <details open>
+      <summary>■ 板一覧</summary>
+      <ul>
+      <li><a href="/livegalileo/" aria-current="page">なんでも実況（ガリレオ）</a></li>
+      <li><a href="/news/">ニュース速報</a></li>
+      <li><a href="/news4vip/">ニュース速報(VIP)</a></li>
+      <li><a href="/delight/">レンタル掲示板運用情報</a></li>
+      <li><a href="/tech/">プログラム技術</a></li>
+      <li><a href="/cook/">料理</a></li>
+      </ul>
+    </details>
+    <details>
+      <summary>■ 人気スレ</summary>
+      <ul>
+      <li><a href="/test/read.cgi/livegalileo/1797424800/l50">雑談スレ 其の百二十三</a></li>
+      <li><a href="/test/read.cgi/livegalileo/1797597600/l50">【実況】年末特番を見ながら語るスレ Part2</a></li>
+      <li><a href="/test/read.cgi/delight/1679422234/l50">春になっても開発中です Part3</a></li>
+      <li><a href="/test/read.cgi/livegalileo/1797756000/l50">3chのブラウザ版が新しくなるらしい</a></li>
+      </ul>
+    </details>
+  </div>
+  <div class="left-menu-account">
+    <div class="left-menu-label">■ アカウント：<div class="account-name">@MontereyLangit</div></div>
+    <ul>
+      <li><a href="/account">アカウント設定</a></li>
+      <li><a href="/account/client-token">専ブラ連携管理</a></li>
+      <li><a href="/admin">管理者ログイン</a></li>
+    </ul>
+  </div>
+</nav>
+
 
 <!-- ヘッダ -->
 <div class="topmenu"><a href="https://www.3ch.io/">３ちゃんねる</a>＞<a href="https://www.3ch.io/bbsmenu.html">BBS</a>＞<a href="https://www.3ch.io/livegalileo/">livegalileo＠3ch掲示板</a></div>
@@ -443,5 +485,6 @@ document.querySelectorAll('.reply-form .close').forEach(function (btn) {
   btn.addEventListener('click', function () { btn.closest('details').open = false; });
 });
 </script>
+<script src="left-menu.js"></script>
 </body>
 </html>
