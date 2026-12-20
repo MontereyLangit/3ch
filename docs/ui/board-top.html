@@ -49,7 +49,11 @@ summary{cursor:pointer}
 /* ===== 検索・並び順 ===== */
 .toolbar{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
 .toolbar form{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-#board-search{width:220px;max-width:100%;font-size:16px}
+/* 検索欄（thread-list.old.html のヘッダーの .search-input を流用。角は四角にした） */
+.search-input input[type="text"]{box-sizing:content-box;height:18px;width:478px;max-width:calc(100% - 26px);padding:6px 12px;font-family:"Hiragino Sans",sans-serif;font-size:15px;font-weight:lighter;color:#555;background:#fff;border:1px solid #ccc}
+.search-input button{display:inline-flex;align-items:center;height:32px;margin-left:-6px;padding:5px 12px 4px;border:1px solid rgba(66,141,206,.7);background:#4D9BDE;color:#fff;font-size:14px;font-weight:normal;cursor:pointer}
+.search-input button img{width:12px;height:12px;margin-right:3px}
+@media (max-width:1163px){.search-input input[type="text"]{width:350px}}
 
 /* ===== スレ一覧（ThreadListIsland） ===== */
 .newposts{font-size:16px;text-align:center}
@@ -119,7 +123,7 @@ summary{cursor:pointer}
 @media (width < 660px){
   .board-modal{margin-top:40px;max-width:95%;padding:12px}
   .toolbar,.toolbar form{width:100%}
-  #board-search{flex:1;width:auto}
+  .search-input input[type="text"]{flex:1;width:auto;min-width:0}
   .list-head,.list-row{grid-template-columns:minmax(0,1fr) 40px 50px;gap:8px}
   .list-head .col-created,.list-head .speed,.list-row .created,.list-row .speed{display:none}
   .list-row .sub{display:block}
@@ -211,14 +215,13 @@ BBS_PHOEBE=0</pre>
       </dialog>
 
       <div class="toolbar">
-        <form method="get">
-          <input id="board-search" type="search" name="q" placeholder="スレッドを検索" aria-label="スレッドを検索">
+        <form method="get" class="search-input">
+          <input id="board-search" type="text" name="q" placeholder="キーワードを入力" aria-label="スレッドを検索"><button type="submit"><img src="magni.png" alt="">検索</button>
           <select name="sort" aria-label="並び順">
             <option value="new">新着順</option>
             <option value="speed">勢い順</option>
             <option value="res">レス数順</option>
           </select>
-          <button type="submit">表示</button>
         </form>
       </div>
 
