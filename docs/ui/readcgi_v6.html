@@ -22,31 +22,6 @@ nav .container{width:100%;margin-right:auto;margin-left:auto;padding-left:15px;p
 /* リンク色（個別に色を決めているリンクはそのまま） */
 :where(a:link){color:#0187e8}
 :where(a:visited){color:#609}
-
-/* 板概要・板設定・新規スレッド作成のモーダル（board-top-oldlist.html と同じ） */
-.board-details{margin-top:9px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.board-details button{cursor:pointer;border:0;background:transparent;padding:3px 4px;font:inherit;font-size:12px;color:inherit}
-.board-details button:hover{color:#2464b5}
-.details-content{font-size:13px;color:#333}
-
-/* モーダル（read.cgi モックの共通モーダル #rModal と同じ見た目） */
-.board-modal{box-sizing:border-box;width:500px;max-width:85%;max-height:85vh;margin:100px auto auto;padding:20px;border:1px solid #888;background:#fefefe;color:#3e475a;overflow:auto}
-.board-modal-wide{width:640px}
-.board-modal::backdrop{background:rgba(0,0,0,.4)}
-.modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px}
-.modal-head h2{margin:0;font-size:14px;font-weight:700;color:#333}
-.modal-close{border:0;background:transparent;padding:0;font-size:28px;font-weight:700;line-height:1;color:#000;cursor:pointer}
-.modal-close:hover{color:#888}
-.settings-text{margin:0;white-space:pre-wrap;font-size:12px}
-
-/* 書き込みフォーム（PostingFormIsland）。read.cgi の書き込み欄と同じく素の部品で並べる */
-.posting-form{margin:0}
-.posting-form fieldset{margin:0;min-width:0;border:0;padding:0}
-.posting-form p{margin:0 0 4px}
-.posting-form textarea{display:block;width:100%;max-width:40em;box-sizing:border-box;font-size:16px}
-@media (width < 660px){
-  .board-modal{margin-top:40px;max-width:95%;padding:12px}
-}
 </style>
 <link rel="stylesheet" href="left-menu.css">
 </head><body style="">
@@ -96,44 +71,7 @@ nav .container{width:100%;margin-right:auto;margin-left:auto;padding-left:15px;p
 
 
  <!-- ヘッダ --><div class="topmenu"><a href="https://www.3ch.io/">３ちゃんねる</a>＞<a href="https://www.3ch.io/bbsmenu.html">BBS</a>＞<a href="https://www.3ch.io/livegalileo/">livegalileo＠3ch掲示板</a></div><hr style="background-color:#888;color:#888;border-width:0;height:1px;position:relative;top:-.4em;"><h1 class="title" style="margin-top: -10px;margin-bottom: -10px;">春になっても開発中です Part3
-</h1>
-      <div class="board-details">
-        <button type="button" data-board-modal="board-rules" aria-haspopup="dialog" aria-controls="board-rules"><span aria-hidden="true">▸ </span>板概要・ローカルルール</button>
-        <button type="button" data-board-modal="board-settings" aria-haspopup="dialog" aria-controls="board-settings"><span aria-hidden="true">▸ </span>板設定</button>
-        <button type="button" data-board-modal="board-new-thread" aria-haspopup="dialog" aria-controls="board-new-thread"><span aria-hidden="true">▸ </span>新規スレッド作成</button>
-      </div>
-      <dialog id="board-rules" class="board-modal" aria-labelledby="board-rules-title">
-        <div class="modal-head"><h2 id="board-rules-title">■ 板概要・ローカルルール</h2><button type="button" class="modal-close" aria-label="閉じる" title="閉じる">×</button></div>
-        <div class="details-content">
-          実況・雑談を楽しむ板です。<br>誹謗中傷、荒らし、スパムは禁止です。削除依頼は <a href="#">削除依頼スレッド</a> へ。
-        </div>
-      </dialog>
-      <dialog id="board-settings" class="board-modal" aria-labelledby="board-settings-title">
-        <div class="modal-head"><h2 id="board-settings-title">■ 板設定</h2><button type="button" class="modal-close" aria-label="閉じる" title="閉じる">×</button></div>
-      <div class="details-content">
-        <div>
-          <pre class="settings-text">BBS_TITLE=livegalileo＠3ch掲示板
-BBS_NONAME_NAME=名無しさん
-BBS_SLIP=vvv
-BBS_MAX_MENU_THREAD=700
-BBS_PHOEBE=0</pre>
-          <a href="/livegalileo/SETTING.TXT">SETTING.TXT</a>
-        </div>
-      </div>
-      </dialog>
-      <dialog id="board-new-thread" class="board-modal board-modal-wide" aria-labelledby="board-new-thread-title">
-        <div class="modal-head"><h2 id="board-new-thread-title">■ 新規スレッド作成</h2><button type="button" class="modal-close" aria-label="閉じる" title="閉じる">×</button></div>
-        <form class="posting-form" method="POST" action="/test/bbs.cgi" accept-charset="UTF-8">
-          <fieldset>
-            <p>タイトル：<input type="text" name="subject" size="60" required=""></p>
-            <p><input type="submit" name="submit" value="新規スレッド作成">名前：<input name="FROM" size="19">E-mail：<input name="mail" size="19"></p>
-            <textarea name="MESSAGE" rows="8" cols="70" required="" aria-label="本文"></textarea>
-            <input type="hidden" name="bbs" value="livegalileo">
-            <input type="hidden" name="time" value="1797770400">
-          </fieldset>
-        </form>
-      </dialog>
-<div class="thread">
+</h1><div class="thread">
 <div class="post" id="1" data-date="NG" data-userid="ID:CAP_USER99" data-id="1"><a href="javascript:void(0);" onclick="Menu(1)" class="number" id="number-1">1 : </a><div class="name" id="name-1" style="/* color: green; */"><b><font color="#FF8C00">Monterey Langit ★</font></b></div><div class="mail">[sage]</div><div class="date" id="date-1">2023/03/22(水) 03:10:34<span class="ids"> <a class="id" href="javascript:void(0);" onclick="IdClick('ID:CAP_USER',1)" id="id-ID:CAP_USER99-undefined">ID:CAP_USER99(1/39)</a></span></div><div class="menu" id="menu-1" style="display:none;"></div><div class="message" id="msg-1"> !extend:none:vvv: <br> !SETTING:BBS_DISABLE_NUSI:checked <br> 春の開発スレ Part2 <br> <a href="#/20230323122236mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679295299/">https://akari.rentalbbs.net/test/read.cgi/delight/1679295299/</a> <br> レンタル掲示板開発スレッド <br> <a href="#/20230323122236mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678611714/">https://akari.rentalbbs.net/test/read.cgi/delight/1678611714/</a>  <hr>VIPQ2_EXTDAT: none:vvv::: EXT was configured <br> <span style="color: red;">BBS_DISABLE_NUSI=checked</span> </div><div id="replys-1" style="display:none;"><img class="aresicon" src="ares.svg" width="12" height="12"><small id="rcount-1" style="margin-left:3px;color:#000;"></small> :<span id="back-1"></span></div></div>
 <div class="post" id="2" data-date="NG" data-userid="0D" data-id="2"><a href="javascript:void(0);" onclick="Menu(2)" class="number" id="number-2">2 : </a><div class="name" id="name-2" style="/* color: green; */"><b>自治は要求じゃない。 </b> (<a class="id id2" href="javascript:void(0);" onclick="IdClick('ﾜｯﾁｮｲW',2)" style="/* color: green; */">ﾜｯﾁｮｲW</a>)</div><div class="date" id="date-2" style="">2023/03/22(水) 04:30:51<span class="ids"> <a class="id" href="javascript:void(0);" onclick="IdClick('0D',2)">0D</a></span></div><div class="menu" id="menu-2" style="display:none;"></div><div class="message" id="msg-2"> さんいち </div><div id="replys-2" style="display:none;"><img class="aresicon" src="ares.svg" width="12" height="12"><small id="rcount-2" style="margin-left:3px;color:#000;"></small> :<span id="back-2"></span></div></div>
 <div class="post" id="3" data-date="NG" data-userid="01" data-id="3"><a href="javascript:void(0);" onclick="Menu(3)" class="number" id="number-3">3 : </a><div class="name" id="name-3" style="/* color: green; */"><b>自治は要求じゃない。 </b> (<a class="id id2" href="javascript:void(0);" onclick="IdClick('ﾜｯﾁｮｲW',3)" style="/* color: green; */" id="id-ﾜｯﾁｮｲW-name-3">ﾜｯﾁｮｲW(2/342)</a>)</div><div class="date" id="date-3">2023/03/22(水) 05:27:45<span class="ids"> <a class="id" href="javascript:void(0);" onclick="IdClick('01',3)">01</a></span></div><div class="menu" id="menu-3" style="display:none;"></div><div class="message" id="msg-3"> ゆめちゃんきたよぉ <br> 遊んでね </div><div id="replys-3" style="display:none;"><img class="aresicon" src="ares.svg" width="12" height="12"><small id="rcount-3" style="margin-left:3px;color:#000;"></small> :<span id="back-3"></span></div></div>
@@ -708,17 +646,5 @@ BBS_PHOEBE=0</pre>
 <!-- 旧thread.js
 <script type="text/javascript" src="jquery-1.11.3.min.js"></script><script type="text/javascript" src="thread.js"></script>
 -->
-<script>
-(function () {
-  // 板概要・板設定・新規スレッド作成はモーダルで開く
-  document.querySelectorAll('[data-board-modal]').forEach(function (btn) {
-    var dialog = document.getElementById(btn.dataset.boardModal);
-    btn.addEventListener('click', function () { dialog.showModal(); });
-    dialog.querySelector('.modal-close').addEventListener('click', function () { dialog.close(); });
-    // 枠の外（背景）のクリックで閉じる
-    dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
-  });
-})();
-</script>
 <script src="left-menu.js"></script>
 </body><style type="text/css"></style></html>
