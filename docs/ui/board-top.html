@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>livegalileo＠3ch掲示板</title>
+<!--
+  現行の板top（BoardIndexView + SiteHeader / BoardDetails / ThreadList の各 island）の再現モック
+  - Tailwind のクラスを素の CSS に移したもの。データはダミー
+  - body の背景と文字色だけは readcgi_v6.html に合わせている（現行は #fafafa / #333）
+-->
+<style>
+/* ===== Tailwind preflight のうち表示に効くもの ===== */
+*,::before,::after{box-sizing:border-box;margin:0;padding:0;border:0 solid}
+html{line-height:1.5;-webkit-text-size-adjust:100%}
+h1,h2{font-size:inherit;font-weight:inherit}
+a{color:inherit;text-decoration:inherit}
+b{font-weight:bolder}
+pre{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
+button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit;background-color:transparent;border-radius:0}
+button{cursor:pointer}
+img,svg{display:block;vertical-align:middle;max-width:100%;height:auto}
+summary{display:list-item}
+[hidden]:where(:not([hidden="until-found"])){display:none!important}
+
+/* ===== app/style.css ===== */
+body{font-family:ArialMT,"hiragino kaku gothic pron","ヒラギノ角ゴ pron w3"!important;background:#F2F3F7}
+
+/* ===== .board-ui（BoardIndexView） ===== */
+.board-ui{--header-height:64px;min-height:100vh;background:#F2F3F7;color:#606D90;font-size:14px;line-height:1.4286;overflow-wrap:anywhere}
+.board-ui summary{cursor:pointer}
+.board-layout{display:grid;padding:8px;grid-template-columns:minmax(0,3fr) minmax(0,1fr);align-items:start}
+.board-main{min-width:0;padding-right:8px}
+.board-title{margin:8px 0;font-size:18px;line-height:1.556;font-weight:700}
+.link{color:#06f}
+.link:hover{text-decoration:underline}
+
+/* ===== 共通ヘッダー（SiteHeaderIsland） ===== */
+.site-header{position:sticky;top:0;z-index:10;display:flex;min-height:64px;align-items:center;gap:20px;border-bottom:1.5px solid #f66;background:#f9f9f9;padding:10px 15px;box-shadow:0 1px 4px #0002;transition:transform .2s}
+.site-header.header-hidden{transform:translateY(-100%);box-shadow:none}
+.site-header nav{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.site-header nav a{color:#333;text-decoration:none}
+.site-logo{margin-left:15px;flex-shrink:0}
+.site-logo img{display:inline-block;height:30px;width:auto;vertical-align:middle}
+.account-nav{margin-left:auto}
+.dropBtn{cursor:pointer;border:0;background:transparent;padding:0}
+.dropBtn img{display:inline;margin-left:5px;margin-bottom:2px}
+
+/* ===== 板概要・板設定・新規スレッド作成（BoardDetailsIsland） ===== */
+.board-details{margin-top:9px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.board-details button{cursor:pointer;border:0;background:transparent;padding:3px 4px;font-size:12px;line-height:1.333}
+.board-details button:hover{color:#2464b5}
+.details-content{margin:8px 0 12px 2em;font-size:13px}
+.details-content a{color:#06f}
+.details-content a:hover{text-decoration:underline}
+.settings-text{margin:0;white-space:pre-wrap;font-size:12px;line-height:1.333}
+
+/* 書き込みフォーム（PostingFormIsland） */
+.control{max-width:100%;border:1px solid #d6dce3;background:#fff;padding:4px 10px}
+.control:hover{border-color:#b9c4d0}
+.posting-form{margin:8px 0 12px 2em;font-size:16px;line-height:1.5}
+.posting-form label{display:inline-block;max-width:100%}
+.posting-form fieldset{margin:0;min-width:0;border:0;padding:0}
+.posting-form .message-label{display:block}
+.posting-form textarea{display:block;width:100%;resize:vertical}
+
+/* ===== 検索・並び順（BoardIndexView の toolbar） ===== */
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:13px}
+.right-controls{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+#board-search{width:220px;min-width:0;max-width:100%;scroll-margin-top:calc(var(--header-height) + 8px);border:1px solid #d6dce3;background:#fff;padding:4px 10px;font-size:16px;line-height:1.5}
+#board-search:hover,.sort-select:hover{border-color:#b9c4d0}
+.sort-select{cursor:pointer;border-radius:6px;border:1px solid #d6dce3;background:#fff;padding:7px;font-size:11px;color:#465565}
+.toolbar-submit{cursor:pointer;border:1px solid #d6dce3;background:#fff;padding:4px 10px}
+
+/* ===== スレ一覧（ThreadListIsland） ===== */
+.newposts{border-bottom:2px solid #e0e0e0;padding:2px 0;text-align:center}
+.reload{display:inline-flex;cursor:pointer;align-items:center;gap:2px;border:0;background:transparent;padding:4px;font-size:16px;line-height:1.5;color:#0187e8}
+.reload:hover{text-decoration:underline}
+.reload:disabled{cursor:wait}
+.reload img{display:inline;width:16px;height:16px}
+.reload img.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.reload-status{display:block;font-size:12px;line-height:1.333;color:#777}
+
+.list-head,.list-row{display:grid;grid-template-columns:minmax(0,1fr) 110px 60px 50px 60px;align-items:center;gap:10px;border-bottom:1px solid #dce1e6}
+.list-head{padding:12px 16px;font-size:12px;line-height:1.333}
+.list-row{position:relative;cursor:pointer;padding:11px 16px;font-size:13px}
+.list-row:hover{background:#fafdff}
+.numeric{text-align:right;font-variant-numeric:tabular-nums}
+.thread-link{color:#000;text-decoration:none}
+.thread-link::after{content:'';position:absolute;inset:0}
+.thread-link:hover{color:#2464b5}
+.list-row .sub{display:none;font-size:12px;line-height:1.333;color:#697785}
+.created{font-variant-numeric:tabular-nums;color:#aaa}
+.list-row .speed{color:#cc3d3d}
+.new{font-weight:700;color:#000}
+.new.cap-update{color:#d00}
+.common-threads{margin:8px 0;border-top:1px solid #dce1e6}
+.common-threads>summary{padding:9px 16px}
+.common-threads>summary>span{margin-left:10px;font-size:12px;line-height:1.333;color:#4d4d4d}
+.thread-list{margin-top:5px;border-top:1px solid #dcdcdc}
+.empty-state{margin:8px;font-size:12px;line-height:1.333;color:#697785}
+.board-admin{padding:12px;text-align:right}
+
+/* ===== 右サイドバー（RightSidebarComponent） ===== */
+.side-panel{min-width:0;align-self:stretch;border-left:1px solid #bdbdbd;font-size:.85em}
+.side-panel section{min-height:50px;border-bottom:1px solid #c8c8c8;padding:8px 10px}
+.side-panel h2{margin-bottom:4px;font-size:1em;font-weight:700}
+.side-inner{position:sticky;top:var(--header-height);max-height:calc(100dvh - var(--header-height));overflow-y:auto;scrollbar-width:thin;transition:top .2s}
+.side-panel a{color:#06f}
+.side-panel a:hover{text-decoration:underline}
+
+/* ===== フッター（FooterComponent） ===== */
+.site-footer{padding:12px 8px;font-size:12px;line-height:1.333}
+.author{text-decoration:none;color:rgb(254,100,46);font-weight:700}
+
+@media (width < 768px){
+  .site-header{flex-wrap:wrap;gap:12px;padding-left:8px;padding-right:8px}
+  .site-header nav{gap:8px;font-size:12px;line-height:1.333}
+  .board-layout{display:block}
+  .board-main{padding-right:0}
+  .side-panel{margin-top:15px;border-top:1px solid #bdbdbd;border-left:0}
+  .side-inner{position:static;max-height:none}
+}
+@media (width < 660px){
+  .details-content,.posting-form{margin-left:12px}
+  .toolbar{padding:9px}
+  .right-controls{margin-left:0;width:100%}
+  #board-search{width:100%;flex:1}
+  .list-head,.list-row{grid-template-columns:minmax(0,1fr) 40px 50px;gap:8px;padding-left:9px;padding-right:9px}
+  .list-head .col-created,.list-head .speed,.list-row .created,.list-row .speed{display:none}
+  .list-row .sub{display:block}
+  .common-threads>summary{padding-left:9px;padding-right:9px}
+}
+</style>
+</head>
+<body>
+<div class="board-ui">
+
+  <header class="site-header">
+    <a href="/" class="site-logo" aria-label="３ちゃんねる ホーム"><img src="3ch_logo.png" alt="３ちゃんねる"></a>
+    <nav aria-label="メインメニュー">
+      <a href="/">ホーム</a><span>|</span><a href="/bbsmenu.html">板一覧</a><span>|</span><a href="#board-search" data-focus-search>検索</a>
+    </nav>
+    <nav class="account-nav" aria-label="アカウント">
+      <span title="準備中">認証・登録</span><span>|</span><span><span title="準備中">ログイン</span><button type="button" class="dropBtn" title="準備中" aria-label="アカウントメニュー" aria-expanded="false"><img src="icon_extend.png" alt=""></button></span>
+    </nav>
+  </header>
+
+  <div class="board-layout">
+    <main class="board-main">
+      <h1 class="board-title">livegalileo＠3ch掲示板</h1>
+
+      <div class="board-details">
+        <button type="button" data-board-panel="board-rules" aria-expanded="false" aria-controls="board-rules"><span aria-hidden="true">▸ </span>板概要・ローカルルール</button>
+        <button type="button" data-board-panel="board-settings" aria-expanded="false" aria-controls="board-settings"><span aria-hidden="true">▸ </span>板設定</button>
+        <button type="button" data-board-panel="board-new-thread" aria-expanded="false" aria-controls="board-new-thread"><span aria-hidden="true">▸ </span>新規スレッド作成</button>
+      </div>
+      <div id="board-rules" class="board-panel details-content" hidden>
+        実況・雑談を楽しむ板です。<br>誹謗中傷、荒らし、スパムは禁止です。削除依頼は <a href="#">削除依頼スレッド</a> へ。
+      </div>
+      <div id="board-settings" class="board-panel details-content" hidden>
+        <div>
+          <pre class="settings-text">BBS_TITLE=livegalileo＠3ch掲示板
+BBS_NONAME_NAME=名無しさん
+BBS_SLIP=vvv
+BBS_MAX_MENU_THREAD=700
+BBS_PHOEBE=0</pre>
+          <a href="/livegalileo/SETTING.TXT">SETTING.TXT</a>
+        </div>
+      </div>
+      <div id="board-new-thread" class="board-panel" hidden>
+        <form class="posting-form" method="POST" action="/test/bbs.cgi" accept-charset="UTF-8">
+          <fieldset>
+            <details>
+              <summary>名前・E-mail</summary>
+              <label>名前：<input class="control" type="text" name="FROM" size="24"></label>
+              <label> E-mail：<input class="control" type="text" name="mail" size="24"></label>
+            </details>
+            <label>タイトル：<input class="control" type="text" name="subject" size="80" required></label>
+            <button class="control" type="submit" name="submit" value="書き込む">新規スレッド作成</button>
+            <label class="message-label">本文<textarea class="control" name="MESSAGE" rows="8" cols="80" required></textarea></label>
+            <input type="hidden" name="bbs" value="livegalileo">
+            <input type="hidden" name="time" value="1797770400">
+          </fieldset>
+        </form>
+      </div>
+
+      <div class="toolbar">
+        <form class="right-controls" method="get">
+          <input id="board-search" type="search" name="q" placeholder="スレッドを検索" aria-label="スレッドを検索">
+          <select class="sort-select" name="sort" aria-label="並び順">
+            <option value="new">新着順</option>
+            <option value="speed">勢い順</option>
+            <option value="res">レス数順</option>
+          </select>
+          <button class="toolbar-submit" type="submit">表示</button>
+        </form>
+      </div>
+
+      <div id="thread-list">
+        <div class="newposts">
+          <button class="reload" type="button" data-board-reload>リロード<img src="reload.svg" alt=""></button>
+          <span class="reload-status" data-board-reload-status aria-live="polite"></span>
+        </div>
+        <div class="subback">
+          <details class="common-threads">
+            <summary><b>全板共通スレ</b><span>2件</span></summary>
+        <div class="list-head">
+          <span>スレッド名</span>
+          <span class="col-created">スレ立て</span>
+          <span class="speed numeric">勢い</span>
+          <span class="numeric">新着</span>
+          <span class="numeric">レス</span>
+        </div>
+        <div class="list-row" data-thread-key="924/9241801463" data-res="12" data-common="true">
+          <div><a href="/test/read.cgi/924/9241801463/" class="thread-link">★ 3ちゃんねるからのお知らせ</a><div class="sub">勢い —</div></div>
+          <span class="created">—</span>
+          <span class="speed numeric">—</span>
+          <span class="new numeric cap-update"></span>
+          <span class="numeric">12</span>
+        </div>
+        <div class="list-row" data-thread-key="924/9000000001" data-res="85" data-common="true">
+          <div><a href="/test/read.cgi/924/9000000001/" class="thread-link">3ちゃんねる 全板共通スレッド</a><div class="sub">勢い —</div></div>
+          <span class="created">—</span>
+          <span class="speed numeric">—</span>
+          <span class="new numeric">+3</span>
+          <span class="numeric">85</span>
+        </div>
+          </details>
+          <div class="thread-list">
+        <div class="list-head">
+          <span>スレッド名</span>
+          <span class="col-created">スレ立て</span>
+          <span class="speed numeric">勢い</span>
+          <span class="numeric">新着</span>
+          <span class="numeric">レス</span>
+        </div>
+            <div class="list-row"><a class="link" href="/livegalileo/kako/">↩過去ログ倉庫</a></div>
+        <div class="list-row" data-thread-key="livegalileo/1797766800" data-res="1" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797766800/" class="thread-link">天の声「オータム...オータムよ聴こえますか」 [ID:rR7pdb9c★]</a><div class="sub">勢い 24.0</div></div>
+          <span class="created">2026/12/20 20:40</span>
+          <span class="speed numeric">24.0</span>
+          <span class="new numeric"></span>
+          <span class="numeric">1</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797756000" data-res="12" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797756000/" class="thread-link">3chのブラウザ版が新しくなるらしい [ID:HkCIC9Ti★]</a><div class="sub">勢い 72.0</div></div>
+          <span class="created">2026/12/20 17:40</span>
+          <span class="speed numeric">72.0</span>
+          <span class="new numeric">+4</span>
+          <span class="numeric">12</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797741600" data-res="3" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797741600/" class="thread-link">スレッドフィードってどう使う？ [ID:fbJIoDwn★]</a><div class="sub">勢い 9.0</div></div>
+          <span class="created">2026/12/20 13:40</span>
+          <span class="speed numeric">9.0</span>
+          <span class="new numeric"></span>
+          <span class="numeric">3</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797730800" data-res="22" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797730800/" class="thread-link">お笑いショーレースの実況スレに現れる自分の採点を何回もコピペして貼る人の魅力 [ID:W8UsnGen★]</a><div class="sub">勢い 48.0</div></div>
+          <span class="created">2026/12/20 10:40</span>
+          <span class="speed numeric">48.0</span>
+          <span class="new numeric"></span>
+          <span class="numeric">22</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797727200" data-res="2" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797727200/" class="thread-link">🎯「突然訊いたら受けるやろなぁ...w」 [ID:wEzcm41x★]</a><div class="sub">勢い 4.0</div></div>
+          <span class="created">2026/12/20 09:40</span>
+          <span class="speed numeric">4.0</span>
+          <span class="new numeric"></span>
+          <span class="numeric">2</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797725400" data-res="1" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797725400/" class="thread-link">ひきこもりは現代の”アウトサイダー”になり得るのか [ID:ZACPnM9o★]</a><div class="sub">勢い 1.9</div></div>
+          <span class="created">2026/12/20 09:10</span>
+          <span class="speed numeric">1.9</span>
+          <span class="new numeric"></span>
+          <span class="numeric">1</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797691200" data-res="1" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797691200/" class="thread-link">国民全員にハチワレを支給しろ [ID:Go/Rnomd★]</a><div class="sub">勢い 1.1</div></div>
+          <span class="created">2026/12/19 23:40</span>
+          <span class="speed numeric">1.1</span>
+          <span class="new numeric"></span>
+          <span class="numeric">1</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797687600" data-res="2" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797687600/" class="thread-link">パソコンのバックアップって思ったより簡単やな [ID:EfTeDc63★]</a><div class="sub">勢い 2.1</div></div>
+          <span class="created">2026/12/19 22:40</span>
+          <span class="speed numeric">2.1</span>
+          <span class="new numeric">+1</span>
+          <span class="numeric">2</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797676800" data-res="6" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797676800/" class="thread-link">なんか重くね [ID:lg3GZ4eW★]</a><div class="sub">勢い 5.5</div></div>
+          <span class="created">2026/12/19 19:40</span>
+          <span class="speed numeric">5.5</span>
+          <span class="new numeric"></span>
+          <span class="numeric">6</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797597600" data-res="486" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797597600/" class="thread-link">【実況】年末特番を見ながら語るスレ Part2</a><div class="sub">勢い 243.0</div></div>
+          <span class="created">2026/12/18 21:40</span>
+          <span class="speed numeric">243.0</span>
+          <span class="new numeric">+37</span>
+          <span class="numeric">486</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797554400" data-res="58" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797554400/" class="thread-link">冬のおすすめ鍋を教えてくれ</a><div class="sub">勢い 23.2</div></div>
+          <span class="created">2026/12/18 09:40</span>
+          <span class="speed numeric">23.2</span>
+          <span class="new numeric"></span>
+          <span class="numeric">58</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797511200" data-res="31" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797511200/" class="thread-link">Scala 3 で Workers を書いている人いる？</a><div class="sub">勢い 10.3</div></div>
+          <span class="created">2026/12/17 21:40</span>
+          <span class="speed numeric">10.3</span>
+          <span class="new numeric">+2</span>
+          <span class="numeric">31</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797424800" data-res="1002" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797424800/" class="thread-link">雑談スレ 其の百二十三</a><div class="sub">勢い 250.5</div></div>
+          <span class="created">2026/12/16 21:40</span>
+          <span class="speed numeric">250.5</span>
+          <span class="new numeric"></span>
+          <span class="numeric">1002</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797338400" data-res="140" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797338400/" class="thread-link">最近買ってよかったもの</a><div class="sub">勢い 28.0</div></div>
+          <span class="created">2026/12/15 21:40</span>
+          <span class="speed numeric">28.0</span>
+          <span class="new numeric"></span>
+          <span class="numeric">140</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1797165600" data-res="77" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1797165600/" class="thread-link">自炊初心者が料理を覚えていくスレ</a><div class="sub">勢い 11.0</div></div>
+          <span class="created">2026/12/13 21:40</span>
+          <span class="speed numeric">11.0</span>
+          <span class="new numeric">+5</span>
+          <span class="numeric">77</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1796992800" data-res="19" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1796992800/" class="thread-link">朝型と夜型どっちが得か</a><div class="sub">勢い 2.1</div></div>
+          <span class="created">2026/12/11 21:40</span>
+          <span class="speed numeric">2.1</span>
+          <span class="new numeric"></span>
+          <span class="numeric">19</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1796733600" data-res="204" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1796733600/" class="thread-link">【定期】板の運営について話し合うスレ</a><div class="sub">勢い 17.0</div></div>
+          <span class="created">2026/12/08 21:40</span>
+          <span class="speed numeric">17.0</span>
+          <span class="new numeric"></span>
+          <span class="numeric">204</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1796474400" data-res="9" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1796474400/" class="thread-link">地元の謎ローカルルールを書いていけ</a><div class="sub">勢い 0.6</div></div>
+          <span class="created">2026/12/05 21:40</span>
+          <span class="speed numeric">0.6</span>
+          <span class="new numeric"></span>
+          <span class="numeric">9</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1795956000" data-res="333" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1795956000/" class="thread-link">猫派か犬派か</a><div class="sub">勢い 15.9</div></div>
+          <span class="created">2026/11/29 21:40</span>
+          <span class="speed numeric">15.9</span>
+          <span class="new numeric"></span>
+          <span class="numeric">333</span>
+        </div>
+        <div class="list-row" data-thread-key="livegalileo/1795178400" data-res="1" data-common="false">
+          <div><a href="/test/read.cgi/livegalileo/1795178400/" class="thread-link">テスト</a><div class="sub">勢い 0.0</div></div>
+          <span class="created">2026/11/20 21:40</span>
+          <span class="speed numeric">0.0</span>
+          <span class="new numeric"></span>
+          <span class="numeric">1</span>
+        </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="board-admin"><a class="link" href="/admin/board?bbs=livegalileo">管理画面へ</a></div>
+    </main>
+
+    <aside class="side-panel" aria-label="板の情報">
+      <div class="side-inner">
+        <section>
+          <h2>■ 板概要・ローカルルール</h2>
+          <div>実況・雑談を楽しむ板です。<br>誹謗中傷、荒らし、スパムは禁止です。削除依頼は <a href="#">削除依頼スレッド</a> へ。</div>
+        </section>
+        <section>
+          <h2>■ 板設定</h2>
+          <div>
+            <pre class="settings-text">BBS_TITLE=livegalileo＠3ch掲示板
+BBS_NONAME_NAME=名無しさん
+BBS_SLIP=vvv
+BBS_MAX_MENU_THREAD=700
+BBS_PHOEBE=0</pre>
+            <a href="/livegalileo/SETTING.TXT">SETTING.TXT</a>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <a class="link" href="https://github.com/MontereyLangit/3ch">3ch</a> ver 1.2.1 2026-12-20 <a class="author" href="https://github.com/MontereyLangit/">†Monterey Langit ★</a> <a class="link" href="https://github.com/MontereyLangit/3ch/tree/1.2.1">ソースコード (1.2.1)</a>
+  </footer>
+</div>
+
+<script>
+// モック用：island の動作を素の JS で再現する
+(function () {
+  var board = document.querySelector('.board-ui');
+  var header = document.querySelector('.site-header');
+
+  // 下スクロールで隠れ、上スクロール・フォーカスで現れるヘッダー（AutoHideHeader）
+  var lastY = scrollY, hidden = false, focused = false;
+  function setHidden(v) {
+    if (v === hidden) return;
+    hidden = v;
+    header.classList.toggle('header-hidden', v);
+    board.style.setProperty('--header-height', (v ? 0 : header.offsetHeight) + 'px');
+  }
+  addEventListener('scroll', function () {
+    var y = scrollY;
+    if (Math.abs(y - lastY) < 5) return;
+    setHidden(y > lastY && y > header.offsetHeight && !focused);
+    lastY = y;
+  }, { passive: true });
+  header.addEventListener('focusin', function () { focused = true; setHidden(false); });
+  header.addEventListener('focusout', function (e) { if (!header.contains(e.relatedTarget)) focused = false; });
+
+  // 検索リンクで検索欄へ移動
+  document.querySelector('[data-focus-search]').addEventListener('click', function (e) {
+    e.preventDefault();
+    var input = document.getElementById('board-search');
+    input.focus({ preventScroll: true });
+    input.scrollIntoView({ block: 'start' });
+  });
+
+  // 板概要・板設定・新規スレッド作成の開閉（BoardDetailsIsland）
+  document.querySelectorAll('[data-board-panel]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var open = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', String(open));
+      btn.firstElementChild.textContent = open ? '▾ ' : '▸ ';
+      document.getElementById(btn.dataset.boardPanel).hidden = !open;
+    });
+  });
+
+  // リロード（実際には subject.txt を取得し直す）
+  var reload = document.querySelector('[data-board-reload]');
+  var status = document.querySelector('[data-board-reload-status]');
+  reload.addEventListener('click', function () {
+    reload.disabled = true;
+    reload.querySelector('img').classList.add('spin');
+    status.textContent = '更新中…';
+    setTimeout(function () {
+      reload.disabled = false;
+      reload.querySelector('img').classList.remove('spin');
+      status.textContent = '';
+    }, 800);
+  });
+})();
+</script>
+</body>
+</html>
