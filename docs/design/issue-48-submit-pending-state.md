@@ -740,3 +740,15 @@ IntelliJ inspect は、IDE の起動ロック（DirectoryLock）のエラーで�
 5. [低] `tests/board-islands.test.js:822-831,565-575`：Cookie 再送の失敗が実際のエラー応答（`ERROR_HTML`）で確かめられておらず、通信失敗・応答不明の後にボタンの文言・`disabled`・`aria-busy`・`role="status"` が元に戻ることも未検証（7.1 の異常系）。7.1 の「失敗すると両方とも元に戻る」と、再送ボタンの表示条件も合わせて明記すること。
 
 設計との整合：`Ready` / `Leaving` の状態管理、10 秒のタイムアウト復帰、bfcache 復帰、タイマー・リスナーの cleanup、`aria-busy`・単一の `role="status"`、再送ボタンの共通化は設計どおり。段階 B は対象外。high の指摘は無し。
+
+Codex レビューへの対応（2026-12-20）
+
+1. [中] 移動の例外 → `PostingSubmit.leave` で `location.assign()` / `reload()` を `Try` で包み、失敗したら `Ready` に戻して「移動先を取得できませんでした」（`NoRedirectMessage`）を返すようにした。自動テストは無い。移動先は `PostingResponse.refreshUrl` が同一オリジンのパスに限るので、jsdom の `assign` は例外を出さず、`window.location` も差し替えられないため。
+2. [低] MutationObserver → `characterDataOldValue` を指定し、変更前の文言と、取り除かれたテキストノードの文言も確かめるようにした。
+3. [低] 連打・Enter → 既知の制約として 7.4 に記録済み。#53 の実ブラウザ E2E で確かめる。
+4. [低] 再送中の `role="status"` → 再送中も読み上げ要素が 1 つで「書き込み中…」であることを確かめるようにした。
+5. [低] 失敗時の復帰 → 次の 2 つのテストを加えた。7.1 の「失敗すると両方とも元に戻る」は、次のとおり。
+   - Cookie 確認の再送がエラー応答（`ERROR_HTML`）になる場合：再送ボタンは消え、送信ボタンは元に戻り、読み上げは空になる。
+   - 通信失敗・応答不明の場合：送信ボタンの文言・`disabled`・`aria-busy`・読み上げが元に戻る。
+   - なお、再送の応答がまた Cookie 確認の場合は、両方のボタンが元に戻って表示される。
+

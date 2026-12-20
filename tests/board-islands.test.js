@@ -629,11 +629,14 @@ function recordButton(button) {
   const observer = new window.MutationObserver(records => {
     for (const record of records) {
       if (record.type === 'attributes' && record.attributeName === 'disabled' && record.oldValue !== null) enabled.push(record);
-      if (record.type === 'characterData') labels.push(record.target.data);
-      if (record.type === 'childList') for (const node of record.addedNodes) labels.push(node.textContent);
+      if (record.type === 'characterData') labels.push(record.oldValue, record.target.data);
+      if (record.type === 'childList') for (const node of [...record.removedNodes, ...record.addedNodes]) labels.push(node.textContent);
     }
   });
-  observer.observe(button, { attributes: true, attributeOldValue: true, attributeFilter: ['disabled'], childList: true, characterData: true, subtree: true });
+  observer.observe(button, {
+    attributes: true, attributeOldValue: true, attributeFilter: ['disabled'],
+    childList: true, characterData: true, characterDataOldValue: true, subtree: true,
+  });
   return { enabled, labels, stop: () => observer.disconnect() };
 }
 
@@ -811,6 +814,7 @@ test('フォーム送信: Cookie 確認の再送中は両方のボタンを「�
     await click(resend);
     assert.deepEqual(buttonState(resend), BUSY);
     assert.deepEqual(buttonState(submitButton()), BUSY);
+    assert.deepEqual(statusText(), ['書き込み中…'], '再送中も読み上げ要素は 1 つ');
     await post.release(POSTED_HTML);
     assert.equal(query('[data-cookie-resend]'), null);
     assert.deepEqual(buttonState(submitButton()), BUSY);
@@ -819,7 +823,32 @@ test('フォーム送信: Cookie 確認の再送中は両方のボタンを「�
   }
 });
 
-test('フォーム送信: Cookie 確認の再送が失敗したら両方のボタンを元に戻す', async () => {
+test('フォーム送信: Cookie 確認の再送がエラーになったら、再送ボタンは消え、送信ボタンは元に戻る', async () => {
+  const post = holdPost();
+  await mountForm();
+  await fillForm();
+  await click(submitButton());
+  await post.release(COOKIE_HTML);
+  await click(query('[data-cookie-resend]'));
+  await post.release(ERROR_HTML);
+  assert.equal(query('[data-cookie-resend]'), null);
+  assert.deepEqual(buttonState(submitButton()), IDLE);
+  assert.deepEqual(statusText(), ['']);
+});
+
+test('フォーム送信: 通信失敗・不明な応答の後もボタンと読み上げを元に戻す', async () => {
+  for (const reply of [new Error('offline'), '<html><head><title>502</title></head><body></body></html>']) {
+    mockPost(reply);
+    if (!submitButton()) { await mountForm(); await fillForm(); }
+    await click(submitButton());
+    await flush();
+    assert.match(query('[data-post-result="unknown"]').textContent, /書き込みに失敗しました/);
+    assert.deepEqual(buttonState(submitButton()), IDLE);
+    assert.deepEqual(statusText(), ['']);
+  }
+});
+
+test('フォーム送信: Cookie 確認の再送がまた Cookie 確認になったら両方のボタンを元に戻す', async () => {
   const post = holdPost();
   await mountForm();
   await fillForm();

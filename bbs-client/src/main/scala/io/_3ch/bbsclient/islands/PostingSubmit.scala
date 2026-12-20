@@ -10,6 +10,7 @@ import scala.concurrent.Future
 import scala.concurrent.duration.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
+import scala.util.Try
 
 /** 送信結果の表示。Idle は何も表示しない */
 private[islands] sealed trait SubmitResult
@@ -102,6 +103,21 @@ private[islands] object PostingSubmit {
     }.recover { case _ => Reply(PostingOutcome.Unrecognized, "", "") }
   }
 
+  /**
+   * 送信ボタンを移動中にしてから navigate で移動する
+   * 移動が例外で失敗したら通常に戻し、移動先を取得できなかったときと同じ結果を返す
+   */
+  private def leave(setPhase: SubmitPhase => Callback)(navigate: => Unit): SubmitResult = {
+    setPhase(SubmitPhase.Leaving).runNow()
+    Try(navigate).fold(
+      _ => {
+        setPhase(SubmitPhase.Ready).runNow()
+        SubmitResult.Unknown(NoRedirectMessage)
+      },
+      _ => SubmitResult.Idle
+    )
+  }
+
   /** 
    * form action
    * 成功時は下書きを消し、送信ボタンを移動中にして遷移する（返信は暫定でリロード）
@@ -139,17 +155,11 @@ private[islands] object PostingSubmit {
         case Reply(outcome, _, _, _) => outcome match {
             case PostingOutcome.Posted(redirect) =>
               fields.clearPosted.runNow()
-              if props.threadKey.isDefined then {
-                setPhase(SubmitPhase.Leaving).runNow()
-                dom.window.location.reload()
-                SubmitResult.Idle
-              } else {
+              if props.threadKey.isDefined then leave(setPhase)(dom.window.location.reload())
+              else {
                 redirect match {
-                  case Some(url) =>
-                    setPhase(SubmitPhase.Leaving).runNow()
-                    dom.window.location.assign(url)
-                    SubmitResult.Idle
-                  case None => SubmitResult.Unknown(NoRedirectMessage)
+                  case Some(url) => leave(setPhase)(dom.window.location.assign(url))
+                  case None      => SubmitResult.Unknown(NoRedirectMessage)
                 }
               }
             case PostingOutcome.Rejected(message)           => SubmitResult.Error(message)
