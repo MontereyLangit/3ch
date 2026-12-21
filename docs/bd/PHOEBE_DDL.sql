@@ -125,14 +125,16 @@ CREATE TABLE account_caps (
     PRIMARY KEY (accounts_id, caps_id)
 );
 
--- ActivityPub actors (can be moved to a separate federation D1).
--- Apply to PHOEBE D1 initially, or independently to a federation D1.
--- Logical references to accounts/boards: intentionally no FK for portability.
+/* =========================================================================
+ * ACTIVITYPUB D1
+ * ======================================================================= */
+
+-- ActivityPub actors, signing keys, follows and blocks.
 CREATE TABLE actors (
     id TEXT PRIMARY KEY NOT NULL, -- canonical ActivityPub actor URI
     type TEXT NOT NULL CHECK (type IN ('public','board_group','board_anonymous','external')),
-    accounts_id TEXT UNIQUE,
-    board_id TEXT,
+    accounts_id TEXT UNIQUE, -- logical reference to PHOEBE D1 accounts.id
+    board_id TEXT, -- logical reference to BBS D1 board
     preferred_username TEXT,
     name TEXT,
     inbox TEXT NOT NULL,
@@ -358,7 +360,7 @@ CREATE TABLE poster_logs (
     asn INTEGER CHECK (asn >= 0),
     country TEXT,
     region TEXT,
-    actor_id TEXT,
+    actor_id TEXT, -- logical reference to ACTIVITYPUB D1 actors.id
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL CHECK (expires_at > created_at)
 );

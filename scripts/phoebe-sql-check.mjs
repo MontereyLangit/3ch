@@ -44,6 +44,7 @@ function statements(sectionText) {
 const sections = splitSections(ddl);
 const ddlOf = {
   phoebe: statements(sections["PHOEBE D1"]),
+  activitypub: statements(sections["ACTIVITYPUB D1"]),
   logging: statements(sections["LOGGING D1"]),
   account: statements(sections["Account DO (SQLite Backend Storage)"]),
   thread: statements(sections["Thread DO (SQLite Backend Storage)"]),
@@ -81,7 +82,9 @@ export default {
       return ns.get(ns.idFromName(store === "account" ? "acc_alice" : "news/1797724800")).fetch(req);
     }
     try {
-      return Response.json(await d1(store === "phoebe" ? env.PHOEBE_DB : env.LOGGING_DB, await req.json()));
+      const db = { phoebe: env.PHOEBE_DB, activitypub: env.ACTIVITYPUB_DB, logging: env.LOGGING_DB }[store];
+      if (!db) throw new Error("Unknown store: " + store);
+      return Response.json(await d1(db, await req.json()));
     } catch (e) {
       return Response.json({ error: String(e) });
     }
@@ -109,6 +112,7 @@ const server = createTestHarness({
         migrations: [{ tag: "v1", new_sqlite_classes: ["AccountDO", "ThreadDO"] }],
         d1_databases: [
           { binding: "PHOEBE_DB", database_name: "phoebe", database_id: "local-phoebe" },
+          { binding: "ACTIVITYPUB_DB", database_name: "activitypub", database_id: "local-activitypub" },
           { binding: "LOGGING_DB", database_name: "logging", database_id: "local-logging" },
         ],
       },
@@ -383,22 +387,22 @@ q("P-43", "phoebe", "Cap剥奪",
   `DELETE FROM account_caps WHERE accounts_id = ?1 AND caps_id = ?2`,
   ["acc_cid", "cap_2"], changes(1));
 
-// Actor
-q("P-44", "phoebe", "ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor）",
+// ===== ACTIVITYPUB D1 =========================================================
+q("AP-01", "activitypub", "ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor）",
   `INSERT INTO actors(id, type, accounts_id, board_id, preferred_username, name, inbox, outbox, followers, following, created_at, updated_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)`,
   ["https://3ch.io/users/Alice", "public", "acc_cid", null, "Alice", "Alice",
     "https://3ch.io/users/Alice/inbox", "https://3ch.io/users/Alice/outbox",
     "https://3ch.io/users/Alice/followers", "https://3ch.io/users/Alice/following", T], changes(1));
-seed("phoebe", `INSERT INTO actors(id, type, board_id, preferred_username, inbox, created_at, updated_at)
+seed("activitypub", `INSERT INTO actors(id, type, board_id, preferred_username, inbox, created_at, updated_at)
 VALUES ('https://3ch.io/boards/news', 'board_group', 'news', 'bbs_news', 'https://3ch.io/boards/news/inbox', ?1, ?1)`, [T]);
-seed("phoebe", `INSERT INTO actors(id, type, board_id, preferred_username, inbox, created_at, updated_at)
+seed("activitypub", `INSERT INTO actors(id, type, board_id, preferred_username, inbox, created_at, updated_at)
 VALUES ('https://3ch.io/boards/news/774', 'board_anonymous', 'news', '774_news', 'https://3ch.io/boards/news/774/inbox', ?1, ?1)`, [T]);
-steps.push({ store: "phoebe", sql: `INSERT INTO actors(id, type, board_id, preferred_username, inbox, created_at, updated_at)
+steps.push({ store: "activitypub", sql: `INSERT INTO actors(id, type, board_id, preferred_username, inbox, created_at, updated_at)
 VALUES ('https://3ch.io/boards/news2', 'board_group', 'news', 'bbs_news2', 'x', ?1, ?1)`, params: [T], expect: fails(/UNIQUE/) });
-steps.push({ store: "phoebe", sql: `INSERT INTO actors(id, type, accounts_id, preferred_username, inbox, created_at, updated_at)
+steps.push({ store: "activitypub", sql: `INSERT INTO actors(id, type, accounts_id, preferred_username, inbox, created_at, updated_at)
 VALUES ('https://3ch.io/users/alice2', 'public', 'acc_mod', 'ALICE', 'x', ?1, ?1)`, params: [T], expect: fails(/UNIQUE/) });
-q("P-45", "phoebe", "外部Actorの取得結果をupsert",
+q("AP-02", "activitypub", "外部Actorの取得結果をupsert",
   `INSERT INTO actors(id, type, preferred_username, name, inbox, shared_inbox, document_json, fetched_at, created_at, updated_at)
 VALUES (?1, 'external', ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7)
 ON CONFLICT(id) DO UPDATE SET
@@ -407,66 +411,66 @@ ON CONFLICT(id) DO UPDATE SET
   fetched_at = excluded.fetched_at, updated_at = excluded.updated_at`,
   ["https://misskey.io/users/9abc", "alice", "Alice@misskey", "https://misskey.io/users/9abc/inbox",
     "https://misskey.io/inbox", "{}", T], changes(1));
-steps.push({ store: "phoebe", sql: steps.at(-1).sql, params: ["https://misskey.io/users/9abc", "alice", "Alice (renamed)",
+steps.push({ store: "activitypub", sql: steps.at(-1).sql, params: ["https://misskey.io/users/9abc", "alice", "Alice (renamed)",
   "https://misskey.io/users/9abc/inbox", "https://misskey.io/inbox", "{}", T + 1], expect: changes(1) });
-q("P-46", "phoebe", "WebFinger: ローカルActorをusernameで解決（大文字小文字無視）",
+q("AP-03", "activitypub", "WebFinger: ローカルActorをusernameで解決（大文字小文字無視）",
   `SELECT id, type, inbox FROM actors
 WHERE preferred_username = ?1 COLLATE NOCASE AND type <> 'external'`,
   ["alice"], first({ id: "https://3ch.io/users/Alice" }));
-q("P-47", "phoebe", "ActorをURIで取得（署名検証・配送時）",
+q("AP-04", "activitypub", "ActorをURIで取得（署名検証・配送時）",
   `SELECT id, type, accounts_id, board_id, preferred_username, name, inbox, shared_inbox, outbox, followers, following, fetched_at
 FROM actors WHERE id = ?1`,
   ["https://misskey.io/users/9abc"], first({ name: "Alice (renamed)" }));
-q("P-48", "phoebe", "板のGroup Actor・匿名Actor取得",
+q("AP-05", "activitypub", "板のGroup Actor・匿名Actor取得",
   `SELECT id, preferred_username, inbox FROM actors WHERE board_id = ?1 AND type = ?2`,
   ["news", "board_anonymous"], first({ preferred_username: "774_news" }));
-q("P-49", "phoebe", "Accountの公開Actor取得",
+q("AP-06", "activitypub", "Accountの公開Actor取得",
   `SELECT id, preferred_username FROM actors WHERE accounts_id = ?1`,
   ["acc_cid"], rows(1));
-q("P-50", "phoebe", "Actor鍵の登録",
+q("AP-07", "activitypub", "Actor鍵の登録",
   `INSERT INTO actor_keys(id, actors_id, public_key, private_key_encrypted, created_at) VALUES (?1, ?2, ?3, ?4, ?5)`,
   ["https://3ch.io/boards/news/774#main-key", "https://3ch.io/boards/news/774", "-----BEGIN PUBLIC KEY-----", null, T], changes(1));
-seed("phoebe", `INSERT INTO actor_keys(id, actors_id, public_key, created_at)
+seed("activitypub", `INSERT INTO actor_keys(id, actors_id, public_key, created_at)
 VALUES ('https://3ch.io/boards/news/774#old-key', 'https://3ch.io/boards/news/774', 'old', ?1)`, [T - D]);
-q("P-51", "phoebe", "Actorの有効な署名鍵取得（送信署名用）",
+q("AP-08", "activitypub", "Actorの有効な署名鍵取得（送信署名用）",
   `SELECT id, public_key, private_key_encrypted FROM actor_keys
 WHERE actors_id = ?1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1`,
   ["https://3ch.io/boards/news/774"], first({ id: "https://3ch.io/boards/news/774#main-key" }));
-q("P-52", "phoebe", "keyIdから公開鍵取得（受信署名検証）",
+q("AP-09", "activitypub", "keyIdから公開鍵取得（受信署名検証）",
   `SELECT actors_id, public_key, revoked_at FROM actor_keys WHERE id = ?1`,
   ["https://3ch.io/boards/news/774#main-key"], rows(1));
-q("P-53", "phoebe", "Actor鍵の失効",
+q("AP-10", "activitypub", "Actor鍵の失効",
   `UPDATE actor_keys SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL`,
   ["https://3ch.io/boards/news/774#old-key", T], changes(1));
-q("P-54", "phoebe", "Follow受信（再送は無視）",
+q("AP-11", "activitypub", "Follow受信（再送は無視）",
   `INSERT INTO actor_follows(follower_id, following_id, activity_id, status, created_at, updated_at)
 VALUES (?1, ?2, ?3, 'pending', ?4, ?4)
 ON CONFLICT(follower_id, following_id) DO NOTHING`,
   ["https://misskey.io/users/9abc", "https://3ch.io/boards/news", "https://misskey.io/follows/1", T], changes(1));
-seed("phoebe", `INSERT INTO actor_follows(follower_id, following_id, activity_id, status, created_at, updated_at)
+seed("activitypub", `INSERT INTO actor_follows(follower_id, following_id, activity_id, status, created_at, updated_at)
 VALUES ('https://3ch.io/users/Alice', 'https://3ch.io/boards/news', NULL, 'accepted', ?1, ?1)`, [T]);
-q("P-55", "phoebe", "Follow承認・拒否（Activity IDで特定）",
+q("AP-12", "activitypub", "Follow承認・拒否（Activity IDで特定）",
   `UPDATE actor_follows SET status = ?2, updated_at = ?3 WHERE activity_id = ?1 AND status = 'pending'`,
   ["https://misskey.io/follows/1", "accepted", T + 1], changes(1));
-q("P-56", "phoebe", "配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除）",
+q("AP-13", "activitypub", "配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除）",
   `SELECT DISTINCT coalesce(a.shared_inbox, a.inbox) AS inbox
 FROM actor_follows f JOIN actors a ON a.id = f.follower_id
 WHERE f.following_id = ?1 AND f.status = 'accepted'`,
   ["https://3ch.io/boards/news"], rows(2));
-q("P-57", "phoebe", "フォロー中一覧",
+q("AP-14", "activitypub", "フォロー中一覧",
   `SELECT following_id, status FROM actor_follows WHERE follower_id = ?1 ORDER BY created_at`,
   ["https://3ch.io/users/Alice"], rows(1));
-q("P-58", "phoebe", "Undo Follow",
+q("AP-15", "activitypub", "Undo Follow",
   `DELETE FROM actor_follows WHERE follower_id = ?1 AND following_id = ?2`,
   ["https://3ch.io/users/Alice", "https://3ch.io/boards/news"], changes(1));
-q("P-59", "phoebe", "Block登録",
+q("AP-16", "activitypub", "Block登録",
   `INSERT INTO actor_blocks(blocker_id, blocked_id, created_at) VALUES (?1, ?2, ?3)
 ON CONFLICT(blocker_id, blocked_id) DO NOTHING`,
   ["https://3ch.io/boards/news", "https://misskey.io/users/9abc", T], changes(1));
-q("P-60", "phoebe", "受信Activityのブロック判定",
+q("AP-17", "activitypub", "受信Activityのブロック判定",
   `SELECT EXISTS (SELECT 1 FROM actor_blocks WHERE blocker_id = ?1 AND blocked_id = ?2) AS blocked`,
   ["https://3ch.io/boards/news", "https://misskey.io/users/9abc"], first({ blocked: 1 }));
-q("P-61", "phoebe", "Actorをブロックしているローカル Actor一覧",
+q("AP-18", "activitypub", "Actorをブロックしているローカル Actor一覧",
   `SELECT blocker_id FROM actor_blocks WHERE blocked_id = ?1`,
   ["https://misskey.io/users/9abc"], rows(1));
 
@@ -775,6 +779,7 @@ q("T-07", "thread", "次回期限（アラーム再設定）",
 
 const storeLabel = {
   phoebe: "PHOEBE D1",
+  activitypub: "ACTIVITYPUB D1",
   logging: "LOGGING D1",
   account: "Account DO（SQLite）",
   thread: "Thread DO（SQLite）",
@@ -849,7 +854,7 @@ function planSummary(planRows) {
 const BEGIN = "<!-- BEGIN phoebe-sql-check: node scripts/phoebe-sql-check.mjs の出力。手で編集しない -->";
 const END = "<!-- END phoebe-sql-check -->";
 const out = [];
-out.push(`検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×2（PHOEBE / LOGGING）、SQLite-backed Durable Object ×2（Account / Thread）。` +
+out.push(`検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object ×2（Account / Thread）。` +
   `wrangler ${versionOf("wrangler")}、workerd ${versionOf("workerd")}。DDLは docs/bd/PHOEBE_DDL.sql をセクションごとに各ストレージへ適用した（BBS D1 セクションは空のため対象外）。` +
   `インデックスは DDL に定義されたもの（PK・UNIQUE・部分UNIQUE）のみで、ANALYZE は実行していない。`);
 out.push("");

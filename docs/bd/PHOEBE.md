@@ -123,7 +123,7 @@ PHOEBEとやらを暫定で付けた。
     - 公開Actorは正式アカウント登録時（Client-IDからのUpgradeを含む）に生成する。板Group Actor・板匿名Actorは板登録時に生成する。初回利用時の遅延生成は採用しない。外部Actorは外部から取得したものを管理する。
     - 自演防止用の公開識別子(名前欄のものでActorではない)はusernameを基に板別・週毎のランダムsaltを使いハッシュ値で生成する。usernameを持たない未認証・Client-ID認証利用者は従来の16桁識別子を利用する。従来識別子の生成仕様はSLIP側の設計を参照する。
 ## Data
-- accounts
+- accounts -> PHOEBE D1
   - id: 内部で使うAccount ID。PKEY
   - username: ユーザーが決める（ID/PASSのID。OAuthの場合は連携先のusernameを初期候補とし、別途決めてもらう）=preferredUsername。固定 UNIQUE。正式登録前はNULL可
   - devices_id: 最初に紐づけたDevice。NULL可（信頼済みOAuthでの登録時は取得しない）。一度紐づけたら更新しない
@@ -136,14 +136,14 @@ PHOEBEとやらを暫定で付けた。
   - client_token_limit: Accountごとの専ブラトークン数上限（既定5）
   - client_token_per_ua_limit: Accountごとの同一UAの専ブラトークン数上限（既定2）
   - note: 運営用備考欄
-- actors
-  - typeいれる
-- actor_keys
+- actors -> ACTIVITYPUB D1
+  - type: public / board_group / board_anonymous / external
+- actor_keys -> ACTIVITYPUB D1
   - actor署名用の鍵
   - 名無し: 固定匿名Actor＋本文末尾の投稿者識別子という方式であれば、投稿者ごとに鍵ペアを生成する必要はない
-- actor_follow
+- actor_follows -> ACTIVITYPUB D1
   - actor間の購読関係
-- actor_blocks
+- actor_blocks -> ACTIVITYPUB D1
   - actor間のブロック関係
 - account_exps: Lv増減に使うアカウント経験値 -> Account DO
 - account_post_audits: bbs.cgi規制用の各種書き込み記録 -> Account DO
@@ -410,7 +410,14 @@ erDiagram
 監査ログのAccount・Session等との関連は概念上の参照を表し、削除済み・未特定の主体の記録保持を妨げる物理FK制約を要求するものではない。認証失敗ログはAccount・Deviceともに不明でも記録できる。AdminAuditのRoleは操作時点の情報を保持する。
 
 ## Storage
-- NOTE: SessionやTokenまわり、一時的な規制データ等はAccount DOに持たせる。Account情報やパスワード認証系、OAuth identify, 端末情報、Lv、権限やCap、Actor等は正本をD1に持ち(更新は非同期)、必要あればAccount DOにキャッシュする形で。各レスに付随するログはThread DO、それ以外のPHOEBE関連ログはD1
+
+- **PHOEBE D1** はAccount、パスワード、OAuthプロバイダーと連携情報、メール認証、端末、Lv、権限、Capの正本とする。Misskey等のOAuth連携情報もここに保存する。
+- **ACTIVITYPUB D1** はローカル・外部Actor、署名鍵、購読・ブロック関係の正本とする。WebFinger、署名検証、配送先の検索はこのDBで完結する。
+- **LOGGING D1** は投稿者ログ以外のPHOEBE関連ログを保存する。
+- **Account DO** はSession、Token、経験値、一時的な規制データ、直近の投稿履歴を管理する。必要に応じてPHOEBE D1の情報をキャッシュし、D1への非同期更新の再試行には `outbox_events` の利用を検討する。
+- **Thread DO** はレスごとの投稿者ログを保存する。`poster_logs.actor_id` はACTIVITYPUB D1の `actors.id`（Actor URI）を論理参照する。
+
+`actors.accounts_id` はPHOEBE D1の `accounts.id`、`actors.board_id` は板IDを論理参照する。DBをまたぐ外部キーやJOINは使わない。公開Actorを引く場合はAccount IDをACTIVITYPUB D1のAP-06に渡す。正式登録・板登録時のActor作成（AP-01）は別DBへの書き込みとなるため、再試行時は既存ActorをAP-06・AP-05で確認し、不足分だけを作成する。
 
 ## DDL
 @PHOEBE_DDL.sql
@@ -422,7 +429,7 @@ erDiagram
 ### 検証方法
 
 - `node scripts/phoebe-sql-check.mjs docs/bd/PHOEBE.md` で再生成する（`npm run hx4s:setup` 済みで wrangler が node_modules にあること）。下の BEGIN/END マーカーの間を置き換える。期待と異なる結果が1件でもあれば終了コード1。
-- Wrangler の `createTestHarness` で一時ディレクトリにローカル Worker を起動し、PHOEBE D1・LOGGING D1・Account DO・Thread DO（`new_sqlite_classes`）を別々のストレージとして持たせる。DDL のセクションごとに各ストレージへ適用する。本番の wrangler.jsonc・本番データには触れない。
+- Wrangler の `createTestHarness` で一時ディレクトリにローカル Worker を起動し、PHOEBE D1・ACTIVITYPUB D1・LOGGING D1・Account DO・Thread DO（`new_sqlite_classes`）を別々のストレージとして持たせる。DDL のセクションごとに各ストレージへ適用する。本番の wrangler.jsonc・本番データには触れない。
 - 想定クエリごとにテストデータに対する結果（件数・値）を確かめる。あわせて、制約による拒否（username・検証済みメールの一意性、sessions と client_tokens の Account 一致・1対1、使用中トークンの削除禁止、板Actorの重複など）とログ INSERT の冪等性も確認している。
 - パラメータは `?1`, `?2` …（D1・DO の `sql.exec` とも利用可）。時刻はUnixミリ秒。DO の各表は Account・Thread ごとのインスタンスに閉じるため、`accounts_id`・板/スレッドIDで絞り込まない。
 - `sqlite_version()` は D1・DO とも認可されないため、ランタイムの版（wrangler・workerd）を記録する。インデックスは DDL にあるもの（PK・UNIQUE・部分UNIQUE）だけで、ANALYZE は実行していない。
@@ -433,10 +440,16 @@ erDiagram
 
 PHOEBE D1
 
-- 全件走査になるのは P-06（`accounts.devices_id`）、P-09・P-17（`email_verifications` の Account・期限）、P-22～P-25（`oauth_identities.accounts_id`）、P-34（`account_roles.roles_id`）、P-40（`account_caps.caps_id`）、P-51（`actor_keys.actors_id`）、P-56（`actor_follows.following_id`）、P-61（`actor_blocks.blocked_id`）。いずれも性能用インデックスを先送りした列（6cf10cb で DDL から外したもの）と一致する。
-- 優先度が高いのは、認証状態の導出・OAuth 解除・パスワード解除で毎回読む `oauth_identities(accounts_id)`（P-22～P-25）と、配送のたびに読む `actor_keys(actors_id, revoked_at)`（P-51）・`actor_follows(following_id, status)`（P-56）。P-06・P-09・P-17・P-34・P-40・P-61 は管理画面・バッチ・再送制限で、件数が増えるまでは許容できる。
-- username（`COLLATE NOCASE` の UNIQUE）は等価検索・前方一致 LIKE（P-30）ともインデックスを使う。検証済みメール（P-13）、WebFinger（P-46、`COLLATE NOCASE` 付き）、板Actor（P-48）は部分インデックスを使う。Role の板判定（P-33）・剥奪（P-35）は `uq_account_roles_scope` を使う。
+- 全件走査になるのは P-06（`accounts.devices_id`）、P-09・P-17（`email_verifications` の Account・期限）、P-22～P-25（`oauth_identities.accounts_id`）、P-34（`account_roles.roles_id`）、P-40（`account_caps.caps_id`）。
+- 優先度が高いのは、認証状態の導出・OAuth 解除・パスワード解除で毎回読む `oauth_identities(accounts_id)`（P-22～P-25）。P-06・P-09・P-17・P-34・P-40 は管理画面・バッチ・再送制限で、件数が増えるまでは許容できる。
+- username（`COLLATE NOCASE` の UNIQUE）は等価検索・前方一致 LIKE（P-30）ともインデックスを使う。検証済みメール（P-13）は部分インデックスを使う。Role の板判定（P-33）・剥奪（P-35）は `uq_account_roles_scope` を使う。
 - 検証済みメールの部分UNIQUEインデックスは大文字小文字を区別する（`ALICE@example.com` と `alice@example.com` を別に登録できた）。DDL のコメントどおり、アプリケーションで正規化したメールアドレスを保存する必要がある。
+
+ACTIVITYPUB D1
+
+- WebFinger（AP-03）と板Actorの検索（AP-05）は部分UNIQUEインデックスを使う。公開Actorの検索（AP-06）は `actors.accounts_id` のUNIQUEインデックスを使う。
+- 送信署名鍵の取得（AP-08）と配送先一覧（AP-13）は全件走査になる。配送時に繰り返し読むため、`actor_keys(actors_id, revoked_at)` と `actor_follows(following_id, status)` を優先して検討する。
+- ブロック元の逆引き（AP-18）は複合主キーの索引全体を走査する。件数に応じて `actor_blocks(blocked_id)` を検討する。
 
 LOGGING D1
 
@@ -457,7 +470,7 @@ Thread DO
 
 <!-- BEGIN phoebe-sql-check: node scripts/phoebe-sql-check.mjs の出力。手で編集しない -->
 
-検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×2（PHOEBE / LOGGING）、SQLite-backed Durable Object ×2（Account / Thread）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/PHOEBE_DDL.sql をセクションごとに各ストレージへ適用した（BBS D1 セクションは空のため対象外）。インデックスは DDL に定義されたもの（PK・UNIQUE・部分UNIQUE）のみで、ANALYZE は実行していない。
+検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object ×2（Account / Thread）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/PHOEBE_DDL.sql をセクションごとに各ストレージへ適用した（BBS D1 セクションは空のため対象外）。インデックスは DDL に定義されたもの（PK・UNIQUE・部分UNIQUE）のみで、ANALYZE は実行していない。
 
 結果: 想定クエリ 123 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 196 ステップ中 196 件が期待どおり。
 
@@ -508,24 +521,6 @@ Thread DO
 | P-41 | Cap最終投稿時刻の非同期反映（単調増加） | OK | INDEX/PK |
 | P-42 | Cap無効化 | OK | INDEX/PK |
 | P-43 | Cap剥奪 | OK | INDEX/PK |
-| P-44 | ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor） | OK | — |
-| P-45 | 外部Actorの取得結果をupsert | OK | — |
-| P-46 | WebFinger: ローカルActorをusernameで解決（大文字小文字無視） | OK | INDEX/PK |
-| P-47 | ActorをURIで取得（署名検証・配送時） | OK | INDEX/PK |
-| P-48 | 板のGroup Actor・匿名Actor取得 | OK | INDEX/PK |
-| P-49 | Accountの公開Actor取得 | OK | INDEX/PK |
-| P-50 | Actor鍵の登録 | OK | — |
-| P-51 | Actorの有効な署名鍵取得（送信署名用） | OK | SCAN actor_keys / TEMP B-TREE |
-| P-52 | keyIdから公開鍵取得（受信署名検証） | OK | INDEX/PK |
-| P-53 | Actor鍵の失効 | OK | INDEX/PK |
-| P-54 | Follow受信（再送は無視） | OK | — |
-| P-55 | Follow承認・拒否（Activity IDで特定） | OK | INDEX/PK |
-| P-56 | 配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除） | OK | SCAN f / TEMP B-TREE |
-| P-57 | フォロー中一覧 | OK | INDEX/PK / TEMP B-TREE |
-| P-58 | Undo Follow | OK | INDEX/PK |
-| P-59 | Block登録 | OK | — |
-| P-60 | 受信Activityのブロック判定 | OK | INDEX/PK |
-| P-61 | Actorをブロックしているローカル Actor一覧 | OK | SCAN actor_blocks USING COVERING INDEX sqlite_autoindex_actor_blocks_1 |
 
 ##### P-01 端末登録（フィンガープリントが既存なら何もしない）
 
@@ -1027,7 +1022,30 @@ DELETE FROM account_caps WHERE accounts_id = ?1 AND caps_id = ?2;
 SEARCH account_caps USING INDEX sqlite_autoindex_account_caps_1 (accounts_id=? AND caps_id=?)
 ```
 
-##### P-44 ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor）
+#### ACTIVITYPUB D1
+
+| ID | 用途 | 結果 | 実行計画の要約 |
+| --- | --- | --- | --- |
+| AP-01 | ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor） | OK | — |
+| AP-02 | 外部Actorの取得結果をupsert | OK | — |
+| AP-03 | WebFinger: ローカルActorをusernameで解決（大文字小文字無視） | OK | INDEX/PK |
+| AP-04 | ActorをURIで取得（署名検証・配送時） | OK | INDEX/PK |
+| AP-05 | 板のGroup Actor・匿名Actor取得 | OK | INDEX/PK |
+| AP-06 | Accountの公開Actor取得 | OK | INDEX/PK |
+| AP-07 | Actor鍵の登録 | OK | — |
+| AP-08 | Actorの有効な署名鍵取得（送信署名用） | OK | SCAN actor_keys / TEMP B-TREE |
+| AP-09 | keyIdから公開鍵取得（受信署名検証） | OK | INDEX/PK |
+| AP-10 | Actor鍵の失効 | OK | INDEX/PK |
+| AP-11 | Follow受信（再送は無視） | OK | — |
+| AP-12 | Follow承認・拒否（Activity IDで特定） | OK | INDEX/PK |
+| AP-13 | 配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除） | OK | SCAN f / TEMP B-TREE |
+| AP-14 | フォロー中一覧 | OK | INDEX/PK / TEMP B-TREE |
+| AP-15 | Undo Follow | OK | INDEX/PK |
+| AP-16 | Block登録 | OK | — |
+| AP-17 | 受信Activityのブロック判定 | OK | INDEX/PK |
+| AP-18 | Actorをブロックしているローカル Actor一覧 | OK | SCAN actor_blocks USING COVERING INDEX sqlite_autoindex_actor_blocks_1 |
+
+##### AP-01 ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor）
 
 ```sql
 INSERT INTO actors(id, type, accounts_id, board_id, preferred_username, name, inbox, outbox, followers, following, created_at, updated_at)
@@ -1038,7 +1056,7 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11);
 (実行計画なし: テーブル走査を伴わないINSERT/式のみ)
 ```
 
-##### P-45 外部Actorの取得結果をupsert
+##### AP-02 外部Actorの取得結果をupsert
 
 ```sql
 INSERT INTO actors(id, type, preferred_username, name, inbox, shared_inbox, document_json, fetched_at, created_at, updated_at)
@@ -1053,7 +1071,7 @@ ON CONFLICT(id) DO UPDATE SET
 (実行計画なし: テーブル走査を伴わないINSERT/式のみ)
 ```
 
-##### P-46 WebFinger: ローカルActorをusernameで解決（大文字小文字無視）
+##### AP-03 WebFinger: ローカルActorをusernameで解決（大文字小文字無視）
 
 ```sql
 SELECT id, type, inbox FROM actors
@@ -1064,7 +1082,7 @@ WHERE preferred_username = ?1 COLLATE NOCASE AND type <> 'external';
 SEARCH actors USING INDEX uq_actors_local_username (preferred_username=?)
 ```
 
-##### P-47 ActorをURIで取得（署名検証・配送時）
+##### AP-04 ActorをURIで取得（署名検証・配送時）
 
 ```sql
 SELECT id, type, accounts_id, board_id, preferred_username, name, inbox, shared_inbox, outbox, followers, following, fetched_at
@@ -1075,7 +1093,7 @@ FROM actors WHERE id = ?1;
 SEARCH actors USING INDEX sqlite_autoindex_actors_1 (id=?)
 ```
 
-##### P-48 板のGroup Actor・匿名Actor取得
+##### AP-05 板のGroup Actor・匿名Actor取得
 
 ```sql
 SELECT id, preferred_username, inbox FROM actors WHERE board_id = ?1 AND type = ?2;
@@ -1085,7 +1103,7 @@ SELECT id, preferred_username, inbox FROM actors WHERE board_id = ?1 AND type = 
 SEARCH actors USING INDEX uq_actors_board_type (board_id=? AND type=?)
 ```
 
-##### P-49 Accountの公開Actor取得
+##### AP-06 Accountの公開Actor取得
 
 ```sql
 SELECT id, preferred_username FROM actors WHERE accounts_id = ?1;
@@ -1095,7 +1113,7 @@ SELECT id, preferred_username FROM actors WHERE accounts_id = ?1;
 SEARCH actors USING INDEX sqlite_autoindex_actors_2 (accounts_id=?)
 ```
 
-##### P-50 Actor鍵の登録
+##### AP-07 Actor鍵の登録
 
 ```sql
 INSERT INTO actor_keys(id, actors_id, public_key, private_key_encrypted, created_at) VALUES (?1, ?2, ?3, ?4, ?5);
@@ -1105,7 +1123,7 @@ INSERT INTO actor_keys(id, actors_id, public_key, private_key_encrypted, created
 (実行計画なし: テーブル走査を伴わないINSERT/式のみ)
 ```
 
-##### P-51 Actorの有効な署名鍵取得（送信署名用）
+##### AP-08 Actorの有効な署名鍵取得（送信署名用）
 
 ```sql
 SELECT id, public_key, private_key_encrypted FROM actor_keys
@@ -1117,7 +1135,7 @@ SCAN actor_keys
 USE TEMP B-TREE FOR ORDER BY
 ```
 
-##### P-52 keyIdから公開鍵取得（受信署名検証）
+##### AP-09 keyIdから公開鍵取得（受信署名検証）
 
 ```sql
 SELECT actors_id, public_key, revoked_at FROM actor_keys WHERE id = ?1;
@@ -1127,7 +1145,7 @@ SELECT actors_id, public_key, revoked_at FROM actor_keys WHERE id = ?1;
 SEARCH actor_keys USING INDEX sqlite_autoindex_actor_keys_1 (id=?)
 ```
 
-##### P-53 Actor鍵の失効
+##### AP-10 Actor鍵の失効
 
 ```sql
 UPDATE actor_keys SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL;
@@ -1137,7 +1155,7 @@ UPDATE actor_keys SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL;
 SEARCH actor_keys USING INDEX sqlite_autoindex_actor_keys_1 (id=?)
 ```
 
-##### P-54 Follow受信（再送は無視）
+##### AP-11 Follow受信（再送は無視）
 
 ```sql
 INSERT INTO actor_follows(follower_id, following_id, activity_id, status, created_at, updated_at)
@@ -1149,7 +1167,7 @@ ON CONFLICT(follower_id, following_id) DO NOTHING;
 (実行計画なし: テーブル走査を伴わないINSERT/式のみ)
 ```
 
-##### P-55 Follow承認・拒否（Activity IDで特定）
+##### AP-12 Follow承認・拒否（Activity IDで特定）
 
 ```sql
 UPDATE actor_follows SET status = ?2, updated_at = ?3 WHERE activity_id = ?1 AND status = 'pending';
@@ -1159,7 +1177,7 @@ UPDATE actor_follows SET status = ?2, updated_at = ?3 WHERE activity_id = ?1 AND
 SEARCH actor_follows USING INDEX sqlite_autoindex_actor_follows_1 (activity_id=?)
 ```
 
-##### P-56 配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除）
+##### AP-13 配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除）
 
 ```sql
 SELECT DISTINCT coalesce(a.shared_inbox, a.inbox) AS inbox
@@ -1173,7 +1191,7 @@ SEARCH a USING INDEX sqlite_autoindex_actors_1 (id=?)
 USE TEMP B-TREE FOR DISTINCT
 ```
 
-##### P-57 フォロー中一覧
+##### AP-14 フォロー中一覧
 
 ```sql
 SELECT following_id, status FROM actor_follows WHERE follower_id = ?1 ORDER BY created_at;
@@ -1184,7 +1202,7 @@ SEARCH actor_follows USING INDEX sqlite_autoindex_actor_follows_2 (follower_id=?
 USE TEMP B-TREE FOR ORDER BY
 ```
 
-##### P-58 Undo Follow
+##### AP-15 Undo Follow
 
 ```sql
 DELETE FROM actor_follows WHERE follower_id = ?1 AND following_id = ?2;
@@ -1194,7 +1212,7 @@ DELETE FROM actor_follows WHERE follower_id = ?1 AND following_id = ?2;
 SEARCH actor_follows USING INDEX sqlite_autoindex_actor_follows_2 (follower_id=? AND following_id=?)
 ```
 
-##### P-59 Block登録
+##### AP-16 Block登録
 
 ```sql
 INSERT INTO actor_blocks(blocker_id, blocked_id, created_at) VALUES (?1, ?2, ?3)
@@ -1205,7 +1223,7 @@ ON CONFLICT(blocker_id, blocked_id) DO NOTHING;
 (実行計画なし: テーブル走査を伴わないINSERT/式のみ)
 ```
 
-##### P-60 受信Activityのブロック判定
+##### AP-17 受信Activityのブロック判定
 
 ```sql
 SELECT EXISTS (SELECT 1 FROM actor_blocks WHERE blocker_id = ?1 AND blocked_id = ?2) AS blocked;
@@ -1217,7 +1235,7 @@ SCALAR SUBQUERY 1
   `-- SEARCH actor_blocks USING COVERING INDEX sqlite_autoindex_actor_blocks_1 (blocker_id=? AND blocked_id=?)
 ```
 
-##### P-61 Actorをブロックしているローカル Actor一覧
+##### AP-18 Actorをブロックしているローカル Actor一覧
 
 ```sql
 SELECT blocker_id FROM actor_blocks WHERE blocked_id = ?1;
