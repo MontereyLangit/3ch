@@ -1,10 +1,11 @@
-詳細設計書：CI の Windows ジョブの削除
+詳細設計書：CI の Windows ジョブの削除と sbt test の追加
 
 - 設計者：Claude（夜間タスク）
 - 関連Issue：#23
 - 関連する機能要件・外部設計：
   - #23 本文：「CDは人手対応専用 — AIによる自動タスク進行禁止（CD部分）」。CI（ビルド・静的解析・テスト等）は AI 自動タスクの対象、CD（デプロイパイプライン・デプロイ設定・Secrets・権限・リリース）は対象外
   - #23 コメント：「CI done. !79」（2026-11-27）、「CI: ScalafmtとWartRemover」（2026-12-14）、「CI: Windowsビルドは削除」（2026-12-20）
+  - 利用者の設計レビュー（PR #133、2026-12-23 JST）：「1. add one sentence to AGENTS.md saying CI no longer checks Windows」「2. 3ch only」「3. add sbt test」「4. delete it and point to ci.yml」
   - #79（CI 導入、Ubuntu と Windows のマトリクス、マージ済み）、#68（Scalafmt・WartRemover 導入、クローズ済み）
   - `AGENTS.md` §6、`docs/development.md`、`.github/workflows/ci.yml`
 
@@ -14,19 +15,21 @@
 
 - 機能概要
   - 3ch の GitHub Actions CI（`.github/workflows/ci.yml`）から Windows ランナーでのジョブを削除し、Ubuntu ランナーだけで同じ段を実行する（#23 コメント 2026-12-20）。
-  - CI の段（hx4s のセットアップ、Scalafmt の検査、生成、ビルド、tsc、`test:prepare`、Node テスト、workerd 統合テスト、`npm run dev` 起動確認、作業ツリーが clean であることの確認）の内容と順序は変えない。
-  - CI の OS を「Ubuntu と Windows」と書いている文書（`AGENTS.md`）を実態に合わせる。
+  - CI の既存の段（hx4s のセットアップ、Scalafmt の検査、生成、ビルド、tsc、`test:prepare`、Node テスト、workerd 統合テスト、`npm run dev` 起動確認、作業ツリーが clean であることの確認）の内容と順序は変えない。
+  - `sbt test`（全モジュールの munit テスト）の段を足す（Q3 の決定）。全モジュールの main・test がコンパイルされるので、WartRemover（`wartsForMain`・`wartsForTest`）も全モジュールに働く（「CI: ScalafmtとWartRemover」）。
+  - CI の OS を「Ubuntu と Windows」と書いている文書（`AGENTS.md`）を実態に合わせ、「CI は Windows を確かめない」旨の 1 文を足す（Q1 の決定）。CI が `sbt test` を実行しない、という `AGENTS.md` の記述も直す。
+  - `docs/development.md` の古い「CI への組み込み案（未適用）」節を削除し、`.github/workflows/ci.yml` を参照する 1 行にする（Q4 の決定）。
 - 入出力
   - 入力：push（`develop`・`master`）、pull_request、workflow_dispatch（現行どおり）。
-  - 出力：PR / コミットに付くチェックが `build & test (ubuntu-latest)` の 1 件になる（`build & test (windows-latest)` が無くなる）。
+  - 出力：PR / コミットに付くチェックが `build & test (ubuntu-latest)` の 1 件になる（`build & test (windows-latest)` が無くなる）。このジョブに `sbt test` の段が加わる。
 - 業務ルール
   - CD に関わるもの（デプロイ、`wrangler deploy`、Secrets、権限、環境設定、リリース・ロールバック）は追加・変更しない（#23 の人手対応専用の範囲）。ワークフローの `permissions: contents: read` も変えない。
 - 制約事項
-  - CI の検査範囲を Ubuntu 側で弱めない。段の追加・削除は本 Issue の範囲外（7.3 Q3）。
+  - CI の検査範囲を Ubuntu 側で弱めない。足す段は `sbt test` だけ（7.3 Q3）。
   - ブランチ保護・ruleset は 2026-12-22（JST）時点で `develop` に設定されていない（API で確認：branch protection 404、rulesets 空）。必須チェック名の付け替えは不要。
 - 対象範囲
   - 3ch リポジトリの `.github/workflows/ci.yml`、`AGENTS.md`、関連文書。
-  - hx4s リポジトリの CI は対象外（#23 は 3ch の Issue。7.3 Q2）。
+  - hx4s リポジトリの CI は対象外（Q2 の決定：3ch のみ）。
 
 1.2 既存実装
 
@@ -98,13 +101,25 @@ jobs:
       - uses: actions/checkout@v4
       # 以降の段は現行と同じ（setup-java、setup-sbt、setup-node、hx4s.lock の読み取り、
       # hx4s の checkout、hx4s:setup、scalafmt、v6:generate、build:client、build:server、
-      # v6:tsc、test:prepare、test:node、test:integration:run、ci-dev-smoke、clean の確認）
+      # v6:tsc、test:prepare）
+      - name: npm run test:prepare
+        run: npm run test:prepare
+
+      # 全モジュールの munit テスト。テストコードもコンパイルするので WartRemover が全モジュールに働く
+      - name: sbt test
+        run: sbt test
+
+      # 以降の段は現行と同じ（test:node、test:integration:run、ci-dev-smoke、clean の確認）
 ```
 
 - `strategy`（`fail-fast`・`matrix`）を削除し、`runs-on: ubuntu-latest` に固定する。
 - ジョブ名は現行の Ubuntu 側と同じ文字列 `build & test (ubuntu-latest)` を保つ（7.2）。
 - `git config --global core.autocrlf false` の段とそのコメントを削除する。
 - `shell: bash` の明示は残す（外すと pipefail が外れ、動作が変わる。7.2）。
+- `sbt test` の段は `npm run test:prepare` の直後、`npm run test:node` の前に置く（7.2）。条件（`if`）は付けない。
+  - `bbs` のテストは bbsClient のリンク成果物と hx4s-vite の node-loader（`npm run hx4s:setup` が入れる）を使う（`build.sbt` の `Test / jsEnv`）。どちらも前の段で用意済み。
+  - `sbt test` は `generatedAppCheck` と別の sbt 実行なので、`generatedAppCheck` の set がこの段に持ち越されることはない。
+  - `sbt test` が失敗すると、後続の `test:node` と `ci-dev-smoke` は実行されない（現行の段の失敗時と同じ）。`test:integration:run` は既存の `if` 条件によりビルド成功時は実行される。
 
 3.5 業務ロジック
 
@@ -140,6 +155,16 @@ jobs:
 - データ・システム状態への影響：なし（CI はデプロイしない）
 - 復旧方法：原因を直して push する
 
+［`sbt test` の失敗］
+
+- 発生箇所：`sbt test` の段
+- 発生条件：munit テストの失敗、またはテストコードを含むコンパイル（WartRemover を含む）の失敗。これまで CI で実行していなかったので、`develop` の時点で失敗するテストがありうる
+- エラー型・例外：ジョブの失敗
+- 処理継続・中断：後続の `test:node`・`ci-dev-smoke`・clean の確認は実行されない。`test:integration:run` はビルド成功時に実行される
+- 利用者への通知：PR のチェックが失敗になる
+- データ・システム状態への影響：なし
+- 復旧方法：原因を直す。実装 PR の時点で既存の失敗が見つかった場合、テストを飛ばしたり無効にしたりはしない。原因が本 Issue の範囲外の不具合なら、確認事項として記録し、`docs/既知不具合台帳.md` に載せて利用者の判断を仰ぐ
+
 ［Windows 固有の不具合の見逃し］
 
 - 発生箇所：Windows の手元開発環境
@@ -154,7 +179,7 @@ jobs:
 
 性能・スケーラビリティ
 
-- PR のチェック完了が Windows ジョブ（約 10 分）ではなく Ubuntu ジョブ（約 6.5 分）で決まる。Actions の使用時間は 1 回あたり約 10 分減る。
+- PR のチェック完了が Windows ジョブ（約 10 分）ではなく Ubuntu ジョブ（約 6.5 分＋`sbt test` の時間）で決まる。`sbt test` の所要時間は実装時に CI で計測して PR に記録する。`timeout-minutes: 60` は変えない。
 
 可用性・信頼性
 
@@ -167,6 +192,7 @@ jobs:
 保守性・拡張性
 
 - マトリクスを外して 1 ジョブにする。OS を増やす必要が出たらマトリクスに戻す。
+- `sbt test` を CI で実行するので、munit テスト・golden・WartRemover の回帰を PR の時点で検出できる。
 
 互換性
 
@@ -193,8 +219,11 @@ jobs:
   - `ci.yml` に `matrix.` の参照が残っていない（grep）。actionlint が使える環境ならワークフローを検査する。
   - setup-java・setup-node のキャッシュキーは `runner.os` を含むので、マトリクスを外しても Ubuntu 側のキャッシュはそのまま使われる。
   - `build & test (windows-latest)` が起動しない。
+  - `sbt test` の段が実行され、全モジュール（commonJVM・commonJS・bbs・bbsClient・codegen）のテストが成功する。実行したテスト数と所要時間をログから PR に記録する。
+  - `sbt test` の後でも作業ツリーが clean である（テストが追跡対象のファイルを書き換えない、未追跡ファイルを残さない）。
 - 異常系
-  - 該当なし（段の失敗時の扱いは変えない。`test:integration:run` の `if` 条件は現行のまま残っていることを差分で確認する）。
+  - `test:integration:run` の `if` 条件が現行のまま残っていることを差分で確認する。
+  - 実装時の手元確認として、テストコードに WartRemover 違反があれば `sbt test` が失敗することを確かめる（一時的な変更で確認し、コミットしない）。
 - 境界値：該当なし（数値・入力を扱わない）。
 - 業務ルール
   - 差分に CD（deploy・Secrets・`permissions` の拡大・environment）が含まれていないことを確認する。
@@ -211,6 +240,11 @@ jobs:
 
 7.2 設計上の判断
 
+- `sbt test` の段の位置
+  - 検討事項：Scalafmt の直後に置くか、`test:prepare` の後に置くか。
+  - 採用案：`npm run test:prepare` の直後。
+  - 代替案：Scalafmt の段の直後（コンパイルエラーを早く出せる）、または最後（clean の確認の直前）。
+  - 採用理由：`test:prepare` が `bbs/Test/fastLinkJS` と `bbsClient/fastLinkJS` を済ませているので、sbt の増分コンパイル・リンクを再利用できる。ビルド（Vite）・tsc の結果を先に出せる。clean の確認より前なので、テストが作業ツリーを汚した場合も検出できる。
 - ジョブ名
   - 検討事項：マトリクスを外すと既定のジョブ名が変わる。
   - 採用案：`name: build & test (ubuntu-latest)` を明示し、変更前の Ubuntu 側のチェック名を保つ。
@@ -234,32 +268,41 @@ jobs:
 
 7.3 未決事項・確認事項
 
-- Q1：Windows での手元開発のサポートも打ち切るか
+- Q1：Windows での手元開発のサポートも打ち切るか【決定：(a)＋1 文足す（2026-12-23）】
   - 質問：CI から Windows を外した後、Windows で開発するためのスクリプト分岐（`ci-dev-smoke.mjs` の `taskkill` など）やパス正規化を残すか。
   - 選択肢：(a) 残す（CI では確かめないが、手元で動く状態を保つよう努める）／(b) Windows 対応を削除し、開発環境を Linux・macOS（WSL を含む）に限ると文書化する。
   - 推奨案と理由：(a)。Issue は CI のビルド削除だけを指示している。削除は動いているコードを壊す変更で、別途判断が必要。
   - 付随する確認：(a) の場合、`AGENTS.md` の OS の記述から Windows を外すだけにするか、「Windows の手元開発は CI で確かめていない」の 1 文も足すか（推奨：1 文足す。外しただけだと Windows 開発が非対応になったと読まれうる）。
-- Q2：hx4s の CI も Windows を外すか
+- Q2：hx4s の CI も Windows を外すか【決定：(a) 3ch のみ（2026-12-23）】
   - 質問：hx4s の CI も Ubuntu・Windows で動いている。#23 は 3ch の Issue なので本設計は 3ch だけを対象にするが、hx4s も同じ方針にするか。
   - 選択肢：(a) 3ch だけ（hx4s は必要なら hx4s 側に Issue を立てる）／(b) 本 Issue で両方変える。
   - 推奨案と理由：(a)。hx4s はライブラリで、利用者の OS に Windows が含まれうる。リポジトリごとに判断するのがよい。
-- Q3：「CI: ScalafmtとWartRemover」（2026-12-14 のコメント）の扱い
+- Q3：「CI: ScalafmtとWartRemover」（2026-12-14 のコメント）の扱い【決定：(c) `sbt test` を足す（2026-12-23）】
   - 現状：Scalafmt は `sbt scalafmtCheckAll scalafmtSbtCheck` の段で CI に入っている。WartRemover はコンパイル時に働くが、CI がコンパイルするのは `bbs`（main・test）、`commonJS`（main・test、`bbs` の test が依存）、`bbsClient`（main）、`codegen`（main、`codegen/run` 経由）だけで、`commonJVM`（main・test）、`codegen` の test、`bbsClient` の test はコンパイルしない。したがって、これらのテストコードの `wartsForTest` 違反は CI で検出されない。
   - 質問：このコメントは #68 で完了済みとみなすか、CI に全モジュールのテストコードのコンパイル（WartRemover の検査）を足すか。
   - 選択肢：(a) 完了済みとみなし、本 Issue では足さない／(b) `sbt Test/compile` の段を Scalafmt の段の後に足す（数分増える見込み）／(c) `sbt test`（全 munit テスト）まで足す（#102 のシステムテスト自動化と範囲が重なる）。
   - 推奨案と理由：(a)。2026-12-20 のコメントが Windows 削除だけを挙げており、段の追加は Issue に書かれていない。(b) を望む場合は承認時に指示があれば本 PR に含める。
-- Q4：古い「CI への組み込み案（未適用）」節の扱い
+- Q4：古い「CI への組み込み案（未適用）」節の扱い【決定：(c) 節を削除し ci.yml を参照する（2026-12-23）】
   - 現状：`docs/development.md` の同節は CI 導入前の案で、「3ch には現在 `.github/workflows/` が無い」など現状と食い違う。
   - 選択肢：(a) 本 PR で同節を現行 CI の要約に置き換える／(b) 触らない（#104 の docs 整理で扱う）／(c) 同節を削除し、`.github/workflows/ci.yml` を参照する 1 行にする。
   - 推奨案と理由：(b)。食い違いは #79 からあり、本 Issue のコメント（Windows ビルドの削除）の範囲外。#104 は人間主導の PR #112 に紐づくため、新しい文章を足すと衝突しうる。本 PR で直す指示があれば (c) とする。
+  - 決定（利用者、PR #133、2026-12-23 JST）：Q1 は (a)＋`AGENTS.md` に 1 文、Q2 は (a)、Q3 は (c)、Q4 は (c)。本文は決定に合わせて更新した。
+- Q5：`sbt test` が既存の失敗を見つけた場合
+  - 質問：これまで CI で `sbt test` を実行していなかったので、`develop` の時点で失敗するテストや WartRemover 違反がありうる（未計測。設計フェーズではビルドしていない）。
+  - 選択肢：(a) 原因が小さく明らかなら本 PR で直す／(b) 本 PR では直さず、`docs/既知不具合台帳.md` に記録して利用者に確認する。いずれの場合もテストを飛ばしたり無効にしたりはしない。
+  - 推奨案と理由：失敗の原因がテストの前提（改行・環境）やコンパイル警告など CI 化に直接関わるものなら (a)、アプリケーションの不具合なら (b)。挙動を変える修正は別 Issue で扱うべきため。
 
 7.4 特記事項
 
 - 変更予定のファイル
   - `.github/workflows/ci.yml`：3.4 のとおり。
-  - `AGENTS.md` §6：「on Ubuntu and Windows」→「on Ubuntu」、「on Ubuntu/Windows」→「on Ubuntu」。Q1 が (a) の場合、Windows の手元開発は CI で確かめていない旨を 1 文足す。
-  - `docs/development.md`：Q4 が (a)・(c) の場合のみ。
-- 変更しない文書：過去の記録として Windows CI に触れる `docs/design/issue-25-vitest-workerd-integration.md`、`docs/hx4s-foundation-review.md`（266 行目）、`docs/thread-creation-regulation.md`（96 行目）、`docs/既知不具合台帳.md`（KB-38・KB-41）。Q1 が (a) なら `docs/development.md` 36 行目（Windows でのパス）も有効なので残す。
+  - `AGENTS.md` §6：
+    - 「CI currently uses JDK 21, Node.js 22 and sbt on Ubuntu and Windows.」→ Ubuntu のみにし、「CI no longer checks Windows; Windows-specific handling in scripts and tests is kept for local development but is not verified by CI.」の趣旨の 1 文を足す。
+    - CI の説明の段落：「on Ubuntu/Windows」を Ubuntu にし、`sbt test` を CI の段に加える。「Do not assume it runs the full sbt test task or Playwright」から sbt test を外す（Playwright は #53 のまま）。
+  - `docs/development.md`：
+    - 「CI への組み込み案（未適用）」節を削除し、「CI の手順は `.github/workflows/ci.yml` を参照する。」の 1 行にする。節の中の `~/.ivy2/local` を CI でキャッシュしない方針などの記述も消える（現行 `ci.yml` はこれらをキャッシュしていない）。
+    - WartRemover の節の「`sbt compile` / `sbt test` がそのまま検査する」は変えない（CI でも `sbt test` が検査するようになり、記述と整合する）。
+- 変更しない文書：過去の記録として Windows CI に触れる `docs/design/issue-25-vitest-workerd-integration.md`、`docs/hx4s-foundation-review.md`（266 行目）、`docs/thread-creation-regulation.md`（96 行目）、`docs/既知不具合台帳.md`（KB-38・KB-41）。`docs/development.md` 36 行目（Windows でのパス）も Q1 の決定により有効なので残す。
 - 本タスクの夜間処理の指示（CI 全ジョブ「Ubuntu・Windows」）はリポジトリ外にあり、本 PR では変えない。最終報告で利用者に伝える。
 - CD（デプロイ・Secrets・権限）は #23 の人手対応専用の範囲で、本設計は一切触れない。
 
@@ -291,3 +334,8 @@ jobs:
   7. 低：テスト観点に `matrix.` 参照の grep、ランナーの確認、actionlint、キャッシュキーの注記が無い → 7.1 に追記した。
   8. 低：日付の基準が不明 → JST と明記した。
   9. 低：既存 PR の Windows チェック結果の扱い → 6 の運用・監視に追記した。
+- 2026-12-23（JST）利用者の設計レビュー（PR #133 のコメント）
+  - Q1：`AGENTS.md` に CI が Windows を確かめない旨の 1 文を足す → 1.1・7.4 に反映。
+  - Q2：3ch のみ → 1.1 に反映。
+  - Q3：`sbt test` を足す → 1.1・3.4（段の位置）・5（失敗時）・6・7.1・7.2 に反映。既存の失敗の扱いを Q5 として追加した。
+  - Q4：節を削除して ci.yml を参照する → 1.1・7.4 に反映。
