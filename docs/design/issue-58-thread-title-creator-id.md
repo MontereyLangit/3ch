@@ -18,8 +18,9 @@
 
     | 作成時点の方式 | 表記の例 | 生成元 |
     | --- | --- | --- |
-    | 新 `BBS_SLIP=1`（#74） | `スレタイ [82-f3b8AA★]` | 作成時点の >>1 の公開英数字識別子（#74 が生成）をそのまま使う |
-    | 旧端末情報方式 | `スレタイ [129867959]` | 既存の端末識別情報から用途分離 HMAC で生成した半角数字9桁。★なし |
+    | 新 `BBS_SLIP=1`（#74）、公開アカウント | `スレタイ [82-f3b8AA★]` | 作成時点の >>1 の公開英数字識別子（#74 が生成）をそのまま使う |
+    | `vvv`、公開アカウント（2026-12-22 の回答） | `スレタイ [UUUUUUAR ★]` | 作成時点の >>1 の `vvv` の ID 部（#74 の 12/17 案。`UUUUUU` はアカウント、`A` は AS、`R` は県由来） |
+    | 上記以外（旧方式） | `スレタイ [129867959]` | 作成時点の従来16桁方式の識別子から、用途分離 HMAC で生成した半角数字9桁。★なし（2026-12-22 の回答） |
 
   - 目的はスレ作成者の識別の補助であり、認証・規制・同一人物の証明には使わない。
 - 入出力
@@ -49,8 +50,8 @@
 
   | 作成時の実効方式（#74 の解決結果） | 公開アカウント | 認証のみ | Client-ID | 未認証 |
   | --- | --- | --- | --- | --- |
-  | `1` | `NN-UUUUUU★`（>>1 の英数字部。`UUUUUU` の生成元は #74 Q15） | `NN-UUUUUU★`（同左） | 9桁（#74 で従来16桁方式に後退するため） | 9桁（同左） |
-  | `vvv` | 9桁（#74 の 12/17 案を採用した場合は 7.3 Q13） | 9桁（同左） | 9桁 | 9桁 |
+  | `1` | `NN-UUUUUU★`（>>1 の英数字部） | 9桁（従来16桁方式で表示される投稿者として扱う。7.3 Q14） | 9桁（#74 で従来16桁方式に後退するため） | 9桁（同左） |
+  | `vvv` | `UUUUUUAR ★`（>>1 の ID 部。7.3 Q13） | 9桁（7.3 Q14） | 9桁 | 9桁 |
   | `vvvvv` | 9桁 | 9桁 | 9桁 | 9桁 |
   | `checked` | 9桁 | 9桁 | 9桁 | 9桁 |
   | 従来16桁方式（`BBS_ID_SHIKIBETSU`） | 9桁 | 9桁 | 9桁 | 9桁 |
@@ -58,16 +59,18 @@
   | `vvvv`・`vvvvvv`（未公開） | #74 では無い値として次の段に解決される。その解決後の行に従う | 同左 | 同左 | 同左 |
   | キャップ（方式によらない） | なし | なし | なし | なし |
 
-  - どの行でも付けない条件：返信（スレ立てでない）、秘密値が未設定・無効、有効な識別元が無い。有効な識別元が無いとは、9桁では端末の5軸がすべて欠損していること、`1` では >>1 の公開識別子が得られないことを指す。
+  - 2026-12-22 の回答で `vvv` の公開アカウントと、認証のみの扱いを確定方向にした（Q13・Q14）。「公開アカウント」は回答の trusted account にあたると読んでいる（7.3 Q15 で確認）。
+  - どの行でも付けない条件：返信（スレ立てでない）、秘密値が未設定・無効、有効な識別元が無い。有効な識別元が無いとは、9桁では従来16桁方式の識別子が得られないこと、`1`・`vvv` では >>1 の識別子が得られないことを指す。
   - `1` のタイトル値には、表示名（`ﾜｯﾁｮｲ`・ニックネーム）、専ブラの印（`W`・`WW`）、Lv の印を含めない。#74 Q16 で `1` に Lv の印が付く場合も除く。
-  - 9桁は認証状態によらず同じ規則で作る。端末の5軸は、認証済みならアカウントの端末ハッシュ、無ければ UA 解析から作る（#74・現行の `identifierAxes` と同じ）。信頼済み OAuth で端末情報を取らない場合（#114）は、UA 解析の値になる。
+  - 9桁は認証状態によらず、作成時点の従来16桁方式の識別子（現行の `ShikibetsuFormat.checked` の `JP.AA.CC DD-XXXXXXXXXXXXXXXX`）から作る（2026-12-22 の回答）。表示が `checked`・`vvvvv` などで、16桁方式を表示しない投稿者も、同じ値を計算して使う（7.3 Q15）。
 
 - 表示形式・生成元・更新周期の分離
 
   | タイトル値 | 表示形式 | 生成元 | 生成時の更新周期 | タイトル上の扱い |
   | --- | --- | --- | --- | --- |
   | `1` の値 | `NN-UUUUUU★`（Base62 ＋ `★`） | #74 の公開識別子。`NN` は AS・県、`UUUUUU` は内部のアカウント識別情報 | `NN` は日替わり。`UUUUUU` は #74 で未確定（週・月は #74 Q14、`BBS_SLIP=2` 案は #74 Q22、`BBS_ID`・`BBS_ID_RESET` で制御する 12/17 案。連合時は7日以上） | 作成時に固定し、以後変えない |
-  | 9桁 | `[0-9]{9}` | 端末の5軸（用途分離 HMAC） | JST の日・物理板（`BBS_ID_RESET`・`BBS_ID_GROUP` に依存しない） | 作成時に固定し、以後変えない |
+  | `vvv` の ID 部 | `UUUUUUAR ★` | #74 の 12/17 案の ID 部（`UUUUUU` は username、`A` は AS、`R` は県由来） | `UUUUUU` は `BBS_ID`・`BBS_ID_RESET`（連合時7日以上）で制御する案。#74 で未確定 | 作成時に固定し、以後変えない |
+  | 9桁 | `[0-9]{9}` | 従来16桁方式の識別子（用途分離 HMAC） | 元の識別子は `BBS_ID_RESET`・`BBS_ID_GROUP` で変わる。HMAC の入力には JST の日・物理板も含める（7.3 Q15） | 作成時に固定し、以後変えない |
 
   - 更新周期は「作成時に計算する値の周期」にだけ効き、保存した表示IDは周期をまたいでも変わらない（検証方法は 7.1）。
   - 連合時の最低継続期間（7日以上）は #74・#11 の識別子の規則で、#58 は新たな周期を設けない。タイトルの表示IDは作成後変わらないので、連合先でも作成時の値が続く。
@@ -158,7 +161,7 @@ object CreatorDisplayId {
 | モジュール | 責務 | レイヤー | 依存先 |
 | --- | --- | --- | --- |
 | `common/.../domain/identity/CreatorDisplayId` | 表示IDの値型と形式検査 | domain（共有・純粋） | なし |
-| `common/.../domain/identity/LegacyCreatorId` | 旧方式の HMAC 入力の組み立てと、HMAC 出力から9桁への変換 | domain（共有・純粋） | `BoardId`、`IdentifierAxes` |
+| `common/.../domain/identity/LegacyCreatorId` | 旧方式の HMAC 入力の組み立てと、HMAC 出力から9桁への変換 | domain（共有・純粋） | `BoardId` |
 | `common/.../domain/identity/CreatorDisplayRule` | 作成時点の方式から表記を選ぶ | domain（共有・純粋） | #74 の `BBS_SLIP` の型 |
 | `common/.../domain/posting/ThreadTitle` | `タイトル [表示ID]` の描画 | domain（共有・純粋） | `CreatorDisplayId` |
 | `Hasher`（port）/ `WebHasher` | HMAC-SHA256 と用途分離した鍵の導出 | service port / adapter | `AuthHmac` |
@@ -169,10 +172,12 @@ object CreatorDisplayId {
 ```scala
 /** 作成時点の方式から選んだ表記の種類 */
 enum CreatorDisplaySource {
-  /** 新 BBS_SLIP=1。>>1 の公開英数字識別子をそのまま使う */
+  /** 新 BBS_SLIP=1 の公開アカウント。>>1 の公開英数字識別子をそのまま使う */
   case Slip(publicIdentifier: String)
-  /** 旧端末情報方式。端末識別情報から9桁を作る */
-  case LegacyDevice(axes: IdentifierAxes)
+  /** vvv の公開アカウント。>>1 の ID 部（UUUUUUAR）をそのまま使う */
+  case VvvAccount(idPart: String)
+  /** 上記以外。従来16桁方式の識別子から9桁を作る */
+  case LegacySlip(legacyIdentifier: String)
   /** 付けない（キャップ、方式が対象外、有効な識別元が無い） */
   case NoDisplay
 }
@@ -186,26 +191,32 @@ enum CreatorDisplaySource {
 object CreatorDisplayRule {
 
   /**
-    * 作成時点の実効 BBS_SLIP、キャップの有無、>>1 の公開識別子、端末の5軸から表記を選ぶ。
-    * 方式ごとの対応は 7.3 Q1 の結論に従う
+    * 作成時点の実効方式、認証状態、キャップの有無、>>1 の識別子、従来16桁方式の識別子から表記を選ぶ。
+    * 対応は 1.1 の表に従う
     */
-  def source(slip: SlipMode, cap: Boolean, publicIdentifier: Option[String], axes: IdentifierAxes): CreatorDisplaySource
+  def source(
+      scheme: IdentifierScheme,
+      auth: AuthState,
+      cap: Boolean,
+      publicIdentifier: Option[String],
+      legacyIdentifier: Option[String]
+  ): CreatorDisplaySource
 
   /** Slip の表記。公開識別子の末尾に ★ を付ける（7.3 Q12） */
   def slipDisplay(publicIdentifier: String): Option[CreatorDisplayId]
+
+  /** VvvAccount の表記。ID 部の後に空白と ★ を付ける（7.3 Q15） */
+  def vvvAccountDisplay(idPart: String): Option[CreatorDisplayId]
 }
 
 object LegacyCreatorId {
 
   /**
     * HMAC の入力。用途ラベルと版を先頭に置き、他の識別子の導出と入力空間を分ける。
-    * day は JST の日番号（DateSalt.window(unixtime, "86400")）。source は端末識別情報を正規化した文字列（7.3 Q1）
+    * day は JST の日番号（DateSalt.window(unixtime, "86400")）。source は従来16桁方式の識別子（7.3 Q15）
     */
   def message(board: BoardId, day: Long, source: String): String
   // = s"thread-creator-id:v1|${board.value}|$day|$source"
-
-  /** 端末の5軸から source を作る。有効な軸が1つも無ければ None */
-  def source(axes: IdentifierAxes): Option[String]
 
   /** HMAC-SHA256 の 16 進出力（`[0-9a-f]{64}`）から9桁を作る。形式が違えば None */
   def fromHex(hex: String): Option[CreatorDisplayId]
@@ -232,34 +243,33 @@ def purposeHmacHex(secret: String, purpose: String, text: String): Future[Option
 
 ```scala
 /** スレ立てなら作成者表示IDを確定する。返信・キャップ・対象外の方式・識別元なし・鍵なしでは None */
-private def creatorDisplayId(context: PostingContext, board: BoardId, axes: IdentifierAxes): Future[Option[CreatorDisplayId]]
+private def creatorDisplayId(context: PostingContext, board: BoardId, auth: AuthState): Future[Option[CreatorDisplayId]]
 ```
+
+`AuthState`（公開アカウント／認証のみ／Client-ID／未認証）は #74・#112 の区分を使う仮名。
 
 3.4 関数の組み合わせ
 
 ```scala
-// post の for 内。#74 の識別子生成（makeShikibetsu の後継）で >>1 の公開識別子と端末の5軸が決まった後、書き込みの前
-named <- makeShikibetsu(sized, account, request)          // #74 で SLIP=1 の公開識別子を返すよう拡張される
-creator <- creatorDisplayId(named, board.id, named.axes)  // 追加
+// post の for 内。#74 の識別子生成（makeShikibetsu の後継）で >>1 の識別子と従来16桁方式の識別子が決まった後、書き込みの前
+named <- makeShikibetsu(sized, account, request)          // #74 で >>1 の識別子と従来16桁方式の値を返すよう拡張される
+creator <- creatorDisplayId(named, board.id, named.auth)  // 追加
 ...
 // スレ作成の書き込み（#72 の新ストレージ）に title = form.subject と creatorDisplayId = creator を渡す
 
-private def creatorDisplayId(context: PostingContext, board: BoardId, axes: IdentifierAxes): Future[Option[CreatorDisplayId]] =
+private def creatorDisplayId(context: PostingContext, board: BoardId, auth: AuthState): Future[Option[CreatorDisplayId]] =
   if (!context.creating) Future.successful(None)
-  else CreatorDisplayRule.source(context.slip, context.cap.isDefined, context.publicIdentifier, axes) match {
-    case CreatorDisplaySource.NoDisplay              => Future.successful(None)
+  else CreatorDisplayRule.source(context.scheme, auth, context.cap.isDefined, context.publicIdentifier, context.legacyIdentifier) match {
+    case CreatorDisplaySource.NoDisplay              => Future.successful(None)   // キャップ・off・識別元なし（Q9）
     case CreatorDisplaySource.Slip(identifier)       => Future.successful(CreatorDisplayRule.slipDisplay(identifier))
-    case CreatorDisplaySource.LegacyDevice(axes)     =>
-      LegacyCreatorId.source(axes) match {
-        case None         => Future.successful(None)                                // 有効な識別元が無い（Q9）
-        case Some(source) =>
-          val day = DateSalt.window(context.unixtime, "86400").toLong
-          guarded(context, PostingStage.ThreadWrite, FailureClock.Unixtime) {     // Q7
-            ports.hasher.purposeHmacHex(salt, "thread-creator-id", LegacyCreatorId.message(board, day, source)).map {
-              case None      => ports.monitor.creatorKeyMissing(); None           // 鍵なし（Q2）。固定文言で記録し、付けない
-              case Some(hex) => LegacyCreatorId.fromHex(hex)
-            }
-          }
+    case CreatorDisplaySource.VvvAccount(idPart)     => Future.successful(CreatorDisplayRule.vvvAccountDisplay(idPart))
+    case CreatorDisplaySource.LegacySlip(legacy)     =>
+      val day = DateSalt.window(context.unixtime, "86400").toLong
+      guarded(context, PostingStage.ThreadWrite, FailureClock.Unixtime) {     // Q7
+        ports.hasher.purposeHmacHex(salt, "thread-creator-id", LegacyCreatorId.message(board, day, legacy)).map {
+          case None      => ports.monitor.creatorKeyMissing(); None           // 鍵なし（Q2）。固定文言で記録し、付けない
+          case Some(hex) => LegacyCreatorId.fromHex(hex)
+        }
       }
   }
 ```
@@ -329,7 +339,7 @@ private def creatorDisplayId(context: PostingContext, board: BoardId, axes: Iden
 有効な識別元が無い
 
 - 発生箇所：`LegacyCreatorId.source`、`CreatorDisplayRule.source`
-- 発生条件：端末の5軸がすべて欠落している。`BBS_SLIP=1` で公開識別子が得られない
+- 発生条件：従来16桁方式の識別子が得られない。`1`・`vvv` で >>1 の識別子が得られない
 - エラー型・例外：なし（`None` / `NoDisplay`）
 - 処理継続・中断：続行し、表示IDを付けない。IP の欠落だけでは省略しない（IP を使わないため）
 - 利用者への通知：なし
@@ -397,7 +407,8 @@ private def creatorDisplayId(context: PostingContext, board: BoardId, axes: Iden
   - キャップのスレ立て（924/900 を含む）では付けない。
   - 秘密値が空・`"undefined"` なら付けず、欠落を記録する。記録に秘密値・入力が含まれない。
   - 有効な鍵での HMAC 失敗で内部エラーになり、何も保存されない。
-  - 端末の5軸がすべて欠落していれば付けない。IP が無いだけでは省略しない。
+  - 従来16桁方式の識別子が得られなければ付けない。IP が無いだけでは省略しない。
+  - 1.1 の表の各セル（方式 × 認証状態）について、タイトル値の種類と値を確かめる。認証のみは `1`・`vvv` でも9桁になる。
 - 境界値
   - `fromHex`：剰余が 0（`000000000`）、先頭 0 の保持、`999999999`、長さ違い・大文字・符号・非 ASCII 数字は None。JVM と JS で同じ結果になる。
   - JST の日付境界（UTC 14:59:59 と 15:00:00）で旧方式の値が変わる。
@@ -459,7 +470,7 @@ Q1. 方式と表記の対応、旧方式の生成元
 
 - 暫定：`BBS_SLIP=1` は公開英数字識別子＋`★`、旧端末情報方式は9桁。IP・IPv6 /64 は主な生成元にしない。公開投稿のタイトル表記とフォールバックは #74 と合わせて設計する。
 - 残る質問1：`off`・`checked`・`vvv`・`vvvvv`・従来16桁方式は、どの表記にするか。選択肢は (a) `off` は付けず、それ以外は旧方式9桁、(b) `BBS_SLIP=1` 以外はすべて旧方式9桁、(c) #74 の方式ごとに決める。推奨は (a)。`off` は公開識別子を隠すモードで、作成者表示IDも公開識別子にあたるため。推奨案を 1.1 の表にまとめた。
-- 残る質問2：旧方式の「既存端末識別情報」に何を使うか。選択肢は (a) 端末の5軸（`IdentifierAxes`。認証済みなら端末ハッシュ、無ければ UA 解析）、(b) `checked` の種（県・市・AS・UA）、(c) (a) に AS を加える。推奨は (a)。端末情報に限られ、Lv・表示形式・ネットワーク属性に依存しない。ただし UA 解析の値は同じ機種の利用者で重なりやすい。
+- 残る質問2（2026-12-22 に回答済み）：旧方式の生成元は、従来16桁方式の識別子とする。細目は Q15。
 - 残る質問3：Client-ID・未認証の投稿者が `BBS_SLIP=1` の板でスレを立てたとき、#74 は従来16桁にフォールバックする案になっている。表記は旧方式9桁にするか。推奨は旧方式9桁（作成時点の実効方式で選ぶ）。
 
 Q2. 鍵と欠落時の扱い
@@ -518,11 +529,22 @@ Q13. #74 の 12/17 案（`vvv` の末尾に `ID: UUUUUU A R` を付ける）を�
 - 前提：#74 では、`vvv` の末尾にアカウント由来の `UUUUUU` と AS・県由来の文字を置き、`UUUUUU` の周期を `BBS_ID`・`BBS_ID_RESET`（連合時は7日以上）で制御する案が出ている。#74 Q22 の `BBS_SLIP=2` 案とどちらを採るかは未決。
 - 選択肢：(a) `vvv` の公開アカウント・認証のみは、その ID 部（`UUUUUUAR` に相当）＋`★` をタイトル値にする。未認証は9桁のまま。(b) `vvv` は認証状態によらず9桁のまま。
 - 推奨：(a)。D1（タイトル値を >>1 の識別子と照合できるようにする）と揃う。#74 で案が確定してから表を更新する。
+- 2026-12-22 の回答：`vvv` の trusted account（公開アカウント）は `[UUUUUUAR ★]` をタイトルに付ける → 1.1 の表に反映した。
 
 Q14. 表のうち `1` の「認証のみ」の扱い
 
 - 質問：#74 Q15 では、`username` ができるまで aid から `UUUUUU` を作る暫定案になっている。表では認証のみも公開アカウントと同じ `NN-UUUUUU★` にしている。公開アカウントと認証のみをタイトル上で区別する必要があるか。
 - 推奨：区別しない。>>1 の識別子が同じ形式なので、タイトル値も揃える。区別が要る場合は #74 の表示形式（`A` 等の印）に合わせる。
+- 2026-12-22 の回答：認証のみの作成者は、従来16桁方式で表示される投稿者として扱い、その16桁方式の識別子から作った9桁 `[123456789]` を付ける → 1.1 の表の `1`・`vvv` の認証のみを9桁に改めた。
+
+Q15. 2026-12-22 の回答を反映するうえでの確認事項
+
+- 質問1：「trusted account」は、表の「公開アカウント」（正式登録した `username` を持つ）と同じか。それとも信頼済み OAuth（#114）で認証した投稿者か。推奨は「公開アカウント」と読む（`UUUUUU` が username 由来のため）。
+- 質問2：`[UUUUUUAR ★]` の `★` の前の空白。`1` の `[82-f3b8AA★]` には空白が無い。選択肢は (a) 回答のとおり `vvv` だけ空白を入れる、(b) どちらも空白なしに揃える、(c) どちらも空白ありに揃える。推奨は (b)。`★` は ID 部の印で、表記が揃うと専ブラの NG 等で扱いやすい。回答の表記を優先する場合は (a)。
+- 質問3：9桁の元にする「従来16桁方式の識別子」は、(a) 描画した識別子全体（`JP.AA.CC DD-XXXXXXXXXXXXXXXX`）か、(b) 末尾の16桁（UA 由来）だけか。推奨は (a)。(b) は同じ UA の利用者で重なりやすい。
+- 質問4：従来16桁方式の識別子は `BBS_ID_RESET`・`BBS_ID_GROUP` で変わる。これを元にすると、Q6 の暫定方針「9桁は `BBS_ID_RESET`・`BBS_ID_GROUP` に依存しない」が厳密には成り立たない。HMAC の入力には JST の日・物理板を加えるので、日替わり・板単位の分離は保たれる。この依存を許容してよいか。推奨は許容する（>>1 の16桁方式の識別子と照合できる値になる）。
+- 質問5：表示が `checked`・`vvvvv` などで16桁方式を表示しない投稿者も、16桁方式の識別子を計算して9桁を作るか。推奨は作る（規則を1つにする）。
+- 質問6：#74 Q15 では、`username` の無いアカウントも `1` で aid から `UUUUUU` を作る暫定案になっている。今回の回答（認証のみは16桁方式で表示）に合わせ、#74 Q15 も「認証のみは16桁方式」に変えるか。推奨は変える（#74 の設計 PR #121 で扱う）。
 
 7.4 特記事項
 
@@ -530,8 +552,8 @@ Q14. 表のうち `1` の「認証のみ」の扱い
 
   | 項目 | Issue 本文 | 暫定方針 |
   | --- | --- | --- |
-  | 表記 | 全員に9桁数字、★なし | `BBS_SLIP=1` は公開英数字識別子＋★、旧端末情報方式だけ9桁・★なし |
-  | 生成元 | 新しい投稿者識別子の生成元（内部識別情報） | `BBS_SLIP=1` は #74 の公開識別子。旧方式は既存の端末識別情報（IP は主な生成元にしない） |
+  | 表記 | 全員に9桁数字、★なし | 公開アカウントは `1` で `NN-UUUUUU★`、`vvv` で `UUUUUUAR ★`。それ以外は9桁・★なし |
+  | 生成元 | 新しい投稿者識別子の生成元（内部識別情報） | 公開アカウントは >>1 の識別子。9桁は従来16桁方式の識別子（IP は主な生成元にしない） |
   | 周期 | 日替わり・板単位 | `BBS_SLIP=1` は #74 の前半日替わり＋後半長期。旧方式は JST 日・物理板 |
   | 保持 | DB でタイトルと表示用IDを分ける | 同じ（#72）。現行文字列への先行埋め込みはしない |
 
@@ -584,3 +606,7 @@ Q14. 表のうち `1` の「認証のみ」の扱い
     - フェイク時計で日・週・月・`BBS_ID_RESET` の境界と設定変更をまたぐ service の試験
     - 時刻を差し替えられない workerd では、設定変更後の返信で題名が変わらないことを確かめる
     - 更新経路が無いことを #72 のスキーマ・照合で確かめる
+- 2026-12-22 利用者の回答（PR #120 コメント。Q13・Q14）
+  - `vvv` の trusted account には `[UUUUUUAR ★]` を付ける → 1.1 の表・形式の表、3章（`VvvAccount`）に反映した。
+  - 認証のみの作成者（従来16桁方式で表示される投稿者）は、その16桁方式の識別子から作った9桁を付ける → 1.1 の表で `1`・`vvv` の認証のみを9桁にした。9桁の生成元を端末の5軸から従来16桁方式の識別子に改め、3章・5章・7.1・Q1 に反映した。
+  - 解釈の確認（trusted account の範囲、`★` の前の空白、16桁方式の識別子の範囲、`BBS_ID_RESET`・`BBS_ID_GROUP` への依存、16桁方式を表示しない投稿者、#74 Q15 との整合）を Q15 に追加した。
