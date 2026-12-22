@@ -7,6 +7,8 @@
   - PR #109 での利用者の指示（2026-12-07）：「!バルサンは削除（SETTINGに統一）」「BBS_SLIPも設定できるように」
   - PR #109 での利用者の暫定方針（2026-12-16。Q1〜Q17 の答え）。7.3 の各 Q に「暫定方針」として書き、本文に反映した。`design-approved` はまだ付いていない
   - PR #109 の詳細設計レビュー（保留。2026-12-19、対象 `3791cd18`）：板が求める識別子をスレ立て人が弱められないこと、staff の操作を対象の板に限ることを確定させ、#74 の許可値・ニックネームの保存形式と、#112 の内部アカウントによるスレ立て人の判定・板別の権限を反映してから再レビューする。必須の識別子を外す変更と権限外の板での変更を拒否し、投稿も設定も保存されないことをテストに含める
+  - PR #109 の詳細設計レビュー（保留。2026-12-22、対象 `105ada88e5`）とその暫定方針：新しい `1`・`2` は拒否する。#74 の方針が決まるまで、識別子の設定を変えるコマンドは止めておく。#112 まで staff の変更は今の `BBS_PHOEBE` だけ。役割ごとに `target_boards` に板がちょうど含まれるかで判定し（NULL は全板）、権限外の特権の試みは明示的に拒否し、一般の人のコマンドは本文のまま。スレ主の照合値は今 `accountKey` のハッシュなので、古いスレは `Account.id` への検証済みの対応があるときだけスレ立て人とし、無ければスレ立て人だけの変更を認めない。バッチ全体を当てた後の組み合わせを検証し、書き込みのロックの中でも検証し直す
+  - #74 の 2026-12-22 のレビューの暫定方針（PR #121）：`1` は新しい書き込みでは廃止し、`2` は入れない。`BBS_ID`（ID の表示）・`BBS_ID_RESET`（匿名の核の周期）・`BBS_SLIP`（ニックネーム・末尾）を分ける。スタッフもスレ立て人も板の必須の最低限を黙って外せない
   - PHOEBE の設計（#112。`feature/phoebe` ブランチの `docs/bd/PHOEBE.md`。人間が設計中で、develop には未マージ）：Role は `account_roles.target_boards` で対象の板を指定でき、NULL は全板。指定された板の中でだけ、その Role の権限を使える。`Account.id` は内部で使う ID
   - #74「Identifier display modes (updated design)」（`BBS_SLIP` の 6 つの表示方式、スレの上書きと板への後退、ネットワーク情報を出す方式は明示的な権限が要ること、許可する方式の集合で判定すること）
   - `docs/auth-phoebe-rate-limit-design.md` §4.4（`BBS_PHOEBE` ゲート、今の `!バルサン` / `!SETTING:BBS_PHOEBE:n`。本書で `!バルサン` は廃止する）、§8（連投規制と `BBS_LIVE` による適用除外）、§8.8（スレ立て時の設定の書き写し）
@@ -285,6 +287,9 @@ enum CommandRejection(val code: String) {
 
   /** staff の役割を持つが、この板では権限が無い人のコマンド（7.3 Q19） */
   case OutOfBoardScope extends CommandRejection("command:out-of-board-scope")
+
+  /** staff（スレ立て人ではない）が、#112 まで staff の規則を持たないキーを書いた（7.3 Q19 の暫定方針） */
+  case StaffUnavailable(key: ThreadSettingKey) extends CommandRejection("command:staff-unavailable")
 }
 ```
 
@@ -338,8 +343,8 @@ object ThreadSettingRegistry {
       key: ThreadSettingKey,
       /** スレ立て人に許す変更 */
       owner: OwnerPermission,
-      /** staff の変更の向き。staff には値とタイミングの制限を置かない */
-      staffRule: ChangeRule,
+      /** staff の変更の向き。None は staff の規則を持たない（#112 の板別の権限までは BBS_PHOEBE だけが Some。7.3 Q19） */
+      staffRule: Option[ChangeRule],
       /** Web 版のボタン。無ければボタンを出さない */
       helper: Option[ThreadCommand]
   )
@@ -475,6 +480,7 @@ _ = if kind != ThreadWriteKind.Raw then
 - 判定の順序（`ThreadCommandPolicy.decide`）
   1. 語が無ければ `Ignored`。
   2. actor が owner でも staff でもなければ、`staffElsewhere`（ほかの板でだけ staff）なら `OutOfBoardScope` で投稿ごと拒否し（PR #109 のレビュー。7.3 Q19）、そうでなければ `Ignored`（不正な語があっても拒否しない）。owner かつ staff の人は staff の規則を使う。owner でこの板の staff でない人は、ほかの板の役割があってもスレ立て人の規則を使う。
+  2b. staff の規則（`staffRule`）を持たないキーでは、owner かつ staff の人はスレ立て人の規則を使い、owner でない staff は `StaffUnavailable` で投稿ごと拒否する（特権の試みは明示的に拒否する。暫定方針 Q19）。#112 の板別の権限が入るまで、`staffRule` を持つのは `BBS_PHOEBE` だけ（今の staff の `BBS_PHOEBE` の変更を広げない）。
   2a. 語が `MaxDirectives`（10）を超えれば `TooMany`（一部だけを当てないため）。ほかの誤りより先に判定する。
   3. 語を**書かれた順**に 1 つずつ見て、最初に誤りのある語について、その語の最初の誤りを `Rejected` で返す（理由の種類で優先しない）。1 つの語の中では次の順に見る：`Malformed` → キーがレジストリに無い（`UnknownSetting`）→ `clearable` なキーで値が空（staff なら `Clear` として通し、以降の判定をしない。staff でないスレ立て人なら `ForbiddenValue`）→ 値が不正（`InvalidValue`）→ staff でないスレ立て人が、スレ立て以外でスレ立て時だけのキーを書いた（`CreationOnly`）→ staff でないスレ立て人が、選べない値を書いた（`ForbiddenValue`）。5 つのキーはどれもスレ立て人と staff の両方が使えるので、「キーそのものを使えない」という拒否は作らない。
   4. 3 までに誤りが無ければ、owner の `BBS_PHOEBE` を自分の Lv に切り詰めた**後の**値で、同じキーに別の値が 2 回以上あれば `Conflict`。同じ値の繰り返しは 1 つにまとめる（向きはキーと投稿者で決まるので、同じキーの指定はすべて同じ向きになる）。
@@ -483,19 +489,24 @@ _ = if kind != ThreadWriteKind.Raw then
 
 | キー | 値の文法 | 比較用の現在値（無い・不正） | スレ立て人 | staff | Web 版のボタン |
 | --- | --- | --- | --- | --- | --- |
-| `BBS_PHOEBE` | `[0-9]{1,2}` で 0〜10 | `Phoebe.required` と同じ（不正は 0） | `Raise`。値は自分の実効 Lv に切り詰める | `Assign` | 「Lv3以上限定」：`!SETTING:BBS_PHOEBE=3`（D9） |
-| `BBS_LIVE` | `checked` か空 | `checked` のときだけ真（`1` など今の連投規制が読む値も、比較では偽） | `Raise`（入れるだけで、板やスレの実況を外せない。7.3 Q6） | `Assign` | 「実況」：`!SETTING:BBS_LIVE=checked` |
-| `BBS_FORCE_SAGE` | `[0-9]{1,10}` | `SageRule` と同じく `BbsSettings.int`（空は 9999999999、`12abc` は 12）で読み、`NaN`（強制 sage が効かない）は無限大として比べる | `Lower`（7.3 Q7） | `Assign` | なし（秒数の入力が要るため） |
-| `BBS_SLIP` | #74 の描画が扱う `SlipMode` の語だけ（7.3 Q18）。`vvvv`・`vvvvvv` は開示の方針と事前の告知が決まるまで載せない（だれが書いても `InvalidValue`）。空は staff だけの `Clear` | 比べない（`Assign` だけ。#74 は方式の強さに順序を置かない） | `Assign`。スレ立てのときだけ（返信では `CreationOnly`）。選べるのは #74 が板設定から決める非開示の方式だけ（板の必須の識別子を弱める方式は `ForbiddenValue`。Q18）。空は `ForbiddenValue` | `Assign`・`Clear`（いつでも。板の権限は Q19） | なし（Q17） |
-| `BBS_ASN_NICKNAMES` | #74 の `AsnNicknamePool.parse` で検証し、正規化した値を保存する（不正は `InvalidValue`）。値に空白は書けない（区切りになる）。空は staff だけの `Clear` | 比べない（`Assign` だけ） | `Assign`。スレ立てのときだけ（返信では `CreationOnly`）。空は `ForbiddenValue` | `Assign`・`Clear`（いつでも） | なし |
+| `BBS_PHOEBE` | `[0-9]{1,2}` で 0〜10 | `Phoebe.required` と同じ（不正は 0） | `Raise`。値は自分の実効 Lv に切り詰める | `Assign`（今の全体の役割のまま） | 「Lv3以上限定」：`!SETTING:BBS_PHOEBE=3`（D9） |
+| `BBS_LIVE` | `checked` か空 | `checked` のときだけ真（`1` など今の連投規制が読む値も、比較では偽） | `Raise`（入れるだけで、板やスレの実況を外せない。7.3 Q6） | なし（#112 の後に `Assign`） | 「実況」：`!SETTING:BBS_LIVE=checked` |
+| `BBS_FORCE_SAGE` | `[0-9]{1,10}` | `SageRule` と同じく `BbsSettings.int`（空は 9999999999、`12abc` は 12）で読み、`NaN`（強制 sage が効かない）は無限大として比べる | `Lower`（7.3 Q7） | なし（#112 の後に `Assign`） | なし（秒数の入力が要るため） |
+| `BBS_SLIP`（#74 の方針が決まるまで載せない。7.3 Q18） | #74 の描画が扱う `SlipMode` の語だけ（7.3 Q18。新しい `1`・`2` はどちらも載せない）。`vvvv`・`vvvvvv` は開示の方針と事前の告知が決まるまで載せない（だれが書いても `InvalidValue`）。空は staff だけの `Clear` | 比べない（`Assign` だけ。#74 は方式の強さに順序を置かない） | `Assign`。スレ立てのときだけ（返信では `CreationOnly`）。選べるのは #74 が板設定から決める非開示の方式だけ（板の必須の識別子を弱める方式は `ForbiddenValue`。Q18）。空は `ForbiddenValue` | `Assign`・`Clear`（いつでも。板の権限は Q19） | なし（Q17） |
+| `BBS_ASN_NICKNAMES`（同上） | #74 の `AsnNicknamePool.parse` で検証し、正規化した値を保存する（不正は `InvalidValue`）。値に空白は書けない（区切りになる）。空は staff だけの `Clear` | 比べない（`Assign` だけ） | `Assign`。スレ立てのときだけ（返信では `CreationOnly`）。空は `ForbiddenValue` | `Assign`・`Clear`（いつでも） | なし |
 
   - スレ立て人の `BBS_PHOEBE` は、自分の Lv を超える値を自分の Lv に切り詰める（今と同じ）。
   - `BBS_SLIP`・`BBS_ASN_NICKNAMES` はスレ立て時にスレ設定へ書き写さない。`PostRateSettings.NotCopiedToThread` に足すのは #74 の段階 1（PR #121 の設計書）で、本書では足さない。#74 の「スレの上書きが無ければ板の値」を、板の値が後で変わったときにも保つため。既存スレに書き写された値の扱いは #74 の移行に合わせる（#74 の Q12）。
 - 空の値と `Clear`
   - `ThreadSettingRegistry.clearable` のキー（`BBS_SLIP`・`BBS_ASN_NICKNAMES`）で値が空なら、staff の指定は `Clear`（スレの上書きを消し、板の値に戻す）、スレ立て人の指定は `ForbiddenValue`。`BBS_LIVE` の空は今のまま「実況でない」という値（`Clear` ではない）。
   - `Clear` はロックの中で、スレ設定にキーがあれば `ThreadSettingsCodec.removed` で消し、無ければ何もしない。
-- 板が求める識別子（PR #109 のレビュー）
-  - スレ立て人の `BBS_SLIP`・`BBS_ASN_NICKNAMES` の指定が、板が求める識別子を弱めるなら `ForbiddenValue` で投稿ごと拒否する。判定は #74 が板設定から決める関数に頼る（7.3 Q18）。staff の `Clear` は板の値に戻すだけなので、弱めることにならない。
+- 識別子の設定を変えるコマンド（2026-12-22 の暫定方針）
+  - #74 の方針（`BBS_ID`・`BBS_ID_RESET`・`BBS_SLIP` の分け方、許す値、ニックネームの保存形式）が決まるまで、識別子に関わるキーはレジストリに載せない。`!SETTING:BBS_SLIP=...`・`BBS_ASN_NICKNAMES`・`BBS_ID`・`BBS_ID_RESET` を権限のある人が書けば `UnknownSetting` で投稿ごと拒否し、権限の無い人なら今と同じく本文のまま。新しい `1`・`2` は、方針が決まった後もだれも書けない。
+- 板が求める識別子（PR #109 のレビュー。識別子のキーを載せるときに入れる）
+  - 判定は 1 語ずつではなく、**バッチ全体を当てた後の組み合わせ**で行う。1 つのキーの変更だけで必須の識別子を弱めうるため（例：ID の表示を消す、周期を板の最低限より短くする）。#74 が決める検証関数（`IdentifierSettingsCheck` のようなもの。板設定と、当てた後のスレだけの設定を受け取り、弱めるなら誤りを返す）を共有して使う。
+  - 検証は 2 回行う。(1) Worker の `ThreadCommandPolicy` で、読んだ時点のスレ設定に全変更を当てた結果を検証する。(2) Thread DO のロックの中で、`applyAll` の後の最新のスレ設定を、投稿処理が RPC で渡した板設定（読んだ時点の写し）で同じ関数にかけ直す。どちらかで弱めると判定されたら投稿ごと拒否し、レスもスレ設定も保存せず、スレ立て規制・連投規制の予約も取り消す（今の拒否と同じ取り消しの流れ）。ロックの中の拒否は Thread DO の拒否コード（`thread-write:command-rejected` のようなもの）で返し、投稿処理は `PostingError.Command` に読み替える。
+  - 板の方針（SETTING.TXT）はロックの中では読まない（Thread DO は板設定を読まない）。投稿処理が読んだ時点の写しで判定し、その後に板の方針が変わっても、その投稿は読んだ時点の方針で判定する。保存済みの上書きが後で強くなった板の最低限を下回る場合に、描画のときに板の最低限を効かせるのは #74（「Apply the seven-day federation minimum ... including stored overrides」）。
+  - スレ立て人の指定は `ForbiddenValue`、staff の指定も板の必須の最低限は黙って外せず `ForbiddenValue`（#74 の暫定方針「Neither staff nor owners should silently bypass a mandatory board minimum」）。staff の `Clear` は板の値に戻すだけなので、弱めることにならない。
 - >>1 の識別子（暫定方針 Q11）
   - スレ立てで `BBS_SLIP`・`BBS_ASN_NICKNAMES` の `Assign` が `Changes` に入れば、`ThreadSettingChange.identifierOverlay` がそれを、#74 の識別子の解決（`IdentifierPolicy.resolve(board, context.threadSettings)` の `thread`）に渡すスレだけの設定に重ねる。ほかのキーと `Clear` は重ねない。
 - スレ立て人の `BBS_FORCE_SAGE`（暫定方針 Q7）
@@ -511,7 +522,8 @@ _ = if kind != ThreadWriteKind.Raw then
 - 投稿者の判定（`isOwner`）
   - 今の `phoebeCommand` と同じ：未ログインなら偽。板かスレの `BBS_DISABLE_NUSI` なら偽。スレ立てならログイン中の本人を真。返信なら `context.threadOwner().exists(_.ownedBy(digest(accountKey)))`。
   - staff は `PostingAccount.staffOn(board)`：この板を対象に含む staff の役割（今は admin・delete・regulate）を持つか。#112 の Role の `target_boards`（NULL は全板）で判定する。`staffElsewhere(board)` は staff の役割を持つが、どれもこの板を対象にしないとき真（7.3 Q19）。旧キャップ（`legacyCap`）は owner でも staff でもない（今と同じ）。
-  - スレ立て人の照合は、#112 の内部アカウント（`Account.id`）を元にした照合値で行い、IP・公開 ID・表示されたスレ主の印では代用しない（暫定方針 Q12）。今のコードの `accountKey` から内部アカウントへの切り替えと、保存済みのスレ主の照合値の扱いは #112・#75 の設計に従う（7.3 Q19）。
+  - スレ立て人の照合は、#112 の内部アカウント（`Account.id`）を元にした照合値で行い、IP・公開 ID・表示されたスレ主の印では代用しない（暫定方針 Q12）。今のコードは `accountKey` をハッシュした値をスレ主として保存している。#112 の実装の後は、(1) 新しいスレは `Account.id` を元にした照合値で保存・照合し、(2) 古いスレ（`accountKey` のハッシュ）は、#112・#75 の移行が用意する `accountKey` → `Account.id` の**検証済みの対応**があるときだけ、それを通してスレ立て人とする。(3) 対応が無いスレでは、だれもスレ立て人として扱わない（スレ立て人だけの変更を認めない。staff の変更は staff の規則で判定する）。このとき、スレ立て人かもしれない人のコマンドは一般の人と同じく本文のまま（拒否にすると、一般の人の本文まで拒否することになるため）。対応の作り方は #112・#75 が決め、本書は照合の結果（スレ立て人か、対応が無いか）だけを受け取る（2026-12-22 の暫定方針、7.3 Q19）。
+  - 板の役割の判定：`staffOn(board)` は、staff の権限を与える役割（今は admin・delete・regulate）ごとに、その役割の `target_boards` が NULL（全板）か、カンマ区切りの板 ID の列に `board` と**ちょうど同じ**項目を含むかで判定する（部分一致・前方一致はしない。`news` と `news4` は別の板）。staff の権限を与えない役割の `target_boards` は見ない。
 - `BBS_LIVE` と連投規制（7.3 Q2）
   - `PostRateSettings.from` の `live` を、重ねた設定ではなく板設定だけから読む（`checked` か `1`）。スレ設定の `BBS_LIVE`（スレ立て人が書いた値・スレ立て時に写った値）は sage の判定（`SageRule`）にだけ効く。
 - 拒否の扱い
@@ -524,6 +536,7 @@ _ = if kind != ThreadWriteKind.Raw then
     - `CreationOnly`：「この設定はスレッドを立てるときにだけ変更できます。（KEY）」
     - `ForbiddenValue`：「この値はスレッドを立てた人には設定できません。（KEY=値）」
     - `OutOfBoardScope`：「この板の設定を変更する権限がありません。」
+    - `StaffUnavailable`：「この設定は今は staff のコマンドでは変更できません。（KEY）」
   - Monazilla クライアントには、既存の拒否と同じエラー応答（`<!-- 2ch_X:error -->`）で返す。
 
 # 4. UI・画面項目
@@ -693,7 +706,7 @@ _ = if kind != ThreadWriteKind.Raw then
   - `BBS_FORCE_SAGE`（暫定方針 Q7）：スレ立て人が板の値より長い値を書いても何も保存しない、短い値は保存する、スレ立ての後に板を短くしても書き写された値が効く（今と同じ）。
   - `BBS_SLIP`・`BBS_ASN_NICKNAMES` を入れる PR：`identifierOverlay`（スレ立てで重ねる、返信で重ねない、ほかのキーは重ねない）、`Clear`（staff の空で消す、スレ立て人の空は `ForbiddenValue`、キーが無ければ何もしない）、`ThreadSettingsCodec.removed`、プールの不正な値で `InvalidValue`、`vvvv`・`vvvvvv` がだれにも `InvalidValue`。
   - `PhoebeAdmission` のテスト：板とスレの大きいほうで判定し直す。
-  - `PostingTextSuite`：8 つの文言。
+  - `PostingTextSuite`：最初の PR では 6 つの文言（`StaffUnavailable` を含む）。識別子のキーと板別の権限を入れた後は 9 つ。
 - `BBS_DISABLE_NUSI` は Thread DO で判定し直さない（今の PHOEBE と同じ。読んでからロックまでの間に変わった場合は、変わる前の値で判定する）。テストは置かず、この扱いを 7.4 に書く。
 - 統合テスト（workerd）
   - UTF-8（Web）と Shift_JIS（Monazilla）でのスレ立て・返信、保存されたスレ設定、同じスレへの同時のコマンドと投稿、失敗した書き込み、拒否の応答（Monazilla の `2ch_X:error` を含む）、`!newthread題名` の後のコマンド。Vitest + workerd の今の基盤（`tests/integration/*.test.js`。#25 でマージ済み）で書く（暫定方針 Q10）。
@@ -701,6 +714,13 @@ _ = if kind != ThreadWriteKind.Raw then
   - 拒否したときに何も保存されないこと（PR #109 のレビュー）。次の 2 つで、応答が拒否（Web のエラー画面・Monazilla の `2ch_X:error`）になり、dat・log・スレ設定・スレ一覧（Board DO）・スレ立て規制と連投規制の予約がどれも変わらない（スレ立てならスレ自体ができない）ことを確かめる。
     - スレ立て人が、板が求める識別子を弱める `BBS_SLIP`・`BBS_ASN_NICKNAMES` を書いた（`ForbiddenValue`。`BBS_SLIP`・`BBS_ASN_NICKNAMES` を入れる PR で足す）。
     - ほかの板だけを対象にする staff の役割を持つ人が、この板でコマンドを書いた（`OutOfBoardScope`。板別の権限を入れる PR で足す）。全板の役割の staff と、この板を対象にする staff は通ることもあわせて確かめる。
+  - 2026-12-22 のレビューで求められた確認（どれも、拒否なら dat・log・スレ設定・Board DO・予約が変わらないこと、Web（UTF-8）と専ブラ（Shift_JIS）で同じ拒否になることを確かめる）：
+    - 正しい語と誤った語が混ざったバッチ（例：`!SETTING:BBS_PHOEBE=3 !SETTING:BBS_FOO=1`、`!SETTING:BBS_LIVE=checked !SETTING:BBS_PHOEBE=11`）：何も当てずに拒否する。
+    - 名前が重なる板（`news` と `news4`、`a` と `ab`）：`target_boards=news4` の staff は `news` では `OutOfBoardScope`、`target_boards=news,news4` なら両方で通る、空白の入った列の読み方。
+    - 古いスレのスレ立て人：`accountKey` のハッシュで、対応があるスレ立て人は通る、対応が無いスレでは本人のコマンドも本文のまま（設定は変わらない）、ほかの人は本文のまま、staff は staff の規則で通る。
+    - 板の方針の並行した変更：投稿処理が板設定を読んだ後、Thread DO のロックの前に板の `BBS_PHOEBE` を上げる。その投稿は読んだ時点の方針で判定され、次の投稿から新しい方針が効き（Q13 で大きいほう）、どの時点でもスレ設定が板の要求を下回らない。識別子のキーを載せる PR では、ロックの中の再検証で弱めるバッチを拒否し、予約を取り消すことも確かめる。
+    - staff の新しいキー：owner でない staff の `!SETTING:BBS_LIVE=checked` は `StaffUnavailable`、owner かつ staff の人はスレ立て人の規則で通る、staff の `BBS_PHOEBE` は今どおり。
+    - 識別子のキー：`!SETTING:BBS_SLIP=vvv`・`=1`・`=2`、`BBS_ASN_NICKNAMES`・`BBS_ID`・`BBS_ID_RESET` は、権限のある人なら `UnknownSetting`、権限の無い人なら本文のまま。
 - SSR・hydration
   - `board-islands.test.js`：認証有効でログイン中のスレ立てフォームにボタンが 2 つ出る。認証無効・未ログイン・板の `BBS_DISABLE_NUSI` では出ない。返信フォームでは出ない。
 - 既存機能への影響
@@ -844,6 +864,7 @@ _ = if kind != ThreadWriteKind.Raw then
     - 保存する値：検証・正規化したプールを設定に書く文字列にする関数（`AsnNicknamePool.encoded` のようなもの）。#74 の設計書の `AsnNicknamePool` にはまだ無いので、#74 に足してもらう。
   - 推奨：はい。#74 の設計が決まった時点で、その関数の名前と型を本書に合わせて直す。
   - 更新（2026-12-19）：#74 の設計書（PR #121、`5b1902f4`）では、書ける値は `1`・`off`・`checked`・`vvv`・`vvvvv`（`vvvv`・`vvvvvv` は `SlipMode` から外し、未対応として拒否）、ニックネームのコマンドの値はカンマの前後の空白も誤りにする厳しい検証（その純粋関数は #16 で繋ぐときに common に足す）になった。本書の許可値はこれに合わせる。一方で #74 の設計書は「板ごとに許す方式の集合は今は要らない」としており、PR #109 のレビューが求める「板が求める識別子をスレ立て人が弱められない」制約を決める関数はまだ無い。さらに 2026-12-19 の #74 のレビューで、表示形式・識別子の生成元・更新周期を分けて整理し直すことになった（`BBS_SLIP=2` と `BBS_ID`・`BBS_ID_RESET` のどちらで周期を扱うかも未定）。#16 の許可値と、#74 が決める「板が求める識別子」の判定・ニックネームの保存形式は、#74 の再設計が決まってから本書に合わせる。
+  - 更新（2026-12-22、暫定方針）：`1` は #120・#74 で廃止になり（`vvv` に置き換え）、`2` も入れない。本書は新しい `1`・`2` を拒否する。識別子の設定を変えるコマンドは、#74 の方針（`BBS_ID`・`BBS_ID_RESET`・`BBS_SLIP` の分け方）が決まるまで止める（3.5）。止めている間に決めておくことは、バッチ全体と書き込みのロックの中の 2 回の組み合わせの検証（3.5）。共有する検証関数とニックネームの保存形式は、承認の前に #121 と揃える。
 - Q19 staff の「板の権限」と、スレ立て人を決めるアカウント
   - 質問：暫定方針 Q12・Q16 の「新しい PHOEBE の安定した内部アカウント」「板の権限に従う staff」は #112（人手対応）で設計中。本書では今の仕組み（スレ立て人は `ThreadOwner.ownedBy` の照合値、staff は全体の役割 admin・delete・regulate）のまま書き、#112 の設計が決まったら `isOwner` と staff の判定だけを差し替える、でよいか。本書から #112・#72 の人間の設計を変えることはしない。
   - 推奨：はい。判定はどちらも `CommandActor` を作る 1 か所にまとめてあるので、差し替えは `PostingService.threadCommands` の中で済む。
@@ -854,14 +875,15 @@ _ = if kind != ThreadWriteKind.Raw then
     - 板別の権限が入るまで、staff のコマンドをどう扱うか。選択肢：(a) 新しいキー（`BBS_LIVE`・`BBS_FORCE_SAGE`・識別子の 2 キー）の staff の操作は #112 の板別の権限の実装まで入れず、今もある staff の `BBS_PHOEBE` の変更だけを今の全体の役割で続ける（今の振る舞いを広げない）、(b) 新しいキーも今の全体の役割で入れる（レビューの懸念どおり対象外の板でも変えられる）、(c) staff のコマンドは #112 の実装まですべて止める（今の staff の `BBS_PHOEBE` の変更が使えなくなる）。推奨は (a)。
     - 権限外の板でのコマンドを `OutOfBoardScope` で拒否するのはレビューの指示に従ったもので、権限の無い一般の人のコマンドを普通の本文にする Q4 とは扱いが違う。staff の役割を持つ人には誤りを知らせるため、でよいか。
     - スレ主の照合値の元を `accountKey` から `Account.id` に変えると、保存済みのスレの `owner.account` と照合できなくなるおそれがある。切り替えと既存スレの扱い（移行か両方での照合か）は #112・#75 で決めてもらい、本書は `ThreadOwner.ownedBy` に渡す値を差し替えるだけにする、でよいか。
+  - 暫定方針（2026-12-22、利用者）：(a) を採る。#112 まで staff の変更は今の `BBS_PHOEBE` の振る舞いだけにする（ほかのキーは `staffRule` を持たず、owner でない staff は `StaffUnavailable`）。役割ごとに `target_boards` に板がちょうど含まれるかで判定し、NULL は全板。権限外の特権の試みは明示的に拒否し（`OutOfBoardScope`・`StaffUnavailable`）、一般の人のコマンドは本文のまま。古いスレは `Account.id` への検証済みの対応があるときだけスレ立て人とし、無ければスレ立て人だけの変更を認めない（3.5「投稿者の判定」）。
 7.4 特記事項
 
 - 実装の順序（承認後）
   1. `common` の ADT・パーサー・レジストリ・判定・変更の適用と単体テスト。`PhoebeCommand` の各テストを移す。
   2. `PostingService`・`ThreadPosting`・`PostingCodec`・`Thread.addRes`・`PostingError`・`PostingText` の置き換えと、`PhoebeCommand`・`ThreadPhoebeRequest` の削除。
   3. `PostRateSettings` の `live`（Q2）と、`BBS_PHOEBE` の効く値（Q13）。結論によって変える。
-  2a. 板別の権限（Q19）：`PostingAccount.staffOn`・`staffElsewhere`、`CommandActor.staffElsewhere`、`OutOfBoardScope` とその文言・テスト。#112 の Role の `target_boards` の実装の後に入れる。Q19 (a) なら、それまでは staff の操作を `BBS_PHOEBE` だけにし（今の全体の役割）、`staffElsewhere`・`OutOfBoardScope` は入れない。
-  3a. `BBS_SLIP`・`BBS_ASN_NICKNAMES`。暫定方針 Q15 のとおり、次のすべてを #74 の描画と同じ PR で足し、本 Issue の最初の PR には入れない（使われない型・項目を残さないため）。`ChangeRule.Clear`・`SettingWrite.Remove`・`ThreadSettingsCodec.removed`・`clearable`・`identifierOverlay` と、コマンドの判定を識別子の描画より前に移すこともこの PR に含める：
+  2a. 板別の権限（Q19）：最初の PR では `staffRule` を `BBS_PHOEBE` だけ `Some` にし、`StaffUnavailable` とその文言・テストを入れる（今の全体の役割のまま、今の振る舞いを広げない）。以下は #112 の後：`PostingAccount.staffOn`・`staffElsewhere`、`CommandActor.staffElsewhere`、`OutOfBoardScope` とその文言・テスト。#112 の Role の `target_boards` の実装の後に入れる。それまでは `staffElsewhere`・`OutOfBoardScope` は入れない。#112 の後に、ほかのキーの `staffRule` を `Some(Assign)` にし、古いスレの対応の照合を入れる。
+  3a. 識別子のキー（`BBS_SLIP`・`BBS_ASN_NICKNAMES`、#74 の方針によっては `BBS_ID`・`BBS_ID_RESET`）。#74 の方針が決まるまで入れない（2026-12-22 の暫定方針）。入れるときは、バッチ全体の組み合わせの検証と、Thread DO のロックの中の再検証（板設定の写しを RPC で渡す。拒否コードと予約の取り消しを含む）も同じ PR に入れる。暫定方針 Q15 のとおり、次のすべてを #74 の描画と同じ PR で足し、本 Issue の最初の PR には入れない（使われない型・項目を残さないため）。`ChangeRule.Clear`・`SettingWrite.Remove`・`ThreadSettingsCodec.removed`・`clearable`・`identifierOverlay` と、コマンドの判定を識別子の描画より前に移すこともこの PR に含める：
      - 型：`ThreadSettingKey.Slip`・`AsnNicknames`、`ThreadSettingValue.Slip`・`Nicknames`（`SlipMode`・`AsnNicknamePool` は #74 の型）、`CommandActor.creating`、`OwnerPermission.creationOnly`・`allowed`（最初の PR では `OwnerPermission` を `rule` だけにするか、`Definition.owner` を `ChangeRule` にする）、`CommandRejection.CreationOnly`・`ForbiddenValue`
      - 処理：レジストリの `BBS_SLIP`・`BBS_ASN_NICKNAMES` の 2 項目、`PostingText` の 2 つの文言、`decodeSettings` の `clear` と `value` が undefined の扱い（`NotCopiedToThread` への追加は #74 の段階 1 が持つ）
      - `ThreadSettingChange.value` を `Option` にすること。最初の PR では `value: ThreadSettingValue`・`next: Option[ThreadSettingValue]` のままにし、`SettingWrite` を作らない
@@ -958,3 +980,13 @@ _ = if kind != ThreadWriteKind.Raw then
     - 要求された 2 つの拒否で、投稿も設定も保存されないことの統合テストと単体テストを 7.1 に足した。
     - #74 の最新の設計書の許可値（`1`・`off`・`checked`・`vvv`・`vvvvv`）とニックネームの厳しい検証に合わせると Q18 に書いた。#74 は 2026-12-19 のレビューで再設計になったので、「板が求める識別子」の判定と保存形式は #74 が決まってから合わせる。
     - #112・#72 の人間の設計は変えていない。再レビューは #74 と #112 の設計が揃ってからになるので、それまで本書は保留のまま。
+- 2026-12-22 詳細設計レビュー（保留。利用者、PR #109、対象 `105ada88e5`）
+  - 指摘：許可値に、#120 の最新の決定で廃止された `1` が残っている。#121 に ID の表示・周期・末尾の最終の規則が無い。1 つのキーの変更でも必須の識別子を弱めうるので、バッチ全体を当てた後の組み合わせを検証し、書き込みのロックの中でも検証し直す。暫定方針（`1`・`2` の拒否、識別子のコマンドを止める、staff は `BBS_PHOEBE` だけ、`target_boards` のちょうどの一致、権限外の明示的な拒否、一般の人は本文のまま、古いスレは `Account.id` への検証済みの対応が無ければスレ立て人だけの変更を認めない）。混ざったバッチ・名前が重なる板・古いスレのスレ立て人・板の方針の並行した変更のテスト、部分的な書き込みと予約が無いこと、両方の文字コードで同じ拒否、共有する検証関数とニックネームの保存形式を #121 と揃えること。
+  - 対応（夜間タスク）：
+    - 識別子のキーをレジストリから外し、権限のある人の指定は `UnknownSetting` で拒否すると書いた。`1`・`2` はだれも書けない（3.5、Q18）。
+    - 識別子のキーを入れるときの検証を、バッチ全体の組み合わせと、Thread DO のロックの中の再検証（板設定の写しを RPC で渡す）の 2 回にした。板の方針はロックの中で読まず、読んだ時点の写しで判定すると明記した（3.5）。
+    - staff の規則を `Option` にし、`BBS_PHOEBE` だけに持たせた。owner でない staff のほかのキーは `StaffUnavailable` で拒否する（3.2・3.5・7.4）。
+    - `target_boards` は、staff の権限を与える役割ごとに、カンマ区切りの項目とちょうど同じかで判定すると書いた（3.5）。
+    - 古いスレのスレ立て人は、`Account.id` への検証済みの対応があるときだけとし、無ければスレ立て人として扱わない（本文のまま）と書いた（3.5、Q19）。
+    - 求められたテストを 7.1 に足した。
+    - 共有する検証関数・ニックネームの保存形式・ID の表示と周期の規則は #121 の確定を待つ。#112・#72 の人間の設計は変えていない。
