@@ -18,6 +18,9 @@ class PostingTextSuite extends FunSuite {
     PostingError.NoSubmit -> "書き込みボタンを押忍べし<br>\nNo submit",
     PostingError.SjisFromWeb ->
       "書き込みボタンを押忍べし<br>2ch専用ブラウザからの書き込みでこのエラーが出た場合、お使いの専用ブラウザはMonazilla/1.00で始まるUserAgentを使用していません。<br>認証時の問題などもありますので、2ch専用ブラウザではMonazilla/1.00で始まるUserAgentを使用してください。<br>(Monazilla/1.00以外のUserAgentでsubmit=%E6%9B%B8…でない場合にこのエラーが出ます。)<br>\n&apos;Submit&apos; must require &apos;書&apos; with Web browser&apos;s post.",
+    PostingError.ForbiddenReference(PostField.Subject) -> "サブジェクトに使えない文字参照（&amp;#…;）が含まれています。取り除いてから書き込んでください。",
+    PostingError.ForbiddenReference(PostField.Name) -> "名前に使えない文字参照（&amp;#…;）が含まれています。取り除いてから書き込んでください。",
+    PostingError.ForbiddenReference(PostField.Message) -> "本文に使えない文字参照（&amp;#…;）が含まれています。取り除いてから書き込んでください。",
     PostingError.ForbiddenBoard -> "板の指定が不正です。<br>\nThe board directory is incorrect...",
     PostingError.EmptyMessage -> "本文がありません！",
     PostingError.MissingSubject("") -> "subjectが存在しないかキー情報が不正です。key=<br>\nThe subject is empty and key is wrong.",

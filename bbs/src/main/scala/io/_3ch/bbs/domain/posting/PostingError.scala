@@ -3,7 +3,7 @@ package io._3ch.bbs.domain.posting
 import io._3ch.bbs.domain.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
 import io._3ch.common.domain.posting.ThreadWriteRejection
 
-/** 文字数を検査する入力欄 */
+/** 文字数や文字参照を検査する入力欄 */
 enum PostField(val code: String) {
   case Subject extends PostField("subject")
   case Name extends PostField("name")
@@ -57,6 +57,9 @@ enum PostingError {
   case ProxyHeader(clientIp: String)
   case NoSubmit
   case SjisFromWeb
+
+  /** 使えない数値文字参照が field に含まれている */
+  case ForbiddenReference(field: PostField)
   case ForbiddenBoard
   case EmptyMessage
   case MissingSubject(key: String)
@@ -106,6 +109,7 @@ enum PostingError {
     case ProxyHeader(_)              => "request:client-ip"
     case NoSubmit                    => "form:no-submit"
     case SjisFromWeb                 => "form:sjis-from-web"
+    case ForbiddenReference(field)   => s"form:reference:${field.code}"
     case ForbiddenBoard              => "form:board"
     case EmptyMessage                => "form:empty-message"
     case MissingSubject(_)           => "form:subject"

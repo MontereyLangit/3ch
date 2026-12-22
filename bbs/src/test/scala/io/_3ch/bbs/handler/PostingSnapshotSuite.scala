@@ -224,7 +224,7 @@ class PostingSnapshotSuite extends FunSuite {
         _,
         "FROM" -> "a&b\"c<d>e'f\tg",
         "mail" -> "m<b>",
-        "MESSAGE" -> "msg&<>\"'\t\u0001x&#10;y&#x0D;z&amp;",
+        "MESSAGE" -> "msg&<>\"'\t\u0001x\ny\rz&amp;",
         "subject" -> "<subject>"
       )
     ),

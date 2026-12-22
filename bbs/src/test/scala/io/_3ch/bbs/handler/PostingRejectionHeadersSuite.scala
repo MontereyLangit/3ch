@@ -1,7 +1,7 @@
 package io._3ch.bbs.handler
 
 import io._3ch.bbs.domain.account.AuthenticationFailure
-import io._3ch.bbs.domain.posting.PostingError
+import io._3ch.bbs.domain.posting.{PostField, PostingError}
 import io._3ch.common.domain.account.AccountRejection
 
 class PostingRejectionHeadersSuite extends munit.FunSuite {
@@ -19,5 +19,14 @@ class PostingRejectionHeadersSuite extends munit.FunSuite {
       Posting.rejectionHeaders(PostingError.Authentication(AuthenticationFailure.Account(AccountRejection.Frozen)), "sample"),
       Seq("x-post-error" -> "auth:frozen")
     )
+  }
+
+  test("使えない数値文字参照の拒否は、欄ごとの種別だけを返す") {
+    Seq(PostField.Subject -> "subject", PostField.Name -> "name", PostField.Message -> "message").foreach { (field, code) =>
+      assertEquals(
+        Posting.rejectionHeaders(PostingError.ForbiddenReference(field), "sample"),
+        Seq("x-post-error" -> s"form:reference:$code")
+      )
+    }
   }
 }

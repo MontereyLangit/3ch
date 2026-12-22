@@ -3,7 +3,7 @@ package io._3ch.bbs.service.posting
 import munit.FunSuite
 import io._3ch.bbs.external.web.TextEncoder
 import io._3ch.bbs.util.SjisEncoding
-import io._3ch.bbs.domain.posting.PostingError
+import io._3ch.bbs.domain.posting.{PostField, PostingError}
 import io._3ch.common.domain.posting.PostForm
 
 import scala.scalajs.js
@@ -66,5 +66,49 @@ class PostingFormDecoderSuite extends FunSuite {
   test("Shift_JISの不正percentは文字として残す") {
     val body = new TextEncoder().encode("MESSAGE=%GG%2%41&submit=x")
     assertEquals(decoded(body, isMonazilla = true).message, "%GG%2A")
+  }
+
+  /** Web の UTF-8 と Monazilla の Shift_JIS の両方で復号する */
+  private def both(fields: (String, String)*): Seq[Either[(PostingError, PostForm), PostForm]] = {
+    val utf8 = (fields :+ ("submit" -> "書き込む")).map((k, v) => s"$k=${js.URIUtils.encodeURIComponent(v)}").mkString("&")
+    Seq(
+      PostingFormDecoder.decode(new TextEncoder().encode(utf8), isMonazilla = false),
+      PostingFormDecoder.decode(sjis(fields*), isMonazilla = true)
+    )
+  }
+
+  test("使えない数値文字参照は、整形したフォームを添えて拒否する。実際の改行は通す") {
+    both("subject" -> "題名&#10;", "MESSAGE" -> "a<b").foreach { result =>
+      assertEquals(
+        result.left.map((error, form) => (error, form.message)),
+        Left((PostingError.ForbiddenReference(PostField.Subject), "a&lt;b"))
+      )
+    }
+    both("key" -> "1700000000", "subject" -> "題名&#10;", "MESSAGE" -> "a\r\nb").foreach { result =>
+      assertEquals(result.map(_.message), Right("a<br>b"))
+    }
+    both("subject" -> "題名", "MESSAGE" -> "a\r\nb").foreach { result =>
+      assertEquals(result.map(form => (form.subject, form.message)), Right(("題名", "a<br>b")))
+    }
+    both("key" -> "1700000000", "MESSAGE" -> "a&#13;&#10;b").foreach { result =>
+      assertEquals(result.left.map(_._1), Left(PostingError.ForbiddenReference(PostField.Message)))
+    }
+  }
+
+  test("submit の検査は、使えない数値文字参照より先に出る") {
+    assertEquals(
+      PostingFormDecoder.decode(new TextEncoder().encode("MESSAGE=%26%2310%3B"), isMonazilla = false),
+      Left(PostingError.NoSubmit -> PostForm())
+    )
+    assertEquals(
+      PostingFormDecoder.decode(sjis("MESSAGE" -> "&#10;"), isMonazilla = false),
+      Left(PostingError.SjisFromWeb -> PostForm(isSJIS = true))
+    )
+  }
+
+  test("絵文字の数値文字参照は題名と本文でそのまま通す") {
+    both("subject" -> "&#128512;", "MESSAGE" -> "&#x1F600;&#160;").foreach { result =>
+      assertEquals(result.map(form => (form.subject, form.message)), Right(("&#128512;", "&#x1F600;&#160;")))
+    }
   }
 }

@@ -31,7 +31,11 @@ object PostingFormDecoder {
           acc.updated(parts(0), decoded)
         } else acc
       }
-      Right(FormSanitizer.fromFields(fields, isSJIS, isMonazilla))
+      val form = FormSanitizer.fromFields(fields, isSJIS, isMonazilla)
+      FormSanitizer.forbiddenField(fields) match {
+        case Some(field) => Left(PostingError.ForbiddenReference(field) -> form)
+        case None        => Right(form)
+      }
     }
   }
 

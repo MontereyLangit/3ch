@@ -179,7 +179,10 @@ def hasNameMark(text: String): Boolean = exists(text)(_.exists(NameMarks.contain
 ```scala
 // PostingFormDecoder.decode の最後（fields は復号済み・整形前）
 val form = FormSanitizer.fromFields(fields, isSJIS, isMonazilla)
-FormSanitizer.forbiddenField(fields).fold(Right(form))(field => Left(PostingError.ForbiddenReference(field) -> form))
+FormSanitizer.forbiddenField(fields) match {
+  case Some(field) => Left(PostingError.ForbiddenReference(field) -> form)
+  case None        => Right(form)
+}
 ```
 
 ```scala
@@ -356,7 +359,8 @@ def forbiddenField(values: Map[String, String]): Option[PostField] = {
 
 7.3 未決事項・確認事項
 
-どれも利用者の決定はまだない。本文は推奨案で書いている。
+2026-12-23 の利用者レビューで、Q1〜Q9 とも推奨案 A に決まった（暫定方針）。Q6 と Q9 は既知の不具合として台帳に記録する（KB-47・KB-48）。
+Q2 の専用ブラウザの実機での複数行の投稿は、本番反映の前に利用者が確かめる。改行を参照で送る実例があれば、反映の前に互換性への影響を報告する。
 
 Q1. 使えない参照を含む投稿の扱い
 - 質問：投稿全体を拒否してよいですか。
@@ -417,6 +421,16 @@ Q9. headline.txt の抜粋で参照が途中で切れる既存の挙動
 - 実装時に更新する文書：`docs/現行システム仕様書.md` §5.2-2、`docs/既知不具合台帳.md`（`&#65z;` による NG ワードの回避と、`&#9733z;` の表示、名前欄の `#` 以降の切り捨てが効かない場合があること、headline の抜粋を、空いている番号で追記）、`docs/design/issue-29-newthread-command.md` は当時の記録として変えない。
 - 依存の追加はない。
 
+実装進捗（2026-12-23、Claude 夜間タスク）
+
+- [x] `CharReferences`・`FormSanitizer`・`PostingFormDecoder`・`PostingError`・`PostingText`
+- [x] テスト（7.1）、`create-escape` の入力、`docs/現行システム仕様書.md`、台帳の KB-46〜KB-48
+- [ ] 専用ブラウザの実機での複数行の投稿（利用者。本番反映の前）
+
+設計からの差分
+
+- なし。3.4 の `fold` は、利用者レビューの注記に従い `match` にした（型の推論が狭くなるのを避けるため）。
+
 # 8. 詳細設計レビュー
 
 - [ ] 機能要件・外部設計と整合している。
@@ -433,6 +447,13 @@ Q9. headline.txt の抜粋で参照が途中で切れる既存の挙動
 
 レビュー指摘・対応記録
 
+2026-12-23 利用者レビュー（対象 `09a58feae3`、設計を承認）
+
+- Q1〜Q9 の決定 → 7.3 の冒頭に記録した。
+- 3.4 は結果の型を明示するか `match` を使う → `match` にした。
+- 7.1 は UTF-8 / Shift_JIS、返信 / スレ立て、生の CRLF と参照の改行を試し、`x-post-error` の欄の名前と、拒否時に投稿・目次・予約が変わらないことを確かめる → テストに入れた。
+- 本番反映の前に、専用ブラウザの実機で複数行の投稿を確かめる → 7.3・7.4 に残した。
+
 2026-12-23 AIによるレビュー（セルフレビューとサブエージェント。指摘 13 件）
 
 - [中] 1.2「偽の★は今も名前欄には出ない」が誤り。切り捨てが効かない入力がある → 再現を確認し、1.2・Q3・7.1・7.4 を直した。設計の規則で防げることも確かめた。
@@ -448,3 +469,12 @@ Q9. headline.txt の抜粋で参照が途中で切れる既存の挙動
 - [低] `x-post-error` の記載が無い → 1.1・7.1 に足した。
 - [低] 「1 回しか戻さない」が `decodeEntities` に合わない → 3.5 を直した。
 - [低] `PostField` の Scaladoc → 3.2 に足した。
+
+2026-12-23 実装のサブエージェントレビュー（指摘 7 件。本番コードの不具合はなし）
+
+- [高] `PostingSuite` の新しいテストで、応答の状態の比較がコンパイルできず、Shift_JIS のエラー画面を UTF-8 で読んでいる → `status` を使い、応答の文字コードで読むようにした。
+- [中] 同じテストが固定時刻の投稿を並行に送る → 1 件ずつ送るようにし、投稿前のスレがあることも確かめた。
+- [中] 利用者レビューのテスト項目が一部足りない → subject.txt・headline.txt が変わらないこと、Shift_JIS の生の CRLF でのスレ立て、エラーの優先順、認証を有効にした workerd での `x-post-error` を足した。
+- [中] 140 桁を超える行 → 折り返した。
+- [低] 矢印の桁揃え → `scalafmtAll` で整えた。
+- [低] 組み合わせのテストが正規表現を毎回作る → 1 回だけ作るようにした。
