@@ -12,6 +12,10 @@
 ページ単位の描画は `views/`、複数の画面で使う UI とレイアウトは `components/` と `components/layout/` に置く。
 handler は取得したデータを view に渡し、操作の進行は `service/`、業務ルールは `domain/`、ストレージとの接続は `repository/` が担当する。
 
+データ取得を伴う SSR 画面の新設・改修では、`BoardHandler.index` に倣い、画面専用の `Env → Kleisli → Props → View` の流れで描画する。
+入口のメソッドは画面やエンドポイントに合わせて命名する（板トップなら `index`）。ここで入力を検証し、リクエストごとに `Env` を組み立てて `load(...).run(env)` や `resolve(...).run(env)` を実行する。役割に合わせて命名した `load` や `resolve` は `Kleisli[Future, Env, Props]` を返し、実行時に画面の Props を直接組み立てる。
+View の呼び出し、ステータスやヘッダーの設定は同じ `@route` メソッドで行う。依存の渡し方は [Reader による依存性注入](reader-di.md) を参照。
+
 `VdomElement.rawElement` は scalajs-react の `React.Element`（実体は React の要素）を返す。
 文字列化や JSON 変換は不要。`HonoContextFacade`（`hx4s.hono.Context[WorkerEnv, RenderProps]` の別名）の `render` にそのまま渡せる。
 Hono の戻り値は `Response | Promise<Response>` なので、Promise を返す handler では

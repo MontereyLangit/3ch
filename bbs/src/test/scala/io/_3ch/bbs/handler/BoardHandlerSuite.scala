@@ -1,11 +1,16 @@
 package io._3ch.bbs.handler
 
+import cats.data.Kleisli
+import cats.instances.future.*
 import io._3ch.bbs.{BuildInfo, Main}
 import io._3ch.bbs.durable.DurableTestKit
 import io._3ch.bbs.repository.BoardRepository
-import io._3ch.common.domain.{BbsSettings, BoardId}
+import io._3ch.bbs.views.BoardIndexProps
+import io._3ch.common.domain.{BbsSettings, BbsSubjects, BoardId}
 import io._3ch.bbs.handler.HandlerTestKit.*
 
+import scala.collection.immutable.ListMap
+import scala.concurrent.{Future, Promise}
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
@@ -13,6 +18,69 @@ import scala.scalajs.js
 class BoardHandlerSuite extends munit.FunSuite {
 
   private def board(value: String): BoardId = BoardId.create(value).toOption.get
+
+  private val testBoard = board("test")
+  private val settings = BbsSettings(ListMap("BBS_TITLE" -> "test"))
+  private val subjects = BbsSubjects(Nil)
+  private val loadEnv = BoardIndexEnv(
+    _ => Future.successful(settings),
+    id => Future.successful(id.value),
+    _ => Future.successful(subjects),
+    imgurClientId = "client",
+    nowMillis = () => 12345.0
+  )
+  private val load = BoardHandler.load(testBoard, "query", "speed")
+
+  test("load: 設定の完了前に全件を要求し、同じ処理を別の環境でも実行できる") {
+    val pending = Promise[BbsSettings]()
+    val requested = Promise[BoardId]()
+    val first = load.run(loadEnv.copy(
+      settings = _ => pending.future,
+      headText = id => Future.successful(s"first-${id.value}"),
+      mergedSubjects = id => {
+        requested.success(id)
+        Future.successful(subjects)
+      }
+    ))
+    assert(requested.isCompleted)
+    val expected = BoardIndexProps(
+      "test",
+      "test",
+      testBoard,
+      subjects,
+      settings.value,
+      "query",
+      "speed",
+      "12",
+      "client",
+      now = 12345.0
+    )
+    for {
+      id <- requested.future
+      second <- load.run(loadEnv)
+      _ = assertEquals(id, testBoard)
+      _ = assertEquals(second, expected)
+      _ = pending.success(settings)
+      result <- first
+    } yield assertEquals(result, expected.copy(headText = "first-test"))
+  }
+
+  test("load: 合成した処理は同じ環境を使い、失敗時は後続を実行しない") {
+    val failure = new RuntimeException("head")
+    val read = Kleisli[Future, BoardIndexEnv, String](_.headText(testBoard))
+    val composed = for {
+      index <- load
+      head <- read
+    } yield (index.headText, head)
+    val failed = load.flatMap(_ => fail("unexpected continuation"))
+    for {
+      pair <- composed.run(loadEnv.copy(headText = _ => Future.successful("fake")))
+      error <- failed.run(loadEnv.copy(headText = _ => Future.failed(failure))).failed
+    } yield {
+      assertEquals(pair, ("fake", "fake"))
+      assertEquals(error, failure)
+    }
+  }
 
   private def render(env: DurableTestKit.Env, path: String) = {
     val app = new RenderApp()

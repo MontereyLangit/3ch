@@ -162,6 +162,7 @@ lazy val bbs = project
     }.taskValue,
     scalaJSUseMainModuleInitializer := false,
     libraryDependencies ++= Seq(
+      "org.typelevel" %%% "cats-core" % "2.13.0",
       "com.github.japgolly.scalajs-react" %%% "core" % "4.0.0",
       "io.github.montereylangit" %%% "hx4s-react" % hx4sVersion
     ),
