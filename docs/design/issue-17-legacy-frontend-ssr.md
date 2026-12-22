@@ -1,4 +1,4 @@
-詳細設計書：Web 版の 3chiko.html 全廃（トップページ・read.cgi・過去ログ倉庫の SSR 化）
+詳細設計書：Web 版の 3chiko.html 置き換え（トップページ・read.cgi の SSR 化。過去ログ倉庫は対象外）
 
 - 設計者：Claude（夜間タスク）
 - 関連Issue：#17（本 Issue）、#31（新 UI 検討）、#12（スレッドフィード）、#7（Monazilla View 移行。PR #94 で実装済み）、#45（未使用実装の削除）、#73・#76（宣言的ルーティング・層分け）、#53（E2E）、#59（バンドルサイズ）
@@ -14,17 +14,36 @@
   - `docs/handler-rendering.md`、`docs/islands-ssr.md`、`docs/global-thread.md`、`docs/ドメイン移行.md`
   - AGENTS.md §3 Phase 1「Remove 3chiko.html only after all dependent routes have replacements」
 
+# 0. 範囲の変更（2026-12-22 の利用者レビュー。本章は以降の章より優先する）
+
+PR #100 の詳細設計レビュー（2026-12-22、対象 `440508e3c8`。保留）と #17 のコメント（2026-12-20「過去ログについては対象外とする（#72・#27 側タスク）。当面は過去ログのみ 3chiko.html」）により、範囲を次のとおり変更した。以降の章に残る過去ログ倉庫（`/{bbs}/kako/`・`/{bbs}/kako/{band}/`、`ArchivePageHandler`・`views/ArchivePageView`・`ArchiveListing`・`RemovedThreadSource`・`ArchiveIndexStore` の利用）の記述は、#72・#27 の参考として残すだけで、本 Issue の受け入れ条件ではない。
+
+- 対象外にするもの
+  - 過去ログ倉庫の 2 画面とそのルート・モック。過去ログの Web 表示は、#72・#27 が置き換えるまで現行どおり `PublicRoutes` → `LegacyFrontend` → `3chiko.html` が担う（7.3 Q13 の追加質問は「2」を採用）。
+  - `3chiko.html`（静的ファイル）と `LegacyFrontend` の削除。この段階では消さない（過去ログが使い続けるため）。
+- 変えないもの
+  - 過去ログの URL（`/{bbs}/kako/`・`/{bbs}/kako/{band}/` 等）と、その 3chiko.html による表示。
+  - `/{bbs}/kako/subject.txt`・`/{bbs}/kako/{band}/subject.txt`（`ArchiveHandler`。専用の route が先に受ける。既存どおり）。
+- 本 Issue の対象（受け入れ範囲）
+  - トップページ `/` と read.cgi `/test/read.cgi/{bbs}/{key}/`（範囲指定を含む）の SSR 化。
+  - `PublicRoutes` から `/` と read.cgi の分岐を外す（kako の分岐と `LegacyFrontend` は残す）。
+- UI の参照
+  - read.cgi・板 top の UI は、利用者の PR #127（`feature/web_ui`。`docs/ui/readcgi_v6.html`、`docs/ui/board-top.html`、`docs/ui/3ch-board-feed.html`、スクリーンショット等）を参照先とし、本設計の 4 章と突き合わせる（7.3 Q18）。本設計の `docs/ui/issue-17-*` のモックは旧案として扱う。
+  - 板 top のスレッドフィードは #116 の黄色系（伝統色 `#FFFFCC`）を使う（#17 コメント 2026-12-21）。板 top は本設計の範囲外で、PR #127 の側で扱う想定。
+  - クラシックともう一方の UI の選択は端末の種類に依存させない。標準の UI と、サイドバーの配置は未決（7.3 Q5・Q16 を再び未決にした）。
+- 実装の保留：解析（parser）だけの作業も含め、範囲と担当（どの PR が何を持つか。7.3 Q18）が確定するまで着手しない。
+
 # 1. 仕様・既存実装
 
 1.1 仕様
 
 - 機能概要
-  - 現在 `public/3chiko.html`（ブラウザ側の JavaScript で dat・subject.txt を同期 XHR で取得し `innerHTML` で描画する旧 Web クライアント）が担っている次の 4 種類の画面を、板 top と同じ HonoX SSR（`c.renderPage`）に置き換える。
+  - （0 章により 3・4 は対象外。過去ログは 3chiko.html のまま）現在 `public/3chiko.html`（ブラウザ側の JavaScript で dat・subject.txt を同期 XHR で取得し `innerHTML` で描画する旧 Web クライアント）が担っている次の 4 種類の画面を、板 top と同じ HonoX SSR（`c.renderPage`）に置き換える。
     1. トップページ `/`
     2. スレッド表示 `/test/read.cgi/{bbs}/{key}/`
     3. 過去ログ倉庫の一覧 `/{bbs}/kako/`
     4. 過去ログ倉庫の帯ごとのスレッド一覧 `/{bbs}/kako/{band}/`（`{band}` はスレッド番号の先頭 4 桁。旧画面・`ArchiveHandler` の「year」と同じもの）
-  - すべての置き換えが終わった時点で `public/3chiko.html`、`handler/LegacyFrontend.scala`、`PublicRoutes` の対応分岐を削除する（「全廃」）。
+  - 置き換えた画面（`/`・read.cgi）について `PublicRoutes` の対応分岐を外す。`public/3chiko.html` と `handler/LegacyFrontend.scala` は過去ログのために残し、この段階では削除しない（0 章）。3chiko.html の全廃は、#72・#27 が過去ログを置き換えた後になる。
 - 入出力
   - 入力：HTTP GET のパス（`bbs`・`key`・`band`・表示範囲 `range`）、Cookie（ログイン状態。認証が有効な場合のみ）。
   - 出力：UTF-8 の HTML（`text/html; charset=UTF-8`）。Shift_JIS は使わない（Web 向けのため。Monazilla 向けの dat・subject.txt・bbs.cgi の応答は変更しない）。
@@ -43,7 +62,8 @@
   - 新しい依存パッケージは追加しない。
   - 公開ページにプレースホルダー（未実装機能の表示）を新たに出さない（AGENTS.md §4 Web UI）。
 - 対象範囲
-  - 対象：上記 4 画面の SSR 化、表示に必要な純粋な解析処理（dat・本文・過去ログ一覧）、ルート宣言、テスト、関連ドキュメント更新、3chiko.html の削除。
+  - 対象：トップページと read.cgi の SSR 化、表示に必要な純粋な解析処理（dat・本文・範囲）、ルート宣言、テスト、関連ドキュメント更新。各ルート・画面をどの PR が担当するかは 7.3 Q18 で確定させる。
+  - 対象外（0 章）：過去ログ倉庫の 2 画面、3chiko.html・`LegacyFrontend` の削除。
   - 対象外：
     - スレッドフィード（#12）、書き込みレス一覧（#21）、スレタイ検索（#18）。
     - モック `3ch-board-thread-v2.html` にあるクライアント側機能（スレ内検索、表示設定、返信ボタン、番号コピー、さらに古いレスの追加読み込み、おすすめスレのサイドバー）。7.3 Q4 参照。
@@ -78,10 +98,10 @@
 - 変更・削除する処理
   - 追加：common の解析（`DatThread`、`PostBody`、`ReadRange`、`ArchiveListing`）、`service/reading/`、`handler/ThreadPageHandler`・`ArchivePageHandler`・`TopPageHandler`（各 handler に `@route` 計 5 件）、`views/ThreadPageView`・`ArchivePageView`・`TopPageView`、`ThreadRepository.publicDat`、旧ドメイン判定の共通関数 `DomainMigration.isOldHost(hostname)`（`PublicRequest.from` もこれを使う）。
   - 変更：`DatHandler` の Thread DO 読み出しを `ThreadRepository.publicDat` 経由にする（応答は不変）。
-  - 削除：`public/3chiko.html`、`handler/LegacyFrontend.scala`、`PublicRoutes` の `/`・read.cgi・kako 分岐と TODO、手書きの `app/routes/index.ts`（生成ルートに置き換え。7.3 Q7）。
+  - 削除：`PublicRoutes` の `/`・read.cgi の分岐、手書きの `app/routes/index.ts`（生成ルートに置き換え。7.3 Q7）。`public/3chiko.html`・`handler/LegacyFrontend.scala`・`PublicRoutes` の kako の分岐は残す（0 章）。`PublicRoutes` の TODO コメントは、過去ログの置き換えを #72・#27 で扱う旨の記述に改める（未実装機能の TODO はコードに残さない方針のため、Issue 番号だけを示す短いコメントにするか、削除して #72・#27 に記録する。実装時に利用者に確認する）。
 - 既存機能への影響
   - `PublicRoutesSuite` の 3chiko.html を期待するテスト（4 件）を新しい期待値に置き換える。
-  - 3chiko.html の削除で次が壊れるため、同じ区切り（7.4 の 5）で直す。
+  - （0 章により 3chiko.html は残すため、下のうち `scripts/ci-dev-smoke.mjs`（`/3chiko.html` は引き続き 200）と `DurableTestKit.publicDir()` は変更不要になった。`tests/generated-app.test.js`・`.gitignore` は `/` の生成ルート化で、`tests/integration/monazilla-routing.test.js` は `/` と read.cgi の判定で引き続き更新が必要。kako は引き続き 3chiko.html の目印で判定する）以前の計画では、3chiko.html の削除で次が壊れるため、同じ区切り（7.4 の 5）で直すとしていた。
     - `scripts/ci-dev-smoke.mjs`：`/3chiko.html` が 200 であることを確認している → `/` が 200 で SSR の HTML（例：`<title>[3ch] ３ちゃんねる掲示板へようこそ</title>`）を返すことの確認に置き換える。
     - `bbs/src/test/.../durable/DurableTestKit.scala`（`publicDir()`）：リポジトリルートを `public/3chiko.html` の有無で探している → `public/` に残る別のファイル（実装時に選ぶ。例：`package.json` と `public/` ディレクトリの組）で探すよう変更する。`ASSETS` のテストダブルも合わせて見直す。
     - `tests/generated-app.test.js` と `.gitignore`：`app/routes/index.ts` を手書きのファイルとして扱っている（`handWrittenRoutes` の一覧と `.gitignore` の `!/app/routes/index.ts`）。生成ルートに置き換えるときは、手書きの `app/routes/index.ts` を Git から削除し、両方の一覧から外す（#43 以降、生成ファイルは Git で追跡しないため。AGENTS.md）。CI は最後に作業ツリーに差分・未追跡ファイルが無いことを確かめるので、外し忘れると失敗する（7.3 Q7）。
@@ -542,8 +562,7 @@ def archiveThreads(board: BoardId, band: String)(using store: ArchiveIndexStore,
 - **暫定**：#17 コメント（2026-12-03 07:53）「UI については考え直すので一旦止める」により、本章の画面の見た目は利用者の再検討待ちとする（7.3 Q17）。下のモックと図は再検討前の案として残し、再検討の結果が出たら書き直す。read.cgi の UI 切り替え（クラシック／v6 スマホ版・delightly v2 系）は 7.3 Q16。
 - 画面モック（利用者の依頼で作成。PR #100、2026-12-03。再検討前の案）。下の図は構成の要約とする。
   - read.cgi：`docs/ui/issue-17-read-cgi.html`、スクリーンショット `docs/ui/issue-17-read-cgi-pc.png`（幅 1280px）・`docs/ui/issue-17-read-cgi-sp.png`（iPhone 13 相当）
-  - 過去ログ倉庫の一覧：`docs/ui/issue-17-kako.html`、`docs/ui/issue-17-kako-pc.png`
-  - 帯ごとのスレッド一覧：`docs/ui/issue-17-kako-band.html`、`docs/ui/issue-17-kako-band-pc.png`
+  - 過去ログ倉庫の 2 画面のモックは、0 章により範囲外としたため削除した（2026-12-22）。
   - トップページ：`docs/ui/issue-17-top.html`、`docs/ui/issue-17-top-pc.png`
   - 共通の CSS：`docs/ui/issue-17-mock.css`（モック専用。実装は Tailwind で同じ見た目を作る）
   - read.cgi の構成は `docs/ui/read.cgi_UI仮_ヘッダなど2026-10-26 170814.png`（従来の read.cgi 型）と #17 コメントの配色に合わせた。その画像にある「★スマホ版★」「人気レス一覧」「画像一覧」、レスごとの (0) 表示、右端の ▼ ボタン、1000 レス到達の帯は、現在の機能に無いか未決（Q4）のため出していない。ヘッダーはモック作成時点の `SiteHeaderJs` の見た目のまま。Q9 の暫定回答により、実装ではヘッダーの下線を `#646464` の 0.5px に変更する（全画面共通）。
@@ -808,6 +827,13 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
 - 状態遷移：該当なし。
 - データ整合性：read.cgi の内容が同じ `getPublicData` の dat と一致する。
 - 並行実行：該当なし（読み取りのみ）。
+- 2026-12-22 のレビューで求められた確認（担当 PR ごとに実施する）
+  - 過去ログと subject.txt のルーティング：`/{bbs}/kako/`・`/{bbs}/kako/{band}/` が引き続き 3chiko.html を返し、`/{bbs}/kako/subject.txt`・`/{bbs}/kako/{band}/subject.txt`・`/{bbs}/subject.txt`・`/{bbs}/dat/{key}.dat` が従来どおりであること（workerd の統合テスト）。
+  - 板 ID：棚卸しした既存の板 ID すべてで read.cgi が 404 にならないこと（7.4 の切り替え前の確認）。
+  - 範囲リンク：各範囲のリンク先と、範囲外のアンカーのリンク先。
+  - 存在しないスレッド：未作成・非表示・削除済み・形式不正の番号が 404 になること。
+  - モバイル・デスクトップ：UI の選択が端末の種類（User-Agent・画面幅）で変わらないこと。PC 幅・スマートフォン幅の両方で表示が崩れないこと（スクリーンショット）。
+  - read.cgi の 1 表示あたりの Thread DO 呼び出し数を、切り替え前に記録すること。
 - 既存機能への影響：`scripts/ci-dev-smoke.mjs`・`DurableTestKit`・`tests/generated-app.test.js`・`tests/integration/monazilla-routing.test.js` の更新（1.2）、`sbt test` 全体、`npm test`（pretest・生成物チェック含む）、`PublicRoutesSuite` の書き換え、`DatHandler` の既存テストが変わらず成功、`app/` の再生成差分の確認（手書きファイルの保全）。
 
 7.2 設計上の判断
@@ -847,6 +873,7 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
   - 選択肢：A. 完全に削除する。B. `?webclient=3chiko` のときだけ旧画面を返す。
   - 推奨：A。Issue の題名が「3chiko.html全廃」であり、`webclient` の分岐は現在どこにも実装されていない。B は旧クライアントの保守（inline script・同期 XHR）を残すことになる。
   - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：最終的に 3chiko.html を全廃する。`webclient=3chiko` の恒久的な fallback は不要。ただし新しいページの動作確認と切り替えが終わるまで 3chiko.html は消さない（7.4 の 5 の前提条件に反映）。
+  - 暫定方針の更新（利用者レビュー、PR #100、2026-12-22）：3chiko.html は過去ログのために残し、この段階では削除しない。全廃は #72・#27 が過去ログを置き換えた後。
 - Q2. read.cgi の範囲指定の受け付け：
   - 選択肢：A. 範囲指定を受け付けない（旧画面と同じ。全件のみ）。B. 3.5 の 5 形式（`{n}`、`{a}-{b}`、`{a}-`、`-{b}`、`l{n}`）を受け付ける。C. B に加えて `n` 接尾辞（第 1 レスを除く）なども受け付ける。
   - 推奨：B。`bbs-client` の `AccountPostView` が既に `/{n}` 形式のリンクを生成しており現在 404 になっていること、モックの「最新50」を JS 無しで実現できること、大きなスレッドの負荷を下げられること。C は使われている根拠が無い。
@@ -870,6 +897,7 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
 - Q5. 右サイドバー：
   - 推奨：read.cgi・過去ログ・トップページでは使わない。PR #93 でプレースホルダー（「新着レス一覧」）は無くなったが、現在の右サイドバーは板 top 用の内容（head.txt の板概要・ローカルルールと板設定）で、read.cgi で使うには head.txt の読み出しが増える。旧 read.cgi にも無い。必要なら UI の再検討（Q17）の中で決めてほしい。
   - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：右サイドバーは使わない。
+  - 暫定方針の更新（利用者レビュー、PR #100、2026-12-22）：サイドバーの配置は未決に戻す（PR #127 の参照には左のメニューと右のサイドバーがある）。
 - Q6. トップページの内容：
   - 選択肢：A. 旧画面の文面・リンクをそのまま移す（リンク先 `https://www.3ch.io/html/...` 等も変えない）。B. 新しいポータル（板一覧・新着スレ等）にする。
   - 推奨：A。Issue にトップページの新しい内容の指定が無い。リンク先の一部（`/html/` 配下）がこの Worker で配信されていない可能性があるが、変更は別途判断とし、実装時に存在を確認して PR に記録する。
@@ -898,6 +926,7 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
 - Q13. 過去ログ倉庫の旧画面との差：「格納数」列（旧画面では常に「-」）を出さない。旧画面の「旧倉庫。No2（index3.html）」「999999999 以前（index9.html）」のリンクは、現在どちらも 3chiko.html の 404 表示になるため出さない。「※新しいデータ形式(teriのタイプ)のスレッド」の注記は残す。
   - 推奨：上記のとおり。旧リンクの復活が必要なら別途指定してほしい。
   - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：「格納数」列と、リンク切れの index3／index9 へのリンクは廃止してよい。既存の有効な URL は維持する。
+  - 暫定方針の更新（利用者レビュー、PR #100、2026-12-22）：過去ログ倉庫は本 Issue の対象外（0 章）。追加質問の (2) を採用し、#72・#27 が置き換えるまで過去ログの URL と 3chiko.html を残す。
 - Q14. 板名の検証：新しいハンドラは板 top と同じ `BoardId.create`（英数字 1〜16 文字）を使うため、現在の read.cgi・過去ログの正規表現（`[a-zA-Z0-9\-_]+`）より厳しい。`-`・`_` を含む、または 17 文字以上の板名があると、dat は読めるのに read.cgi・過去ログが 404 になる。
   - 推奨：板 top と揃えて `BoardId.create` を使う（そのような板があれば板 top も既に 404 のため）。実装時に確認できる範囲で確認し、PR に記録する。
   - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：`BoardId.create` を使う。ただし既存の板 ID を棚卸しし、既存の有効な URL を壊さない。→ 7.4 に、切り替え前の板 ID の棚卸しを追加した。`BoardId.create` に合わない板が見つかった場合は、その扱いを確認事項として挙げてから進める。
@@ -912,24 +941,47 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
   - 質問 (c) 本 Issue の範囲：切り替えと v6 スマホ版・delightly v2 系 UI を本 Issue（3chiko.html の全廃）に含めるか、別 Issue に分けるか。
     - 推奨：別 Issue に分ける。本 Issue はクラシック UI 1 種類の仮実装で 3chiko.html を置き換え、切り替えと 2 つ目の UI は、UI の再検討（Q17）と delightly v1 の便利機能（Q15 (b)）と合わせて read.cgi 本実装の Issue で扱う。解析（`DatThread`・`PostBody`・`ReadRange`）と取得（`ReadingService`）は UI に依存しないので、そのまま両方の UI で使える。
   - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：UI はクラシックと v6 スマホ版／delightly v2 系の 2 種類。端末の種類に関係なく利用者が選ぶ。暫定の標準はクラシック。選択は Cookie に保存して SSR で描き分け、`Vary: Cookie` 等でキャッシュとの整合性を確保する。切り替えの UI は別 Issue。→ 本 Issue ではクラシック 1 種類を実装する。2 つ目の UI・Cookie による選択・切り替え UI は別 Issue で扱い、本 Issue では UI 種別の型や Cookie の読み取りを先に作らない（AGENTS.md の未使用コードの禁止）。解析・取得・`ThreadSeenJs`・`PostingFormJs` は UI に依存しない形のままにして、2 つ目の UI でもそのまま使えるようにする。
+  - 暫定方針の更新（利用者レビュー、PR #100、2026-12-22）：UI の選択は端末の種類に依存させない。標準の UI は未決に戻す。
 - Q17. UI の再検討中（#17 コメント 2026-12-03 07:53「一旦止める」）の進め方：
   - 選択肢：A. UI が決まるまで本 Issue 全体を止める。B. UI に依存しない部分（7.4 の 1：common の解析と単体テスト、7.4 の 2 のうちポート・リポジトリ・サービス）だけ先に承認・実装し、画面（views）・ルート・3chiko.html の削除は UI の決定後にする。C. 4 章の暫定 UI のまま全体を承認する。
   - 推奨：B。UI の決定を待つあいだも手戻りの無い部分を進められる。どちらに決まっても使う処理で、見た目を含まない。ただし「一旦止める」が Issue 全体の停止の意味であれば A とし、回答があるまで何も実装しない。
   - 暫定回答（利用者、PR #100、2026-12-16。実装開始の指示ではない）：UI に依存しない解析・ポート・リポジトリ・サービスは、先行できる単位として設計上分割する（B の分割）。ただし現在の保留は解除されておらず、実装は人間の明示的な承認の後。#72・#112 のデータ・認証の変更にも追従する。→ 7.4 に反映した。
+  - 暫定方針の更新（利用者レビュー、PR #100、2026-12-22）：解析だけの作業も含め、範囲と担当（Q18）が確定するまで実装を保留する。
+- Q18. 担当 PR の確定（2026-12-22 のレビュー「Map each route and view to one PR」「Keep the requested implementation pause ... until scope and ownership are confirmed」）：PR #127（利用者。`feature/web_ui`「read.cgi の新 UI 化＋板 top UI 変更」。2026-12-22 時点で `docs/ui/` の参照資料のみ）と本 PR #100 で、read.cgi のルート・画面・データ取得のどれをどちらが持つか。
+  - 選択肢：A. #100 はトップページのみ。read.cgi はルート・画面・解析・サービス・既読レス数・書き込み欄まで #127 が持つ（本設計の 1〜3 章の read.cgi 部分は #127 の参考資料）。B. #100 が read.cgi のルート・解析・サービスと、#127 の参照に合わせた暫定のクラシック画面まで持ち、#127 は 2 つ目の UI と板 top を持つ。
+  - 推奨：A。利用者は read.cgi を人が書く意向（Q15）で、#127 の題名も read.cgi の新 UI 化である。B では同じ read.cgi の画面を 2 つの PR が順に書き換えることになる。また、解析・サービスは使う画面と同じ PR に入れないと、使われないコードを先に入れることになる（AGENTS.md）。A の場合、本 PR #100 はトップページ（`/`）の置き換えと、その設計の記録になる。
+  - 表：7.4「ルート・画面と担当 PR の対応」。
+
 
 7.4 特記事項
 
 - 実装は次の単位で分割し、それぞれビルド・テストを通してから push する。
   1. common の解析（`DatThread`、`PostBody`、`ReadRange`、`ArchiveListing`）と単体テスト
   2. read.cgi（ポート・リポジトリ・サービス・ハンドラ（`@route` を含む）・`views/ThreadPageView`、`DatHandler` の読み出し共通化、既読レス数の島と `ThreadSeenStore` の抽出、hydration テスト）
-  3. 過去ログ倉庫の 2 画面
+  3. ~~過去ログ倉庫の 2 画面~~（0 章により対象外。#72・#27）
   4. トップページ（`/` の生成ルート化）
-  5. （前提：1〜4 の新しいページの動作確認と切り替えが終わっていること。7.3 Q1）3chiko.html・`LegacyFrontend`・`PublicRoutes` の分岐の削除、`PublicRoutesSuite`・`scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/integration/monazilla-routing.test.js` の更新、ドキュメント更新（AGENTS.md のレイアウト表と §3 の記述、`docs/handler-rendering.md`、`docs/global-thread.md`、`docs/現行システム仕様書.md` の注記、`wrangler.jsonc` のコメント）
+  5. （前提：2・4 の新しいページの動作確認と切り替えが終わっていること。7.3 Q1）`PublicRoutes` の `/`・read.cgi の分岐の削除（3chiko.html・`LegacyFrontend`・kako の分岐は残す。0 章）と、`PublicRoutesSuite`・`scripts/ci-dev-smoke.mjs`・`DurableTestKit.publicDir()`・`tests/generated-app.test.js`・`tests/integration/monazilla-routing.test.js` の更新、ドキュメント更新（AGENTS.md のレイアウト表と §3 の記述、`docs/handler-rendering.md`、`docs/global-thread.md`、`docs/現行システム仕様書.md` の注記、`wrangler.jsonc` のコメント）
 - 切り替え（新しいページの公開）前に確認すること（7.3 Q12・Q14 の暫定回答）：
   - 既存の板 ID の棚卸し：BBSMENU の生成元の板一覧と R2 上の板を確認し、`BoardId.create`（英数字 1〜16 文字）に合わない板が無いこと。あれば、その板の read.cgi・過去ログの URL を壊さない扱いを確認事項として挙げる。
   - クローラーの負荷：wrangler dev またはステージングで read.cgi の 1 表示あたりの DO 呼び出し数（`getPublicData`・`getSettings`）を計測し、PR に記録する。robots.txt とキャッシュの方針は、計測結果を添えて利用者が判断する（本 Issue では robots.txt・キャッシュの設定を独自に追加しない）。
   - 新しい DB 設計（#72）との整合は人間のレビューに委ねる。
 - 依存：PR #112（PHOEBE 周り。未マージ）は `PostingFormIsland`・`SiteHeaderIsland`・`HeaderComponent`・PHOEBE の扱いを変更する。マージ後に、書き込み欄の props・必要 Lv（`requiredPhoebe`）・ヘッダーの変更（Q9）を再確認して設計を更新する。
+- ルート・画面と担当 PR の対応（2026-12-22 のレビュー「Map each route and view to one PR」。案。7.3 Q18 で確定する）
+
+| ルート・画面・部品 | 担当 PR（案 A） | 担当 PR（案 B） | 備考 |
+| --- | --- | --- | --- |
+| `/`（`TopPageHandler`・`views/TopPageView`・生成 index ルート、`PublicRoutes` の `/` の分岐の削除） | #100 | #100 | ストレージを読まない。#72・#112 に依存しない |
+| `/test/read.cgi/{bbs}/{key}/`・`/{range}/`（handler・`@route`） | #127 | #100 | 画面と同じ PR に置く（ルートだけ先に入れると描く画面が無い） |
+| read.cgi の画面（クラシック。`views/ThreadPageView`） | #127 | #100（暫定。#127 の参照に合わせる） | 利用者は read.cgi を人が書く意向（Q15） |
+| read.cgi の 2 つ目の UI と選択（Cookie・SSR・`Vary: Cookie`） | 別 Issue（Q16） | 別 Issue（Q16） | 切り替え UI は別 Issue |
+| dat・本文・範囲の解析（`DatThread`・`PostBody`・`ReadRange`）、`ReadingService`・ポート・`ThreadRepository.publicDat`、`DatHandler` の読み出し共通化 | #127（read.cgi と同時） | #100 | 使う画面と同じ PR に入れる（使われないコードを先に入れない。AGENTS.md） |
+| 既読レス数（`ThreadSeenJs`・`ThreadSeenStore`） | #127 | #100 | read.cgi の画面と同じ PR |
+| read.cgi の書き込み欄（`PostingFormJs`、必要 Lv） | #127（#112 の後） | #100（#112 の後） | #112 の取り込み後に互換を確認 |
+| ヘッダーの下線（Q9） | #127 | #100 | #112 の後 |
+| 板 top・板 top のスレッドフィード（#116 の黄色） | #127 | #127 | 本設計の範囲外 |
+| 過去ログ倉庫の Web 画面 | #72・#27 | #72・#27 | それまで 3chiko.html。本 Issue の範囲外 |
+| `/{bbs}/kako/subject.txt` 等 | 変更なし | 変更なし | 既存の `ArchiveHandler` |
+
 - 次回レビュー用：クラシック版で先行する範囲と、#72・#112 に追従が必要な箇所（PR #100 の利用者レビュー 2026-12-19 の依頼。実装の保留は解除しない）
   - #72 は人間が設計・移行を担当する Issue のため、ここでは本設計のどこが #72 の決定に依存するかを挙げるだけで、#72 の設計そのものは行わない。
   - #112（PHOEBE 周り）は 2026-12-19 時点で未マージ。変更ファイルに `PostingFormIsland`・`PostingSubmit`・`SiteHeaderIsland`・`HeaderComponent`・`PostingFormComponent`・`ThreadRepository`・`ThreadSettingsCodec`・`durable/Thread.scala`・`SessionReader`・`PostingContext` を含む。
@@ -973,6 +1025,10 @@ TopPageView（views/。リンク一覧は VDOM、規約等の長文は信頼で�
 
 レビュー指摘・対応記録
 
+- 利用者の詳細設計レビュー（PR #100、2026-12-22、対象 `440508e3c8`。保留）への対応
+  - [Blocking] 過去ログ倉庫を範囲外にした：0 章を追加し、1.1・1.2・7.4 の手順を変更した。過去ログのモック（`docs/ui/issue-17-kako*.html`・`*.png`）を本 PR から削除した。3chiko.html・`LegacyFrontend`・`PublicRoutes` の kako の分岐は残し、subject.txt のルートは変えない。
+  - [暫定方針] Q13 の追加質問は (2) を採用。過去ログの URL と 3chiko.html は #72・#27 まで残す。PR #127 を UI の参照先として 0 章に記載し、板 top のスレッドフィードは #116 の黄色系とした。UI の選択は端末に依存させず、標準の UI とサイドバーの配置は未決に戻した（Q5・Q16）。解析だけの作業も含めて実装を保留する（Q17）。
+  - [残りの確認] 7.4 にルート・画面と担当 PR の対応表（案 A・B）を追加し、7.3 Q18 で確定を求めた。7.1 に、過去ログと subject.txt のルーティング、板 ID、範囲リンク、存在しないスレッド、モバイル・デスクトップ、Thread DO 呼び出し数の記録を追加した。#112 の後の書き込み欄の互換確認は 7.4 のとおり維持する。旧ファイル（3chiko.html）はこの段階では削除しない。
 - 利用者の詳細設計レビュー（PR #100、2026-12-19 の編集版「For the next review, identify which parts of the classic UI would ship first and which need to follow the changes in #72 and #112」）への対応
   - 7.4 に、(A) クラシック版で先行できるもの、(B) #112 の後に合わせるもの、(C) #72 の決定に合わせるもの、と先行する順序の案を追記した。実装の保留は維持する。
   - #72 の `/kako/` の URL 計画と、本設計の `/{bbs}/kako/{band}/` が衝突することを確認事項として挙げた（過去ログの 2 画面は #72 の決定まで 3chiko.html に残す案を推奨）。
