@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.board
 
-import io._3ch.bbs.service.ReaderT
+import cats.data.Kleisli
 import io._3ch.common.domain.{BbsSettings, BbsSubjects, BoardId}
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -17,7 +17,7 @@ final case class BoardIndex(settings: BbsSettings, headText: String, subjects: B
 object BoardIndex {
 
   /** 独立した読み取りをすべて開始してから、従来の順序で結果を待つ */
-  def load(board: BoardId)(using ExecutionContext): ReaderT[BoardIndexEnv, BoardIndex] = ReaderT { env =>
+  def load(board: BoardId)(using ExecutionContext): Kleisli[Future, BoardIndexEnv, BoardIndex] = Kleisli { env =>
     val settings = env.settings(board)
     val head = env.headText(board)
     val subjects = env.mergedSubjects(board)

@@ -1,6 +1,7 @@
 package io._3ch.bbs.service.board
 
-import io._3ch.bbs.service.ReaderT
+import cats.data.Kleisli
+import cats.instances.future.*
 import io._3ch.common.domain.{BbsSettings, BbsSubjects, BoardId}
 
 import scala.collection.immutable.ListMap
@@ -42,7 +43,7 @@ class BoardIndexSuite extends munit.FunSuite {
 
   test("合成した処理は同じ環境を使い、失敗時は後続を実行しない") {
     val failure = new RuntimeException("head")
-    val read = ReaderT[BoardIndexEnv, String](_.headText(board))
+    val read = Kleisli[Future, BoardIndexEnv, String](_.headText(board))
     val composed = for {
       index <- BoardIndex.load(board)
       head <- read
