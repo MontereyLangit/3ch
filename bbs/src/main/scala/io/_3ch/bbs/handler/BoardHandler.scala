@@ -6,6 +6,7 @@ import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.repository.BoardRepository
+import io._3ch.bbs.service.board.{BoardIndex, BoardIndexEnv}
 import io._3ch.bbs.handler.auth.{AuthEnv, SessionReader}
 import io._3ch.common.domain.BoardId
 
@@ -44,19 +45,21 @@ object BoardHandler {
 
   private def render(c: HonoContextFacade, board: BoardId): js.Promise[Response] = {
     val bbs = board.value
-    val boardSettingsF = BoardRepository.getBoardSettings(board, c.env)
-    val headTextF = BoardRepository.getHeadText(board, c.env)
-    val subjectsF = BoardRepository.getMergedSubjects(board, c.env)
+    val bindings = c.env
+    val env = BoardIndexEnv(
+      BoardRepository.getBoardSettings(_, bindings),
+      BoardRepository.getHeadText(_, bindings),
+      BoardRepository.getMergedSubjects(_, bindings)
+    )
+    val indexF = BoardIndex.load(board).run(env)
     val sessionF = SessionReader.fromRequest(c)
     val authEnabled = AuthEnv.settings(c.env).isDefined
 
     (for {
-      boardSettings <- boardSettingsF
-      headText <- headTextF
-      subjects <- subjectsF
+      index <- indexF
       session <- sessionF
       res <- {
-        val title = boardSettings.value.getOrElse("BBS_TITLE", "???＠3ch掲示板")
+        val title = index.settings.value.getOrElse("BBS_TITLE", "???＠3ch掲示板")
 
         val props = new RenderProps {}
         props.title = title
@@ -66,10 +69,10 @@ object BoardHandler {
         c.renderPage(
           BoardIndexView.Component(BoardIndexProps(
             title,
-            headText,
+            index.headText,
             board,
-            subjects,
-            boardSettings.value,
+            index.subjects,
+            index.settings.value,
             c.req.query("q").getOrElse(""),
             sort,
             math.floor(js.Date.now() / 1000).toLong.toString,
