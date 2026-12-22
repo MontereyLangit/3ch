@@ -24,7 +24,7 @@
 - 機能概要
   - 本文の先頭に置いた「コマンドブロック」から、スレ設定を変えるコマンドを共通のパーサーで読み、型付きの値（ADT）にする。今の PHOEBE 専用の経路（`PhoebeCommand`・`ThreadPhoebeRequest`）はこれに置き換える。
   - スレ立て人・staff が書けるスレ設定を、許可リスト（レジストリ）で決める。キーごとに値の型・検証・権限・変更の向き（上げるだけ／下げるだけ／自由）・Web UI 用の表示情報を持つ。
-  - 扱うキーは `BBS_PHOEBE`・`BBS_LIVE`・`BBS_FORCE_SAGE`（#16 の P0 に書かれたもの）と、識別子の `BBS_SLIP`（PR #109 での利用者の指示）・`BBS_ASN_NICKNAMES`（#74、暫定方針 Q16）の 5 つ。後の 2 つの値の意味と描画は #74。
+  - 扱うキーは `BBS_PHOEBE`・`BBS_LIVE`・`BBS_FORCE_SAGE`（#16 の P0 に書かれたもの）と、識別子の `BBS_SLIP`（PR #109 での利用者の指示）・`BBS_ASN_NICKNAMES`（#74、暫定方針 Q16）の 5 つ。後の 2 つの値の意味と描画は #74 で、#74 の方針が決まるまでレジストリに載せない（2026-12-22 の暫定方針。最初の PR は前の 3 つ）。
   - 正式な文法 `!SETTING:KEY=VALUE` と、互換の `!SETTING:KEY:VALUE` だけを読む。別名は持たず、今の `!バルサン` は廃止して普通の本文として扱う（利用者の指示「SETTINGに統一」。7.2 D11）。1 つの投稿に複数のコマンドを書ける。スレ立てと返信の両方で使える（`BBS_SLIP`・`BBS_ASN_NICKNAMES` のスレ立て人による変更はスレ立てのときだけ。3.5）。
   - スレ設定の変更とレスの追記は、Thread DO のロックの中で 1 回の `storage.put` にまとめる（今の PHOEBE と同じ）。ロックの中で、最新のスレ設定に対して変更の向きを判定し直す。
   - Web 版の書き込みフォームの「コマンド」ボタンを、レジストリから作る。ボタンは専ブラと同じ文字列を本文に入れるだけで、別の変更経路は作らない。
@@ -45,7 +45,7 @@
   - 認証を有効にしていない環境では、今と同じくコマンドを読まない（スレ立て人をアカウントで決められないため）。
   - スレ設定の保存形式・Thread DO の保存キー・Monazilla の応答形式は変えない。
   - 値は検証してから保存する。保存する値はキーごとの文法（数字だけ、`checked` か空、`BBS_SLIP` の決まった語）に一致するものだけで、`<>`・`=`・改行は入らない。
-  - `BBS_SLIP`・`BBS_ASN_NICKNAMES` は、#74 の描画が実際に扱う値だけを書けるようにし、#74 の描画と同じ PR で入れる（暫定方針 Q15）。本書は検証・権限・保存と、>>1 への反映の受け渡しまでを扱い、描画は #74 で扱う。
+  - `BBS_SLIP`・`BBS_ASN_NICKNAMES` は、#74 の描画が実際に扱う値だけを書けるようにし、#74 の方針（`BBS_ID`・`BBS_ID_RESET`・`BBS_SLIP` の分け方）が決まった後、#74 の描画と同じ PR で入れる（暫定方針 Q15、2026-12-22 の暫定方針）。本書は検証・権限・保存と、>>1 への反映の受け渡しまでを扱い、描画は #74 で扱う。
   - 任意の SETTING.TXT のキーは書けない。`BBS_FR_LEVEL`・`BBS_NO_MADAKANA`・`BBS_RENTOU_PASS` など、規制・受付を緩める鍵はレジストリに入れない。
 - 対象範囲
   - 対象：P0 の各項目（パーサー、ADT、レジストリ、権限、Thread DO での原子的な適用、Web 版の入力補助、`BBS_LIVE` による連投規制の免除の見直し）、単体テスト、統合テスト、利用者向けの文書。
@@ -133,7 +133,7 @@ def encode(posting: ThreadPosting): js.Dynamic
   * 次のどれかなら Left を返す（1 項目でも不正なら全体を不正とする）：
   * settings が配列でない、件数が MaxDirectives を超える、項目がオブジェクトでない、key・rule が文字列でない、
   * board が文字列か undefined でない、key がレジストリに無いか重複している、
-  * rule が assign・raise・lower で、そのキーのスレ立て人の向きでも staff の向きでもない、または value が文字列でないか parseValue を通らない、
+  * rule が assign・raise・lower で、そのキーのスレ立て人の向きでも、staffRule が Some のときの staff の向きでもない、または value が文字列でないか parseValue を通らない、
   * rule が clear で、key が clearable でないか、value が undefined でない（clear は value を持たない。BBS_SLIP・BBS_ASN_NICKNAMES を入れる PR から）
   */
 private def decodeSettings(value: js.Dynamic): Either[String, List[ThreadSettingChange]]
@@ -152,7 +152,7 @@ private def decodeSettings(value: js.Dynamic): Either[String, List[ThreadSetting
   - スレ立て人の変更で `BBS_PHOEBE` が下がることはない。スレ立て人の変更で `BBS_FORCE_SAGE` が延びる（sage になるまでの秒数が増える）ことはない。
   - `BBS_SLIP` が `vvvv`・`vvvvvv` になることはない（だれも書けない）。staff でないスレ立て人の変更で、返信のときに `BBS_SLIP`・`BBS_ASN_NICKNAMES` が変わることはなく、スレ立て人が書けるのは `allowed`（板が許す方式）に入る値だけ。スレ立て人の変更でスレの上書きが消えることもない。後ろの 3 つは Worker の `ThreadCommandPolicy` だけで守る。RPC は `rule` しか渡さないので、Thread DO は `creationOnly`・`allowed` を判定し直さない（スレ立てかどうかと選べる値は、ロックの前後で変わらないため）。
   - 拒否した投稿・吸い込んだ投稿では、スレ設定は変わらない。
-- 冪等性：変更は「値を指定する」形なので、同じ変更を続けて 2 回当てても結果は 1 回と同じ（トグルのような反転は起きない）。間に別の変更が入った後に古い投稿を送り直した場合、`Raise` / `Lower` は向きで守られるが、`Assign`（staff と `BBS_LIVE` 以外）は送り直した値に戻る。投稿 ID による重複排除はしない（今の投稿にも無い。レスも 2 件になる）。
+- 冪等性：変更は「値を指定する」形なので、同じ変更を続けて 2 回当てても結果は 1 回と同じ（トグルのような反転は起きない）。間に別の変更が入った後に古い投稿を送り直した場合、`Raise` / `Lower` は向きで守られるが、`Assign`（staff の `BBS_PHOEBE`）は送り直した値に戻る。投稿 ID による重複排除はしない（今の投稿にも無い。レスも 2 件になる）。
 - キャッシュとの整合性：スレ設定のキャッシュは無い。読み出し側（`readForReply`・`getSettings`）は保存後の値を読む。
 
 # 3. 内部関数インターフェース
@@ -480,11 +480,10 @@ _ = if kind != ThreadWriteKind.Raw then
 - 判定の順序（`ThreadCommandPolicy.decide`）
   1. 語が無ければ `Ignored`。
   2. actor が owner でも staff でもなければ、`staffElsewhere`（ほかの板でだけ staff）なら `OutOfBoardScope` で投稿ごと拒否し（PR #109 のレビュー。7.3 Q19）、そうでなければ `Ignored`（不正な語があっても拒否しない）。owner かつ staff の人は staff の規則を使う。owner でこの板の staff でない人は、ほかの板の役割があってもスレ立て人の規則を使う。
-  2b. staff の規則（`staffRule`）を持たないキーでは、owner かつ staff の人はスレ立て人の規則を使い、owner でない staff は `StaffUnavailable` で投稿ごと拒否する（特権の試みは明示的に拒否する。暫定方針 Q19）。#112 の板別の権限が入るまで、`staffRule` を持つのは `BBS_PHOEBE` だけ（今の staff の `BBS_PHOEBE` の変更を広げない）。
-  2a. 語が `MaxDirectives`（10）を超えれば `TooMany`（一部だけを当てないため）。ほかの誤りより先に判定する。
-  3. 語を**書かれた順**に 1 つずつ見て、最初に誤りのある語について、その語の最初の誤りを `Rejected` で返す（理由の種類で優先しない）。1 つの語の中では次の順に見る：`Malformed` → キーがレジストリに無い（`UnknownSetting`）→ `clearable` なキーで値が空（staff なら `Clear` として通し、以降の判定をしない。staff でないスレ立て人なら `ForbiddenValue`）→ 値が不正（`InvalidValue`）→ staff でないスレ立て人が、スレ立て以外でスレ立て時だけのキーを書いた（`CreationOnly`）→ staff でないスレ立て人が、選べない値を書いた（`ForbiddenValue`）。5 つのキーはどれもスレ立て人と staff の両方が使えるので、「キーそのものを使えない」という拒否は作らない。
-  4. 3 までに誤りが無ければ、owner の `BBS_PHOEBE` を自分の Lv に切り詰めた**後の**値で、同じキーに別の値が 2 回以上あれば `Conflict`。同じ値の繰り返しは 1 つにまとめる（向きはキーと投稿者で決まるので、同じキーの指定はすべて同じ向きになる）。
-  5. それ以外は `Changes`。
+  3. 語が `MaxDirectives`（10）を超えれば `TooMany`（一部だけを当てないため）。ほかの誤りより先に判定する。
+  4. 語を**書かれた順**に 1 つずつ見て、最初に誤りのある語について、その語の最初の誤りを `Rejected` で返す（理由の種類で優先しない）。語ごとに、使う規則をキーで決める：キーに `staffRule` があり actor がこの板の staff なら staff の規則、そうでなく actor が owner ならスレ立て人の規則（owner かつ staff の人が、`staffRule` を持たないキーを書いた場合を含む）、どちらでもなければ（owner でない staff が `staffRule` を持たないキーを書いた）その語は `StaffUnavailable`（特権の試みは明示的に拒否する。暫定方針 Q19）。#112 の板別の権限が入るまで、`staffRule` を持つのは `BBS_PHOEBE` だけ（今の staff の `BBS_PHOEBE` の変更を広げない）。1 つの語の中では次の順に見る：`Malformed` → キーがレジストリに無い（`UnknownSetting`）→ `StaffUnavailable` → `clearable` なキーで値が空（staff の規則なら `Clear` として通し、以降の判定をしない。スレ立て人の規則なら `ForbiddenValue`）→ 値が不正（`InvalidValue`）→ スレ立て人の規則で、スレ立て以外でスレ立て時だけのキーを書いた（`CreationOnly`）→ スレ立て人の規則で、選べない値を書いた（`ForbiddenValue`）。例：owner でない staff の `BBS_LIVE=xyz` は `StaffUnavailable`、`BBS_LIVE=checked BBS_FOO=1` は 1 語目の `StaffUnavailable`。
+  5. 4 までに誤りが無ければ、owner の `BBS_PHOEBE` を自分の Lv に切り詰めた**後の**値で、同じキーに別の値が 2 回以上あれば `Conflict`。同じ値の繰り返しは 1 つにまとめる（向きはキーと投稿者で決まるので、同じキーの指定はすべて同じ向きになる）。
+  6. それ以外は `Changes`。
 - キーごとの規則（`ThreadSettingRegistry`）
 
 | キー | 値の文法 | 比較用の現在値（無い・不正） | スレ立て人 | staff | Web 版のボタン |
@@ -536,7 +535,7 @@ _ = if kind != ThreadWriteKind.Raw then
     - `CreationOnly`：「この設定はスレッドを立てるときにだけ変更できます。（KEY）」
     - `ForbiddenValue`：「この値はスレッドを立てた人には設定できません。（KEY=値）」
     - `OutOfBoardScope`：「この板の設定を変更する権限がありません。」
-    - `StaffUnavailable`：「この設定は今は staff のコマンドでは変更できません。（KEY）」
+    - `StaffUnavailable`：「この設定は管理者の権限では変更できません。（KEY）」
   - Monazilla クライアントには、既存の拒否と同じエラー応答（`<!-- 2ch_X:error -->`）で返す。
 
 # 4. UI・画面項目
@@ -588,7 +587,7 @@ _ = if kind != ThreadWriteKind.Raw then
 ［権限のある人の不正なコマンド］
 
 - 発生箇所：`ThreadCommandPolicy.decide`
-- 発生条件：3.5 の判定順の 3・4
+- 発生条件：3.5 の判定順の 3〜5
 - エラー型・例外：`CommandOutcome.Rejected` → `PostingError.Command`
 - 処理継続・中断：投稿を中断する（Thread DO を呼ばない）
 - 利用者への通知：3.5 の文言
@@ -604,6 +603,16 @@ _ = if kind != ThreadWriteKind.Raw then
 - 利用者への通知：3.5 の文言
 - データ・システム状態への影響：なし
 - 復旧方法：その指定を外して送り直す。必要なら staff に頼む
+
+［権限外の特権の試み］
+
+- 発生箇所：`ThreadCommandPolicy.decide`
+- 発生条件：ほかの板だけの staff がこの板でコマンドを書いた（`OutOfBoardScope`。#112 の後）、または owner でない staff が `staffRule` を持たないキーを書いた（`StaffUnavailable`）
+- エラー型・例外：`CommandOutcome.Rejected` → `PostingError.Command`
+- 処理継続・中断：投稿を中断する（Thread DO を呼ばない）
+- 利用者への通知：3.5 の文言
+- データ・システム状態への影響：なし（レス・スレ設定・予約を変えない）
+- 復旧方法：コマンドを外して送り直す。権限が要るなら板の管理者に頼む
 
 ［権限の無い人のコマンド］
 
@@ -695,7 +704,7 @@ _ = if kind != ThreadWriteKind.Raw then
 - 単体テスト（`common`。munit）
   - `CommandBlockSuite`：`=` と `:` の両方の形、複数の語、区切り（空白・`<br>`・連続）、先頭の空白、語の後ろの本文、`!バルサン`・`!live` でブロックが終わる、全角の `！`、`Malformed`（`!SETTING:`・`!SETTING:=3`・`!SETTING:bbs_phoebe=3`）、空の値、11 語目まで読んで止まること、Shift_JIS で `%3D` と送られた `=`。
   - `ThreadSettingRegistrySuite`：各キーの値の境界（`BBS_PHOEBE` の -1・0・10・11・`03`・空、`BBS_LIVE` の `checked`・空・`1`・`on`、`BBS_FORCE_SAGE` の 0・9999999999・11 桁・空、`BBS_SLIP` の #74 の描画が扱う値は通り `vvvv`・`vvvvvv`・`VVV`・`metadent`・`vv` は `InvalidValue`、`BBS_ASN_NICKNAMES` の正しいプール・`,` だけ（`Right(None)`）・長すぎる項目（`Left`）・正規化した保存値）、比較用の現在値（保存済みの `BBS_LIVE=1`・`BBS_PHOEBE=03`・`BBS_FORCE_SAGE=12abc`・数でない値）、`effective` の大きいほう。
-  - `ThreadCommandPolicySuite`：権限の無い人は不正な語があっても `Ignored`、`staffElsewhere` の人は `OutOfBoardScope`（スレ立て人でもある人は、スレ立て人の規則で判定する）、板が求める識別子を弱めるスレ立て人の指定は `ForbiddenValue`、owner と staff の向き、owner の Lv の切り詰め、判定順（`TooMany` を先に、続けて本文の順。例：1 語目が `InvalidValue`・2 語目が `Malformed` なら `InvalidValue`、誤りの無い語の後の `Conflict`）、10 語と 11 語（`TooMany`）、同じ値の重複、`BBS_PHOEBE=3` と `BBS_PHOEBE=5` の衝突、切り詰めた後に同じ値になる指定（Lv2 の owner の `=3` と `=2`）、owner かつ staff、owner の `BBS_LIVE=` が飛ばされること、`BBS_SLIP`・`BBS_ASN_NICKNAMES`（owner のスレ立てで板が許す方式は通る、板が許さない方式は `ForbiddenValue`、owner の返信は `CreationOnly`、`vvvv`・`vvvvvv` は staff でも `InvalidValue`、staff の返信の変更は通る、staff の空は `Clear`、owner の空は `ForbiddenValue`、`CreationOnly` と `ForbiddenValue` が同じ語にあれば `CreationOnly`）。
+  - `ThreadCommandPolicySuite`：権限の無い人は不正な語があっても `Ignored`、owner でない staff の `BBS_LIVE`・`BBS_FORCE_SAGE` は `StaffUnavailable`（値が不正でも `StaffUnavailable`、`UnknownSetting` の語が先ならそちら）、owner かつ staff の人の `BBS_LIVE` はスレ立て人の規則（`Raise`）、staff の `BBS_PHOEBE` は `Assign`、`staffElsewhere` の人は `OutOfBoardScope`（スレ立て人でもある人は、スレ立て人の規則で判定する）、板が求める識別子を弱めるスレ立て人の指定は `ForbiddenValue`、owner と staff の向き、owner の Lv の切り詰め、判定順（`TooMany` を先に、続けて本文の順。例：1 語目が `InvalidValue`・2 語目が `Malformed` なら `InvalidValue`、誤りの無い語の後の `Conflict`）、10 語と 11 語（`TooMany`）、同じ値の重複、`BBS_PHOEBE=3` と `BBS_PHOEBE=5` の衝突、切り詰めた後に同じ値になる指定（Lv2 の owner の `=3` と `=2`）、owner かつ staff、owner の `BBS_LIVE=` が飛ばされること、`BBS_SLIP`・`BBS_ASN_NICKNAMES`（owner のスレ立てで板が許す方式は通る、板が許さない方式は `ForbiddenValue`、owner の返信は `CreationOnly`、`vvvv`・`vvvvvv` は staff でも `InvalidValue`、staff の返信の変更は通る、staff の空は `Clear`、owner の空は `ForbiddenValue`、`CreationOnly` と `ForbiddenValue` が同じ語にあれば `CreationOnly`）。
   - `ThreadSettingChangeSuite`：`Raise` / `Lower` / `Assign` の境界（同じ値は変更なし）、スレ設定に値が無いときの板の値、`applyAll` がほかの項目を保つこと、何も変わらなければ `None`。
   - 今の `PhoebeCommandSuite` の `!SETTING:BBS_PHOEBE:n` の各ケースを上の Suite に移し、結果が変わらないことを確かめる。`!バルサン` のケースは「コマンドとして読まない」に書き換える。
 - 単体テスト（`bbs`）
@@ -716,8 +725,8 @@ _ = if kind != ThreadWriteKind.Raw then
     - ほかの板だけを対象にする staff の役割を持つ人が、この板でコマンドを書いた（`OutOfBoardScope`。板別の権限を入れる PR で足す）。全板の役割の staff と、この板を対象にする staff は通ることもあわせて確かめる。
   - 2026-12-22 のレビューで求められた確認（どれも、拒否なら dat・log・スレ設定・Board DO・予約が変わらないこと、Web（UTF-8）と専ブラ（Shift_JIS）で同じ拒否になることを確かめる）：
     - 正しい語と誤った語が混ざったバッチ（例：`!SETTING:BBS_PHOEBE=3 !SETTING:BBS_FOO=1`、`!SETTING:BBS_LIVE=checked !SETTING:BBS_PHOEBE=11`）：何も当てずに拒否する。
-    - 名前が重なる板（`news` と `news4`、`a` と `ab`）：`target_boards=news4` の staff は `news` では `OutOfBoardScope`、`target_boards=news,news4` なら両方で通る、空白の入った列の読み方。
-    - 古いスレのスレ立て人：`accountKey` のハッシュで、対応があるスレ立て人は通る、対応が無いスレでは本人のコマンドも本文のまま（設定は変わらない）、ほかの人は本文のまま、staff は staff の規則で通る。
+    - 名前が重なる板（`news` と `news4`、`a` と `ab`。#112 の板別の権限を入れる PR で足す）：`target_boards=news4` の staff は `news` では `OutOfBoardScope`、`target_boards=news,news4` なら両方で通る。`target_boards` の書き方（空白の扱いなど）は #112 の決定に従う（Q19）。
+    - 古いスレのスレ立て人（#112 の対応を入れる PR で足す）：`accountKey` のハッシュで、対応があるスレ立て人は通る、対応が無いスレでは本人のコマンドも本文のまま（設定は変わらない）、ほかの人は本文のまま、staff は staff の規則で通る。
     - 板の方針の並行した変更：投稿処理が板設定を読んだ後、Thread DO のロックの前に板の `BBS_PHOEBE` を上げる。その投稿は読んだ時点の方針で判定され、次の投稿から新しい方針が効き（Q13 で大きいほう）、どの時点でもスレ設定が板の要求を下回らない。識別子のキーを載せる PR では、ロックの中の再検証で弱めるバッチを拒否し、予約を取り消すことも確かめる。
     - staff の新しいキー：owner でない staff の `!SETTING:BBS_LIVE=checked` は `StaffUnavailable`、owner かつ staff の人はスレ立て人の規則で通る、staff の `BBS_PHOEBE` は今どおり。
     - 識別子のキー：`!SETTING:BBS_SLIP=vvv`・`=1`・`=2`、`BBS_ASN_NICKNAMES`・`BBS_ID`・`BBS_ID_RESET` は、権限のある人なら `UnknownSetting`、権限の無い人なら本文のまま。
@@ -876,6 +885,7 @@ _ = if kind != ThreadWriteKind.Raw then
     - 権限外の板でのコマンドを `OutOfBoardScope` で拒否するのはレビューの指示に従ったもので、権限の無い一般の人のコマンドを普通の本文にする Q4 とは扱いが違う。staff の役割を持つ人には誤りを知らせるため、でよいか。
     - スレ主の照合値の元を `accountKey` から `Account.id` に変えると、保存済みのスレの `owner.account` と照合できなくなるおそれがある。切り替えと既存スレの扱い（移行か両方での照合か）は #112・#75 で決めてもらい、本書は `ThreadOwner.ownedBy` に渡す値を差し替えるだけにする、でよいか。
   - 暫定方針（2026-12-22、利用者）：(a) を採る。#112 まで staff の変更は今の `BBS_PHOEBE` の振る舞いだけにする（ほかのキーは `staffRule` を持たず、owner でない staff は `StaffUnavailable`）。役割ごとに `target_boards` に板がちょうど含まれるかで判定し、NULL は全板。権限外の特権の試みは明示的に拒否し（`OutOfBoardScope`・`StaffUnavailable`）、一般の人のコマンドは本文のまま。古いスレは `Account.id` への検証済みの対応があるときだけスレ立て人とし、無ければスレ立て人だけの変更を認めない（3.5「投稿者の判定」）。
+  - 確認（解釈）：対応が無いスレでスレ立て人かもしれない人がコマンドを書いたとき、本書は拒否ではなく本文のまま（設定は変わらない）としている。拒否にすると、そのスレで先頭に `!SETTING:` を書いた一般の人まで拒否することになるため（「一般の人のコマンドは本文のまま」と合わせた）。明示的に拒否すべきなら指示してほしい。
 7.4 特記事項
 
 - 実装の順序（承認後）
@@ -888,7 +898,7 @@ _ = if kind != ThreadWriteKind.Raw then
      - 処理：レジストリの `BBS_SLIP`・`BBS_ASN_NICKNAMES` の 2 項目、`PostingText` の 2 つの文言、`decodeSettings` の `clear` と `value` が undefined の扱い（`NotCopiedToThread` への追加は #74 の段階 1 が持つ）
      - `ThreadSettingChange.value` を `Option` にすること。最初の PR では `value: ThreadSettingValue`・`next: Option[ThreadSettingValue]` のままにし、`SettingWrite` を作らない
      - テスト：`ThreadCommandPolicySuite`・`ThreadSettingRegistrySuite` の `BBS_SLIP`・`BBS_ASN_NICKNAMES` の各ケース、`ThreadSuite`・`PostingCodecSuite` の `Clear`、`identifierOverlay`、統合テストの >>1
-     - 最初の PR の数え方：キーは 3 つ、拒否の文言は 5 つ（本書の「5 つのキー」「7 つの文言」は 2 キーを入れた後の数）
+     - 最初の PR の数え方：キーは 3 つ、拒否の文言は 6 つ（`StaffUnavailable` を含む。識別子のキーと板別の権限を入れた後は 9 つ）
   4. `ThreadSettingRegistry.helpers`、`ThreadCommand.all` の削除、`PostingFormComponent` の既定値、SSR のテスト。
   5. 統合テスト。
   6. 利用者向けの文書 `docs/thread-commands.md`（正式な文法、権限、廃止した `!バルサン` と代わりの書き方、扱わない旧コマンド）を作り、`docs/auth-phoebe-rate-limit-design.md`（§3 の「`!バルサン` が L3 未満書き込み不可なので」の注記、§4.4、§8）を直す。
@@ -990,3 +1000,15 @@ _ = if kind != ThreadWriteKind.Raw then
     - 古いスレのスレ立て人は、`Account.id` への検証済みの対応があるときだけとし、無ければスレ立て人として扱わない（本文のまま）と書いた（3.5、Q19）。
     - 求められたテストを 7.1 に足した。
     - 共有する検証関数・ニックネームの保存形式・ID の表示と周期の規則は #121 の確定を待つ。#112・#72 の人間の設計は変えていない。
+- 2026-12-22 AI レビュー（サブエージェント。上の反映に対して）
+  1. 高：3.5 の「キーそのものを使えない拒否は作らない」が `StaffUnavailable` と矛盾、「staff でないスレ立て人」の言い方が owner かつ staff の場合と合わない → 文を消し、「スレ立て人の規則で判定する人」の言い方にした。
+  2. 高：判定順の 2b と 2a の並び、`StaffUnavailable` とほかの誤りの順が決まっていない → 番号を振り直し、語ごとの順に `StaffUnavailable` を `UnknownSetting` の後に入れ、例を書いた。
+  3. 中：7.4 の最初の PR の文言の数が古い → 6 つ（全部で 9 つ）に直した。
+  4. 中：名前が重なる板と古いスレのスレ立て人のテストは #112 の後の PR → そう書いた。
+  5. 中：`target_boards` の空白の読み方は本書で決めていない → テストから外し、#112 の決定に従うと書いた。
+  6. 中：5 章に権限外の特権の試みが無い → 足した。判定順の参照も直した。
+  7. 低：1.1 の識別子のキーの時期 → #74 の方針の後と書いた。
+  8. 低：2.3 と 2.4 の staff の向き → `staffRule` が Some のとき、staff の `BBS_PHOEBE` と直した。
+  9. 低：単体テストに `StaffUnavailable` と owner かつ staff の場合 → 足した。
+  10. 低：対応が無いスレのコマンドを本文のままにする解釈 → Q19 に確認として書いた。
+  11. 低：`StaffUnavailable` の文言 → 自然な日本語に直した。
