@@ -17,7 +17,7 @@ import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.JSRichFutureNonThenable
 
-/** 板トップの表示に使うリクエストごとの依存 */
+/** 依存関係 */
 private[handler] final case class BoardIndexEnv(
     settings: BoardId => Future[BbsSettings],
     headText: BoardId => Future[String],
