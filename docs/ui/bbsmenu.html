@@ -1,0 +1,325 @@
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><!--表示用にUTF-8としているが本番はSJIS-->
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BBS MENU for 3ch</title>
+<script type="module" src="/static/client.js"></script>
+<style>
+  
+.bbsmenu a {
+  position: relative;
+  white-space: normal;
+  border-bottom: .5px solid #DCDCDC;
+  padding-bottom: 5px;
+  display: block;
+  color: #333;
+  text-decoration: none;
+  font-size: 16px;
+}
+.bbsmenu b {
+  font-size: 16px;
+  border-bottom: 1px solid #333;
+  display: block;
+}
+</style><style>
+.category-menu {
+  color: #000;
+  /*! font-size: 14px; */
+  padding: 0.2rem 0.1rem 0.5rem 0px;
+  display: block;
+  text-decoration: none;
+  background: 0 0;
+  margin-left: -20px;
+}
+.category-menu:hover {
+  background: #f5f5f5;
+  color: #000;
+}
+.nav-item {
+  list-style: none;
+  padding-left: 0;
+}</style><style>body {
+	background: #F2F3F7;
+	color: #606D90;
+	font-size: 14px;
+	word-break: break-word;
+	overflow-wrap: break-word;
+}
+.title {
+	color: red;
+	font-size: 18px;
+	font-weight: 400;
+}.topmenu a[href] {
+	font-family: hiragino sans,sans-serif;
+	color: #0187e8;
+}.topmenu a[href]:visited {
+	color: #609;
+}
+/* ===== 右サイドバー（read.cgi モックと同じ） ===== */
+.side-panel{font-size:.85em;color:#333;word-break:break-all;border-top:1px solid #bdbdbd;margin:15px 0}
+.side-panel section{padding:8px 10px;border-bottom:1px dotted #DCDCDC}
+.side-panel h2{font-size:1em;font-weight:700;margin:0 0 4px}
+#headline{margin-bottom:10px;font-size:10pt;overflow-y:scroll;word-break:break-all}
+.hhead-bg{padding-left:2px}
+.side-panel a:link{color:#0187e8}
+.side-panel a:visited{color:#609}
+
+/* ===== フッター（read.cgi モックと同じ） ===== */
+.footer{margin-top:12px}
+.footer .ver{color:#333;font-weight:700;text-decoration:none}
+.orange{text-decoration:none;color:#fe642e;font-weight:700}
+
+@media (min-width:768px){
+  body{position:relative;padding-right:25%}
+  .side-panel{position:absolute;top:0;right:-8px;bottom:0;width:25%;margin:0;border-top:0;border-left:1px solid #bdbdbd}
+  .side-panel .side-inner{position:sticky;top:0;max-height:100vh;overflow-y:auto;scrollbar-width:none}
+  .side-panel .side-inner::-webkit-scrollbar{display:none}
+}</style></head>
+<body text="#CC3300" link="#0000FF" alink="#ff0000" vlink="#660099" bgcolor="#F2F3F7">
+<!-- 左サイドバー（旧2chのフレーム左側の bbsmenu） -->
+<button type="button" class="left-menu-tab" aria-label="メニューを開く">▶ メニュー</button>
+<section style="border: 0px solid #bdbdbd; position: fixed;    left:  0em; top:   0em; bottom: auto; width: 10em; height: 100%; z-index:  1; margin: 0; padding: 0; color: #F33; background: #FFF; overflow-y: scroll; font-size: 0.81em;">
+    <!-- 大きなPCのみ初期状態で開く その他はデフォルト閉じておくこと(展開ボタンを出して置き分かるようにする) --><!-- タブレット以下はコンテンツ部にかぶせて表示。PCはコンテンツ部の左に表示(右へ押し出す) --> <nav class="sidebar-nav ps" style="padding-left: 0px;list-style: none;">
+      <div style="padding: 10px 10px 0px 10px;">■ ３ちゃんねる</div><ul class="nav" id="js-navLink">
+
+        <li class="nav-item">
+          <a class="category-menu" href="/">ホーム</a>
+        </li>
+
+        
+          <li class="nav-item">
+            <a class="category-menu" href="/bbsmenu.html">板一覧</a>
+          </li>
+        
+
+        
+          
+        
+
+          
+
+        
+
+        <li class="nav-item">
+          <a class="category-menu" href="#search" target="_blank">検索</a>
+        </li>
+
+        
+        
+        
+
+        
+
+    </ul>
+    </nav><details class="sidebar-nav ps" style="padding-left: 0px;list-style: none;" open="">
+      <summary style="padding: 10px 10px 0px 10px;">■ 板一覧</summary><ul class="nav" id="js-navLink">
+
+        <li class="nav-item">
+          <a class="category-menu" href="/">なんでも実況（ガリレオ）</a>
+        </li>
+
+        
+          <li class="nav-item">
+            <a class="category-menu" href="/bbsmenu.html">ニュース速報</a>
+          </li>
+        
+
+        
+          
+        
+
+          
+
+        
+
+        <li class="nav-item">
+          <a class="category-menu" href="#search" target="_blank">ニュース速報(VIP)</a>
+        </li>
+
+        
+        
+        
+
+        
+
+    </ul>
+    </details><details class="sidebar-nav ps" style="padding-left: 0px;list-style: none;">
+      <summary style="padding: 10px 10px 0px 10px;">■ 人気スレ</summary><ul class="nav" id="js-navLink">
+
+        <li class="nav-item">
+          <a class="category-menu" href="/">テストスレ</a>
+        </li>
+
+        
+          <li class="nav-item">
+            <a class="category-menu" href="/bbsmenu.html">NHK実況5</a>
+          </li>
+        
+
+        
+          
+        
+
+          
+
+        
+
+        
+
+        
+        
+        
+
+        
+
+    </ul>
+    </details><!-- 板一覧・人気スレは長いので、アカウント部分に被らないようにすること --><nav class="sidebar-nav ps" style="padding-left: 0px;list-style: none;position: fixed;bottom: 0px;border-top: 1px solid #bdbdbd;">
+      <div style="padding: 10px 10px 0px 10px;">■アカウント：<div>@MontereyLangit</div></div><ul class="nav" id="js-navLink">
+
+        <li class="nav-item">
+          <a class="category-menu" href="/account">アカウント設定</a>
+        </li>
+
+        
+          <li class="nav-item">
+            <a class="category-menu" href="/account/client-token">専ブラ連携管理</a>
+          </li>
+        
+
+        
+          
+        
+
+          
+
+        
+
+        
+
+        
+        
+        
+
+        <li class="nav-item">
+          <a class="link-txt category-menu" href="/admin">管理者ログイン</a>
+        </li>
+
+    </ul>
+    </nav>
+  
+</section>
+<section style="border: 0px solid #F33; position: fixed;    left: 8em; top:   0em; bottom: auto; width: calc(100% - 8em); height: 100%; z-index:  1; margin: 0; padding: 5px; color: #333;  overflow-y: scroll;border-left: 1px solid #bdbdbd;">
+<div class="topmenu"><a href="/">３ちゃんねる</a>＞<a href="/bbsmenu.html">BBS</a></div>
+<hr class="topmenu-sep" style="background-color: #888;color: #888;border-width: 0;height: 1px;position: relative;top: -.4em;">
+<h1 class="title" style="margin-top: -10px;margin-bottom: -10px;">BBS MENU for 3ch</h1>
+
+<div class="bbsmenu">
+<!--
+################################################## 
+# START OF Monazilla/1.00 AREA ↓
+##################################################
+-->  
+<font size="2">
+<br><br><br><b>３ちゃんねる</b><br>
+<a href="https://www.3ch.io/livegalileo/">livegalileo＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/924/">924＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/114514/">114514＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/signup/">signup＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/operate/">3ch運用情報</a><br>
+<a href="https://www.3ch.io/nore/">nore</a><br>
+<a href="https://www.3ch.io/contato/">contato＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/jikken/">実験室＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/ascii2d/">ascii2d＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/ascii/">ascii＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/yuri/">yuri＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/poverty/">poverty＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/livegalieo/">livegalieo＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/liveedge/">liveedge＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/newsvip/">newsvip＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/yuruyuri/">yuruyuri＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/yumental/">yumental＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/a/">テスト板＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/b/">b＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/itest3ch/">itest3ch＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/entrance/">entrance＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/sannan/">sannan＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/news/">news＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/popo/">popo＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/livejupiter/">livejupiter＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/absnz/">absnz＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/ai/">ai＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/puyuyu/">puyuyu＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/wiki/">wiki＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/YouTube/">YouTube＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/4chan/">4chan＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/HIKAMANI/">HIKAMANI＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/bbsmenuhtml/">bbsmenuhtml＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/anime/">anime＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/laplace/">laplace＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/tulipplantation/">tulipplantation＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/saku/">saku＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/arashi/">arashi＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/ZAQ/">ZAQ＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/Randam/">Randam＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/2ch/">2ch＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/NETwatch/">NETwatch＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/Advice/">Advice＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/comic/">comic＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/liveuranus/">liveuranus＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/jikkyolog/">jikkyolog＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/plaza/">plaza＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/E38286/">E38286＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/perl/">perl＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/livebase/">livebase＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/occult/">occult＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/AA/">AA＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/test2/">test2＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/1/">1＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/chat/">chat＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/abeshinzo/">abeshinzo＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/xnyxa0992e/">xnyxa0992e＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/3ch/">3ch＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/madakana/">madakana＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/livepluto/">livepluto＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/pentatomoidea/">pentatomoidea＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/sansan/">sansan＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/F09FA5BA/">F09FA5BA＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/Masturus_lanceolatus/">Masturus_lanceolatus＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/vaporeon/">vaporeon＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/HELL/">HELL＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/oppai/">oppai＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/kel0id_carpaccio/">kel0id_carpaccio＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/ami/">ami＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/unchi/">unchi＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/utu/">utu＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/schwarz/">schwarz＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/news4vip/">news4vip＠3ch掲示板</a><br>
+<a href="https://www.3ch.io/haruhi/">haruhi＠3ch掲示板</a><br>
+<br><br><b>他のサイト</b><br><br>更新日 2026/12/23 5:58:25</font>
+<!--
+##################################################
+# END OF Monazilla/1.00 AREA ↑
+##################################################
+-->  
+</div>
+<!-- ========== Monazilla/1.00 end ↑ ========== -->
+<aside class="side-panel" aria-label="右サイドバー">
+      <div class="side-inner">
+        <section>
+          <h2>■ トレンド（勢い）</h2>
+          <div>content
+</div>おすすめ３ちゃんねるのUI流用
+
+        </section>
+        <section>
+          <h2>■ 話題のスレ（PV上位）</h2>
+          <div>
+            PV上位のスレ一覧
+
+            おすすめ３ちゃんねるのUI流用
+
+          </div>
+        </section>
+        <section><font color="tomato">■ 最新スレッドたれ流し中。。。(delight)</font><div id="headline" class="hl_scroll"><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (517)</a></font> <font color="#666666" size="-1">2分</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/516" target="_blank">&gt;&gt;516</a>ちびびとかそれないとなんにもできなさそう </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (516)</a></font> <font color="#666666" size="-1">3分</font></div></div> <font size="2"> ノレレぜろちゃんねるプラス用のcss作ってよぉ🤥💦 </font><br></span><span class="l-1679566751"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10">板に関する各種依頼所 (6)</a></font> <font color="#666666" size="-1">8分</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/4" target="_blank">&gt;&gt;4</a>入力しました </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (515)</a></font> <font color="#666666" size="-1">12分</font></div></div> <font size="2"> 板一覧出来てるぅ🤥お仕事早いねぇ🤥ありがとぉ🤥 </font><br></span><span class="l-1679566751"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10">板に関する各種依頼所 (5)</a></font> <font color="#666666" size="-1">17分</font></div></div> <font size="2"> bbsmenuへの登録ありがとうございます </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (558)</a></font> <font color="#666666" size="-1">18分</font></div></div> <font size="2"> 板立てた管理人の移行による </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (557)</a></font> <font color="#666666" size="-1">21分</font></div></div> <font size="2"> ここって転載自由だよね？ </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (556)</a></font> <font color="#666666" size="-1">23分</font></div></div> <font size="2"> パスワードって今のところ英数字なんでも何文字でも設定できるの？ </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (26)</a></font> <font color="#666666" size="-1">25分</font></div></div> <font size="2"> かけん </font><br></span><span class="l-1678689862"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/l10">なんGが落ちたようですが (27)</a></font> <font color="#666666" size="-1">26分</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/26" target="_blank">&gt;&gt;26</a>激重になってて草 </font><br></span><span class="l-1679552206"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679552206/l10">新板報告所 (9)</a></font> <font color="#666666" size="-1">37分</font></div></div> <font size="2"> なんでも実況（プルート）<a href="#/20230323122123mp_/http://akari.rentalbbs.net/livepluto/" target="_blank">http://akari.rentalbbs.net/livepluto/</a> </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (25)</a></font> <font color="#666666" size="-1">37分</font></div></div> <font size="2"> 本当に死んじゃった… </font><br></span><span class="l-1679566751"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10">板に関する各種依頼所 (3)</a></font> <font color="#666666" size="-1">37分</font></div></div> <font size="2"> 板閉鎖をお願いします<a href="#/20230323122123mp_/https://akari.rentalbbs.net/yumechan" target="_blank">https://akari.rentalbbs.net/yumechan</a> </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (24)</a></font> <font color="#666666" size="-1">38分</font></div></div> <font size="2"> 文字通り逝ってるやん </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (555)</a></font> <font color="#666666" size="-1">45分</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/553" target="_blank">&gt;&gt;553</a>おぉうマジか </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (554)</a></font> <font color="#666666" size="-1">54分</font></div></div> <font size="2"> これ運用開始宣言したの見て閉鎖宣言したろw </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (553)</a></font> <font color="#666666" size="-1">55分</font></div></div> <font size="2"> 3ch閉鎖<a href="#/20230323122123mp_/https://www.3chan.jp/heisa.htm" target="_blank">https://www.3chan.jp/heisa.htm</a> </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (552)</a></font> <font color="#666666" size="-1">56分</font></div></div> <font size="2"> てす </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (23)</a></font> <font color="#666666" size="-1">58分</font></div></div> <font size="2"> 3ch自体閉鎖で草枯れる </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (514)</a></font> <font color="#666666" size="-1">59分</font></div></div> <font size="2"> 春になっても開発中です Part3<a href="#/20230323122123mp_/http://akari.rentalbbs.net/test/read.cgi/delight/1679422234/" target="_blank">http://akari.rentalbbs.net/test/read.cgi/delight/1679422234/</a>こっち死んだのなんで？ </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (512)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> 結果としてちびびが終わらせたわけじゃないよぉ🤥終盤は純粋に人が多かったからだよぁ🤥 </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (511)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> システムの老朽化（自分から戻した） </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (510)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> まーたちびびが調子乗るよ </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (509)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> 特定の人物（ちびび） </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (508)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> 3ch閉鎖告知きたよぉ🤥 </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (551)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> ここがnore板ですか </font><br></span><span class="l-1677989526"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/l10">ゆめちゃん落とされたよぉ🤥💢 (285)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/284" target="_blank">&gt;&gt;284</a>しっかり休むんだよぉ🤥 </font><br></span><span class="l-1679566751"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10">板に関する各種依頼所 (2)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> bbsmenuへの登録をお願いしますはるひ掲示板<a href="#/20230323122123mp_/https://akari.rentalbbs.net/haruhi/" target="_blank">https://akari.rentalbbs.net/haruhi/</a>ジャンルカテゴリ雑談  👀 </font><br></span><span class="l-1679566003"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10">delightで初完走を目指すスレ (5)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> レンタル掲示板開発スレッド<a href="#/20230323122123mp_/http://akari.rentalbbs.net/test/read.cgi/delight/1678611714/" target="_blank">http://akari.rentalbbs.net/test/read.cgi/delight/1678611714/</a> </font><br></span><span class="l-1679567738"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679567738/l10">過疎で草🥺 (1)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> 誰も来ないね🥺 </font><br></span><span class="l-1677989526"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/l10">ゆめちゃん落とされたよぉ🤥💢 (284)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> ゆめちゃん風邪気味だよぉ🤥 </font><br></span><span class="l-1678525799"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678525799/l10">🥺ぷゆゆもきたよぉ🥺 (42)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> 人気者ぺゆゆが来ちゃった🥺💦 </font><br></span><span class="l-1678525799"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678525799/l10">🥺ぷゆゆもきたよぉ🥺 (41)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> ぺゆゆもきたぺゆ😳🖕 </font><br></span><span class="l-1679566751"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10">板に関する各種依頼所 (1)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> ・板閉鎖・bbsmenuでの板名の変更・権限譲渡？・その他諸々 </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (550)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> ここってしたらばと何が違うの？ </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (549)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> ここの板の仕組みがよくわからんけど、3chの頃のスレが落ちてもdat落ち判定にならなかったやつが無かったらええな </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (22)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> Ace（Jack）が居た5chより酷いって相当ヤバいな </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (21)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/20" target="_blank">&gt;&gt;20</a>参加した時点で上がアレ？こわい </font><br></span><span class="l-1679566003"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10">delightで初完走を目指すスレ (4)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 😭 </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (507)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> ノレレゆめちゃんスレの過去ログ持ってない？🤥57 アフィサイトへの転載は禁止です。：2023/03/23(木) 19:06:23.38 ID:LqSAPNvQ0    ゆめちゃんの過去ロ</font><br></span><span class="l-1679566003"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10">delightで初完走を目指すスレ (3)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 🤔 </font><br></span><span class="l-1679566003"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10">delightで初完走を目指すスレ (2)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> うおおおおおお！delight！ </font><br></span><span class="l-1679566003"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10">delightで初完走を目指すスレ (1)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> なかったので </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (506)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> noreってコードエディタ何使ってるのぉ？🤥 </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (505)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 削除メニューでは？ </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (503)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 板ってどう消すんだ？ </font><br></span><span class="l-1677989526"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/l10">ゆめちゃん落とされたよぉ🤥💢 (283)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 🤥✌️ </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (19)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> もうだめだね </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (18)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> あーあ、壊れちゃったw </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (501)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> カタカナ文字がわかりにくい名前！！ゆめちゃん読み方間違えて頭Fって馬鹿にされちゃう！！！！ </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (498)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/496" target="_blank">&gt;&gt;496</a>キャッシュもわからないアホ辞めてな🤥💢 </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (547)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> いきなり板名が運用情報だけになったからBBSMENUからDelight消えて焦った </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (497)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/474300" target="_blank">&gt;&gt;474300</a>くらいだった気がするよぉ🤥２の乗数ではなかった気がする </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (546)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 仕事終わったらむちゃくちゃなってて草しかし残ってた権限持ちがここまでアホやとは思わんかった😅やる気ないなら何もしなきゃいいのに </font><br></span></div></section>
+      </div>
+    </aside><div class="footer push" style=""><a href="https://github.com/MontereyLangit/3ch">３ちゃんねる</a> - <a href="https://github.com/MontereyLangit/3ch/releases/tag/v1.2.1" style="color: #333;font-weight: bold;text-decoration: none;">ver 1.2.2 2026/12/20</a> <a class="orange" href="https://misskey.io/@MontereyLangit">Monterey Langit ★</a></div></section></body></html>
