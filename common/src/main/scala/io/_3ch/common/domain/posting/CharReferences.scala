@@ -4,7 +4,6 @@ package io._3ch.common.domain.posting
  * 投稿の数値文字参照の規則
  *
  * 参照（&#10; や &#x2605;）の正しい形と、使えない番号の定義
- * 背景は docs/design/issue-108-numeric-char-refs.md
  */
 object CharReferences {
 
