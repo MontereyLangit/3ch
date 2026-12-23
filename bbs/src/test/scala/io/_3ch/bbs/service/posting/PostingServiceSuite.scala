@@ -204,10 +204,10 @@ class PostingServiceSuite extends FunSuite {
 
   test("使えない数値文字参照はキャップ付きでも、ほかの読み書きや予約の前に拒否する") {
     Future.traverse(Seq(
-      Seq("MESSAGE" -> "a&#10;b") -> PostField.Message,
+      Seq("MESSAGE" -> "a&#11;b") -> PostField.Message,
       reply("FROM" -> "&#9733;") -> PostField.Name,
       // 禁止板・本文なしより先に出る
-      Seq("subject" -> "&#10;", "bbs" -> "test", "MESSAGE" -> "") -> PostField.Subject
+      Seq("subject" -> "&#11;", "bbs" -> "test", "MESSAGE" -> "") -> PostField.Subject
     )) { (fields, field) =>
       val fake = Fake()
       fake.post((fields :+ ("mail" -> "#pass"))*)().map { outcome =>

@@ -11,7 +11,7 @@ object CharReferences {
   /** キャップの ★ とトリップの ◆ */
   private val NameMarks = Set(0x2605, 0x25c6)
 
-  /** 改行・制御文字・文字でない番号を指す参照があるか。正しい形でない参照は数えない */
+  /** 制御文字・行区切り・文字でない番号を指す参照があるか。改行（LF・CR）は整形で <br> にするので含めない。正しい形でない参照は数えない */
   def hasForbidden(text: String): Boolean = exists(text)(_.forall(forbidden))
 
   /** キャップの ★ かトリップの ◆ を指す参照があるか。名前欄に使う */
@@ -30,7 +30,7 @@ object CharReferences {
   }
 
   private def forbidden(code: Int): Boolean =
-    code <= 0x1f ||
+    (code <= 0x1f && code != 0xa && code != 0xd) ||
       (code >= 0x7f && code <= 0x9f) || code == 0x2028 || code == 0x2029 ||
       (code >= 0xd800 && code <= 0xdfff) || code > 0x10ffff
 }

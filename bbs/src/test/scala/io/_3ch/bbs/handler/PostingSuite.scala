@@ -1155,7 +1155,7 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("特殊ルーティング: !newthread は CRLF・CR の改行や Shift_JIS の専ブラからでも題名直後の改行を除き、空行は残す") {
+  test("特殊ルーティング: !newthread は CRLF・CR・参照の改行や Shift_JIS の専ブラからでも題名直後の改行を除き、空行は残す") {
     // スレ立て規制を避けるため、投稿ごとに環境を分ける
     def created(message: String, sjisMode: Boolean = false): Future[String] = {
       val env = DurableTestKit.newEnv()
@@ -1168,17 +1168,23 @@ class PostingSuite extends FunSuite {
     for {
       crlf <- created("!newthread題名\r\n本文")
       cr <- created("!newthread題名\r本文")
+      references <- Seq("&#10;", "&#13;&#10;", "&#x0D;&#x0A;", "&#13;\n").foldLeft(Future.successful(Seq.empty[String])) { (done, text) =>
+        done.flatMap(acc => created(s"!newthread題名${text}本文").map(acc :+ _))
+      }
+      sjisReference <- created("!newthread題名&#13;&#10;本文", sjisMode = true)
       sjis <- created("!newthread題名\n本文", sjisMode = true)
       blank <- created("!newthread題名\n\n本文")
     } yield {
       assertEquals(crlf, " 本文 ")
       assertEquals(cr, " 本文 ")
+      references.foreach(assertEquals(_, " 本文 "))
+      assertEquals(sjisReference, " 本文 ")
       assertEquals(sjis, " 本文 ")
       assertEquals(blank, "  <br> 本文 ") // 2 つ目の改行は残る（dat では <br> の前後に空白が付く）
     }
   }
 
-  test("改行の数値文字参照は、!newthread・スレ立て・返信とも、Web・専ブラのどちらでも拒否し、何も書かない") {
+  test("使えない数値文字参照は、!newthread・スレ立て・返信とも、Web・専ブラのどちらでも拒否し、何も書かない") {
     val message = "本文に使えない文字参照（&amp;#…;）が含まれています。取り除いてから書き込んでください。"
     def rejected(sjisMode: Boolean, key: String, body: String): Future[Unit] = {
       val env = DurableTestKit.newEnv()
@@ -1205,10 +1211,10 @@ class PostingSuite extends FunSuite {
     val cases = for {
       sjisMode <- Seq(false, true)
       (key, body) <- Seq(
-        "9" -> "!newthread題名&#10;本文",
-        "9" -> "!newthread題名&#x0D;&#x0A;本文",
-        "" -> "a&#13;\nb",
-        "1700000000" -> "a&#13;&#10;b"
+        "9" -> "!newthread題&#11;名\n本文",
+        "9" -> "!newthread題名\n本&#x2028;文",
+        "" -> "a&#133;b",
+        "1700000000" -> "a&#xD800;b"
       )
     } yield (sjisMode, key, body)
     // 時刻を固定する間に他の投稿を重ねないよう、1 件ずつ送る
@@ -1221,7 +1227,7 @@ class PostingSuite extends FunSuite {
       mail <- Seq("#!weakpass", "sage#!weakpass", "sage＃!weakpass")
     } yield (sjisMode, mail)) { (sjisMode, mail) =>
       val headers = if sjisMode then Seq("user-agent" -> "Monazilla/1.00") else Nil
-      post(DurableTestKit.newEnv(), Seq("mail" -> mail, "MESSAGE" -> "a&#10;b"), headers = headers, sjisMode = sjisMode).map { p =>
+      post(DurableTestKit.newEnv(), Seq("mail" -> mail, "MESSAGE" -> "a&#11;b"), headers = headers, sjisMode = sjisMode).map { p =>
         assert(errorMessage(p.text).exists(_.contains("使えない文字参照")), mail)
         assert(p.text.contains("E-mail： " + mail.takeWhile(c => c != '#' && c != '＃') + "<"), p.text)
         assert(!p.text.contains("weakpass"), mail)
@@ -1243,6 +1249,7 @@ class PostingSuite extends FunSuite {
     for {
       _ <- rejected("!newthread題名\n")
       _ <- rejected("!newthread題名\r\n")
+      _ <- rejected("!newthread題名&#13;&#10;")
     } yield ()
   }
 

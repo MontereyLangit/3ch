@@ -16,6 +16,13 @@ class FormSanitizerSuite extends FunSuite {
     assertEquals(form.message, "a bc<br>d<br>e<br>fghijk\u00a0l")
   }
 
+  test("改行の数値文字参照も <br> にし、CR と LF の組は実際の改行と混ざっていても 1 つにする") {
+    Seq("&#10;", "&#13;", "&#x0A;", "&#X0d;", "&#0000000010;", "&#13;&#10;", "&#x0D;&#x0A;", "&#13;\n", "\r&#10;").foreach { text =>
+      assertEquals(FormSanitizer.sanitize(s"a${text}b"), "a<br>b", text)
+    }
+    assertEquals(FormSanitizer.sanitize("a&#10;&#10;b&#10;&#13;c"), "a<br><br>b<br><br>c")
+  }
+
   test("正しい形でない数値文字参照は & をエスケープする") {
     Seq("&#9733z;", "&#x2605g;", "&#10a;", "&#65z;", "&#x;", "&#zz;", "&#9733").foreach { text =>
       assertEquals(FormSanitizer.sanitize(text), "&amp;" + text.drop(1))
@@ -23,7 +30,7 @@ class FormSanitizerSuite extends FunSuite {
   }
 
   test("& の後の文字を除いたり置き換えたりしても、新しい参照はできない") {
-    val parts = Seq("&", "#", "x", "10", "2605", ";", "\u0001", "\u2028", "\n", "\t", "z")
+    val parts = Seq("&", "#", "x", "10", "11", "2605", ";", "\u0001", "\u2028", "\n", "\t", "z")
     val reference = ("&" + CharReferences.Syntax).r
     val texts = (1 to 5).foldLeft(Seq(""))((acc, _) => acc.flatMap(head => parts.map(head + _)))
     texts.filterNot(CharReferences.hasForbidden).foreach { text =>
@@ -34,7 +41,7 @@ class FormSanitizerSuite extends FunSuite {
   }
 
   test("使えない参照がある欄を題名、名前、本文の順で返す。★ と ◆ は名前欄だけで調べる") {
-    val bad = "&#10;"
+    val bad = "&#11;"
     assertEquals(
       FormSanitizer.forbiddenField(Map("subject" -> bad, "FROM" -> bad, "MESSAGE" -> bad)),
       Some(PostField.Subject)
@@ -52,7 +59,7 @@ class FormSanitizerSuite extends FunSuite {
   test("題名を調べるのは、PostRouting が題名を残す key のときだけ") {
     Seq("", "abc", "-", "１", "1700000000", "a1b", "9241234567").foreach { key =>
       val fields = Map("bbs" -> "sample", "time" -> "1", "MESSAGE" -> "本文", "key" -> key)
-      val checked = FormSanitizer.forbiddenField(fields + ("subject" -> "&#10;")).isDefined
+      val checked = FormSanitizer.forbiddenField(fields + ("subject" -> "&#11;")).isDefined
       val routed = PostRouting.route(FormSanitizer.fromFields(fields + ("subject" -> "題名")), "1700000000")
       assertEquals(Right(checked), routed.map(_.subject.nonEmpty).left.map(_._1), key)
     }

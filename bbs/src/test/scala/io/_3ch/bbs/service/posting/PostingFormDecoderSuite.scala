@@ -77,31 +77,34 @@ class PostingFormDecoderSuite extends FunSuite {
     )
   }
 
-  test("使えない数値文字参照は、整形したフォームを添えて拒否する。実際の改行は通す") {
-    both("subject" -> "題名&#10;", "MESSAGE" -> "a<b").foreach { result =>
+  test("使えない数値文字参照は、整形したフォームを添えて拒否する。改行は、実際の改行も参照も <br> にする") {
+    both("subject" -> "題名&#11;", "MESSAGE" -> "a<b").foreach { result =>
       assertEquals(
         result.left.map((error, form) => (error, form.message)),
         Left((PostingError.ForbiddenReference(PostField.Subject), "a&lt;b"))
       )
     }
-    both("key" -> "1700000000", "subject" -> "題名&#10;", "MESSAGE" -> "a\r\nb").foreach { result =>
+    both("key" -> "1700000000", "subject" -> "題名&#11;", "MESSAGE" -> "a\r\nb").foreach { result =>
       assertEquals(result.map(_.message), Right("a<br>b"))
     }
     both("subject" -> "題名", "MESSAGE" -> "a\r\nb").foreach { result =>
       assertEquals(result.map(form => (form.subject, form.message)), Right(("題名", "a<br>b")))
     }
-    both("key" -> "1700000000", "MESSAGE" -> "a&#13;&#10;b").foreach { result =>
+    both("subject" -> "題&#10;名", "FROM" -> "名&#13;&#10;前", "MESSAGE" -> "a&#13;&#10;b").foreach { result =>
+      assertEquals(result.map(form => (form.subject, form.name, form.message)), Right(("題<br>名", "名<br>前", "a<br>b")))
+    }
+    both("key" -> "1700000000", "MESSAGE" -> "a&#8232;b").foreach { result =>
       assertEquals(result.left.map(_._1), Left(PostingError.ForbiddenReference(PostField.Message)))
     }
   }
 
   test("submit の検査は、使えない数値文字参照より先に出る") {
     assertEquals(
-      PostingFormDecoder.decode(new TextEncoder().encode("MESSAGE=%26%2310%3B"), isMonazilla = false),
+      PostingFormDecoder.decode(new TextEncoder().encode("MESSAGE=%26%2311%3B"), isMonazilla = false),
       Left(PostingError.NoSubmit -> PostForm())
     )
     assertEquals(
-      PostingFormDecoder.decode(sjis("MESSAGE" -> "&#10;"), isMonazilla = false),
+      PostingFormDecoder.decode(sjis("MESSAGE" -> "&#11;"), isMonazilla = false),
       Left(PostingError.SjisFromWeb -> PostForm(isSJIS = true))
     )
   }

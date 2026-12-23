@@ -15,6 +15,9 @@ object FormSanitizer {
     ">" -> "&gt;",
     "'" -> "&apos;",
     "\t" -> " ",
+    // 改行の参照を実際の改行に戻してから <br> にする。CR と LF の組は、参照と混ざっていても 1 つになる
+    "&#(?:0*10|[xX]0*[aA]);" -> "\n",
+    "&#(?:0*13|[xX]0*[dD]);" -> "\r",
     "\r\n?|\n" -> "<br>",
     "[\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]" -> ""
   ).map((pattern, replacement) => new js.RegExp(pattern, "g") -> replacement)
@@ -53,7 +56,7 @@ object FormSanitizer {
     form.copy(name = commands.name, showId = commands.showId || field("showid").nonEmpty, noNusi = commands.noNusi)
   }
 
-  /** HTML の特殊文字、改行、制御文字を置き換える。正しい形の数値文字参照は残す */
+  /** HTML の特殊文字、改行、制御文字を置き換える。改行以外の、正しい形の数値文字参照は残す */
   def sanitize(value: String): String =
     Replacements.foldLeft(value) { case (text, (pattern, replacement)) => text.jsReplace(pattern, replacement) }
 }
