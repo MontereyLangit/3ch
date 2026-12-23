@@ -7,9 +7,7 @@ import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.repository.BoardRepository
-import io._3ch.bbs.handler.auth.{AuthEnv, SessionReader}
 import io._3ch.common.domain.{BbsSettings, BbsSubjects, BoardId}
-import io._3ch.common.domain.account.SessionView
 
 import scala.concurrent.Future
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -22,8 +20,6 @@ private[handler] final case class BoardIndexEnv(
     settings: BoardId => Future[BbsSettings],
     headText: BoardId => Future[String],
     mergedSubjects: BoardId => Future[BbsSubjects],
-    session: () => Future[Option[SessionView]],
-    authEnabled: Boolean,
     imgurClientId: String,
     nowMillis: () => Double
 )
@@ -53,8 +49,6 @@ object BoardHandler {
           BoardRepository.getBoardSettings(_, bindings),
           BoardRepository.getHeadText(_, bindings),
           BoardRepository.getMergedSubjects(_, bindings),
-          session = () => SessionReader.fromRequest(c).map(_.map(_.view)),
-          authEnabled = AuthEnv.settings(bindings).isDefined,
           imgurClientId = bindings.IMGUR_CLIENT_ID.getOrElse(""),
           nowMillis = () => js.Date.now()
         )
@@ -66,16 +60,9 @@ object BoardHandler {
           res <- {
             val layout = new RenderProps {}
             layout.title = props.title
-            layout.authModal = props.authEnabled
             c.renderPage(BoardIndexView.Component(props).rawElement, layout).toFuture
           }
-        } yield {
-          if props.authEnabled then {
-            res.headers.set("Cache-Control", "private, no-cache")
-            res.headers.append("Vary", "Cookie")
-          }
-          res
-        }).toJSPromise
+        } yield res).toJSPromise
     }
   }
 
@@ -95,12 +82,10 @@ object BoardHandler {
       val settingsF = env.settings(board)
       val headF = env.headText(board)
       val subjectsF = env.mergedSubjects(board)
-      val sessionF = env.session()
       for {
         settings <- settingsF
         head <- headF
         subjects <- subjectsF
-        session <- sessionF
       } yield {
         val now = env.nowMillis()
         BoardIndexProps(
@@ -113,10 +98,7 @@ object BoardHandler {
           sort = sort,
           time = math.floor(now / 1000).toLong.toString,
           imgurClientId = env.imgurClientId,
-          now = now,
-          authEnabled = env.authEnabled,
-          session = session,
-          returnPath = s"/${board.value}/"
+          now = now
         )
       }
     }

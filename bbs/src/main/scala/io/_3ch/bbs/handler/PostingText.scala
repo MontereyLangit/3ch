@@ -57,17 +57,7 @@ object PostingText {
 
   /** 拒否理由をエラー画面の文言にする */
   def message(error: PostingError): String = error match {
-    case PostingError.Authentication(reason) => reason match {
-        case io._3ch.bbs.domain.account.AuthenticationFailure.LoginRequired     => "この板（スレ）に書き込むには認証が必要です。"
-        case io._3ch.bbs.domain.account.AuthenticationFailure.TokenInsecure     => "HTTPSで接続してください。"
-        case io._3ch.bbs.domain.account.AuthenticationFailure.Datacenter        => "この接続元からは書き込めません。"
-        case io._3ch.bbs.domain.account.AuthenticationFailure.TokenNotDedicated => "認証キーは専用ブラウザで使ってください。"
-        case io._3ch.bbs.domain.account.AuthenticationFailure.Account(io._3ch.common.domain.account.AccountRejection.Agreement) =>
-          "利用規約が改定されました。認証・登録の画面で同意してから書き込んでください。"
-        case _ => "認証を確認できませんでした。認証・登録から再度お試しください。"
-      }
-    case PostingError.AuthenticationLevel(required) => s"この板（スレ）に書き込むには認証が必要です（必要Lv:$required）。"
-    case PostingError.MethodNotPost                 => "POST メソッドを使ってください。<br>\nRecieve GET METHOD"
+    case PostingError.MethodNotPost           => "POST メソッドを使ってください。<br>\nRecieve GET METHOD"
     case PostingError.BrokenBody(contentType) => "送信された内容が破損しています。->" + FormSanitizer.sanitize(contentType) + "<br>\nBroken request body. "
     case PostingError.InvalidReferer(referer) => "ERROR: あなた騙されてますよ？->" + FormSanitizer.sanitize(referer) + "<br>\nReferer is invalid."
     case PostingError.InvalidUserAgent(ua)    => "ERROR: ブラウザ変ですよん。(ua)<br>UserAgent: " + FormSanitizer.sanitize(ua) +

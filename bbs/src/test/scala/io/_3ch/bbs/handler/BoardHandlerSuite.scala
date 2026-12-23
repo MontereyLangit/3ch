@@ -6,7 +6,6 @@ import io._3ch.bbs.{BuildInfo, Main}
 import io._3ch.bbs.durable.DurableTestKit
 import io._3ch.bbs.repository.BoardRepository
 import io._3ch.bbs.views.BoardIndexProps
-import io._3ch.common.domain.account.SessionView
 import io._3ch.common.domain.{BbsSettings, BbsSubjects, BoardId}
 import io._3ch.bbs.handler.HandlerTestKit.*
 
@@ -27,8 +26,6 @@ class BoardHandlerSuite extends munit.FunSuite {
     _ => Future.successful(settings),
     id => Future.successful(id.value),
     _ => Future.successful(subjects),
-    session = () => Future.successful(None),
-    authEnabled = true,
     imgurClientId = "client",
     nowMillis = () => 12345.0
   )
@@ -37,9 +34,7 @@ class BoardHandlerSuite extends munit.FunSuite {
   test("load: 設定の完了前に全件を要求し、同じ処理を別の環境でも実行できる") {
     val pending = Promise[BbsSettings]()
     val requested = Promise[BoardId]()
-    val session = Promise[Option[SessionView]]()
     val first = load.run(loadEnv.copy(
-      session = () => session.future,
       settings = _ => pending.future,
       headText = id => Future.successful(s"first-${id.value}"),
       mergedSubjects = id => {
@@ -48,8 +43,6 @@ class BoardHandlerSuite extends munit.FunSuite {
       }
     ))
     assert(requested.isCompleted)
-    val signedIn = SessionView("user", 2)
-    session.success(Some(signedIn))
     val expected = BoardIndexProps(
       "test",
       "test",
@@ -60,9 +53,7 @@ class BoardHandlerSuite extends munit.FunSuite {
       "speed",
       "12",
       "client",
-      now = 12345.0,
-      authEnabled = true,
-      returnPath = "/test/"
+      now = 12345.0
     )
     for {
       id <- requested.future
@@ -71,7 +62,7 @@ class BoardHandlerSuite extends munit.FunSuite {
       _ = assertEquals(second, expected)
       _ = pending.success(settings)
       result <- first
-    } yield assertEquals(result, expected.copy(headText = "first-test", session = Some(signedIn)))
+    } yield assertEquals(result, expected.copy(headText = "first-test"))
   }
 
   test("load: 合成した処理は同じ環境を使い、失敗時は後続を実行しない") {
