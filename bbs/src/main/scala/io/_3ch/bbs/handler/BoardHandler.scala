@@ -34,10 +34,12 @@ private[handler] final case class BoardIndexEnv(
 object BoardHandler {
 
   /**
-    * /${bbs}/ 板top
+    * 板top
     *
-    * @param c Honoコンテキスト
-    * @return レンダリング結果(Promise)
+    * 板トップのスレ一覧(subback)画面を描画します。
+    * 不正な板名の場合は404
+    * @param c コンテキスト
+    * @return 描画結果のPromise
     */
   @route("[bbs]/index")
   @JSExportTopLevel("boardIndexHandler", "server")
@@ -78,7 +80,7 @@ object BoardHandler {
   }
 
   /**
-   * 無効な板名の場合は404を返す
+   * 不正な板名の場合の404画面を返します。
    * 404画面に板名をそのまま出力するので、HTMLエスケープすること
    */
   private def notFound(path: String): Response = Responses.response(
