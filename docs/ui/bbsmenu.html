@@ -1,4 +1,6 @@
-<html>
+<html><!-- 
+	専ブラ取得時に無駄な要素を取ることになる(aタグなどは誤取得の原因にもなる)ので、section.main > div.bbsmenuの中身以外はSSRせずclient側で描写？
+	一番外側の要素(button.left-menu-tab, section.left-menu, div.topmenu hr.topmenu-sep h1.title, aside.side-panel, div.footer.push)だけ作っておきclient側で中身を作るとか -->
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><!--表示用にUTF-8としているが本番はSJIS-->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -78,7 +80,7 @@
 <body text="#CC3300" link="#0000FF" alink="#ff0000" vlink="#660099" bgcolor="#F2F3F7">
 <!-- 左サイドバー（旧2chのフレーム左側の bbsmenu） -->
 <button type="button" class="left-menu-tab" aria-label="メニューを開く">▶ メニュー</button>
-<section style="border: 0px solid #bdbdbd; position: fixed;    left:  0em; top:   0em; bottom: auto; width: 10em; height: 100%; z-index:  1; margin: 0; padding: 0; color: #F33; background: #FFF; overflow-y: scroll; font-size: 0.81em;">
+<section class="left-menu" style="border: 0px solid #bdbdbd; position: fixed;    left:  0em; top:   0em; bottom: auto; width: 10em; height: 100%; z-index:  1; margin: 0; padding: 0; color: #F33; background: #FFF; overflow-y: scroll; font-size: 0.81em;">
     <!-- 大きなPCのみ初期状態で開く その他はデフォルト閉じておくこと(展開ボタンを出して置き分かるようにする) --><!-- タブレット以下はコンテンツ部にかぶせて表示。PCはコンテンツ部の左に表示(右へ押し出す) --> <nav class="sidebar-nav ps" style="padding-left: 0px;list-style: none;">
       <div style="padding: 10px 10px 0px 10px;">■ ３ちゃんねる</div><ul class="nav" id="js-navLink">
 
@@ -208,7 +210,7 @@
     </nav>
   
 </section>
-<section style="border: 0px solid #F33; position: fixed;    left: 8em; top:   0em; bottom: auto; width: calc(100% - 8em); height: 100%; z-index:  1; margin: 0; padding: 5px; color: #333;  overflow-y: scroll;border-left: 1px solid #bdbdbd;">
+<section class="main" style="border: 0px solid #F33; position: fixed;    left: 8em; top:   0em; bottom: auto; width: calc(100% - 8em); height: 100%; z-index:  1; margin: 0; padding: 5px; color: #333;  overflow-y: scroll;border-left: 1px solid #bdbdbd;">
 <div class="topmenu"><a href="/">３ちゃんねる</a>＞<a href="/bbsmenu.html">BBS</a></div>
 <hr class="topmenu-sep" style="background-color: #888;color: #888;border-width: 0;height: 1px;position: relative;top: -.4em;">
 <h1 class="title" style="margin-top: -10px;margin-bottom: -10px;">BBS MENU for 3ch</h1>
