@@ -1215,6 +1215,20 @@ class PostingSuite extends FunSuite {
     cases.foldLeft(Future.unit) { case (done, (sjisMode, key, body)) => done.flatMap(_ => rejected(sjisMode, key, body)) }
   }
 
+  test("使えない数値文字参照の拒否画面に、メール欄のキャップのパスワードを出さない") {
+    Future.traverse(for {
+      sjisMode <- Seq(false, true)
+      mail <- Seq("#!weakpass", "sage#!weakpass", "sage＃!weakpass")
+    } yield (sjisMode, mail)) { (sjisMode, mail) =>
+      val headers = if sjisMode then Seq("user-agent" -> "Monazilla/1.00") else Nil
+      post(DurableTestKit.newEnv(), Seq("mail" -> mail, "MESSAGE" -> "a&#10;b"), headers = headers, sjisMode = sjisMode).map { p =>
+        assert(errorMessage(p.text).exists(_.contains("使えない文字参照")), mail)
+        assert(p.text.contains("E-mail： " + mail.takeWhile(c => c != '#' && c != '＃') + "<"), p.text)
+        assert(!p.text.contains("weakpass"), mail)
+      }
+    }.map(_ => ())
+  }
+
   test("特殊ルーティング: !newthread の題名直後が改行 1 つだけなら「本文がありません！」で、スレは立たない") {
     def rejected(message: String): Future[Unit] = {
       val env = DurableTestKit.newEnv()
