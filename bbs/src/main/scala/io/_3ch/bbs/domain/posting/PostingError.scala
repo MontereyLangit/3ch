@@ -58,7 +58,11 @@ enum PostingError {
   case NoSubmit
   case SjisFromWeb
 
-  /** 使えない数値文字参照が field に含まれている */
+  /**
+   * 使えない数値文字参照を含む投稿
+   *
+   * @param field 参照が含まれる欄
+   */
   case ForbiddenReference(field: PostField)
   case ForbiddenBoard
   case EmptyMessage

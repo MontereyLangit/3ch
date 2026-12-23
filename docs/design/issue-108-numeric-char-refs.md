@@ -118,7 +118,11 @@
 ```scala
 // PostField の Scaladoc を「文字数や文字参照を検査する入力欄」に直す
 // PostingError（既存の enum に追加）
-/** 使えない数値文字参照が field に含まれている */
+/**
+ * 使えない数値文字参照を含む投稿
+ *
+ * @param field 参照が含まれる欄
+ */
 case ForbiddenReference(field: PostField)
 // code: s"form:reference:${field.code}"
 ```
@@ -128,26 +132,64 @@ case ForbiddenReference(field: PostField)
 ```scala
 package io._3ch.common.domain.posting
 
-/** 投稿の数値文字参照（&#10; や &#x2605;）の形と、使えない番号の規則 */
+/** 投稿の数値文字参照の規則 */
 object CharReferences {
 
-  /** & の後に続く、正しい形の参照。JVM と JS の正規表現で同じ意味になる書き方だけを使う */
+  /**
+   * 正しい形の参照のうち、& の後に続く部分の正規表現
+   *
+   * JVM と JS で同じ意味になる書き方に限定
+   */
   val Syntax: String = "#(?:[0-9]+|[xX][0-9a-fA-F]+);"
 
-  /** 制御文字・行区切り・文字でない番号を指す参照があるか。改行（LF・CR）は整形で <br> にするので含めない。正しい形でない参照は数えない */
+  /**
+   * 使えない数値文字参照が含まれるかを判定します
+   *
+   * 対象は制御文字、行区切り（U+2028・U+2029）、サロゲート、U+10FFFF 超を指す参照
+   * 改行（LF・CR）は整形で <br> にするため対象外
+   * 正しい形でない参照も対象外
+   *
+   * @param text 復号済みで整形前の文字列
+   * @return 1 つでも含まれれば true
+   */
   def hasForbidden(text: String): Boolean
 
-  /** キャップの ★ かトリップの ◆ を指す参照があるか。名前欄に使う */
+  /**
+   * キャップの ★ かトリップの ◆ を指す数値文字参照が含まれるかを判定します
+   *
+   * 名前欄の検査に使用
+   *
+   * @param text 復号済みで整形前の文字列
+   * @return 1 つでも含まれれば true
+   */
   def hasNameMark(text: String): Boolean
 }
 ```
 
 ```scala
 // FormSanitizer（sanitize・fromFields のシグネチャは変えない）
-/** HTML の特殊文字、改行、制御文字を置き換える。改行以外の、正しい形の数値文字参照は残す */
+/**
+ * 文字列を dat と HTML に埋め込める形に整形します
+ *
+ * HTML の特殊文字はエスケープ、改行は <br>、タブは空白に置換
+ * その他の制御文字と U+2028・U+2029 は除去
+ * 正しい形の数値文字参照は、改行を指すものだけ <br> に置き換え、残りはそのまま残す
+ *
+ * @param value 復号済みの文字列
+ * @return 整形後の文字列
+ */
 def sanitize(value: String): String
 
-/** 復号済み・整形前のフォーム値で、使えない参照がある最初の欄。題名、名前、本文の順に調べ、返信の題名は使わないので調べない */
+/**
+ * 使えない数値文字参照がある最初の欄を探します
+ *
+ * 題名、名前、本文の順に検査
+ * 名前だけは ★ と ◆ の参照も対象
+ * 返信（key に数字がある）の題名は PostRouting が捨てるため対象外
+ *
+ * @param values 復号済みで整形前のフォーム値（キーは項目名）
+ * @return 該当する欄（なければ None）
+ */
 def forbiddenField(values: Map[String, String]): Option[PostField]
 
 // PostingFormDecoder（公開シグネチャは変えない）
@@ -488,3 +530,7 @@ Q9. headline.txt の抜粋で参照が途中で切れる既存の挙動
 2026-12-23 利用者コメント（対象 `9ac4be07c5`）
 
 - 改行の数値文字参照はエラーで弾かず、`<br>` に置き換える → Q2 を B に変え、1〜7 節・実装・テストを直した。#29 Q8 の残件（CR と LF の組が `<br>` 2 つになる）も直った。
+
+2026-12-23 利用者コメント（対象 `e7060b4dec`）
+
+- Scaladoc を #136 の新規約に合わせる → この PR で新設・変更した宣言と、`CharReferences`・`FormSanitizer`・`PostingFormDecoder` の全体を直した。ほかの既存の Scaladoc は #136 で扱う。
