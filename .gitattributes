@@ -1,4 +1,5 @@
 tests/snapshots/** text eol=lf
+tests/golden/posting/** text eol=lf
 
 # Vendored AI agent skills
 .agents/skills/** linguist-vendored=true

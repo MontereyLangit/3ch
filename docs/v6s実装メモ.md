@@ -217,7 +217,9 @@ golden JSON の読み込みに `common` のテスト専用ユーティリティ�
 
 | スイート | 見るもの |
 | :-- | :-- |
-| `handler/PostingSnapshotSuite` | 固定時刻・固定乱数で、応答のバイト列・ヘッダと dat / log / スレ一覧 / R2 の書き込みを `tests/snapshots/posting/*.json` と完全一致で照合する。振る舞いを変えないリファクタリングの比較基準 |
+| `handler/PostingSnapshotSuite` | 固定時刻・固定乱数で、応答のバイト列・ヘッダと dat / log / スレ一覧 / R2 の書き込みを `tests/snapshots/posting/*.json` と完全一致で照合する。振る舞いを変えないリファクタリングの比較基準。移行期の特性テストで、保証を下の 2 つと焦点テストへ移しながら縮小する（`docs/posting-regression-tests.md`） |
+| `handler/posting/PostingProtocolGoldenSuite` | Monazilla の通信互換（応答のバイト列・ヘッダ・dat 行・subject 行）を `tests/golden/posting/*.json` で固定する |
+| `handler/posting/PostingScenarioSuite` | HTTP からの通しの投稿を、sage・headline などの明示アサーションで確かめる（`PostingScenarioKit` を使う） |
 | `handler/PostingSuite` | HTTP レベルの特性テスト（旧 `PostingHandlerSuite`）。既知の不具合も含めて現在の動作を固定する |
 | `handler/PostingOwnerCompatibilitySuite` | 壊れたスレ主の保存値を、キャップ・閉鎖・満杯のときに復号しないこと |
 | `handler/PostingTextSuite` | 拒否理由ごとの文言とコード |
