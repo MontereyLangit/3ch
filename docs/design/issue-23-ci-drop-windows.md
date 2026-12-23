@@ -237,10 +237,18 @@ jobs:
 - データ整合性
   - 作業ツリーが clean であることの確認の段が残っており、`sbt test` の後でも通ることを CI のログで確かめて記録する。
 - 並行実行
-  - `concurrency`（`cancel-in-progress: true`）が現行どおり。
+  - `concurrency` が `develop` のとおり（2026-12-22 に `develop` 側で `cancel-in-progress: true` から `queue: max` に変わったので、それに合わせ、本 PR では変えない）。
 - 既存機能への影響
   - ローカルで `npm run v6:build`・`npm run v6:typecheck`・`npm run pretest`・`npm run test --ignore-scripts`・`node scripts/ci-dev-smoke.mjs` が通る（コードを変えないことの確認。主な確認は PR の CI）。
   - `tests/generated-app.test.js` など文書・ワークフローを読むテストが無いことを確認済み（ワークフローを参照するテストは無い）。
+
+- 実測結果（2026-12-24 JST、`develop` の `1fa9058` を取り込んだ `3d57b52`）
+  - PR の CI（run 51369924814）：起動したのは `build & test (ubuntu-latest)` の 1 件だけで、全段が成功した。ジョブ全体は約 7 分 12 秒、`sbt test` の段は 58 秒。`sbt test` の後の clean の確認も成功した。
+  - `sbt test` のテスト数（手元、JDK 21・Node 22・`hx4s.lock` の hx4s。失敗 0）：codegen 14、commonJVM 216、commonJS 225、bbs 1006、bbsClient 12。既存の失敗は無く、Q5 の対応は不要だった。
+  - 手元で codegen のテストコードに `Try#get` を一時的に入れると、`sbt test` が `[wartremover:TryPartial]` で失敗した（コミットしていない）。
+  - `sbt test` が失敗したときの workerd の段：一時的な失敗を入れた `6027116`（run 51371601613）で、`sbt test` は failure、`test:integration:run` は success、`test:node`・起動確認・clean の確認は skipped になり、設計どおりだった。失敗は `8d08e5c` で取り消した。
+  - 必須チェック：`develop`・`master` に適用される ruleset は無く、`develop` は保護されていない（API で確認）。Windows の必須チェックは残っていない。
+  - 未確認：actionlint は環境に無く、実行していない（YAML の構文解析と CI の実行で確かめた）。
 
 7.2 設計上の判断
 
@@ -314,6 +322,10 @@ jobs:
 - 変更しない文書：過去の記録として Windows CI に触れる `docs/design/issue-25-vitest-workerd-integration.md`、`docs/hx4s-foundation-review.md`（266 行目）、`docs/thread-creation-regulation.md`（96 行目）、`docs/既知不具合台帳.md`（KB-38・KB-41）。`docs/development.md` 36 行目（Windows でのパス）も Q1 の決定により有効なので残す。
 - 本タスクの夜間処理の指示（CI 全ジョブ「Ubuntu・Windows」）はリポジトリ外にあり、本 PR では変えない。最終報告で利用者に伝える。
 - CD（デプロイ・Secrets・権限）は #23 の人手対応専用の範囲で、本設計は一切触れない。
+- 実装進捗（2026-12-24 JST）
+  - 済：`ci.yml`・`AGENTS.md`・`docs/development.md` の変更、手元での CI 全段の実行、7.1 の確認。
+  - 次回：Codex レビュー・inspect の結果への対応、完了処理。
+- 設計からの差分：なし（`concurrency` の記述だけ `develop` の変更に合わせた）。
 
 # 8. 詳細設計レビュー
 
@@ -354,3 +366,8 @@ jobs:
   - 7.1 に、`sbt test` が失敗しても両ビルドが成功していれば workerd の段が実行されることの確認を足した。
   - 7.1 に、マージ前に必須チェックへ Windows が残っていないかを確かめ、残っていれば利用者に知らせることを足した。
   - `design-approved` ラベルは 2026-12-23 時点で未付与。実装はラベル付与後に始める。
+- 2026-12-24（JST）実装のセルフレビュー・サブエージェントレビュー（`3d57b52`。`design-approved` は 2026-12-23 JST に付与済み）
+  - 実装（`ci.yml`・`AGENTS.md`・`docs/development.md`）への指摘なし。設計書への指摘 3 件（すべて低、対応済み）：
+  1. 7.1 の `concurrency` の記述が `develop` の変更（`queue: max`）と合わない → 7.1 を直した。
+  2. 7.1 が求める実測結果が未記入 → 7.1「実測結果」に記録した。
+  3. `design-approved` が未付与のままの記述 → 本項で付与済みと記録した。
