@@ -371,3 +371,7 @@ jobs:
   1. 7.1 の `concurrency` の記述が `develop` の変更（`queue: max`）と合わない → 7.1 を直した。
   2. 7.1 が求める実測結果が未記入 → 7.1「実測結果」に記録した。
   3. `design-approved` が未付与のままの記述 → 本項で付与済みと記録した。
+- 2026-12-24（JST）Codex レビュー（対象 `3042b37`、PR #133）
+  - 指摘なし（高・中・低いずれも 0 件）。`ci.yml` は Ubuntu のチェック名を保ち、`sbt test` を `test:prepare` と `test:node` の間に正しく挿入している。`AGENTS.md`・`docs/development.md` は本設計と一致し、CD・シークレット・権限への変更はない。
+  - 補足：workerd の段の実行条件そのものは差分外のため未変更。CI の再実行は Codex 側では行っていない。
+  - IntelliJ inspect：変更が CI 設定（YAML）と文書のみでコード変更がないため省略した。
