@@ -17,7 +17,7 @@ object PostingCodec {
     bbs = posting.bbs.orUndefined,
     key = posting.key.orUndefined,
     title = posting.title.orUndefined,
-    sage = posting.sage.map(s =>
+    sageInput = posting.sage.map(s =>
       js.Dynamic.literal(
         mail = s.mailSage,
         unixtime = s.unixtime,
@@ -45,7 +45,7 @@ object PostingCodec {
     phoebeAdmission = posting.admission.map(a => js.Dynamic.literal(lv = a.lv, exempt = a.exempt, board = a.boardLevel)).orUndefined
   )
 
-  /** null と undefined は投稿情報なし。初期スレ設定・スレ立て規制・スレ主は、create が真で値も真のときだけ読む。連投規制・sage・コマンドは、値が真のときだけ読む。コマンドか sage の形が不正なら例外にする */
+  /** null と undefined は投稿情報なし。初期スレ設定・スレ立て規制・スレ主は、create が真で値も真のときだけ読む。連投規制・sageInput・コマンドは、値が真のときだけ読む。コマンドか sageInput の形が不正なら例外にする */
   def decode(value: js.UndefOr[js.Dynamic]): Option[ThreadPosting] = {
     val raw = value.asInstanceOf[js.Any]
     if (isNullish(raw)) None
@@ -57,7 +57,7 @@ object PostingCodec {
         bbs = if (js.isUndefined(p.bbs)) None else Some(str(p.bbs)),
         key = if (js.isUndefined(p.key)) None else Some(str(p.key)),
         title = if (isNullish(p.title)) None else Some(str(p.title)),
-        sage = Option.when(truth(p.sage))(decodeSage(p.sage)),
+        sage = Option.when(truth(p.sageInput))(decodeSage(p.sageInput)),
         maxThreads = if (isNullish(p.maxThreads)) None else Some(js.Dynamic.global.Number(p.maxThreads).asInstanceOf[Double]),
         create = create,
         initialSettings = created(p.initialSettings).map(str),
@@ -87,7 +87,7 @@ object PostingCodec {
     roll <- Option.when(js.typeOf(v.roll) == "number")(v.roll.asInstanceOf[Double]).filter(n => n >= 0 && n < 1)
     boardForceSage <- optionalString(v.boardForceSage)
     boardLive <- optionalString(v.boardLive)
-  } yield SageInput(mail, unixtime, roll, boardForceSage, boardLive)).getOrElse(invalid("sage"))
+  } yield SageInput(mail, unixtime, roll, boardForceSage, boardLive)).getOrElse(invalid("sageInput"))
 
   /** 1 項目でも不正なら全体を Left にする。値と変更の向きは、投稿処理と同じくレジストリで確かめる */
   private def decodeSettings(value: js.Dynamic): Either[String, List[ThreadSettingChange]] = {

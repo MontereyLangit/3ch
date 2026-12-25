@@ -284,11 +284,11 @@ class ThreadSuite extends FunSuite {
     bbs = "board1",
     key = key,
     create = false,
-    sage = sage,
+    sageInput = sage,
     commands = if (changes.isEmpty) js.undefined else js.Dynamic.literal(settings = js.Array(changes*))
   )
 
-  test("コマンドの変更は dat と同じ put でスレ設定に書き、向きに合わない変更では設定を変えない") {
+  test("コマンドの変更はほかの設定を保ってスレ設定に書き、向きに合わない変更では設定を変えない") {
     val env = newEnv()
     val instance = env.threadInstance("board1/4")
     val thread = env.thread("board1/4")
@@ -357,7 +357,41 @@ class ThreadSuite extends FunSuite {
     } yield ()
   }
 
-  test("不正なコマンドの引数・Lv 不足・保存の失敗では、レスもスレ設定も変えない") {
+  test("コマンドの変更は dat と同じ put で保存し、その put が失敗すればレスもスレ設定も変えない") {
+    val env = newEnv()
+    val instance = env.threadInstance("board1/10")
+    val thread = env.thread("board1/10")
+    val storage = instance.state.storage.asInstanceOf[js.Dynamic]
+    val original = storage.put.asInstanceOf[js.Function2[js.Any, js.UndefOr[js.Any], js.Promise[js.Any]]]
+    var keys = List.empty[List[String]]
+    var broken = false
+    def add(): Future[ThreadAddResult] =
+      thread.addRes("r<><>d<> x <>", "0<>log", replyWith("10", js.undefined, change("BBS_LIVE", "checked", "raise"))).toFuture
+    for {
+      _ <- seed(instance, "dat" -> dat, "settings" -> "BBS_LIVE=<>")
+      _ = storage.updateDynamic("put")((
+          (fields: js.Any, value: js.UndefOr[js.Any]) => {
+            if value.isEmpty then keys = keys :+ fields.asInstanceOf[js.Dictionary[js.Any]].keys.toList.sorted
+            if broken then js.Promise.reject(new js.Error("write failed")) else original(fields, value)
+          }
+      ): js.Function2[js.Any, js.UndefOr[js.Any], js.Promise[js.Any]])
+      _ = broken = true
+      failed <- rejectionMessage(add())
+      _ = assertEquals(failed, "write failed")
+      settings <- thread.getSettings().toFuture
+      stored <- thread.getDat().toFuture
+      _ = assertEquals((settings, stored), ("BBS_LIVE=<>", dat))
+      _ = broken = false
+      _ = keys = Nil
+      _ <- add()
+      saved <- thread.getSettings().toFuture
+    } yield {
+      assertEquals(keys, List(List("dat", "log", "modifiedAt", "settings")))
+      assertEquals(saved, "BBS_LIVE=checked<>")
+    }
+  }
+
+  test("不正なコマンドの引数・Lv 不足・停止中のスレでは、レスもスレ設定も変えない") {
     val env = newEnv()
     val instance = env.threadInstance("board1/11")
     val thread = env.thread("board1/11")
@@ -663,10 +697,13 @@ class ThreadSuite extends FunSuite {
   test("コピペは on なら dat・log を変えずに吸い込み、log では書き込んで記録だけする") {
     val env = newEnv()
     val first = "n<><>d<> 同じ本文 <>t\n"
+    val command = rated("1800000022", rateLimit(ip = "ip-b"))
+    command.commands = js.Dynamic.literal(settings = js.Array(change("BBS_PHOEBE", "3", "raise")))
     for {
-      _ <- seed(env.threadInstance("board1/1800000022"), "dat" -> first, "log" -> "1<>log\n")
-      swallowed <-
-        env.thread("board1/1800000022").addRes("m<><>e<> 同じ本文 <>", "2<>log", rated("1800000022", rateLimit(ip = "ip-b"))).toFuture
+      _ <- seed(env.threadInstance("board1/1800000022"), "dat" -> first, "log" -> "1<>log\n", "settings" -> "BBS_PHOEBE=1<>")
+      swallowed <- env.thread("board1/1800000022").addRes("m<><>e<> 同じ本文 <>", "2<>log", command).toFuture
+      settings <- env.thread("board1/1800000022").getSettings().toFuture
+      _ = assertEquals(settings, "BBS_PHOEBE=1<>", "吸い込んだ投稿のコマンドは当てない")
       _ = assertEquals((swallowed.count, swallowed.swallowed, swallowed.observed.toList), (2, true, Nil))
       dat <- env.thread("board1/1800000022").getDat().toFuture
       log <- env.thread("board1/1800000022").getLog().toFuture

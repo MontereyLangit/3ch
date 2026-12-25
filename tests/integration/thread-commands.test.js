@@ -173,6 +173,16 @@ describe('Wrangler: 本文先頭のコマンドでスレ設定を変える', () 
     await create(owner, 'cmdlimit', '!SETTING:BBS_LIVE=checked hello');
     const second = await post(owner, { bbs: 'cmdlimit', message: 'again', subject: 'title2' });
     assert.match(second.html, /<!-- 2ch_X:error -->/, '通ったスレ立ては数える');
+
+    // スレ立てを数えないように、規制はスレを立てた後で有効にする
+    await saveBoard('cmdreply', loose);
+    const key = await create(owner, 'cmdreply', 'hello');
+    await saveBoard('cmdreply', 'BBS_TITLE=t\nBBS_SAMBA24=60\n');
+    const reply = message => post(owner, { bbs: 'cmdreply', key, message });
+    assert.match((await reply('!SETTING:BBS_LIVE=on')).html, /設定の値が正しくありません。（BBS_LIVE=on）/);
+    const accepted = await reply('first');
+    assert.match(accepted.html, /書きこみました/, accepted.html);
+    assert.match((await reply('second')).html, /Samba24 で規制中です。/, '通った返信は数える');
   });
 
   test('スレ設定の BBS_LIVE では連投規制を免除しない', async () => {

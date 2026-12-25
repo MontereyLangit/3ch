@@ -42,7 +42,7 @@ class PostingCodecSuite extends FunSuite {
         "bbs",
         "key",
         "title",
-        "sage",
+        "sageInput",
         "maxThreads",
         "create",
         "initialSettings",
@@ -182,15 +182,15 @@ class PostingCodecSuite extends FunSuite {
   }
 
   test("sage の判定に使う値は、無ければ読まず、形が不正なら例外にする") {
-    val valid = PostingCodec.encode(ThreadPosting(sage = Some(sage))).sage
+    val valid = PostingCodec.encode(ThreadPosting(sage = Some(sage))).sageInput
     assertEquals(js.JSON.stringify(valid), """{"mail":true,"unixtime":"1700000100","roll":0.25,"boardForceSage":"600"}""")
     def broken(change: js.Dynamic => Unit): js.Dynamic = {
       val copy = js.JSON.parse(js.JSON.stringify(valid))
       change(copy)
-      js.Dynamic.literal(sage = copy)
+      js.Dynamic.literal(sageInput = copy)
     }
     Seq(
-      js.Dynamic.literal(sage = true),
+      js.Dynamic.literal(sageInput = true),
       broken(_.mail = 1),
       broken(_.unixtime = 1700000100),
       broken(_.roll = 1),
@@ -218,10 +218,10 @@ class PostingCodecSuite extends FunSuite {
     assertEquals(PostingCodec.decode(null.asInstanceOf[js.Dynamic]), None)
   }
 
-  test("旧形式: 欠けた項目は None、真偽は JavaScript の真偽判定で読む") {
+  test("旧形式: 欠けた項目と真偽値の sage は None、真偽は JavaScript の真偽判定で読む") {
     assertEquals(PostingCodec.decode(js.Dynamic.literal()), Some(ThreadPosting()))
     val legacy =
-      js.Dynamic.literal(bbs = "board1", key = 1700000000, title = null, resNum = 1, maxThreads = "500", create = "yes")
+      js.Dynamic.literal(bbs = "board1", key = 1700000000, title = null, resNum = 1, sage = true, maxThreads = "500", create = "yes")
     assertEquals(
       PostingCodec.decode(legacy),
       Some(ThreadPosting(Some("board1"), Some("1700000000"), None, maxThreads = Some(500), create = true))
