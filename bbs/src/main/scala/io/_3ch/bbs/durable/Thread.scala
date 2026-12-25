@@ -5,6 +5,7 @@ import io._3ch.bbs.durable.codec.{PostRateCodec, PostingCodec, ThreadCreationCod
 import io._3ch.bbs.domain.posting.ThreadPosting
 import io._3ch.bbs.domain.posting.moderation.{PostRateFlow, ThreadRecentPosts}
 import io._3ch.bbs.durable.support.DurableLock
+import io._3ch.common.domain.BbsSettings
 import io._3ch.common.domain.posting.{DatLineFormatter, PhoebeAdmission, ThreadWriteGuard, ThreadWriteKind}
 
 import scala.collection.mutable
@@ -168,7 +169,7 @@ class Thread(val state: DurableObjectState, env: WorkerEnv) extends DurableObjec
    * @param datLine - dat形式の新しい行データ
    * @param logLine - log形式の新しい行データ
    * @param posting - 投稿の付帯情報（PostingCodec の形式）。null と省略は付帯情報なし
-   * @return 追加後のレス数と、連投規制で吸い込んだか・試行モードで記録した判定
+   * @return 追加後のレス数と、連投規制で吸い込んだか・試行モードで記録した判定・sage か
    */
   def addRes(datLine: String, logLine: String, posting: js.UndefOr[js.Dynamic] = js.undefined): js.Promise[ThreadAddResult] = locked {
     val decoded = PostingCodec.decode(posting)
@@ -212,10 +213,10 @@ class Thread(val state: DurableObjectState, env: WorkerEnv) extends DurableObjec
       _ = if p.create then update("settings") = p.initialSettings.getOrElse("")
       _ = if p.create then p.owner.foreach(owner => update("owner") = ThreadOwnerCodec.encode(owner))
       base = if p.create then p.initialSettings.getOrElse("") else settings
+      // その投稿のコマンドは次の投稿から効くので、sage は変更を当てる前の設定で判定する
+      sage = p.sage.exists(_.sage(count, keyName, BbsSettings.parse(base, "<>")))
       _ = if kind != ThreadWriteKind.Raw then
-        p.phoebe.flatMap(_.next(ThreadSettingsCodec.value(base, "BBS_PHOEBE"))).foreach { level =>
-          update("settings") = ThreadSettingsCodec.updated(base, "BBS_PHOEBE", level.toString)
-        }
+        ThreadSettingsCodec.applied(base, p.settingChanges).foreach(next => update("settings") = next)
       _ = rate.foreach(r => update("recentPosts") = PostRateCodec.encodeRecent(PostRateFlow.recorded(r, recent, now)))
       _ <- creationLimit.fold(Future.unit) { limit =>
         board(boardName).reserveThreadCreation(keyName, ThreadCreationCodec.encodeRequest(limit)).toFuture.map { error =>
@@ -239,7 +240,7 @@ class Thread(val state: DurableObjectState, env: WorkerEnv) extends DurableObjec
         PostRateFlow.conclude(r, reply, j, boardCode, dat, datLine)
       }
       result <- verdict match {
-        case PostRateFlow.Verdict.Swallow         => completePost().map(_ => PostingCodec.encodeResult(count, swallowed = true, Nil))
+        case PostRateFlow.Verdict.Swallow         => completePost().map(_ => PostingCodec.encodeResult(count, swallowed = true, Nil, sage))
         case PostRateFlow.Verdict.Store(observed) => for {
             _ <- state.storage.put(update).toFuture.recoverWith { case error =>
               cancelCreation().flatMap(_ => cancelPost()).transformWith(_ => Future.failed(error))
@@ -250,11 +251,11 @@ class Thread(val state: DurableObjectState, env: WorkerEnv) extends DurableObjec
             _ <- if kind != ThreadWriteKind.Raw then
               board(boardName).updateThread(
                 js.Dynamic.literal(key = p.key.orUndefined, title = p.title.orUndefined, resNum = count),
-                p.sage,
+                sage,
                 p.maxThreads.orUndefined
               ).toFuture
             else Future.unit
-          } yield PostingCodec.encodeResult(count, swallowed = false, observed)
+          } yield PostingCodec.encodeResult(count, swallowed = false, observed, sage)
       }
     } yield result
   }.toJSPromise

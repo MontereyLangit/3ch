@@ -34,7 +34,7 @@ object ThreadRepository {
     stub(board, key, e).addRes(datLine, logLine, PostingCodec.encode(posting)).toFuture
       .map { result =>
         if (result.swallowed) ThreadWriteResult.Swallowed(result.count)
-        else ThreadWriteResult.Written(result.count, result.observed.toSeq.flatMap(PostRateFinding.fromCode))
+        else ThreadWriteResult.Written(result.count, result.observed.toSeq.flatMap(PostRateFinding.fromCode), result.sage)
       }
       .recover { case Refusal(result) => result }
 

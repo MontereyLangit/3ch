@@ -31,6 +31,9 @@ object Phoebe {
     value.map(_.trim).filter(v => v.nonEmpty && v.length <= 2 && v.forall(c => c >= '0' && c <= '9')).map(_.toInt).filter(_ <=
       MaxLevel).getOrElse(0)
 
+  /** 板とスレの BBS_PHOEBE から決まる必要 Lv。高いほうが効くので、スレの値が板の要求を下回っても板の値になる */
+  def effective(board: Option[String], thread: Option[String]): Int = math.max(required(board), required(thread))
+
   /** 書き込める Lv か。exempt は Lv を問わない投稿者 */
   def admits(lv: Int, required: Int, exempt: Boolean): Boolean = exempt || lv >= required
 }

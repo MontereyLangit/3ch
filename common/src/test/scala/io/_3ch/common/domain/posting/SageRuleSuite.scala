@@ -2,32 +2,46 @@ package io._3ch.common.domain.posting
 
 import io._3ch.common.domain.BbsSettings
 
-import scala.collection.immutable.ListMap
-
 class SageRuleSuite extends munit.FunSuite {
-  private def settings(entries: (String, String)*) = BbsSettings(ListMap(entries*))
+  private val key = "1699990000"
   private val now = "1700000000"
-  private def noRoll: Double = fail("乱数を読んだ")
+  private val input = SageInput(mailSage = false, unixtime = now, roll = 0.5, boardForceSage = None, boardLive = None)
+  private def sage(input: SageInput, thread: String = "", number: Int = 2): Boolean =
+    input.sage(number, key, BbsSettings.parse(thread, "<>"))
 
   test("スレ立ては常に上げる") {
-    assert(!SageRule.sage(1, "sage", "1", now, settings("BBS_LIVE" -> "checked"), noRoll))
+    assert(!sage(input.copy(mailSage = true, boardLive = Some("checked"), boardForceSage = Some("1")), number = 1))
   }
 
-  test("メール欄に sage を含めば sage（大文字は含まない）") {
-    assert(SageRule.sage(2, "xsagex", "1699990000", now, settings(), noRoll))
-    assert(!SageRule.sage(2, "SAGE", "1699990000", now, settings(), noRoll))
+  test("メール欄の sage は設定に関わらず sage") {
+    assert(sage(input.copy(mailSage = true)))
+    assert(!sage(input))
   }
 
-  test("BBS_FORCE_SAGE は key からの秒数を過ぎたら sage、空なら既定の 9999999999 秒") {
-    assert(SageRule.sage(2, "", "1699990000", now, settings("BBS_FORCE_SAGE" -> "1"), noRoll))
-    assert(!SageRule.sage(2, "", "1699990000", now, settings("BBS_FORCE_SAGE" -> "86400"), noRoll))
-    assert(!SageRule.sage(2, "", "1699990000", now, settings("BBS_FORCE_SAGE" -> ""), noRoll))
+  test("BBS_FORCE_SAGE は key からの秒数をちょうど過ぎるまで上げ、過ぎたら sage") {
+    val cases = Seq("1699993599" -> false, "1699993600" -> false, "1699993601" -> true)
+    cases.foreach { case (unixtime, expected) =>
+      assertEquals(sage(input.copy(unixtime = unixtime, boardForceSage = Some("3600"))), expected, s"板 $unixtime")
+      assertEquals(sage(input.copy(unixtime = unixtime), "BBS_FORCE_SAGE=3600<>"), expected, s"スレ $unixtime")
+    }
   }
 
-  test("BBS_LIVE は乱数が 0.1 以上なら sage") {
-    val live = settings("BBS_LIVE" -> "checked")
-    assert(SageRule.sage(2, "", "1699990000", now, live, 0.1))
-    assert(!SageRule.sage(2, "", "1699990000", now, live, 0.05))
-    assert(!SageRule.sage(2, "", "1699990000", now, settings("BBS_LIVE" -> "on"), noRoll))
+  test("BBS_FORCE_SAGE は板とスレの短いほうが効き、数でない値と空は効かない") {
+    val at = input.copy(unixtime = "1699991000")
+    assert(sage(at.copy(boardForceSage = Some("600")), "BBS_FORCE_SAGE=3600<>"), "板を短くすると書き写した値の長いスレにも効く")
+    assert(sage(at.copy(boardForceSage = Some("3600")), "BBS_FORCE_SAGE=600<>"), "板を長くしてもスレの短い値が効く")
+    assert(sage(at.copy(boardForceSage = Some("abc")), "BBS_FORCE_SAGE=600<>"))
+    assert(sage(at.copy(boardForceSage = Some("600")), "BBS_FORCE_SAGE=abc<>"))
+    assert(!sage(at.copy(boardForceSage = Some("abc")), "BBS_FORCE_SAGE=xyz<>"))
+    assert(!sage(at.copy(boardForceSage = Some("")), "BBS_FORCE_SAGE=<>"))
+  }
+
+  test("BBS_LIVE は乱数が 0.1 以上なら sage で、スレの値を板より優先する") {
+    val live = input.copy(boardLive = Some("checked"))
+    assert(sage(live.copy(roll = 0.1)))
+    assert(!sage(live.copy(roll = 0.05)))
+    assert(!sage(live, "BBS_LIVE=<>"))
+    assert(sage(input, "BBS_LIVE=checked<>"))
+    assert(!sage(input.copy(boardLive = Some("on"))))
   }
 }

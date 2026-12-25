@@ -18,7 +18,8 @@ import io._3ch.bbs.domain.account.{EdgeDecision, EdgeMode, EdgeRules, EdgeSignal
 import io._3ch.bbs.external.web.TextEncoder
 import io._3ch.common.domain.{BbsSettings, BoardId}
 import io._3ch.common.domain.account.{AccountRole, Roles}
-import io._3ch.common.domain.posting.{CapHandle, PhoebeAdmission, ThreadPhoebeRequest}
+import io._3ch.common.domain.posting.{CapHandle, PhoebeAdmission, SageInput}
+import io._3ch.common.domain.posting.command.{ChangeRule, CommandRejection, ThreadSettingChange, ThreadSettingKey, ThreadSettingValue}
 import munit.FunSuite
 
 import scala.collection.immutable.ListMap
@@ -242,7 +243,7 @@ class PostingServiceSuite extends FunSuite {
       assertEquals(source.received.map(_._2).toList, List(Option("pass word")))
       assertEquals(source.received.head._1.token, Some("abcdefghij234567abcd"))
       assertEquals(outcome.context.form.mail, " sage")
-      assertEquals(outcome.context.sage, true)
+      assertEquals(fake.postings.head._3.sage.map(_.mailSage), Some(true))
     }
   }
 
@@ -302,6 +303,7 @@ class PostingServiceSuite extends FunSuite {
           "users",
           "rules deny.cgi",
           "rules ngwords.cgi",
+          "random",
           "threads.addRes sample/1700000000",
           "archive.read ThreadIndex(sample,1700000000)",
           "archive.read BandList(sample)",
@@ -364,6 +366,7 @@ class PostingServiceSuite extends FunSuite {
           "rules deny.cgi",
           "rules ngwords.cgi",
           "owner",
+          "random",
           "threads.addRes sample/1699990000",
           "archive.readHeadline",
           "archive.writeHeadline"
@@ -388,19 +391,21 @@ class PostingServiceSuite extends FunSuite {
     fake.post()().map(outcome => assert(outcome.context.form.name.endsWith(" </b>(主)<b>"), outcome.context.form.name))
   }
 
-  test("sage の判定は BBS_LIVE のときだけ乱数を読み、sage なら headline を書かない") {
-    val live = Fake(boardSettings = "BBS_LIVE=checked\n", roll = 0.5)
-    val plain = Fake()
+  test("sage の判定に使う値を Thread DO に渡し、返ってきた sage で headline を書くか決める") {
+    val board = "BBS_LIVE=checked\nBBS_FORCE_SAGE=600\n"
+    def written(sage: Boolean) = (_: ThreadPosting) => Future.successful(ThreadWriteResult.Written(2, sage = sage))
+    val sage = Fake(boardSettings = board, threadSettings = "BBS_LIVE=<>BBS_FORCE_SAGE=60<>", roll = 0.25, write = written(true))
+    val age = Fake(write = written(false))
     for {
-      liveOutcome <- live.post(reply()*)()
-      plainOutcome <- plain.post(reply()*)()
+      sageOutcome <- sage.post(reply("mail" -> "sage")*)()
+      ageOutcome <- age.post(reply()*)()
     } yield {
-      assertEquals(liveOutcome.context.sage, true)
-      assert(live.calls.contains("random"))
-      assert(!live.calls.exists(_.startsWith("archive")))
-      assertEquals(live.postings.head._3.sage, true)
-      assertEquals(plainOutcome.context.sage, false)
-      assert(!plain.calls.contains("random"))
+      assertEquals(sage.postings.head._3.sage, Some(SageInput(true, "1700000000", 0.25, Some("600"), Some("checked"))), "板の値だけを渡す")
+      assertEquals(sageOutcome.context.sage, true)
+      assert(!sage.calls.exists(_.startsWith("archive")))
+      assertEquals(age.postings.head._3.sage, Some(SageInput(false, "1700000000", 0.5, None, None)))
+      assertEquals(ageOutcome.context.sage, false)
+      assert(age.calls.contains("archive.writeHeadline"))
     }
   }
 
@@ -701,9 +706,11 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("BBS_PHOEBE はスレ設定を板設定より優先し、不正な値は 0 として通す") {
+  test("BBS_PHOEBE は板とスレの高いほうで判定し、不正な値は 0 として通す") {
     val cases = Seq(
-      ("BBS_PHOEBE=3\n", "BBS_PHOEBE=0<>", 1, true),
+      ("BBS_PHOEBE=3\n", "BBS_PHOEBE=0<>", 1, false),
+      ("BBS_PHOEBE=5\n", "BBS_PHOEBE=3<>", 4, false),
+      ("BBS_PHOEBE=4\n", "BBS_PHOEBE=3<>", 4, true),
       ("BBS_PHOEBE=0\n", "BBS_PHOEBE=5<>", 4, false),
       ("BBS_PHOEBE=abc\n", "", 1, true),
       ("BBS_PHOEBE=11\n", "", 1, true),
@@ -809,84 +816,125 @@ class PostingServiceSuite extends FunSuite {
   }
 
   private val ownedThread = Some(ThreadOwner("", "", "s2(account-a:s2(salt))"))
-  private def phoebeOf(fake: Fake): Option[ThreadPhoebeRequest] = fake.postings.head._3.phoebe
+  private def changesOf(fake: Fake): List[ThreadSettingChange] = fake.postings.head._3.settingChanges
+  private def phoebe(level: Int, rule: ChangeRule = ChangeRule.Raise, board: Option[String] = None) =
+    ThreadSettingChange(ThreadSettingKey.Phoebe, ThreadSettingValue.Level(level), rule, board)
+  private val live = ThreadSettingChange(ThreadSettingKey.Live, ThreadSettingValue.Flag(true), ChangeRule.Raise, None)
 
-  test("スレ立て人の !バルサン と !SETTING は上げるだけの要求にし、本文はそのまま書き込む") {
-    val balsan = Fake(boardSettings = "BBS_PHOEBE=1\n", owner = ownedThread, authSource = Some(new AuthSource(member, lv = 3)))
-    val setting = Fake(owner = ownedThread, authSource = Some(new AuthSource(member)))
+  test("スレ立て人のコマンドは板の値を添えた変更にし、本文はそのまま書き込む") {
+    val several = Fake(boardSettings = "BBS_PHOEBE=1\n", owner = ownedThread, authSource = Some(new AuthSource(member, lv = 3)))
+    val legacy = Fake(owner = ownedThread, authSource = Some(new AuthSource(member)))
     for {
-      _ <- balsan.post(reply("MESSAGE" -> "!バルサン")*)()
-      _ <- setting.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE:0\n下げたい")*)()
+      _ <- several.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE=3\n!SETTING:BBS_LIVE=checked\n\n説明")*)()
+      _ <- legacy.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE:0\n下げたい")*)()
     } yield {
-      assertEquals(phoebeOf(balsan), Some(ThreadPhoebeRequest(3, lower = false, 1)))
-      assert(balsan.postings.head._1.contains(" !バルサン "))
-      assertEquals(phoebeOf(setting), Some(ThreadPhoebeRequest(0, lower = false, 0)))
+      assertEquals(changesOf(several), List(phoebe(3, board = Some("1")), live))
+      assert(several.postings.head._1.contains("!SETTING:BBS_PHOEBE=3 <br> !SETTING:BBS_LIVE=checked"), several.postings.head._1)
+      assertEquals(changesOf(legacy), List(phoebe(0)))
     }
   }
 
-  test("スレ立て人でない投稿者・未ログイン・スレ主表示を止めた板ではコマンドを無視して通常の投稿にする") {
-    val other = Some(ThreadOwner("s2(192.0.2.1:s2(salt))", "", "s2(account-b:s2(salt))"))
+  test("廃止した !バルサン は、スレ立て人と staff が書いても普通の本文にする") {
     val cases = Seq(
+      Fake(owner = ownedThread, authSource = Some(new AuthSource(member, lv = 3))),
+      Fake(authSource = Some(new AuthSource(member, staff = true)))
+    )
+    Future.traverse(cases)(fake =>
+      fake.post(reply("MESSAGE" -> "!バルサン !SETTING:BBS_PHOEBE=3")*)().map { _ =>
+        assert(fake.postings.head._1.contains(" !バルサン "), fake.postings.head._1)
+        assertEquals(changesOf(fake), Nil)
+      }
+    ).map(_ => ())
+  }
+
+  test("スレ立て人でない投稿者・未ログイン・スレ主の無いスレ・スレ主表示を止めた板では、誤ったコマンドも無視して通常の投稿にする") {
+    val other = Some(ThreadOwner("s2(192.0.2.1:s2(salt))", "", "s2(account-b:s2(salt))"))
+    def cases = Seq(
       Fake(owner = other, authSource = Some(new AuthSource(member))),
+      Fake(owner = None, authSource = Some(new AuthSource(member))),
+      Fake(owner = Some(ThreadOwner("s2(192.0.2.1:s2(salt))", "", "")), authSource = Some(new AuthSource(member))),
       Fake(owner = ownedThread, authSource = Some(new AuthSource())),
       Fake(boardSettings = "BBS_DISABLE_NUSI=checked\n", owner = ownedThread, authSource = Some(new AuthSource(member))),
       Fake(threadSettings = "BBS_DISABLE_NUSI=checked<>", owner = ownedThread, authSource = Some(new AuthSource(member))),
       Fake(owner = ownedThread, user = member)
     )
     val monazilla: PostingRequest => PostingRequest = _.copy(userAgent = "Monazilla/1.00 Test/1.0")
-    Future.traverse(cases)(fake =>
-      fake.post(reply("MESSAGE" -> "!バルサン")*)(monazilla).map { outcome =>
-        assert(!outcome.isInstanceOf[PostingOutcome.Rejected])
-        phoebeOf(fake)
-      }
-    ).map(results => assertEquals(results, Seq.fill(cases.size)(None)))
-  }
-
-  test("staff はスレ立て人でなくても !SETTING で下げられ、ログインしたスレ立てではスレ立て人として扱う") {
-    val staff = Fake(owner = None, authSource = Some(new AuthSource(member, staff = true)))
-    val creator = Fake(authSource = Some(new AuthSource(member, lv = 4)))
-    for {
-      _ <- staff.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE:0")*)()
-      _ <- creator.post("MESSAGE" -> "!SETTING:BBS_PHOEBE:4")()
-    } yield {
-      assertEquals(phoebeOf(staff), Some(ThreadPhoebeRequest(0, lower = true, 0)))
-      assertEquals(phoebeOf(creator), Some(ThreadPhoebeRequest(4, lower = false, 0)))
-    }
-  }
-
-  test("!newthread で立てるスレの 2 行目の !バルサン・!SETTING はスレ立て人のコマンドにし、スレ主表示を止めた板では読まない") {
-    def fields(command: String) = Seq("subject" -> "", "key" -> "9123", "MESSAGE" -> s"!newthread題名\n$command 本文")
-    def creator = Fake(authSource = Some(new AuthSource(member, lv = 3)))
-    def disabled = Fake(boardSettings = "BBS_DISABLE_NUSI=checked\n", authSource = Some(new AuthSource(member, lv = 3)))
-    val cases = Seq(
-      ("!バルサン", Some(ThreadPhoebeRequest(3, lower = false, 0))),
-      ("!SETTING:BBS_PHOEBE:2", Some(ThreadPhoebeRequest(2, lower = false, 0)))
-    )
-    Future.traverse(cases) { case (command, expected) =>
-      val (enabled, off) = (creator, disabled)
-      for {
-        _ <- enabled.post(fields(command)*)()
-        _ <- off.post(fields(command)*)()
-      } yield {
-        assertEquals(phoebeOf(enabled), expected, command)
-        assertEquals(phoebeOf(off), None, command)
+    val messages = Seq("!SETTING:BBS_PHOEBE=3", "!SETTING:BBS_PHOEBE=11", "!SETTING:BBS_SLIP=vvv", "!SETTING:")
+    Future.traverse(messages.flatMap(message => cases.map(message -> _))) { case (message, fake) =>
+      fake.post(reply("MESSAGE" -> message)*)(monazilla).map { outcome =>
+        assert(!outcome.isInstanceOf[PostingOutcome.Rejected], message)
+        assertEquals(changesOf(fake), Nil, message)
       }
     }.map(_ => ())
   }
 
+  test("staff はスレ立て人でなくても BBS_PHOEBE を下げられ、ログインしたスレ立てではスレ立て人として扱う") {
+    val staff = Fake(owner = None, authSource = Some(new AuthSource(member, staff = true)))
+    val creator = Fake(authSource = Some(new AuthSource(member, lv = 4)))
+    val capped = Fake(caps = Map("pass" -> "管理人"), authSource = Some(new AuthSource(member, lv = 4)))
+    for {
+      _ <- staff.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE:0")*)()
+      _ <- creator.post("MESSAGE" -> "!SETTING:BBS_PHOEBE:4")()
+      _ <- capped.post("MESSAGE" -> "!SETTING:BBS_LIVE=checked", "mail" -> "#!pass")()
+    } yield {
+      assertEquals(changesOf(staff), List(phoebe(0, ChangeRule.Assign)))
+      assertEquals(changesOf(creator), List(phoebe(4)))
+      assertEquals(capped.postings.head._3.owner, None)
+      assertEquals(changesOf(capped), List(live), "キャップのスレ立ては、スレ主を保存しなくてもコマンドは当てる")
+    }
+  }
+
+  test("スレ立て人と staff の誤ったコマンドは、正しい語が混ざっていても Thread DO を呼ばずに拒否する") {
+    def owned = Fake(owner = ownedThread, authSource = Some(new AuthSource(member, lv = 5)))
+    def staff = Fake(authSource = Some(new AuthSource(member, staff = true)))
+    val cases = Seq(
+      (owned, "!SETTING:BBS_PHOEBE:11", CommandRejection.InvalidValue(ThreadSettingKey.Phoebe, "11")),
+      (owned, "!SETTING:BBS_PHOEBE:3abc", CommandRejection.InvalidValue(ThreadSettingKey.Phoebe, "3abc")),
+      (owned, "!SETTING:BBS_LIVE=checked !SETTING:BBS_FOO:1", CommandRejection.UnknownSetting("BBS_FOO")),
+      (owned, "!SETTING:BBS_PHOEBE:3 !SETTING:BBS_PHOEBE:5", CommandRejection.Conflict(ThreadSettingKey.Phoebe)),
+      (owned, "!SETTING:bbs_phoebe=3", CommandRejection.Malformed),
+      (owned, "!SETTING:BBS_LIVE=checked\n" * 11, CommandRejection.TooMany),
+      (staff, "!SETTING:BBS_LIVE=checked", CommandRejection.StaffUnavailable(ThreadSettingKey.Live)),
+      (staff, "!SETTING:BBS_ID=1", CommandRejection.UnknownSetting("BBS_ID"))
+    )
+    Future.traverse(cases) { case (fake, message, expected) =>
+      fake.post(reply("MESSAGE" -> message)*)().map { outcome =>
+        assertEquals(rejected(outcome).error, PostingError.Command(expected), message)
+        assertEquals(rejected(outcome).error.code, expected.code)
+        assertEquals(fake.postings.size, 0, message)
+        assert(!fake.calls.exists(_.startsWith("archive")), message)
+      }
+    }.map(_ => ())
+  }
+
+  test("!newthread で立てるスレの 2 行目のコマンドはスレ立て人のコマンドにし、スレ主表示を止めた板では読まない") {
+    val fields = Seq("subject" -> "", "key" -> "9123", "MESSAGE" -> "!newthread題名\n!SETTING:BBS_PHOEBE:2 本文")
+    val enabled = Fake(authSource = Some(new AuthSource(member, lv = 3)))
+    val disabled = Fake(boardSettings = "BBS_DISABLE_NUSI=checked\n", authSource = Some(new AuthSource(member, lv = 3)))
+    for {
+      _ <- enabled.post(fields*)()
+      _ <- disabled.post(fields*)()
+    } yield {
+      assertEquals(changesOf(enabled), List(phoebe(2)))
+      assertEquals(changesOf(disabled), Nil)
+    }
+  }
+
   test("スレ立て人が求められる Lv は自分の Lv までで、それ以上の指定は自分の Lv にする") {
-    val low = Fake(owner = ownedThread, authSource = Some(new AuthSource(member, lv = 2)))
     val setting = Fake(owner = ownedThread, authSource = Some(new AuthSource(member, lv = 2)))
     val creator = Fake(authSource = Some(new AuthSource(member, lv = 1)))
     for {
-      _ <- low.post(reply("MESSAGE" -> "!バルサン")*)()
       _ <- setting.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE:9")*)()
       _ <- creator.post("MESSAGE" -> "!SETTING:BBS_PHOEBE:5")()
     } yield {
-      assertEquals(phoebeOf(low), Some(ThreadPhoebeRequest(2, lower = false, 0)))
-      assertEquals(phoebeOf(setting), Some(ThreadPhoebeRequest(2, lower = false, 0)))
-      assertEquals(phoebeOf(creator), Some(ThreadPhoebeRequest(1, lower = false, 0)))
+      assertEquals(changesOf(setting), List(phoebe(2)))
+      assertEquals(changesOf(creator), List(phoebe(1)))
     }
+  }
+
+  test("スレ設定の BBS_LIVE だけでは連投規制を免除しない") {
+    val fake = Fake(threadSettings = "BBS_LIVE=checked<>")
+    fake.post(reply()*)().map(_ => assert(fake.postings.head._3.rateLimit.isDefined))
   }
 
   test("Lv の判定条件を Thread DO に渡し、認証を有効にしていない環境には渡さない") {

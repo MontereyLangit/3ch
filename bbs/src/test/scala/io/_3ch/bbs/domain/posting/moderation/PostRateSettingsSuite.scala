@@ -170,6 +170,15 @@ class PostRateSettingsSuite extends FunSuite {
     assert(applies("BBS_RENTOU_PASS=unknown\n", authenticated = true), "知らない値は privileged")
   }
 
+  test("BBS_LIVE による免除は板設定だけで決まり、スレ設定では免除も取り消しもしない") {
+    val poster = BypassPoster(Roles(Set.empty), cap = false, authenticated = false, lv = 0)
+    def applies(board: String, thread: String): Boolean =
+      PostRateSettings.from(parse(board), parse(board).merged(parse(thread, "<>"))).applies(poster)
+    assert(applies("BBS_LIVE=\n", "BBS_LIVE=checked<>"))
+    assert(applies("", "BBS_LIVE=1<>"))
+    assert(!applies("BBS_LIVE=checked\n", "BBS_LIVE=<>"))
+  }
+
   test("スレ立て時の書き写しから本書の新キーだけを除く") {
     val settings = parse("BBS_TITLE=t\nBBS_SAMBA24=5\nBBS_FR_SECOND=2\n BBS_FR_LEVEL =log\ntimecount=3\nBBS_LIVE=checked\nBBS_PHOEBE=3\n")
     assertEquals(PostRateSettings.copiedToThread(settings).toThreadSettings, "BBS_TITLE=t<>timecount=3<>BBS_LIVE=checked<>")

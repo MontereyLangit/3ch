@@ -26,7 +26,7 @@ describe('Wrangler: DO RPC の省略引数に本体の既定値が適用され�
     assert.equal(await thread('getDat', 'rbbs', '1800000001'), '1<>name<><>message<>title\n');
 
     // addRes(datLine, logLine, posting = undefined): posting 省略は板更新なしのレス追加になる。連投規制も判定しない。
-    assert.deepEqual(await thread('addRes', '2<>name<><>second<>', '0<>log'), { count: 2, swallowed: false, observed: [] });
+    assert.deepEqual(await thread('addRes', '2<>name<><>second<>', '0<>log'), { count: 2, swallowed: false, observed: [], sage: false });
     assert.match(await thread('getDat'), /\n2<>name<><>second<>\n$/);
     assert.equal(await thread('getLog'), '2<>log\n');
 

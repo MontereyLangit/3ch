@@ -13,7 +13,7 @@ final case class PostingFormProps(
     time: String,
     key: Option[ThreadKey] = None,
     imgurClientId: String = "",
-    commands: Seq[ThreadCommand] = ThreadCommand.all,
+    commands: Seq[ThreadCommand] = Nil,
     authEnabled: Boolean = false,
     session: Option[SessionView] = None,
     requiredLevel: Int = 0,

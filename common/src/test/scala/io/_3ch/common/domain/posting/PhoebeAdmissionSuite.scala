@@ -3,18 +3,19 @@ package io._3ch.common.domain.posting
 import munit.FunSuite
 
 class PhoebeAdmissionSuite extends FunSuite {
-  test("スレ設定の値で Lv を判定し、値が無ければ板の値を使う") {
+  test("板とスレの高いほうの Lv で判定する") {
     val admission = PhoebeAdmission(lv = 2, exempt = false, boardLevel = 1)
     assertEquals(admission.refusal(None), None)
     assertEquals(admission.refusal(Some("2")), None)
     assertEquals(admission.refusal(Some("3")), Some(3))
-    assertEquals(admission.refusal(Some("0")), None, "スレ設定が板設定を上書きする")
+    assertEquals(admission.refusal(Some("0")), None)
     assertEquals(admission.copy(boardLevel = 4).refusal(None), Some(4))
+    assertEquals(admission.copy(boardLevel = 4).refusal(Some("3")), Some(4), "スレの値は板の要求を下回らせない")
   }
 
   test("不正なスレ設定の値は 0 として通し、免除された投稿者はどの Lv でも通す") {
-    assertEquals(PhoebeAdmission(0, exempt = false, boardLevel = 5).refusal(Some("abc")), None)
-    assertEquals(PhoebeAdmission(0, exempt = false, boardLevel = 5).refusal(Some("11")), None)
+    assertEquals(PhoebeAdmission(0, exempt = false, boardLevel = 0).refusal(Some("abc")), None)
+    assertEquals(PhoebeAdmission(0, exempt = false, boardLevel = 0).refusal(Some("11")), None)
     assertEquals(PhoebeAdmission(0, exempt = true, boardLevel = 5).refusal(Some("10")), None)
   }
 

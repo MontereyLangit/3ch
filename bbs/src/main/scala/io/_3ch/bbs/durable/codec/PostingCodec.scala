@@ -4,7 +4,8 @@ import io._3ch.bbs.domain.posting.ThreadPosting
 import io._3ch.bbs.domain.posting.moderation.PostRateFinding
 import io._3ch.bbs.external.cloudflare.ThreadAddResult
 import io._3ch.common.domain.account.Phoebe
-import io._3ch.common.domain.posting.{PhoebeAdmission, ThreadPhoebeRequest}
+import io._3ch.common.domain.posting.{PhoebeAdmission, SageInput}
+import io._3ch.common.domain.posting.command.{ChangeRule, CommandBlock, ThreadSettingChange, ThreadSettingRegistry}
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 
@@ -16,26 +17,35 @@ object PostingCodec {
     bbs = posting.bbs.orUndefined,
     key = posting.key.orUndefined,
     title = posting.title.orUndefined,
-    sage = posting.sage,
+    sage = posting.sage.map(s =>
+      js.Dynamic.literal(
+        mail = s.mailSage,
+        unixtime = s.unixtime,
+        roll = s.roll,
+        boardForceSage = s.boardForceSage.orUndefined,
+        boardLive = s.boardLive.orUndefined
+      )
+    ).orUndefined,
     maxThreads = posting.maxThreads.orUndefined,
     create = posting.create,
     initialSettings = posting.initialSettings.orUndefined,
     creationLimit = posting.creationLimit.map(ThreadCreationCodec.encodeRequest).orUndefined,
     owner = posting.owner.map(ThreadOwnerCodec.encode).orUndefined,
     rateLimit = posting.rateLimit.map(PostRateCodec.encodeCheck).orUndefined,
-    commands = posting.phoebe.map(request =>
-      js.Dynamic.literal(phoebe =
+    commands = Option.when(posting.settingChanges.nonEmpty)(js.Dynamic.literal(settings =
+      posting.settingChanges.map(change =>
         js.Dynamic.literal(
-          level = request.level,
-          lower = request.lower,
-          board = request.boardLevel
+          key = change.key.name,
+          value = change.value.encoded,
+          rule = change.rule.code,
+          board = change.board.orUndefined
         )
-      )
-    ).orUndefined,
+      ).toJSArray
+    )).orUndefined,
     phoebeAdmission = posting.admission.map(a => js.Dynamic.literal(lv = a.lv, exempt = a.exempt, board = a.boardLevel)).orUndefined
   )
 
-  /** null と undefined は投稿情報なし。初期スレ設定・スレ立て規制・スレ主は、create が真で値も真のときだけ読む。連投規制とコマンドは、値が真のときだけ読む */
+  /** null と undefined は投稿情報なし。初期スレ設定・スレ立て規制・スレ主は、create が真で値も真のときだけ読む。連投規制・sage・コマンドは、値が真のときだけ読む。コマンドか sage の形が不正なら例外にする */
   def decode(value: js.UndefOr[js.Dynamic]): Option[ThreadPosting] = {
     val raw = value.asInstanceOf[js.Any]
     if (isNullish(raw)) None
@@ -47,14 +57,14 @@ object PostingCodec {
         bbs = if (js.isUndefined(p.bbs)) None else Some(str(p.bbs)),
         key = if (js.isUndefined(p.key)) None else Some(str(p.key)),
         title = if (isNullish(p.title)) None else Some(str(p.title)),
-        sage = truth(p.sage),
+        sage = Option.when(truth(p.sage))(decodeSage(p.sage)),
         maxThreads = if (isNullish(p.maxThreads)) None else Some(js.Dynamic.global.Number(p.maxThreads).asInstanceOf[Double]),
         create = create,
         initialSettings = created(p.initialSettings).map(str),
         creationLimit = created(p.creationLimit).map(ThreadCreationCodec.decodeRequest),
         owner = created(p.owner).map(ThreadOwnerCodec.decode),
         rateLimit = if (truth(p.rateLimit)) Some(PostRateCodec.decodeCheck(p.rateLimit)) else None,
-        phoebe = if (truth(p.commands) && truth(p.commands.phoebe)) decodePhoebe(p.commands.phoebe) else None,
+        settingChanges = if (truth(p.commands)) decodeSettings(p.commands.settings).fold(invalid, identity) else Nil,
         admission = if (truth(p.phoebeAdmission)) decodeAdmission(p.phoebeAdmission) else None
       ))
     }
@@ -71,17 +81,46 @@ object PostingCodec {
     board <- level(v.board)
   } yield PhoebeAdmission(lv, truth(v.exempt), board)
 
-  /** Lv と板の値が 0〜10 の整数でなければ変更しない */
-  private def decodePhoebe(v: js.Dynamic): Option[ThreadPhoebeRequest] = {
-    for {
-      requested <- level(v.level)
-      board <- level(v.board)
-    } yield ThreadPhoebeRequest(requested, truth(v.lower), board)
+  private def decodeSage(v: js.Dynamic): SageInput = (for {
+    mail <- Option.when(js.typeOf(v.mail) == "boolean")(v.mail.asInstanceOf[Boolean])
+    unixtime <- string(v.unixtime)
+    roll <- Option.when(js.typeOf(v.roll) == "number")(v.roll.asInstanceOf[Double]).filter(n => n >= 0 && n < 1)
+    boardForceSage <- optionalString(v.boardForceSage)
+    boardLive <- optionalString(v.boardLive)
+  } yield SageInput(mail, unixtime, roll, boardForceSage, boardLive)).getOrElse(invalid("sage"))
+
+  /** 1 項目でも不正なら全体を Left にする。値と変更の向きは、投稿処理と同じくレジストリで確かめる */
+  private def decodeSettings(value: js.Dynamic): Either[String, List[ThreadSettingChange]] = {
+    val items = if (js.Array.isArray(value)) value.asInstanceOf[js.Array[js.Dynamic]].toList else Nil
+    val changes = items.flatMap(decodeChange(_).toList)
+    val valid = items.nonEmpty && items.lengthIs <= CommandBlock.MaxDirectives && changes.lengthCompare(items) == 0 &&
+      changes.distinctBy(_.key).lengthCompare(changes) == 0
+    Either.cond(valid, changes, "commands")
   }
 
+  private def decodeChange(v: js.Dynamic): Option[ThreadSettingChange] = for {
+    _ <- Option.when(!isNullish(v))(())
+    key <- string(v.key).flatMap(ThreadSettingRegistry.key)
+    definition = ThreadSettingRegistry.definition(key)
+    rule <- string(v.rule).flatMap(code => ChangeRule.values.find(_.code == code))
+    if rule == definition.owner || definition.staff.contains(rule)
+    value <- string(v.value).flatMap(ThreadSettingRegistry.parseValue(key, _))
+    board <- optionalString(v.board)
+  } yield ThreadSettingChange(key, value, rule, board)
+
+  private def string(value: js.Dynamic): Option[String] =
+    Option.when(js.typeOf(value) == "string")(value.asInstanceOf[String])
+
+  /** undefined なら Some(None)、文字列なら Some(Some(値))、それ以外は None */
+  private def optionalString(value: js.Dynamic): Option[Option[String]] =
+    if (js.isUndefined(value)) Some(None) else string(value).map(Some(_))
+
+  private def invalid(field: String): Nothing = throw js.JavaScriptException(new js.Error(s"Invalid posting argument: $field"))
+
   /** addRes の戻り値 */
-  def encodeResult(count: Int, swallowed: Boolean, observed: Seq[PostRateFinding]): ThreadAddResult =
-    js.Dynamic.literal(count = count, swallowed = swallowed, observed = observed.map(_.code).toJSArray).asInstanceOf[ThreadAddResult]
+  def encodeResult(count: Int, swallowed: Boolean, observed: Seq[PostRateFinding], sage: Boolean): ThreadAddResult =
+    js.Dynamic.literal(count = count, swallowed = swallowed, observed = observed.map(_.code).toJSArray, sage = sage)
+      .asInstanceOf[ThreadAddResult]
 
   private def isNullish(value: js.Any): Boolean = value == null || js.isUndefined(value)
   private def truth(value: js.Any): Boolean = js.Dynamic.global.Boolean(value).asInstanceOf[Boolean]

@@ -5,7 +5,8 @@ import io._3ch.bbs.domain.posting.moderation.{
   PostRateCheck, PostRateHistory, PostRateIdentity, PostRateKey, PostRateLevel, PostRateLimit, PostRateRecord, PostRateStatus,
   ThreadCreationLimit, ThreadCreationRateLimit, ThreadCreationRequest, ThreadRecentPosts
 }
-import io._3ch.common.domain.posting.{PhoebeAdmission, ThreadPhoebeRequest}
+import io._3ch.common.domain.posting.{PhoebeAdmission, SageInput}
+import io._3ch.common.domain.posting.command.{ChangeRule, ThreadSettingChange, ThreadSettingKey, ThreadSettingValue}
 import munit.FunSuite
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
@@ -14,11 +15,12 @@ class PostingCodecSuite extends FunSuite {
   private val limit =
     ThreadCreationLimit(ThreadCreationRateLimit.Settings(2, 3600, 1, 60), ThreadCreationRequest(ClientIdentity("ip", "ua", "net"), "title"))
   private val owner = ThreadOwner("iph", "JP.x", "")
+  private val sage = SageInput(mailSage = true, unixtime = "1700000100", roll = 0.25, boardForceSage = Some("600"), boardLive = None)
   private val create = ThreadPosting(
     Some("sample"),
     Some("1700000000"),
     Some("スレタイ"),
-    sage = false,
+    sage = None,
     Some(700),
     create = true,
     Some("BBS_TITLE=板<>"),
@@ -28,7 +30,7 @@ class PostingCodecSuite extends FunSuite {
 
   test("encode した値を decode すると元に戻る") {
     assertEquals(PostingCodec.decode(PostingCodec.encode(create)), Some(create))
-    val reply = ThreadPosting(Some("sample"), Some("1700000000"), Some("スレタイ"), sage = true, Some(50d))
+    val reply = ThreadPosting(Some("sample"), Some("1700000000"), Some("スレタイ"), Some(sage), Some(50d))
     assertEquals(PostingCodec.decode(PostingCodec.encode(reply)), Some(reply))
   }
 
@@ -138,19 +140,63 @@ class PostingCodecSuite extends FunSuite {
     assert(js.JSON.stringify(records.map(PostRateCodec.encodeRecord).toJSArray).length < 64 * 1024)
   }
 
-  test("スレ Lv のコマンドは往復し、0〜10 の整数でない値は読まない") {
-    val reply = ThreadPosting(Some("sample"), Some("1"), None, phoebe = Some(ThreadPhoebeRequest(5, lower = true, 2)))
-    assertEquals(PostingCodec.decode(PostingCodec.encode(reply)), Some(reply))
-    assertEquals(js.JSON.stringify(PostingCodec.encode(reply).commands), """{"phoebe":{"level":5,"lower":true,"board":2}}""")
-    Seq(
-      js.Dynamic.literal(level = 11, lower = false, board = 0),
-      js.Dynamic.literal(level = "3", lower = false, board = 0),
-      js.Dynamic.literal(level = 3.5, lower = false, board = 0),
-      js.Dynamic.literal(level = 3, lower = false)
+  test("スレ設定の変更は往復する") {
+    val changes = List(
+      ThreadSettingChange(ThreadSettingKey.Phoebe, ThreadSettingValue.Level(5), ChangeRule.Assign, Some("2")),
+      ThreadSettingChange(ThreadSettingKey.Live, ThreadSettingValue.Flag(false), ChangeRule.Raise, None),
+      ThreadSettingChange(ThreadSettingKey.ForceSage, ThreadSettingValue.Seconds(9999999999L), ChangeRule.Lower, Some(""))
     )
-      .foreach(phoebe =>
-        assertEquals(PostingCodec.decode(js.Dynamic.literal(commands = js.Dynamic.literal(phoebe = phoebe))), Some(ThreadPosting()))
-      )
+    val reply = ThreadPosting(Some("sample"), Some("1"), None, settingChanges = changes)
+    assertEquals(PostingCodec.decode(PostingCodec.encode(reply)), Some(reply))
+    assertEquals(
+      js.JSON.stringify(PostingCodec.encode(reply.copy(settingChanges = changes.take(1))).commands),
+      """{"settings":[{"key":"BBS_PHOEBE","value":"5","rule":"assign","board":"2"}]}"""
+    )
+    assert(js.isUndefined(PostingCodec.encode(ThreadPosting()).commands))
+  }
+
+  test("スレ設定の変更が 1 項目でも不正なら全体を例外にする") {
+    val good = js.Dynamic.literal(key = "BBS_PHOEBE", value = "3", rule = "raise", board = "0")
+    def item(key: js.Any = "BBS_PHOEBE", value: js.Any = "3", rule: js.Any = "raise", board: js.Any = js.undefined): js.Dynamic =
+      js.Dynamic.literal(key = key, value = value, rule = rule, board = board)
+    val invalid = Seq[(String, js.Any)](
+      "配列でない" -> "x",
+      "無い" -> js.undefined,
+      "空" -> js.Array[js.Any](),
+      "11 件" -> js.Array[js.Any](Seq.fill(11)(good)*),
+      "キーの重複" -> js.Array[js.Any](good, item(value = "4")),
+      "null の項目" -> js.Array[js.Any](null),
+      "知らないキー" -> js.Array[js.Any](good, item(key = "BBS_SLIP")),
+      "文法に合わない値" -> js.Array[js.Any](item(value = "11")),
+      "数値の値" -> js.Array[js.Any](item(value = 3)),
+      "知らない向き" -> js.Array[js.Any](item(rule = "clear")),
+      "キーに無い向き" -> js.Array[js.Any](item(rule = "lower")),
+      "staff の規則を持たないキーの assign" -> js.Array[js.Any](item(key = "BBS_LIVE", value = "checked", rule = "assign")),
+      "数値の板の値" -> js.Array[js.Any](item(board = 1))
+    )
+    invalid.foreach { case (label, settings) =>
+      val error =
+        intercept[js.JavaScriptException](PostingCodec.decode(js.Dynamic.literal(commands = js.Dynamic.literal(settings = settings))))
+      assert(error.getMessage.contains("commands"), label)
+    }
+  }
+
+  test("sage の判定に使う値は、無ければ読まず、形が不正なら例外にする") {
+    val valid = PostingCodec.encode(ThreadPosting(sage = Some(sage))).sage
+    assertEquals(js.JSON.stringify(valid), """{"mail":true,"unixtime":"1700000100","roll":0.25,"boardForceSage":"600"}""")
+    def broken(change: js.Dynamic => Unit): js.Dynamic = {
+      val copy = js.JSON.parse(js.JSON.stringify(valid))
+      change(copy)
+      js.Dynamic.literal(sage = copy)
+    }
+    Seq(
+      js.Dynamic.literal(sage = true),
+      broken(_.mail = 1),
+      broken(_.unixtime = 1700000100),
+      broken(_.roll = 1),
+      broken(_.roll = "0.5"),
+      broken(_.boardLive = 1)
+    ).foreach(value => intercept[js.JavaScriptException](PostingCodec.decode(value)))
   }
 
   test("書き込み直前の Lv の判定条件は往復し、0〜10 の整数でない値は判定し直さない") {
@@ -175,10 +221,10 @@ class PostingCodecSuite extends FunSuite {
   test("旧形式: 欠けた項目は None、真偽は JavaScript の真偽判定で読む") {
     assertEquals(PostingCodec.decode(js.Dynamic.literal()), Some(ThreadPosting()))
     val legacy =
-      js.Dynamic.literal(bbs = "board1", key = 1700000000, title = null, resNum = 1, sage = 1, maxThreads = "500", create = "yes")
+      js.Dynamic.literal(bbs = "board1", key = 1700000000, title = null, resNum = 1, maxThreads = "500", create = "yes")
     assertEquals(
       PostingCodec.decode(legacy),
-      Some(ThreadPosting(Some("board1"), Some("1700000000"), None, sage = true, Some(500), create = true))
+      Some(ThreadPosting(Some("board1"), Some("1700000000"), None, maxThreads = Some(500), create = true))
     )
     val falsy = js.Dynamic.literal(sage = 0, create = "", maxThreads = null)
     assertEquals(PostingCodec.decode(falsy), Some(ThreadPosting()))

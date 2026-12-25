@@ -5,6 +5,7 @@ import io._3ch.bbs.components.layout.{FooterComponent, HeaderComponent, RightSid
 import io._3ch.bbs.generated.IslandComponents
 import io._3ch.common.domain.account.{Phoebe, SessionView}
 import io._3ch.common.domain.{BbsSubjects, BoardId}
+import io._3ch.common.domain.posting.command.ThreadSettingRegistry
 import io._3ch.common.islands
 import japgolly.scalajs.react.ScalaFnComponent
 import japgolly.scalajs.react.vdom.html_<^.*
@@ -30,6 +31,11 @@ final case class BoardIndexProps(
 
 /** 板top */
 object BoardIndexView {
+
+  /** 立てたスレでスレ立て人のコマンドを使えるか。スレ立て人はアカウントで決めるので、ログインが要る */
+  private def ownerCommands(props: BoardIndexProps): Boolean =
+    props.authEnabled && props.session.isDefined && !props.settings.get("BBS_DISABLE_NUSI").contains("checked")
+
   final val Component = ScalaFnComponent[BoardIndexProps] { props =>
     val details = new islands.BoardDetailsProps {
       val bbs = props.bbs.value
@@ -39,6 +45,7 @@ object BoardIndexView {
         props.bbs,
         props.time,
         imgurClientId = props.imgurClientId,
+        commands = if ownerCommands(props) then ThreadSettingRegistry.helpers else Nil,
         authEnabled = props.authEnabled,
         session = props.session,
         requiredLevel = Phoebe.required(props.settings.get("BBS_PHOEBE")),
