@@ -914,6 +914,29 @@ _ = if kind != ThreadWriteKind.Raw then
 - 依存の追加は無い。
 - `BBS_DISABLE_NUSI` と投稿者の Lv・役割は Thread DO で判定し直さない（今の PHOEBE と同じ）。読んでからロックまでの短い間に変わった場合は、変わる前の値で判定する。
 
+設計からの差分（2026-12-26 の実装。どれも内部構造だけで、仕様・保存形式・文言・UI は設計どおり）
+
+- `applyAll` は `ThreadSettingChange` ではなく `ThreadSettingsCodec.applied` に置いた。スレ設定の文字列の書き換えは `bbs` の `ThreadSettingsCodec` にあり、`common` からは参照できないため。1 つの変更の判定（`ThreadSettingChange.next`）は `common` のまま。
+- `SageInput` は enum（`Raw` / `Judge`）ではなく case class にし、`ThreadPosting.sage` を `Option[SageInput]` にした。`Raw` は値を持たず、`None` と同じ意味になるため。
+- `SageInput` に、投稿処理が決めた `unixtime` を入れた。3.4 の疑似コードは `unixtime` の出どころを書いていなかった。Thread DO の時計を使うと、ロックを待った時間だけ境界がずれるので、今と同じ受付時刻で判定する。
+- `SageRule.sage` の引数を、設定全体から、板とスレから決まる `forceSage`（秒）と `live` に変えた。
+- レジストリの `definitions: List` は、キーから規則を返す `definition(key)` にした。キーを足したときに規則の書き忘れがコンパイルで分かる。`OwnerPermission` は 7.4 の 3a のとおり作らず、`owner: ChangeRule` にした。
+- `current` は作らなかった。比較に使うのは `effective` だけだったため。板とスレのどちらにも数の値が無いときの秒数は、無限大の代わりに `Long.MaxValue` で表す。
+- `CommandDirective.Malformed` と `CommandRejection.Malformed` は元の語を持たない。文言に出さず、使う場所が無いため。
+- `ThreadWriteResult.Written` に `sage` を足した（`ThreadAddResult.sage` を投稿処理に渡すため）。
+
+実装進捗
+
+- [x] 1. `common` の ADT・パーサー・レジストリ・判定と単体テスト
+- [x] 2. 投稿処理・RPC・Thread DO・文言の置き換えと、`PhoebeCommand`・`ThreadPhoebeRequest` の削除
+- [x] 2a. staff は `BBS_PHOEBE` だけ（`StaffUnavailable`）
+- [x] 3. 連投規制の免除を板の `BBS_LIVE` だけにし、`BBS_PHOEBE` は板とスレの高いほうにする
+- [x] 4. Web 版のボタンと SSR のテスト
+- [x] 5. 統合テスト（`tests/integration/thread-commands.test.js`）
+- [x] 6. `docs/thread-commands.md` と `docs/auth-phoebe-rate-limit-design.md`・`docs/post-rate-limit.md` の更新
+- [ ] #112 の後：板別の staff の権限（`OutOfBoardScope`）、`Account.id` によるスレ立て人の照合
+- [ ] #74（PR #121）の後：識別子のキー（3a）
+
 # 8. 詳細設計レビュー
 
 - [ ] 機能要件・外部設計と整合している。
