@@ -78,14 +78,15 @@ PHOEBEとやらを暫定で付けた。
       - クライアント識別
   - Authorization
     - Role・Permission
-      - rolesおよびcap_rolesを権限マスタとし、独立したPermissionマスタは設けない。
-      - account_rolesごとにtarget_boardsを指定可能とする。指定された板内でのみ当該Roleの権限を行使でき、NULL（指定なし）の場合は全板を対象とする。Capの対象板指定と同じ方式とする。全板対象であること自体は、板に属さないシステム操作の権限を追加付与するものではない。
+      - rolesを権限マスタとし、独立したPermissionマスタは設けない。
+      - account_rolesごとにtarget_boardsを指定可能とする。指定された板内でのみ当該Roleの権限を行使でき、NULL（指定なし）の場合は全板を対象とする。全板対象であること自体は、板に属さないシステム操作の権限を追加付与するものではない。
     - Admin Account
     - Deleter
     - 板単位・システム全体の権限
-    - Cap発行、管理
-      - 対象板指定できるようにする
-      - 権限により規制回避指定も可
+    - 公開投稿の名前欄の★表示
+      - ローカルでは投稿先の板で有効なRoleを持つAccountが公開投稿した場合のみ、名前の末尾に★を付ける。匿名投稿には付けない。
+      - 外部から受信した名前に含まれる★はすべて☆に変換する。署名検証を経て投稿者と確認できた外部ActorのURIが管理者の登録リストに一致する場合のみ、変換後の名前の末尾に★を付ける。
+      - ★は表示専用とし、外部Actorに管理権限や投稿規制の免除を与えない。
   - セッション
     - WrtAgreementKey Cookieによるセッション維持（Sessionの存在とAccountの認証済み状態は別概念）
     - Session発行タイミング
@@ -138,6 +139,9 @@ PHOEBEとやらを暫定で付けた。
   - note: 運営用備考欄
 - actors -> ACTIVITYPUB D1
   - type: public / board_group / board_anonymous / external
+- external_actor_caps -> ACTIVITYPUB D1
+  - actors_id: ★表示対象の外部Actor URI（主キー、actors.idを参照）。Actor削除時に登録も削除する。
+  - created_at: 登録時刻
 - actor_keys -> ACTIVITYPUB D1
   - actor署名用の鍵
   - 名無し: 固定匿名Actor＋本文末尾の投稿者識別子という方式であれば、投稿者ごとに鍵ペアを生成する必要はない
@@ -164,7 +168,6 @@ PHOEBEとやらを暫定で付けた。
   - last_posted: 最終投稿時刻
 - latest_posts -> Account DO
   - sessions_id NULL可。
-  - caps_id NULL可。
   - board_id
   - thread_key
   - res_no
@@ -181,14 +184,6 @@ PHOEBEとやらを暫定で付けた。
   - 必要な権限を割り当てる方式(ADMINは用意しない)
 - account_roles
   - target_boards: カンマ区切りで板ID格納。NULLは全板
-- caps
-  - name
-  - target_boards: カンマ区切りで板ID格納。NULLは全板
-  - cap_roles_id
-  - last_posted: 最終投稿時刻
-- cap_roles
-  - ADMIN, NORMAL, PLUS(記者CAP)から１つ
-- account_caps
 - oauth_identities
   - OAuth認証情報　複数可
   - accounts_id
@@ -241,19 +236,16 @@ erDiagram
     Account ||..o{ AccountRole : assigned
     Role ||..o{ AccountRole : defines
     AccountRole }o..o{ Board : targets
-    Account }o..o{ Cap : holds
-    CapRole ||..o{ Cap : defines
-    Cap }o..o{ Board : targets
 
     Account o|..o| Actor : represents
     Board o|..o{ Actor : represents
+    Actor ||..o| ExternalActorCap : marks
     Actor ||..o{ ActorKey : has
     Actor }o..o{ Actor : follows
     Actor }o..o{ Actor : blocks
 
     Account ||..o{ LatestPost : tracks
     Session o|..o{ LatestPost : tracks
-    Cap o|..o{ LatestPost : used
     Post ||..o{ LatestPost : referenced
 
     Account o|..o{ AccountLog : audited
@@ -342,22 +334,18 @@ stateDiagram-v2
 
 正式登録後に最後の認証手段を解除する遷移は存在しない。OAuthの追加・一部解除はOAuthIdentityの件数が変化するだけであり、解除のみを理由としてLvは再評価しない。
 
-### Authorization・Cap
+### Authorization
 
 ```mermaid
 erDiagram
     Account ||..o{ AccountRole : assigned
     Role ||..o{ AccountRole : defines
     AccountRole }o..o{ Board : targets
-    Account }o..o{ Cap : holds
-    CapRole ||..o{ Cap : defines
-    Cap }o..o{ Board : targets
 ```
 
-- RoleとCapRoleは別の権限マスタとする。独立したPermissionエンティティは設けない。
+- Roleを権限マスタとし、独立したPermissionエンティティは設けない。
 - 管理者は専用のAccount種別ではなくRoleを付与されたAccountとして表現する。
-- AccountRole・Capの対象板は概念上多対多。target_boardsがNULLの場合は全板に適用する。
-- AccountとCapの多対多関連は論理設計ではaccount_capsに対応する。
+- AccountRoleの対象板は概念上多対多。target_boardsがNULLの場合は全板に適用する。
 
 ### ActivityPub Actor
 
@@ -370,6 +358,7 @@ classDiagram
     Account "1" -- "0..1" PublicActor
     Board "1" -- "1" BoardGroupActor
     Board "1" -- "1" AnonymousActor
+    ExternalActor "1" -- "0..1" ExternalActorCap
     Actor "1" -- "0..*" ActorKey
 ```
 
@@ -377,6 +366,7 @@ classDiagram
 - 正式登録済みAccountは公開Actorを1件持つ。未認証・Client-ID段階は公開Actorを持たない。
 - BoardはGroup Actor・板匿名Actorを各1件持つ。
 - ローカルActorは登録時に生成する。匿名投稿者ごとのActorや鍵ペアは生成しない。
+- 管理者は外部Actorを全板共通の★表示リストに登録・解除できる（AP-19・AP-22）。登録・判定時に `actors.type = 'external'` を確認し、表示名やユーザー名では照合しない。
 - 外部ActorはローカルAccount・Boardを必須としない。
 - 自演防止用公開識別子はActorではなく導出値として扱う。
 
@@ -386,7 +376,6 @@ classDiagram
 erDiagram
     Account ||..o{ LatestPost : tracks
     Session o|..o{ LatestPost : tracks
-    Cap o|..o{ LatestPost : used
     Post ||..o{ LatestPost : referenced
     Account o|..o{ AccountLog : audited
     Session o|..o{ SessionLog : audited
@@ -411,8 +400,8 @@ erDiagram
 
 ## Storage
 
-- **PHOEBE D1** はAccount、パスワード、OAuthプロバイダーと連携情報、メール認証、端末、Lv、権限、Capの正本とする。Misskey等のOAuth連携情報もここに保存する。
-- **ACTIVITYPUB D1** はローカル・外部Actor、署名鍵、購読・ブロック関係の正本とする。WebFinger、署名検証、配送先の検索はこのDBで完結する。
+- **PHOEBE D1** はAccount、パスワード、OAuthプロバイダーと連携情報、メール認証、端末、Lv、権限の正本とする。Misskey等のOAuth連携情報もここに保存する。
+- **ACTIVITYPUB D1** はローカル・外部Actor、外部Actorの★表示リスト、署名鍵、購読・ブロック関係の正本とする。WebFinger、署名検証、配送先の検索はこのDBで完結する。
 - **LOGGING D1** は投稿者ログ以外のPHOEBE関連ログを保存する。
 - **Account DO** はSession、Token、経験値、一時的な規制データ、直近の投稿履歴を管理する。必要に応じてPHOEBE D1の情報をキャッシュし、D1への非同期更新の再試行には `outbox_events` の利用を検討する。
 - **Thread DO** はレスごとの投稿者ログを保存する。`poster_logs.actor_id` はACTIVITYPUB D1の `actors.id`（Actor URI）を論理参照する。
@@ -440,8 +429,8 @@ erDiagram
 
 PHOEBE D1
 
-- 全件走査になるのは P-06（`accounts.devices_id`）、P-09・P-17（`email_verifications` の Account・期限）、P-22～P-25（`oauth_identities.accounts_id`）、P-34（`account_roles.roles_id`）、P-40（`account_caps.caps_id`）。
-- 優先度が高いのは、認証状態の導出・OAuth 解除・パスワード解除で毎回読む `oauth_identities(accounts_id)`（P-22～P-25）。P-06・P-09・P-17・P-34・P-40 は管理画面・バッチ・再送制限で、件数が増えるまでは許容できる。
+- 全件走査になるのは P-06（`accounts.devices_id`）、P-09・P-17（`email_verifications` の Account・期限）、P-22～P-25（`oauth_identities.accounts_id`）、P-34（`account_roles.roles_id`）。
+- 優先度が高いのは、認証状態の導出・OAuth 解除・パスワード解除で毎回読む `oauth_identities(accounts_id)`（P-22～P-25）。P-06・P-09・P-17・P-34 は管理画面・バッチ・再送制限で、件数が増えるまでは許容できる。
 - username（`COLLATE NOCASE` の UNIQUE）は等価検索・前方一致 LIKE（P-30）ともインデックスを使う。検証済みメール（P-13）は部分インデックスを使う。Role の板判定（P-33）・剥奪（P-35）は `uq_account_roles_scope` を使う。
 - 検証済みメールの部分UNIQUEインデックスは大文字小文字を区別する（`ALICE@example.com` と `alice@example.com` を別に登録できた）。DDL のコメントどおり、アプリケーションで正規化したメールアドレスを保存する必要がある。
 
@@ -450,6 +439,7 @@ ACTIVITYPUB D1
 - WebFinger（AP-03）と板Actorの検索（AP-05）は部分UNIQUEインデックスを使う。公開Actorの検索（AP-06）は `actors.accounts_id` のUNIQUEインデックスを使う。
 - 送信署名鍵の取得（AP-08）と配送先一覧（AP-13）は全件走査になる。配送時に繰り返し読むため、`actor_keys(actors_id, revoked_at)` と `actor_follows(following_id, status)` を優先して検討する。
 - ブロック元の逆引き（AP-18）は複合主キーの索引全体を走査する。件数に応じて `actor_blocks(blocked_id)` を検討する。
+- ★表示判定（AP-20）は主キー検索。管理画面の一覧（AP-21）は登録リストを起点にし、初回は空文字列、次ページは前ページ末尾のActor URIを渡す。
 
 LOGGING D1
 
@@ -472,7 +462,7 @@ Thread DO
 
 検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object ×2（Account / Thread）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/PHOEBE_DDL.sql をセクションごとに各ストレージへ適用した（BBS D1 セクションは空のため対象外）。インデックスは DDL に定義されたもの（PK・UNIQUE・部分UNIQUE）のみで、ANALYZE は実行していない。
 
-結果: 想定クエリ 123 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 196 ステップ中 196 件が期待どおり。
+結果: 想定クエリ 119 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 192 ステップ中 192 件が期待どおり。
 
 #### PHOEBE D1
 
@@ -513,14 +503,6 @@ Thread DO
 | P-33 | 板に対するRole保有判定（NULLは全板） | OK | INDEX/PK |
 | P-34 | Role保有者一覧（管理画面） | OK | SCAN ar / TEMP B-TREE |
 | P-35 | Role剥奪 | OK | INDEX/PK |
-| P-36 | Cap発行 | OK | — |
-| P-37 | Cap付与 | OK | — |
-| P-38 | 板で利用可能なAccountのCap一覧 | OK | INDEX/PK / TEMP B-TREE |
-| P-39 | 投稿時のCap検証（保有・有効・対象板） | OK | INDEX/PK |
-| P-40 | Cap保有者一覧（管理画面） | OK | SCAN ac |
-| P-41 | Cap最終投稿時刻の非同期反映（単調増加） | OK | INDEX/PK |
-| P-42 | Cap無効化 | OK | INDEX/PK |
-| P-43 | Cap剥奪 | OK | INDEX/PK |
 
 ##### P-01 端末登録（フィンガープリントが既存なら何もしない）
 
@@ -930,98 +912,6 @@ DELETE FROM account_roles WHERE accounts_id = ?1 AND roles_id = ?2 AND coalesce(
 SEARCH account_roles USING INDEX uq_account_roles_scope (accounts_id=? AND roles_id=? AND <expr>=?)
 ```
 
-##### P-36 Cap発行
-
-```sql
-INSERT INTO caps(id, name, target_boards, cap_roles_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5);
-```
-
-```text
-(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
-```
-
-##### P-37 Cap付与
-
-```sql
-INSERT INTO account_caps(accounts_id, caps_id, created_at) VALUES (?1, ?2, ?3);
-```
-
-```text
-(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
-```
-
-##### P-38 板で利用可能なAccountのCap一覧
-
-```sql
-SELECT c.id, c.name, c.cap_roles_id
-FROM account_caps ac JOIN caps c ON c.id = ac.caps_id
-WHERE ac.accounts_id = ?1 AND c.is_disabled = 0
-  AND (c.target_boards IS NULL OR instr(',' || c.target_boards || ',', ',' || ?2 || ',') > 0)
-ORDER BY c.cap_roles_id;
-```
-
-```text
-SEARCH ac USING COVERING INDEX sqlite_autoindex_account_caps_1 (accounts_id=?)
-SEARCH c USING INDEX sqlite_autoindex_caps_1 (id=?)
-USE TEMP B-TREE FOR ORDER BY
-```
-
-##### P-39 投稿時のCap検証（保有・有効・対象板）
-
-```sql
-SELECT c.id, c.name, c.cap_roles_id, c.target_boards
-FROM caps c JOIN account_caps ac ON ac.caps_id = c.id AND ac.accounts_id = ?1
-WHERE c.id = ?2 AND c.is_disabled = 0;
-```
-
-```text
-SEARCH ac USING COVERING INDEX sqlite_autoindex_account_caps_1 (accounts_id=? AND caps_id=?)
-SEARCH c USING INDEX sqlite_autoindex_caps_1 (id=?)
-```
-
-##### P-40 Cap保有者一覧（管理画面）
-
-```sql
-SELECT ac.accounts_id, a.username, ac.created_at
-FROM account_caps ac JOIN accounts a ON a.id = ac.accounts_id
-WHERE ac.caps_id = ?1;
-```
-
-```text
-SCAN ac
-SEARCH a USING INDEX sqlite_autoindex_accounts_1 (id=?)
-```
-
-##### P-41 Cap最終投稿時刻の非同期反映（単調増加）
-
-```sql
-UPDATE caps SET last_posted = max(coalesce(last_posted, 0), ?2), updated_at = ?3 WHERE id = ?1;
-```
-
-```text
-SEARCH caps USING INDEX sqlite_autoindex_caps_1 (id=?)
-```
-
-##### P-42 Cap無効化
-
-```sql
-UPDATE caps SET is_disabled = 1, updated_at = ?2 WHERE id = ?1 AND is_disabled = 0;
-```
-
-```text
-SEARCH caps USING INDEX sqlite_autoindex_caps_1 (id=?)
-```
-
-##### P-43 Cap剥奪
-
-```sql
-DELETE FROM account_caps WHERE accounts_id = ?1 AND caps_id = ?2;
-```
-
-```text
-SEARCH account_caps USING INDEX sqlite_autoindex_account_caps_1 (accounts_id=? AND caps_id=?)
-```
-
 #### ACTIVITYPUB D1
 
 | ID | 用途 | 結果 | 実行計画の要約 |
@@ -1044,6 +934,10 @@ SEARCH account_caps USING INDEX sqlite_autoindex_account_caps_1 (accounts_id=? A
 | AP-16 | Block登録 | OK | — |
 | AP-17 | 受信Activityのブロック判定 | OK | INDEX/PK |
 | AP-18 | Actorをブロックしているローカル Actor一覧 | OK | SCAN actor_blocks USING COVERING INDEX sqlite_autoindex_actor_blocks_1 |
+| AP-19 | 外部Actorの★表示を登録 | OK | INDEX/PK |
+| AP-20 | 受信時の★表示判定 | OK | INDEX/PK |
+| AP-21 | ★表示対象の外部Actor一覧（管理画面） | OK | INDEX/PK |
+| AP-22 | 外部Actorの★表示を解除 | OK | INDEX/PK |
 
 ##### AP-01 ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor）
 
@@ -1243,6 +1137,56 @@ SELECT blocker_id FROM actor_blocks WHERE blocked_id = ?1;
 
 ```text
 SCAN actor_blocks USING COVERING INDEX sqlite_autoindex_actor_blocks_1
+```
+
+##### AP-19 外部Actorの★表示を登録
+
+```sql
+INSERT INTO external_actor_caps(actors_id, created_at)
+SELECT id, ?2 FROM actors WHERE id = ?1 AND type = 'external'
+ON CONFLICT(actors_id) DO NOTHING;
+```
+
+```text
+SEARCH actors USING INDEX sqlite_autoindex_actors_1 (id=?)
+```
+
+##### AP-20 受信時の★表示判定
+
+```sql
+SELECT EXISTS (
+  SELECT 1 FROM external_actor_caps c JOIN actors a ON a.id = c.actors_id
+  WHERE c.actors_id = ?1 AND a.type = 'external'
+) AS starred;
+```
+
+```text
+SCAN CONSTANT ROW
+SCALAR SUBQUERY 1
+  `-- SEARCH c USING COVERING INDEX sqlite_autoindex_external_actor_caps_1 (actors_id=?)
+  `-- SEARCH a USING INDEX sqlite_autoindex_actors_1 (id=?)
+```
+
+##### AP-21 ★表示対象の外部Actor一覧（管理画面）
+
+```sql
+SELECT c.actors_id, a.name, c.created_at FROM external_actor_caps c CROSS JOIN actors a ON a.id = c.actors_id
+WHERE c.actors_id > ?1 AND a.type = 'external' ORDER BY c.actors_id LIMIT ?2;
+```
+
+```text
+SEARCH c USING INDEX sqlite_autoindex_external_actor_caps_1 (actors_id>?)
+SEARCH a USING INDEX sqlite_autoindex_actors_1 (id=?)
+```
+
+##### AP-22 外部Actorの★表示を解除
+
+```sql
+DELETE FROM external_actor_caps WHERE actors_id = ?1;
+```
+
+```text
+SEARCH external_actor_caps USING INDEX sqlite_autoindex_external_actor_caps_1 (actors_id=?)
 ```
 
 #### LOGGING D1
@@ -1826,8 +1770,8 @@ SEARCH account_exps USING INTEGER PRIMARY KEY (rowid=?)
 ##### A-27 最新投稿の記録
 
 ```sql
-INSERT INTO latest_posts(sessions_id, caps_id, board_id, thread_key, res_no, created_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6);
+INSERT INTO latest_posts(sessions_id, board_id, thread_key, res_no, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5);
 ```
 
 ```text
@@ -1837,7 +1781,7 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6);
 ##### A-28 Accountの最新N件
 
 ```sql
-SELECT sessions_id, caps_id, board_id, thread_key, res_no, created_at FROM latest_posts ORDER BY id DESC LIMIT ?1;
+SELECT sessions_id, board_id, thread_key, res_no, created_at FROM latest_posts ORDER BY id DESC LIMIT ?1;
 ```
 
 ```text
@@ -1967,8 +1911,8 @@ SEARCH outbox_events USING INDEX sqlite_autoindex_outbox_events_1 (id=?)
 ##### T-01 投稿者情報ログ記録（レス保存と同一トランザクション）
 
 ```sql
-INSERT INTO poster_logs(res_no, accounts_id, sessions_id, devices_id, caps_id, ip, user_agent, asn, country, region, actor_id, created_at, expires_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13);
+INSERT INTO poster_logs(res_no, accounts_id, sessions_id, devices_id, ip, user_agent, asn, country, region, actor_id, created_at, expires_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12);
 ```
 
 ```text
@@ -1978,7 +1922,7 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13);
 ##### T-02 レス番号から投稿者情報取得
 
 ```sql
-SELECT res_no, accounts_id, sessions_id, devices_id, caps_id, ip, user_agent, asn, country, region, actor_id, created_at
+SELECT res_no, accounts_id, sessions_id, devices_id, ip, user_agent, asn, country, region, actor_id, created_at
 FROM poster_logs WHERE res_no = ?1;
 ```
 

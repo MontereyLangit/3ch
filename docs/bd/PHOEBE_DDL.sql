@@ -99,32 +99,6 @@ CREATE TABLE account_roles (
 );
 CREATE UNIQUE INDEX uq_account_roles_scope ON account_roles(accounts_id, roles_id, coalesce(target_boards,''));
 
-CREATE TABLE cap_roles (
-    id TEXT PRIMARY KEY NOT NULL,
-    name TEXT NOT NULL UNIQUE,
-    description TEXT
-);
-INSERT INTO cap_roles(id,name) VALUES ('ADMIN','ADMIN'),('NORMAL','NORMAL'),('PLUS','PLUS');
-
-CREATE TABLE caps (
-    id TEXT PRIMARY KEY NOT NULL,
-    name TEXT NOT NULL,
-    target_boards TEXT,
-    cap_roles_id TEXT NOT NULL REFERENCES cap_roles(id) ON DELETE RESTRICT,
-    last_posted INTEGER, -- eventual summary only; not a synchronous posting write
-    is_disabled INTEGER NOT NULL DEFAULT 0 CHECK (is_disabled IN (0,1)),
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    CHECK (target_boards IS NULL OR length(target_boards) > 0)
-);
-
-CREATE TABLE account_caps (
-    accounts_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-    caps_id TEXT NOT NULL REFERENCES caps(id) ON DELETE CASCADE,
-    created_at INTEGER NOT NULL,
-    PRIMARY KEY (accounts_id, caps_id)
-);
-
 /* =========================================================================
  * ACTIVITYPUB D1
  * ======================================================================= */
@@ -155,6 +129,12 @@ CREATE TABLE actors (
 );
 CREATE UNIQUE INDEX uq_actors_board_type ON actors(board_id,type) WHERE board_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_actors_local_username ON actors(preferred_username COLLATE NOCASE) WHERE type <> 'external';
+
+-- Display-only star for external actors. No local permissions.
+CREATE TABLE external_actor_caps (
+    actors_id TEXT PRIMARY KEY NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL
+);
 
 CREATE TABLE actor_keys (
     id TEXT PRIMARY KEY NOT NULL, -- key URI
@@ -324,7 +304,6 @@ CREATE TABLE account_post_audits (
 CREATE TABLE latest_posts (
     id INTEGER PRIMARY KEY,
     sessions_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
-    caps_id TEXT, -- logical reference to PHOEBE D1
     board_id TEXT NOT NULL,
     thread_key TEXT NOT NULL,
     res_no INTEGER NOT NULL CHECK (res_no > 0),
@@ -354,7 +333,6 @@ CREATE TABLE poster_logs (
     accounts_id TEXT,
     sessions_id TEXT,
     devices_id TEXT,
-    caps_id TEXT,
     ip TEXT, -- nullable for external federation posts
     user_agent TEXT,
     asn INTEGER CHECK (asn >= 0),

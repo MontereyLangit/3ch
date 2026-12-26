@@ -348,45 +348,6 @@ q("P-35", "phoebe", "Role剥奪",
   `DELETE FROM account_roles WHERE accounts_id = ?1 AND roles_id = ?2 AND coalesce(target_boards, '') = coalesce(?3, '')`,
   ["acc_mod", "INSPECTOR", null], changes(1));
 
-// Cap
-q("P-36", "phoebe", "Cap発行",
-  `INSERT INTO caps(id, name, target_boards, cap_roles_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)`,
-  ["cap_1", "運営★", null, "ADMIN", T], changes(1));
-seed("phoebe", `INSERT INTO caps(id, name, target_boards, cap_roles_id, created_at, updated_at)
-VALUES ('cap_2', '記者★', 'news', 'PLUS', ?1, ?1)`, [T]);
-q("P-37", "phoebe", "Cap付与",
-  `INSERT INTO account_caps(accounts_id, caps_id, created_at) VALUES (?1, ?2, ?3)`,
-  ["acc_mod", "cap_1", T], changes(1));
-seed("phoebe", `INSERT INTO account_caps(accounts_id, caps_id, created_at) VALUES ('acc_mod', 'cap_2', ?1)`, [T]);
-seed("phoebe", `INSERT INTO account_caps(accounts_id, caps_id, created_at) VALUES ('acc_cid', 'cap_2', ?1)`, [T]);
-q("P-38", "phoebe", "板で利用可能なAccountのCap一覧",
-  `SELECT c.id, c.name, c.cap_roles_id
-FROM account_caps ac JOIN caps c ON c.id = ac.caps_id
-WHERE ac.accounts_id = ?1 AND c.is_disabled = 0
-  AND (c.target_boards IS NULL OR instr(',' || c.target_boards || ',', ',' || ?2 || ',') > 0)
-ORDER BY c.cap_roles_id`,
-  ["acc_mod", "news"], rows(2));
-steps.push({ store: "phoebe", sql: steps.at(-1).sql, params: ["acc_mod", "livejupiter"], expect: rows(1) });
-q("P-39", "phoebe", "投稿時のCap検証（保有・有効・対象板）",
-  `SELECT c.id, c.name, c.cap_roles_id, c.target_boards
-FROM caps c JOIN account_caps ac ON ac.caps_id = c.id AND ac.accounts_id = ?1
-WHERE c.id = ?2 AND c.is_disabled = 0`,
-  ["acc_mod", "cap_2"], first({ cap_roles_id: "PLUS" }));
-q("P-40", "phoebe", "Cap保有者一覧（管理画面）",
-  `SELECT ac.accounts_id, a.username, ac.created_at
-FROM account_caps ac JOIN accounts a ON a.id = ac.accounts_id
-WHERE ac.caps_id = ?1`,
-  ["cap_2"], rows(2));
-q("P-41", "phoebe", "Cap最終投稿時刻の非同期反映（単調増加）",
-  `UPDATE caps SET last_posted = max(coalesce(last_posted, 0), ?2), updated_at = ?3 WHERE id = ?1`,
-  ["cap_2", T + 10_000, T + 20_000], changes(1));
-q("P-42", "phoebe", "Cap無効化",
-  `UPDATE caps SET is_disabled = 1, updated_at = ?2 WHERE id = ?1 AND is_disabled = 0`,
-  ["cap_1", T + 30_000], changes(1));
-q("P-43", "phoebe", "Cap剥奪",
-  `DELETE FROM account_caps WHERE accounts_id = ?1 AND caps_id = ?2`,
-  ["acc_cid", "cap_2"], changes(1));
-
 // ===== ACTIVITYPUB D1 =========================================================
 q("AP-01", "activitypub", "ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor）",
   `INSERT INTO actors(id, type, accounts_id, board_id, preferred_username, name, inbox, outbox, followers, following, created_at, updated_at)
@@ -473,6 +434,26 @@ q("AP-17", "activitypub", "受信Activityのブロック判定",
 q("AP-18", "activitypub", "Actorをブロックしているローカル Actor一覧",
   `SELECT blocker_id FROM actor_blocks WHERE blocked_id = ?1`,
   ["https://misskey.io/users/9abc"], rows(1));
+
+const remoteActor = "https://misskey.io/users/9abc";
+const grantStar = `INSERT INTO external_actor_caps(actors_id, created_at)
+SELECT id, ?2 FROM actors WHERE id = ?1 AND type = 'external'
+ON CONFLICT(actors_id) DO NOTHING`;
+const hasStar = `SELECT EXISTS (
+  SELECT 1 FROM external_actor_caps c JOIN actors a ON a.id = c.actors_id
+  WHERE c.actors_id = ?1 AND a.type = 'external'
+) AS starred`;
+seed("activitypub", grantStar, ["https://3ch.io/users/Alice", T], changes(0));
+seed("activitypub", grantStar, ["https://example.org/unknown", T], changes(0));
+q("AP-19", "activitypub", "外部Actorの★表示を登録", grantStar, [remoteActor, T], changes(1));
+seed("activitypub", grantStar, [remoteActor, T + 1], changes(0));
+q("AP-20", "activitypub", "受信時の★表示判定", hasStar, [remoteActor], first({ starred: 1 }));
+q("AP-21", "activitypub", "★表示対象の外部Actor一覧（管理画面）",
+  `SELECT c.actors_id, a.name, c.created_at FROM external_actor_caps c CROSS JOIN actors a ON a.id = c.actors_id
+WHERE c.actors_id > ?1 AND a.type = 'external' ORDER BY c.actors_id LIMIT ?2`, ["", 50], first({ actors_id: remoteActor }));
+q("AP-22", "activitypub", "外部Actorの★表示を解除",
+  `DELETE FROM external_actor_caps WHERE actors_id = ?1`, [remoteActor], changes(1));
+seed("activitypub", hasStar, [remoteActor], first({ starred: 0 }));
 
 // ===== LOGGING D1 =============================================================
 
@@ -697,16 +678,16 @@ q("A-26", "account", "Lv変動時の経験値リセット",
   `UPDATE account_exps SET post_count = 0, lv_started_at = ?1, updated_at = ?1 WHERE id = 1`,
   [T + 9 * H], changes(1));
 q("A-27", "account", "最新投稿の記録",
-  `INSERT INTO latest_posts(sessions_id, caps_id, board_id, thread_key, res_no, created_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
-  ["ses_w4", null, "news", "1797724800", 1, T + 8 * H], changes(1));
+  `INSERT INTO latest_posts(sessions_id, board_id, thread_key, res_no, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5)`,
+  ["ses_w4", "news", "1797724800", 1, T + 8 * H], changes(1));
 for (let i = 2; i <= 6; i++) {
-  seed("account", `INSERT INTO latest_posts(sessions_id, caps_id, board_id, thread_key, res_no, created_at)
-VALUES (?1, ?2, 'news', '1797724800', ?3, ?4)`, [i % 2 ? "ses_w4" : "ses_w3", i === 6 ? "cap_2" : null, i, T + 8 * H + i]);
+  seed("account", `INSERT INTO latest_posts(sessions_id, board_id, thread_key, res_no, created_at)
+VALUES (?1, 'news', '1797724800', ?2, ?3)`, [i % 2 ? "ses_w4" : "ses_w3", i, T + 8 * H + i]);
 }
-steps.push({ store: "account", sql: steps.find((s) => s.id === "A-27").sql, params: ["ses_w4", null, "news", "1797724800", 1, T + 9 * H], expect: fails(/UNIQUE/) });
+steps.push({ store: "account", sql: steps.find((s) => s.id === "A-27").sql, params: ["ses_w4", "news", "1797724800", 1, T + 9 * H], expect: fails(/UNIQUE/) });
 q("A-28", "account", "Accountの最新N件",
-  `SELECT sessions_id, caps_id, board_id, thread_key, res_no, created_at FROM latest_posts ORDER BY id DESC LIMIT ?1`,
+  `SELECT sessions_id, board_id, thread_key, res_no, created_at FROM latest_posts ORDER BY id DESC LIMIT ?1`,
   [5], all(rows(5), first({ res_no: 6 })));
 q("A-29", "account", "Sessionの最新N件",
   `SELECT board_id, thread_key, res_no, created_at FROM latest_posts WHERE sessions_id = ?1 ORDER BY id DESC LIMIT ?2`,
@@ -749,15 +730,15 @@ q("A-37", "account", "Outbox送信完了",
 // ===== Thread DO ==============================================================
 
 q("T-01", "thread", "投稿者情報ログ記録（レス保存と同一トランザクション）",
-  `INSERT INTO poster_logs(res_no, accounts_id, sessions_id, devices_id, caps_id, ip, user_agent, asn, country, region, actor_id, created_at, expires_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)`,
-  [1, "acc_alice", "ses_w4", "dev_1", null, "203.0.113.1", UA_A, 64500, "JP", "13", null, T, T + 90 * D], changes(1));
+  `INSERT INTO poster_logs(res_no, accounts_id, sessions_id, devices_id, ip, user_agent, asn, country, region, actor_id, created_at, expires_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
+  [1, "acc_alice", "ses_w4", "dev_1", "203.0.113.1", UA_A, 64500, "JP", "13", null, T, T + 90 * D], changes(1));
 seed("thread", `INSERT INTO poster_logs(res_no, accounts_id, ip, created_at, expires_at) VALUES (2, 'acc_anon', '198.51.100.7', ?1, ?2)`, [T + 1, T + 90 * D]);
 seed("thread", `INSERT INTO poster_logs(res_no, accounts_id, ip, created_at, expires_at) VALUES (3, 'acc_alice', '203.0.113.1', ?1, ?2)`, [T + 2, T + 90 * D]);
 seed("thread", `INSERT INTO poster_logs(res_no, actor_id, created_at, expires_at) VALUES (4, 'https://misskey.io/users/9abc', ?1, ?2)`, [T - 100 * D, T - 10 * D]);
-steps.push({ store: "thread", sql: steps.find((s) => s.id === "T-01").sql, params: [1, null, null, null, null, null, null, null, null, null, null, T, T + 1], expect: fails(/UNIQUE|PRIMARY KEY/) });
+steps.push({ store: "thread", sql: steps.find((s) => s.id === "T-01").sql, params: [1, null, null, null, null, null, null, null, null, null, T, T + 1], expect: fails(/UNIQUE|PRIMARY KEY/) });
 q("T-02", "thread", "レス番号から投稿者情報取得",
-  `SELECT res_no, accounts_id, sessions_id, devices_id, caps_id, ip, user_agent, asn, country, region, actor_id, created_at
+  `SELECT res_no, accounts_id, sessions_id, devices_id, ip, user_agent, asn, country, region, actor_id, created_at
 FROM poster_logs WHERE res_no = ?1`,
   [1], first({ accounts_id: "acc_alice" }));
 q("T-03", "thread", "レス番号範囲の投稿者情報",
