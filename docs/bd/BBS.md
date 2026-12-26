@@ -1,0 +1,42 @@
+# 掲示板本体の基本設計
+- board_top
+  - Thread Feed
+    - Quote Posts
+  - Subback
+  - タグによる仮想板
+  - 全板共通スレ
+- read.cgi
+- bbs.cgi
+  - FlyRibbon
+  - THREAD_TATESUGI
+  - 書き杉浦
+  - BBS_SLIP
+    - vvv識別子
+    - 新識別子(=1)
+    - その他識別子系(checked ~ vvvvvv)
+  - Setting Commands
+  - Markdown
+- Kakolog
+- Top
+  - Toppage
+  - Home Timeline
+- Rich Web Page(PWA)
+  - Offline View
+  - Notification
+  - WebSocket Auto Load
+- Monazilla
+  - dat
+  - subject.txt
+  - bbsmenu.html
+  - head.txt
+  - SETTING.TXT
+- 書き込みレス一覧
+- Thread Search
+- Res Search
+
+
+- 以下は別で扱う
+  - PHOEBE周り -> PHOEBE.md
+  - 管理画面 -> admin.md
+  - ActivityPub -> ActivityPub_Threadiverse_Textboard.md
+  
