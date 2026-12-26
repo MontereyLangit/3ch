@@ -88,31 +88,7 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 
 本番デプロイ（`npm run deploy`）も、ローカル依存の間は hx4s を公開した手元の環境からだけ行える。
 
-### CI への組み込み案（未適用）
-
-3ch には現在 `.github/workflows/` が無い。hx4s のリポジトリが GitHub に push され、CI から読めるようになったら、次の形で組み込む。
-
-```yaml
-- uses: actions/checkout@v4
-- uses: actions/checkout@v4
-  with:
-    repository: <owner>/hx4s
-    ref: ${{ steps.lock.outputs.commit }}   # hx4s.lock の commit 行から読んだ値
-    path: hx4s
-- uses: actions/setup-java@v4   # JDK 17 以上、sbt 1.13
-- uses: actions/setup-node@v4   # Node.js 22.12 以上
-- run: node scripts/setup-hx4s.mjs
-  env:
-    HX4S_DIR: ${{ github.workspace }}/hx4s
-- run: npm run v6:build
-- run: test -z "$(git status --porcelain --untracked-files=all)"   # 生成物がコミット済みと一致する
-- run: sbt test
-- run: npm test
-```
-
-- `~/.ivy2/local` と `node_modules` はキャッシュしない（毎回 hx4s の固定した commit から公開する。手元に残った成果物に頼って通ることを避ける）。
-  coursier のキャッシュ（`~/.cache/coursier`）は Maven Central の依存だけなのでキャッシュしてよい。
-- 公開を伴う解決方式（Maven Central / npm）は hx4s の Phase 5 で決める。そうなったら setup の手順は通常の依存解決に置き換える。
+CI の手順は `.github/workflows/ci.yml` を参照する。
 
 ## Scalafmt
 

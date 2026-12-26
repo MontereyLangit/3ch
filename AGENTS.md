@@ -146,7 +146,7 @@ DOs are infrastructure boundaries, not the home of business rules.
 
 ## 6. Development and verification
 
-CI currently uses JDK 21, Node.js 22 and sbt on Ubuntu and Windows. Use a Node.js version compatible with the pinned Vite release. Read docs/development.md and the actual build files before setup.
+CI currently uses JDK 21, Node.js 22 and sbt on Ubuntu. CI no longer checks Windows; Windows-specific handling in scripts and tests is kept for local development but is not verified by CI. Use a Node.js version compatible with the pinned Vite release. Read docs/development.md and the actual build files before setup.
 
 hx4s is currently consumed from a pinned local publication, not a registry release. Clone MontereyLangit/hx4s next to this repository (or specify HX4S_DIR), check out the exact commit in hx4s.lock with a clean worktree, then run:
 
@@ -167,7 +167,7 @@ sbt scalafmtAll scalafmtSbt   # Scala と sbt ファイルの整形（CI は sca
 - npm test runs pretest (generation, Scala.js test/client linking and generatedAppCheck), then test:node (Node tests for SSR, hydration and generated files) and test:integration. test:prepare is pretest without the generation step.
 - Workerd integration tests live in tests/integration/ and run with Vitest and Wrangler's createTestHarness against the built dist/; they cover HTTP, DO RPC, posting, auth and storage atomicity. test:integration builds first; test:integration:run uses the existing dist/ and fails if it is missing. See docs/development.md.
 - generatedAppCheck regenerates routes/islands under target/generated-app-check, not app/; tests/generated-app.test.js compares that with the generated files in app/ (reproducibility, no stale generated files, handwritten files untouched and tracked). It changes sbt session settings, so keep it last in that invocation.
-- CI checks formatting (scalafmtCheckAll / scalafmtSbtCheck), generates once from a clean checkout, then builds, typechecks, runs test:prepare, Node tests and workerd integration tests (test:integration:run), checks development startup and finally verifies that the working tree has no diff or untracked files, on Ubuntu/Windows. Do not assume it runs the full sbt test task or Playwright; E2E coverage is tracked in #53.
+- CI checks formatting (scalafmtCheckAll / scalafmtSbtCheck), generates once from a clean checkout, then builds, typechecks, runs test:prepare, sbt test, Node tests and workerd integration tests (test:integration:run), checks development startup and finally verifies that the working tree has no diff or untracked files, on Ubuntu. Do not assume it runs Playwright; E2E coverage is tracked in #53.
 - npm run deploy builds and deploys via Wrangler; use it only with explicit deployment authorization.
 
 Use focused checks while iterating, then relevant full verification before handoff. For code affecting generated wiring, run generation and review the diff, including preservation of handwritten files. Keep line endings stable across platforms. Report commands actually run, results and any unverified behavior. Do not mark tests as passed based on old reports.
