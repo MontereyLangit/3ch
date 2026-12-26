@@ -308,6 +308,16 @@ describe('Wrangler: 認証の HTTP と Account・AccountIndex・AuthRate の永�
       assert.equal(log.length, 1);
       assert.equal(log[0].bbs, 'authtest');
 
+      const refused = await http(origin + '/test/bbs.cgi', {
+        method: 'POST',
+        headers: { ...headers, cookie: loginCookie, referer: 'http://127.0.0.1:8787/' },
+        body: new URLSearchParams({ bbs: 'authtest', key: posted.headers.get('x-threadkey'), MESSAGE: 'x', FROM: '&#9733;', mail: '', time: '1', submit: '書き込む' }),
+      });
+      assert.equal(refused.status, 200);
+      assert.equal(refused.headers.get('x-post-error'), 'form:reference:name');
+      assert.match(await refused.text(), /<!-- 2ch_X:error -->/);
+      assert.equal((await account(aid, 'inspect')).log.length, 1);
+
       const lockedIp = createHmac('sha256', secret).update('key-ip:192.0.2.60').digest('hex');
       for (let i = 0; i < 10; i++) {
         assert.equal((await account(aid, 'verifyPassword', 'wrong password', lockedIp, now)).code, 'auth:login:failed');

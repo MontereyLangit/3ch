@@ -6,8 +6,8 @@ import io._3ch.bbs.service.posting.ports.{
   PostingUserSource, Random, RuleStore, SettingsStore, ThreadStore, UserAgentTableStore
 }
 import io._3ch.bbs.domain.posting.{
-  BrokenLogKind, FailureClock, FailureSite, ModerationDenial, PostingError, PostingStage, PostingUser, ThreadOwner, ThreadPosting,
-  ThreadWriteResult, UserAgentRule, UserAgentTable
+  BrokenLogKind, FailureClock, FailureSite, ModerationDenial, PostField, PostingError, PostingStage, PostingUser, ThreadOwner,
+  ThreadPosting, ThreadWriteResult, UserAgentRule, UserAgentTable
 }
 import io._3ch.bbs.domain.posting.moderation.{
   PhoebeCapRules, ModerationRuleFile, ModerationRuleSet, ModerationRuleSource, PostRateFinding, PostRateIdentity, PostRateLevel,
@@ -200,6 +200,21 @@ class PostingServiceSuite extends FunSuite {
       if (failRecord) Future.failed(new IllegalStateException("unavailable")) else Future.successful(refreshed)
     }
     def recordFailed(error: Throwable): Unit = { recordFailures += 1 }
+  }
+
+  test("使えない数値文字参照はキャップ付きでも、ほかの読み書きや予約の前に拒否する") {
+    Future.traverse(Seq(
+      Seq("MESSAGE" -> "a&#11;b") -> PostField.Message,
+      reply("FROM" -> "&#9733;") -> PostField.Name,
+      // 禁止板・本文なしより先に出る
+      Seq("subject" -> "&#11;", "bbs" -> "test", "MESSAGE" -> "") -> PostField.Subject
+    )) { (fields, field) =>
+      val fake = Fake()
+      fake.post((fields :+ ("mail" -> "#pass"))*)().map { outcome =>
+        assertEquals(rejected(outcome).error, PostingError.ForbiddenReference(field))
+        assertEquals(fake.calls.toList, List("body"))
+      }
+    }.map(_ => ())
   }
 
   test("認証未設定の既存利用者ポートは UID ログの互換性を保つ") {

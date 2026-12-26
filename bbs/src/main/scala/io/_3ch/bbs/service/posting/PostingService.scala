@@ -166,7 +166,8 @@ final class PostingService(ports: PostingPorts, salt: String) {
   private def readForm(context: PostingContext, request: PostingRequest): Future[PostingContext] = request.body().map { bytes =>
     PostingFormDecoder.decode(bytes, request.isMonazilla).flatMap(PostRouting.route(_, context.unixtime)) match {
       case Left((error, form)) =>
-        reject(error, context.copy(form = if (authEnabled) form.copy(mail = MailCommands.parse(form.mail).plain) else form))
+        // 拒否画面にメール欄が出るので、認証の設定によらずパスワードと認証キーを除く
+        reject(error, context.copy(form = form.copy(mail = MailCommands.parse(form.mail).plain)))
       case Right(form) =>
         if (!authEnabled) context.copy(form = form)
         else {

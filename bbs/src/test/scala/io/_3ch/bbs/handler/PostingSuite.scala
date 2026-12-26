@@ -93,7 +93,7 @@ class PostingSuite extends FunSuite {
     val req = makeRequest(headers = merge(DefaultHeaders, headers), cf = merge(DefaultCf, cf), body = body)
     for {
       res <- entry(env, req, (_, _) => Future.successful(user))
-      body <- text(res)
+      body <- if header(res, "content-type").exists(_.contains("Shift_JIS")) then sjisText(res) else text(res)
     } yield Posted(res, body)
   }
 
@@ -1155,7 +1155,7 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("特殊ルーティング: !newthread は CRLF・CR・&#10; の改行や Shift_JIS の専ブラからでも題名直後の改行を除き、空行は残す") {
+  test("特殊ルーティング: !newthread は CRLF・CR・参照の改行や Shift_JIS の専ブラからでも題名直後の改行を除き、空行は残す") {
     // スレ立て規制を避けるため、投稿ごとに環境を分ける
     def created(message: String, sjisMode: Boolean = false): Future[String] = {
       val env = DurableTestKit.newEnv()
@@ -1168,37 +1168,71 @@ class PostingSuite extends FunSuite {
     for {
       crlf <- created("!newthread題名\r\n本文")
       cr <- created("!newthread題名\r本文")
-      entity <- created("!newthread題名&#10;本文")
+      references <- Seq("&#10;", "&#13;&#10;", "&#x0D;&#x0A;", "&#13;\n").foldLeft(Future.successful(Seq.empty[String])) { (done, text) =>
+        done.flatMap(acc => created(s"!newthread題名${text}本文").map(acc :+ _))
+      }
+      sjisReference <- created("!newthread題名&#13;&#10;本文", sjisMode = true)
       sjis <- created("!newthread題名\n本文", sjisMode = true)
       blank <- created("!newthread題名\n\n本文")
     } yield {
       assertEquals(crlf, " 本文 ")
       assertEquals(cr, " 本文 ")
-      assertEquals(entity, " 本文 ")
+      references.foreach(assertEquals(_, " 本文 "))
+      assertEquals(sjisReference, " 本文 ")
       assertEquals(sjis, " 本文 ")
       assertEquals(blank, "  <br> 本文 ") // 2 つ目の改行は残る（dat では <br> の前後に空白が付く）
     }
   }
 
-  test("特殊ルーティング: !newthread の題名直後の数値文字参照の CR+LF は <br> 2 つになり、1 つだけ除く（#108 で扱う）") {
-    def created(message: String): Future[String] = {
+  test("使えない数値文字参照は、!newthread・スレ立て・返信とも、Web・専ブラのどちらでも拒否し、何も書かない") {
+    val message = "本文に使えない文字参照（&amp;#…;）が含まれています。取り除いてから書き込んでください。"
+    def rejected(sjisMode: Boolean, key: String, body: String): Future[Unit] = {
       val env = DurableTestKit.newEnv()
+      val headers = if sjisMode then Seq("user-agent" -> "Monazilla/1.00") else Nil
+      val clue = s"$sjisMode $key $body"
+      def stored(): Future[(String, String, String, Option[String])] = for {
+        thread <- dat(env, "sample", "1700000000")
+        other <- dat(env, "sample", "1700000100")
+        subject <- env.board("sample").getSubject().toFuture
+      } yield (thread, other, subject, env.r2Text("headline.txt"))
       for {
-        p <- atSecond(1700000000d)(post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> message)))
-        d <- dat(env, "sample", "1700000000")
-      } yield fieldsOf(d)(3)
+        _ <- atSecond(1700000000d)(post(env))
+        before <- stored()
+        p <- atSecond(1700000100d)(post(env, Seq("key" -> key, "MESSAGE" -> body), headers = headers, sjisMode = sjisMode))
+        after <- stored()
+      } yield {
+        assert(before._1.contains("テスト本文"), clue)
+        assertEquals(status(p.res), 200, clue)
+        assert(p.text.contains("<!-- 2ch_X:error -->"), clue)
+        assertEquals(errorMessage(p.text), Some(message), clue)
+        assertEquals(after, before, clue)
+      }
     }
-    for {
-      decimal <- created("!newthread題名&#13;&#10;本文")
-      hex <- created("!newthread題名&#x0D;&#x0A;本文")
-      mixed <- created("!newthread題名&#13;\n本文")
-      only <- created("!newthread題名&#13;&#10;")
-    } yield {
-      assertEquals(decimal, "  <br> 本文 ")
-      assertEquals(hex, "  <br> 本文 ")
-      assertEquals(mixed, "  <br> 本文 ")
-      assertEquals(only, "  <br>  ") // 本文が <br> だけでも空とみなさず、スレが立つ
-    }
+    val cases = for {
+      sjisMode <- Seq(false, true)
+      (key, body) <- Seq(
+        "9" -> "!newthread題&#11;名\n本文",
+        "9" -> "!newthread題名\n本&#x2028;文",
+        "" -> "a&#133;b",
+        "1700000000" -> "a&#xD800;b"
+      )
+    } yield (sjisMode, key, body)
+    // 時刻を固定する間に他の投稿を重ねないよう、1 件ずつ送る
+    cases.foldLeft(Future.unit) { case (done, (sjisMode, key, body)) => done.flatMap(_ => rejected(sjisMode, key, body)) }
+  }
+
+  test("使えない数値文字参照の拒否画面に、メール欄のキャップのパスワードを出さない") {
+    Future.traverse(for {
+      sjisMode <- Seq(false, true)
+      mail <- Seq("#!weakpass", "sage#!weakpass", "sage＃!weakpass")
+    } yield (sjisMode, mail)) { (sjisMode, mail) =>
+      val headers = if sjisMode then Seq("user-agent" -> "Monazilla/1.00") else Nil
+      post(DurableTestKit.newEnv(), Seq("mail" -> mail, "MESSAGE" -> "a&#11;b"), headers = headers, sjisMode = sjisMode).map { p =>
+        assert(errorMessage(p.text).exists(_.contains("使えない文字参照")), mail)
+        assert(p.text.contains("E-mail： " + mail.takeWhile(c => c != '#' && c != '＃') + "<"), p.text)
+        assert(!p.text.contains("weakpass"), mail)
+      }
+    }.map(_ => ())
   }
 
   test("特殊ルーティング: !newthread の題名直後が改行 1 つだけなら「本文がありません！」で、スレは立たない") {
@@ -1215,6 +1249,7 @@ class PostingSuite extends FunSuite {
     for {
       _ <- rejected("!newthread題名\n")
       _ <- rejected("!newthread題名\r\n")
+      _ <- rejected("!newthread題名&#13;&#10;")
     } yield ()
   }
 
