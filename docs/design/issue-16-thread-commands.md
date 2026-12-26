@@ -1065,3 +1065,12 @@ _ = if kind != ThreadWriteKind.Raw then
   4. 低：拒否した返信を規制の回数に数えないことを、統合テストが確かめていない → 返信のケースを足した。
   5. 低：キャップで立てたスレでは返信でコマンドを使えないことが利用者向けの文書に無い → 書いた。
   6. 低：`docs/claude-handoff.md` が古い動作を今の動作として書いている → #16 で変わったと注記した。
+
+- 2026-12-26 実装の Codex レビュー（対象 `25c95df776`。IntelliJ inspect は未実施、下記）
+  - 実施範囲：Codex CLI は実施。IntelliJ inspect は IDE の起動時にディレクトリロックのエラー（`DirectoryLock` / `.port` へのアクセス失敗）で動かず、スキップした。このため PR は `codex-review` ラベルを残し、次回に再レビューする。ビルドとテストは実行していない。
+  - 総評：High は 0 件。権限判定（`ThreadCommandPolicy` の拒否順）、ロック内の sage 判定、`put` での原子的な保存、既存スレの弱い設定の扱いに問題は見つからなかった。Medium 2 件・Low 2 件。
+  1. 中：新 Worker から旧 Thread DO へ投稿すると設定変更が黙って失われる（`PostingCodec.scala` 20, 35 行付近、本書 7.4）。旧 DO は `commands.phoebe` と `sage` を読むが、新 Worker は `commands.settings` と `sageInput` を送る。混在中はコマンド付き投稿が成功しても設定が保存されず、メール欄の sage や強制 sage が効かず、`BBS_PHOEBE` の引き上げも反映されない。本書の既知の制約として認識済みだが、投稿規制の変更が通知なしに失われる点は影響がある。推奨：RPC の移行を 2 段階にする（先に DO が両方の形を読めるようにしてから Worker を切り替える）か、混在中も従来の項目を併記する。受容する場合は、デプロイ手順に DO を先に出すことを明記する。
+  2. 中：旧 DO の戻り値に `sage` が無いのに必須の `Boolean` として読む（`Bindings.scala` 78 行、`ThreadRepository.scala` 37 行）。旧 DO は `{count, swallowed, observed}` を返す。Scala.js の型契約を満たさない値が渡り、保存後の戻り値の処理で失敗すると、再投稿による重複が起きうる。推奨：境界の型を `js.UndefOr[Boolean]` にして `getOrElse(false)` で補い、旧形式の戻り値を使うテストを足す。
+  3. 低：偽値（`false`、`0`、`""`）を省略として受理する（`PostingCodec.scala` 60, 67 行）。`truth(...)` で判定しているため、不正な値が拒否されず `Nil` や `None` になる。3.3 の「`commands` が不正なら例外」と厳密には一致しない。今の正規のエンコーダーからは出ないので影響は小さい。推奨：`null`・`undefined` だけを省略とするか、偽値を省略として扱うと本書に書く。
+  4. 低：既存スレの弱い `BBS_PHOEBE` を確かめる統合テストが偽陽性になりうる（`tests/integration/thread-commands.test.js` 209–212 行）。スレ立て人の `!SETTING:BBS_PHOEBE=1` の投稿の成功と、保存された値が `1` であることを確かめずに板を `5` にしている。コマンドが適用されていなくても、板の `5` による拒否でテストが通る。推奨：板の変更の前に、投稿の成功と `setting('cmdrace', key, 'BBS_PHOEBE')` が `['1']` であることを確かめる。
+  - 確認済みで問題なし：P0 の 3 キーだけが公開されていること、一般投稿者のコマンドが無視されること、staff 単独は `BBS_PHOEBE` だけであること、拒否順（権限 → 件数 → 本文順 → 重複）、`Raise`/`Lower` が実効値・`Assign` が保存値と比べること、`DurableLock.serialized` の中での再確認・sage 判定・保存、板の設定だけが `BBS_LIVE` の規制免除を持つこと。
