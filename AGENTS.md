@@ -189,6 +189,7 @@ Read only the task-relevant documents, then verify against source, tests and new
 | docs/auth-implementation-review.md, docs/auth-password-implementation-notes.md, docs/auth-phoebe-review.md | Auth reviews and implementation rationale. |
 | docs/admin.md, docs/admin-spa-auth-plan.md, docs/admin-spa-auth-review.md | Admin operations and migration design. |
 | docs/bbs-cgi-ddd-refactoring-plan.md, docs/bbs-cgi-fp-refactoring-plan.md | Posting pipeline refactoring and domain/service boundaries. |
+| docs/thread-commands.md | Thread setting commands (`!SETTING:KEY=VALUE`): syntax, permissions and errors. |
 | docs/thread-creation-regulation.md, docs/global-thread.md, docs/post-rate-limit.md | Thread creation, global threads and rate limits. |
 | docs/development.md, docs/codegen.md, docs/islands-ssr.md | Setup, generation, shared props and rendering conventions. |
 | docs/durable-object-stubs.md, docs/hx4s-foundation-review.md | DO RPC generation and framework extraction background. |

@@ -2,6 +2,7 @@ package io._3ch.bbs.domain.posting
 
 import io._3ch.bbs.domain.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
 import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.common.domain.posting.command.CommandRejection
 
 /** 文字数を検査する入力欄 */
 enum PostField(val code: String) {
@@ -83,6 +84,9 @@ enum PostingError {
   case InvalidCreationSettings(reason: ThreadCreationSettingError)
   case ThreadCreation(rejection: ThreadCreationRejection)
 
+  /** スレ立て人か staff が書いた本文先頭のコマンドに誤りがある */
+  case Command(rejection: CommandRejection)
+
   /** 連投規制で拒否した */
   case PostRate(rejection: PostRateRejection)
 
@@ -123,6 +127,7 @@ enum PostingError {
     case Moderated(denial)           => s"moderation:${denial.code}"
     case InvalidCreationSettings(_)  => "thread-creation:settings"
     case ThreadCreation(rejection)   => rejection.code
+    case Command(rejection)          => rejection.code
     case PostRate(rejection)         => rejection.code
     case ArchiveConflict(_, _)       => "internal:archive-conflict"
     case ThreadRefused(rejection, _) => rejection.code

@@ -28,7 +28,7 @@ v6 へ追加する認証・Lv・連投規制と、新 UI での Web 版認証の
 画像で提示された案をそのまま転記する。本書の各節はこれを具体化したもので、解釈が分かれる点は §13 に挙げた。
 
 - アカウント `!uid` で名前欄に id 出せる（→ `@${id}`）
-  - ID/Password → L1〜10。作成時の認証あり。メール認証入れるなら L3〜 ※`!バルサン` が L3 未満書き込み不可なので
+  - ID/Password → L1〜10。作成時の認証あり。メール認証入れるなら L3〜 ※`!バルサン`（#16 で廃止。今は `!SETTING:BBS_PHOEBE=3`）が L3 未満書き込み不可なので
   - Google 連携 → L10。作成時の認証なし
   - クライアント ID（認証の同意鍵）: かんたんログインのようなもの → 1年でリセット？ 権限付与不可 → L1〜10。他方式への移行可能、他からの移行は不可
   - （未ログイン）→ L0 固定
@@ -389,10 +389,10 @@ PHOEBE.md の「L0〜L1 → 23h、L1〜L2 → 23×(Lv+1)h」は未ログイン�
 
 ### 4.4 `BBS_PHOEBE` ゲート
 
-- 板設定 `BBS_PHOEBE=n`（既定 0。0〜10 の整数。不正値は 0 扱いで投稿は拒否しない）。スレ設定が板設定を上書きする（既存の設定スナップショット機構）。
+- 板設定 `BBS_PHOEBE=n`（既定 0。0〜10 の整数。不正値は 0 扱いで投稿は拒否しない）。板とスレの両方に値があれば高いほうが効き、スレ設定で板の要求を下回らせることはできない（#16）。
 - 投稿者の実効 Lv が `n` 未満なら拒否。拒否文言は §3.5。権限 `admin` / `delete` / `regulate` は免除（§13）。キャップ投稿は所有アカウントの Lv で判定する。
 - `n` は「書き込みに必要な最低 Lv」（利用者指示）。旧 3ch の wiki は「レベル n 以下は書き込めない」（＝ n+1 以上が必要）と 1 ずれているので、`!SETTING:BBS_PHOEBE:n` の意味は §13-5 で確認する。
-- **`!バルサン`**: 本文先頭が `!バルサン` ならスレ設定に `BBS_PHOEBE=3` を書く（既に 3 より大きければ変えない）。**`!SETTING:BBS_PHOEBE:n`**: 同様に `n` を書く。使えるのはスレ立て人（Thread DO の `ownerAid` と同じ `aid`。未ログインのスレは `ownerAid` が空で不可）と権限 `admin` / `delete` / `regulate`。**値を下げる操作は `staff` だけ**（権限者が上げた値をスレ立て人が戻せない）。それ以外は無視して通常投稿にする。コマンド行は本文から除かず、そのまま投稿される（2ch 互換）。
+- **`!SETTING:BBS_PHOEBE=n`**（互換の書き方 `!SETTING:BBS_PHOEBE:n`）: 本文先頭に書くとスレ設定に `n` を書く。使えるのはスレ立て人と権限 `admin` / `delete` / `regulate` で、**値を下げる操作は `staff` だけ**（権限者が上げた値をスレ立て人が戻せない）。それ以外の人が書いたものは通常投稿にする。コマンド行は本文から除かず、そのまま投稿される（2ch 互換）。`!バルサン` は #16 で廃止した。書き方・権限・エラーは [スレッドコマンド](thread-commands.md) にまとめる。
 - 処理位置は §8.6。スレ設定への書き込みは `Thread.addRes` の排他区間内で dat と同じ `storage.put` に含める。
 - `BBS_DISABLE_NUSI=checked` の板ではスレ立て人によるコマンドを無効にする（既存キーの流用）。同じキーで名前欄のスレ主表示 ` (主)` も止まる（実装済み）。
 
@@ -400,10 +400,10 @@ PHOEBE.md の「L0〜L1 → 23h、L1〜L2 → 23×(Lv+1)h」は未ログイン�
 - `BBS_PHOEBE` は `Phoebe.required` で読む。前後の空白を除いた 1〜2 桁の 0〜10 だけを受け付ける。スレ立て時の書き写しから外したので、スレ設定にあるのはコマンドで書いた値（と段 C より前に立ったスレの書き写し）だけ。
 - 免除は `PostingAccount.staff`。権限は段 D なので、今は常に偽で誰も免除しない。
 - 未ログインの専ブラが Lv 不足のときは、従来どおり `auth:required:login`（`x-auth-required: login`）で認証へ誘導する。認証済の Lv 不足は `x-post-error: auth:required:level`・`x-auth-required: level`・`x-phoebe-required: n`。新 UI は `x-phoebe-required` の値を出し、再送しない（§13-17）。
-- コマンドは本文の先頭だけを読み、直後は本文の終わり・半角空白・改行のどれか（`!バルサンです` は対象外）。全角の `！` は読まない。スレ立て人の照合は `ownerAid` を足さず、既存の `owner.account`（`SHA-256(accountKey + ":" + saltHash)`）と投稿者の同じ値を比べる。ログイン中のスレ立てでは本人をスレ立て人とする。`!バルサン` は staff でも下げない（「既に 3 より大きければ変えない」）。
-- スレ設定に値が無いときの現在値は板設定の `BBS_PHOEBE`。投稿処理が板の値を `ThreadPhoebeRequest` に入れ、Thread DO はロック内でスレ設定の値と比べて書くかを決める。
-- スレ立て人（staff 以外）が `!バルサン` / `!SETTING:BBS_PHOEBE:n` で求められる Lv は自分の実効 Lv まで。自分の Lv を超える指定は自分の Lv に切り詰めて書く（無視はしない）。自分より高い Lv を要求して自分が書けなくなるスレを作らせないため。staff は上限なし。
-- 判定の後にスレ主が `!バルサン` で Lv を上げる競合に備え、投稿処理は投稿者の実効 Lv・免除・板の値を `addRes` の付帯情報 `phoebeAdmission` で渡し、Thread DO がロック内で最新のスレ設定に対して `PhoebeAdmission`（`common` の純粋関数）で判定し直す。足りなければ保存せず `thread-write:level:n` で拒否し、投稿処理は通常の Lv 不足と同じ応答（未ログインはログイン要求、認証済は `auth:required:level`）にする。`phoebeAdmission` が無い呼び出し（旧形式・Raw の書き込み）は判定し直さない。
+- スレ立て人の照合は `ownerAid` を足さず、既存の `owner.account`（`SHA-256(accountKey + ":" + saltHash)`）と投稿者の同じ値を比べる。ログイン中のスレ立てでは本人をスレ立て人とする。
+- 投稿処理は板設定の値を変更ごとに `ThreadSettingChange` に入れ、Thread DO はロック内で、板とスレから決まる効く値と比べて書くかを決める。
+- スレ立て人（staff 以外）が `!SETTING:BBS_PHOEBE=n` で求められる Lv は自分の実効 Lv まで。自分の Lv を超える指定は自分の Lv に切り詰めて書く（無視はしない）。自分より高い Lv を要求して自分が書けなくなるスレを作らせないため。staff は上限なし。
+- 判定の後にスレ主がコマンドで Lv を上げる競合に備え、投稿処理は投稿者の実効 Lv・免除・板の値を `addRes` の付帯情報 `phoebeAdmission` で渡し、Thread DO がロック内で最新のスレ設定に対して `PhoebeAdmission`（`common` の純粋関数）で判定し直す。足りなければ保存せず `thread-write:level:n` で拒否し、投稿処理は通常の Lv 不足と同じ応答（未ログインはログイン要求、認証済は `auth:required:level`）にする。`phoebeAdmission` が無い呼び出し（旧形式・Raw の書き込み）は判定し直さない。
 
 ## 5. 名前欄の識別子
 
@@ -581,7 +581,7 @@ JP.AA CC-EEEFFFGGGZZZXXXD
 
 ### 8.1 共通
 
-- **適用除外**: `BBS_LIVE` が `checked` または `1` の板・スレ（5 種すべて。既存の強制 sage は `checked` のときだけで変えない）。`BBS_RENTOU_PASS` で免除される投稿者。`saku` 板には適用する。
+- **適用除外**: 板設定の `BBS_LIVE` が `checked` または `1` の板（5 種すべて。スレ設定の `BBS_LIVE` では免除しない。スレ立て人がコマンドで入れられるため。#16。既存の強制 sage は `checked` のときだけで変えない）。`BBS_RENTOU_PASS` で免除される投稿者。`saku` 板には適用する。
 - **照合キー**: 板設定 `BBS_RENTOU_KEYS`（§8.8）で選ぶ。ごんたくれ（§8.2）とスレ単位（§8.4）に使う（実装）。Samba24（§8.3）は `ip,aid` 固定、広域連投規制（§8.3a）は `shiki` だけで照合する。候補は `ip`（IPv6 は URL 正規化、スレ立て規制と同じ）、`shiki`（識別子。`D` を除いた `JP.AA CC-EEEFFFGGGZZZXXX`。`★` は照合しない）、`aid`（認証済のアカウント。移行しても変わらない）。選んだキーのいずれか 1 つでも一致すれば「同一」。
   既定は `ip,shiki,aid`（原案の `id` は日付欄の ID の廃止で使えなくなったので外した）。値に `id` が書かれていれば無視する。**ただし `shiki` は同じキャリア・同じ地域・同じ機種の別人で一致しうる**（現行の `checked` 識別子は県・市・AS・UA のハッシュ。新書式でも iOS は機種クラス粒度）。Samba24 のような秒単位の板全体規制では巻き添えが起きるため、§13-24 で Samba24 を `ip,aid` に限り、識別子は短い秒数の広域連投規制（§8.3a）で見ることにした。`BBS_ID_SHIKIBETSU=phoebe` の板では UA 解析表が無い間 E/F/G が `000` で市も含まず粗すぎるため、`shiki` は照合しない（`checked` のときだけ使う）。巻き添えの実測は `BBS_FR_LEVEL=log`（下記）を書いた板で行う。
 - **段階**: 板設定 `BBS_FR_LEVEL`。`off` は判定も記録もしない。`log` は判定と履歴の記録だけ行い、拒否せず Workers Logs に出す（試行モード）。
@@ -592,7 +592,7 @@ JP.AA CC-EEEFFFGGGZZZXXXD
 - **保存値**: 全てソルト付き SHA-256（`hash(value + ":" + saltHash)`。スレ立て規制と同じ `digest`）。空値は空のまま保存し照合しない。
 - **予約中の扱い**: 有効な予約（§8.7）は確定済みと同じく件数に 1 件として数える（スレ立て規制の「別枠で 1 件ずつ」と違い、ごんたくれの件数窓にも入れる）。
 - **判定主体**: 板単位（§8.2・8.3・8.3a）は Board DO、スレ単位（§8.4・8.5）は Thread DO。純粋判定は `domain/posting/moderation/PostRateLimit.scala`。
-- **設定の出どころ**: 板単位の規制は**板設定だけ**で判定する（スレ設定の書き写しを見ない）。スレ単位の規制と `BBS_PHOEBE` は「明示的なスレ設定 → 板設定」の順。スレ立て時の設定書き写しから本書の新キーを除く（§8.8）。
+- **設定の出どころ**: 板単位の規制は**板設定だけ**で判定する（スレ設定の書き写しを見ない）。スレ単位の規制は「明示的なスレ設定 → 板設定」の順で、`BBS_PHOEBE` は板とスレの高いほう。`BBS_LIVE` による免除は板設定だけで決める。スレ立て時の設定書き写しから本書の新キーを除く（§8.8）。
 - **拒否**: HTTP 200 ＋ `<!-- 2ch_X:error -->`。dat・履歴・Lv を進めない。拒否コードは §8.9。
 
 ### 8.2 板ごと: ごんたくれ規制（`timecount` / `timeclose`）
@@ -639,7 +639,7 @@ checkRequest → readForm（名前欄の !id・!no を解釈。既存）→ proc
 → checkSizes → 認証要求判定（§3.5）・BBS_PHOEBE ゲート（§4.4）
 → threadCreationLimit（既存）→ makeShikibetsu（識別子と (@ユーザーID)。既存）→ markNusi（スレ主表示。既存）
 → postRateLimit の材料作成（ハッシュ化。§8.1）
-→ 本文コマンド（`!バルサン` / `!SETTING:BBS_PHOEBE:n` §4.4）の解釈
+→ 本文コマンド（`!SETTING:キー=値` §4.4）の解釈
 → updateThread: Thread.addRes
      ├ スレ単位 連投判定（§8.4）        ← 拒否なら終了
      ├ Board.reservePost（§8.2・8.3・8.3a） ← 拒否なら終了（`BBS_FR_LEVEL=log` なら記録だけ）
@@ -676,12 +676,12 @@ Thread.addRes 内の順序は「スレ立て予約 → 連投予約 → put → 
 | キー | 内容 |
 | --- | --- |
 | `recentPosts` | `{t, ip, shiki, aid}` の配列（新しい順）。`now − BBS_THREAD_RENTOU_RESET ≤ t` の件だけ残し、上限 1,000 件。照合値は先頭 12 文字に短縮（DO の値の上限 128 KiB のため）し、スレの移動で引き継ぐ |
-| `ownerAid` | スレ立て人の `aid`（未ログインなら空）。`!バルサン` 等の権限判定に使う（§4.4）。既存の `owner.account`（`SHA-256(accountKey + ":" + saltHash)`。スレ主表示用）と同じ値で照合できるなら、このキーは足さずにそれを使う |
+| `ownerAid` | スレ立て人の `aid`（未ログインなら空）。本文コマンドの権限判定に使う（§4.4）。既存の `owner.account`（`SHA-256(accountKey + ":" + saltHash)`。スレ主表示用）と同じ値で照合できるなら、このキーは足さずにそれを使う |
 
 - `addRes` の排他区間内で判定・追記し、`dat`・`log` と同じ `storage.put` で一括保存する。コピペ判定も同じ区間内で `dat` 末尾 2 行を見る。
 - 既存の `addRes` 引数 `posting` に `rateLimit`（§8.1 の材料と設定）と `commands`（§4.4 のスレ設定変更）を足し、戻り値を `{count, swallowed}` にする。`rateLimit` が無ければ判定しない（管理画面やテストの既存経路を壊さない）。
   実装（段 A-1）: `rateLimit` を足し、戻り値は `{count, swallowed, observed}`（`observed` は試行モードで記録だけした判定のコード）。
-  実装（段 C）: `commands` は `{phoebe: {level, lower, board}}`。スレ設定の `BBS_PHOEBE=` の項目を外して末尾に置き直し、ほかの項目は書かれたまま残す。吸い込んだ投稿では書かない。
+  実装（#16）: `commands` は `{settings: [{key, value, rule, board}]}`。スレ設定のそのキーの項目を外して末尾に置き直し、ほかの項目は書かれたまま残す。吸い込んだ投稿では書かない。
 
 ### 8.8 設定キー
 
@@ -696,7 +696,7 @@ Thread.addRes 内の順序は「スレ立て予約 → 連投予約 → put → 
 | `BBS_RENTOU_PASS` | `privileged` | §7 の値 | 連投規制の回避レベル |
 | `BBS_RENTOU_KEYS` | `ip,shiki,aid` | カンマ区切り | §8.1 の照合キー（ごんたくれとスレ単位）。§13-24 |
 | `BBS_FR_LEVEL` | `1`（キー無し） | `off` / `log` / `0`・空 / 1 以上の整数 | §8.1 の段階。1 以上・不正な値は規制＋FR、`0`・空は FR を外した規制 |
-| `BBS_LIVE` | 空 | `checked` / `1` | 連投規制の適用除外（既存の強制 sage 動作は `checked` のまま） |
+| `BBS_LIVE` | 空 | `checked` / `1` | 連投規制の適用除外（板設定だけ。既存の強制 sage 動作は `checked` のまま） |
 | `BBS_PHOEBE` | `0` | 0〜10 | §4.4 |
 
 実装（段 A-1）: 書き写しから除くのは `BBS_SAMBA24`・`BBS_FR_SECOND`・`BBS_THREAD_RENTOU(_RESET)`・`BBS_RENTOU_PASS`・`BBS_RENTOU_KEYS`・`BBS_FR_LEVEL` だけ。
@@ -707,7 +707,7 @@ Thread.addRes 内の順序は「スレ立て予約 → 連投予約 → put → 
 **スレ立て時の設定書き写し**（現行はその時点の板設定を全キー `Thread.settings` に保存し、返信ではそれが板設定を上書きする）から、本書の新キー
 （`BBS_PHOEBE`・`BBS_SAMBA24`・`BBS_FR_SECOND`・`BBS_THREAD_RENTOU(_RESET)`・`BBS_RENTOU_PASS`・`BBS_RENTOU_KEYS`・`BBS_FR_LEVEL`・`BBS_THREAD_PASS`）と既存の `timecount` / `timeclose` を除く。
 除かないと、荒らしの最中に板設定を変えても既存スレに効かず、Board DO の板単位判定がスレごとに違う設定で動く。スレ設定にこれらのキーがあるのは `!SETTING` 等で明示的に書いた場合だけとし、
-スレ単位の規制と `BBS_PHOEBE` はそれを板設定より優先する。既存キーの書き写しは変えない。
+スレ単位の規制はそれを板設定より優先し、`BBS_PHOEBE` は高いほうを効かせる。既存キーの書き写しは変えない。
 
 ### 8.9 拒否コードと文言
 

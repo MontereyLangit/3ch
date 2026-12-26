@@ -127,6 +127,18 @@ class BoardIndexSuite extends munit.FunSuite {
     assert(!reply.contains("data-command-helper"))
   }
 
+  test("板topのスレ立てフォームは、認証が有効でログイン中、かつスレ主表示を止めていない板でだけコマンドのボタンを出す") {
+    val member = props.copy(authEnabled = true, session = Some(io._3ch.common.domain.account.SessionView("test_user", 3)))
+    val html = render(member)
+    assert(html.contains("data-command=\"!SETTING:BBS_PHOEBE=3\""))
+    assert(html.contains("data-command=\"!SETTING:BBS_LIVE=checked\""))
+    Seq(
+      member.copy(authEnabled = false),
+      member.copy(session = None),
+      member.copy(settings = Map("BBS_DISABLE_NUSI" -> "checked"))
+    ).foreach(hidden => assert(!render(hidden).contains("data-command-helper")))
+  }
+
   test("板名（BoardId は英数字のみ）は URL のパス要素とクエリ値にそのまま出る") {
     for (bbs <- List("news4test", "A1b2C3d4E5f6G7h8")) {
       val html = render(props.copy(bbs = BoardId.create(bbs).toOption.get))

@@ -6,8 +6,8 @@ import io._3ch.common.domain.posting.ThreadWriteRejection
 /** Thread DO にレスを追記した結果 */
 enum ThreadWriteResult {
 
-  /** 書けた。number は確定したレス番号、observed は連投規制の試行モードで記録だけした判定 */
-  case Written(number: Int, observed: Seq[PostRateFinding] = Nil)
+  /** 書けた。number は確定したレス番号、observed は連投規制の試行モードで記録だけした判定、sage はスレを上げなかったか */
+  case Written(number: Int, observed: Seq[PostRateFinding] = Nil, sage: Boolean = false)
 
   /** 連投規制のコピペとして扱い、書いたように見せて捨てた。number は採番する予定だった番号 */
   case Swallowed(number: Int)

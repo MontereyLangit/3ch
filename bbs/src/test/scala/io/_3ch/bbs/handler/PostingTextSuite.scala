@@ -4,6 +4,7 @@ import munit.FunSuite
 import io._3ch.bbs.domain.posting.{BrokenLogKind, FailureClock, FailureSite, ModerationDenial, PostField, PostingError, PostingStage}
 import io._3ch.bbs.domain.posting.moderation.{ThreadCreationRejection, ThreadCreationRateLimit, ThreadCreationSettingError}
 import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.common.domain.posting.command.{CommandRejection, ThreadSettingKey}
 
 /** 拒否理由ごとの文言が従来どおりか */
 class PostingTextSuite extends FunSuite {
@@ -20,6 +21,12 @@ class PostingTextSuite extends FunSuite {
       "書き込みボタンを押忍べし<br>2ch専用ブラウザからの書き込みでこのエラーが出た場合、お使いの専用ブラウザはMonazilla/1.00で始まるUserAgentを使用していません。<br>認証時の問題などもありますので、2ch専用ブラウザではMonazilla/1.00で始まるUserAgentを使用してください。<br>(Monazilla/1.00以外のUserAgentでsubmit=%E6%9B%B8…でない場合にこのエラーが出ます。)<br>\n&apos;Submit&apos; must require &apos;書&apos; with Web browser&apos;s post.",
     PostingError.ForbiddenBoard -> "板の指定が不正です。<br>\nThe board directory is incorrect...",
     PostingError.EmptyMessage -> "本文がありません！",
+    PostingError.Command(CommandRejection.Malformed) -> "コマンドの書き方が正しくありません。（!SETTING:キー=値）",
+    PostingError.Command(CommandRejection.UnknownSetting("BBS_FOO")) -> "このコマンドでは変更できない設定です。（BBS_FOO）",
+    PostingError.Command(CommandRejection.InvalidValue(ThreadSettingKey.Phoebe, "11")) -> "設定の値が正しくありません。（BBS_PHOEBE=11）",
+    PostingError.Command(CommandRejection.Conflict(ThreadSettingKey.Phoebe)) -> "同じ設定に異なる値が指定されています。（BBS_PHOEBE）",
+    PostingError.Command(CommandRejection.TooMany) -> "コマンドが多すぎます。（10個まで）",
+    PostingError.Command(CommandRejection.StaffUnavailable(ThreadSettingKey.Live)) -> "この設定は管理者の権限では変更できません。（BBS_LIVE）",
     PostingError.MissingSubject("") -> "subjectが存在しないかキー情報が不正です。key=<br>\nThe subject is empty and key is wrong.",
     PostingError.InvalidTime("") -> "ブラウザ変ですよん。(time)<br>\ntime is empty. time=",
     PostingError.InvalidKey -> "キー情報が不正です。",

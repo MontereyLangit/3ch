@@ -278,30 +278,155 @@ class ThreadSuite extends FunSuite {
     } yield ()
   }
 
-  test("本文コマンドのスレ Lv は dat と同じ put でスレ設定に書き、上げない要求では設定を変えない") {
+  private def change(key: String, value: String, rule: String, board: js.UndefOr[String] = js.undefined): js.Dynamic =
+    js.Dynamic.literal(key = key, value = value, rule = rule, board = board)
+  private def replyWith(key: String, sage: js.Any, changes: js.Dynamic*): js.Dynamic = js.Dynamic.literal(
+    bbs = "board1",
+    key = key,
+    create = false,
+    sageInput = sage,
+    commands = if (changes.isEmpty) js.undefined else js.Dynamic.literal(settings = js.Array(changes*))
+  )
+
+  test("コマンドの変更はほかの設定を保ってスレ設定に書き、向きに合わない変更では設定を変えない") {
     val env = newEnv()
     val instance = env.threadInstance("board1/4")
     val thread = env.thread("board1/4")
-    def reply(level: Int, lower: Boolean, board: Int = 0): js.Dynamic = js.Dynamic.literal(
-      bbs = "board1",
-      key = "4",
-      create = false,
-      commands = js.Dynamic.literal(phoebe = js.Dynamic.literal(level = level, lower = lower, board = board))
-    )
+    def settingsAfter(posting: js.Dynamic): Future[String] =
+      thread.addRes("r<><>d<> 本文 <>", "0<>log", posting).toFuture.flatMap(_ => thread.getSettings().toFuture)
     for {
       _ <- seed(instance, "dat" -> dat, "settings" -> "FOO=bar<>BBS_HEISA=<>BAR=baz")
-      _ <- thread.addRes("r<><>d<> !バルサン <>", "2<>log", reply(3, lower = false)).toFuture
-      raised <- thread.getSettings().toFuture
-      _ = assertEquals(raised, "FOO=bar<>BBS_HEISA=<>BAR=baz<>BBS_PHOEBE=3<>")
-      _ <- thread.addRes("r<><>d<> 本文 <>", "3<>log", reply(2, lower = false)).toFuture
-      kept <- thread.getSettings().toFuture
-      _ = assertEquals(kept, raised, "スレ立て人は下げられない")
-      _ <- thread.addRes("r<><>d<> 本文 <>", "4<>log", reply(1, lower = true)).toFuture
-      lowered <- thread.getSettings().toFuture
-      _ = assertEquals(lowered, "FOO=bar<>BBS_HEISA=<>BAR=baz<>BBS_PHOEBE=1<>")
+      raised <- settingsAfter(replyWith("4", js.undefined, change("BBS_PHOEBE", "3", "raise"), change("BBS_LIVE", "checked", "raise")))
+      _ = assertEquals(raised, "FOO=bar<>BBS_HEISA=<>BAR=baz<>BBS_PHOEBE=3<>BBS_LIVE=checked<>")
+      kept <- settingsAfter(replyWith("4", js.undefined, change("BBS_PHOEBE", "2", "raise"), change("BBS_LIVE", "", "raise")))
+      _ = assertEquals(kept, raised, "スレ立て人は下げることも外すこともできない")
+      lowered <- settingsAfter(replyWith("4", js.undefined, change("BBS_PHOEBE", "1", "assign")))
+      _ = assertEquals(lowered, "FOO=bar<>BBS_HEISA=<>BAR=baz<>BBS_LIVE=checked<>BBS_PHOEBE=1<>")
+      same <- settingsAfter(replyWith("4", js.undefined, change("BBS_PHOEBE", "1", "assign")))
+      _ = assertEquals(same, lowered)
       inspected <- thread.inspect().toFuture
-      _ = assertEquals(inspected.dat.toOption.map(_.split("\n").length), Some(4))
+      _ = assertEquals(inspected.dat.toOption.map(_.split("\n").length), Some(5))
     } yield ()
+  }
+
+  test("変更の向きは板とスレから決まる効く値で判定し、保存された値は判定のためには書き換えない") {
+    val env = newEnv()
+    val thread = env.thread("board1/9")
+    def settingsAfter(changes: js.Dynamic*): Future[String] =
+      thread.addRes("r<><>d<> 本文 <>", "0<>log", replyWith("9", js.undefined, changes*)).toFuture.flatMap(_ => thread.getSettings().toFuture)
+    val before = "BBS_PHOEBE=2<>BBS_FORCE_SAGE=3600<>"
+    for {
+      _ <- seed(env.threadInstance("board1/9"), "dat" -> dat, "settings" -> before)
+      phoebe <- settingsAfter(change("BBS_PHOEBE", "3", "raise", "5"))
+      _ = assertEquals(phoebe, before, "板が 5 なら 3 は上げたことにならない")
+      longer <- settingsAfter(change("BBS_FORCE_SAGE", "1800", "lower", "600"))
+      _ = assertEquals(longer, before, "板の 600 より長くできない")
+      shorter <- settingsAfter(change("BBS_FORCE_SAGE", "300", "lower", "600"))
+    } yield assertEquals(shorter, "BBS_PHOEBE=2<>BBS_FORCE_SAGE=300<>")
+  }
+
+  test("sage はロックの中で、その投稿の変更を当てる前の最新のスレ設定から決め、板の並びと戻り値の両方に使う") {
+    val env = newEnv()
+    val Key = "1700000000"
+    val thread = env.thread(s"board1/$Key")
+    val board = env.board("board1")
+    def sage(unixtime: Long, mail: Boolean = false): js.Dynamic =
+      js.Dynamic.literal(mail = mail, unixtime = unixtime.toString, roll = 0.5, boardForceSage = "600")
+    def add(input: js.Dynamic, changes: js.Dynamic*): Future[Boolean] =
+      thread.addRes("r<><>d<> 本文 <>", "0<>log", replyWith(Key, input, changes*)).toFuture.map(_.sage)
+    // もう 1 つのスレを先頭に置き、返信が並びを変えたかを調べて元に戻す
+    def bumped(result: Future[Boolean]): Future[(Boolean, Boolean)] = for {
+      _ <- board.updateThread(js.Dynamic.literal(key = "1700000001", title = "other", resNum = 1), false).toFuture
+      sage <- result
+      subject <- board.getSubject().toFuture
+    } yield (sage, subject.startsWith(Key))
+    val (aged, saged) = ((false, true), (true, false))
+    for {
+      _ <- seed(env.threadInstance(s"board1/$Key"), "dat" -> dat, "settings" -> "BBS_FORCE_SAGE=3600<>")
+      _ <- board.updateThread(js.Dynamic.literal(key = Key, title = "title", resNum = 1), false).toFuture
+      before <- bumped(add(sage(1700000599)))
+      equal <- bumped(add(sage(1700000600)))
+      after <- bumped(add(sage(1700000601)))
+      _ = assertEquals((before, equal, after), (aged, aged, saged), "境界は板の 600 秒ちょうどまで上げる")
+      byMail <- bumped(add(sage(1700000001, mail = true)))
+      _ = assertEquals(byMail, saged)
+      trigger <- bumped(add(sage(1700000400), change("BBS_FORCE_SAGE", "300", "lower", "600")))
+      _ = assertEquals(trigger, aged, "コマンドを書いた投稿は変更前の設定で判定する")
+      next <- bumped(add(sage(1700000400)))
+      _ = assertEquals(next, saged, "次の投稿から 300 秒が効く")
+    } yield ()
+  }
+
+  test("コマンドの変更は dat と同じ put で保存し、その put が失敗すればレスもスレ設定も変えない") {
+    val env = newEnv()
+    val instance = env.threadInstance("board1/10")
+    val thread = env.thread("board1/10")
+    val storage = instance.state.storage.asInstanceOf[js.Dynamic]
+    val original = storage.put.asInstanceOf[js.Function2[js.Any, js.UndefOr[js.Any], js.Promise[js.Any]]]
+    var keys = List.empty[List[String]]
+    var broken = false
+    def add(): Future[ThreadAddResult] =
+      thread.addRes("r<><>d<> x <>", "0<>log", replyWith("10", js.undefined, change("BBS_LIVE", "checked", "raise"))).toFuture
+    for {
+      _ <- seed(instance, "dat" -> dat, "settings" -> "BBS_LIVE=<>")
+      _ = storage.updateDynamic("put")((
+          (fields: js.Any, value: js.UndefOr[js.Any]) => {
+            if value.isEmpty then keys = keys :+ fields.asInstanceOf[js.Dictionary[js.Any]].keys.toList.sorted
+            if broken then js.Promise.reject(new js.Error("write failed")) else original(fields, value)
+          }
+      ): js.Function2[js.Any, js.UndefOr[js.Any], js.Promise[js.Any]])
+      _ = broken = true
+      failed <- rejectionMessage(add())
+      _ = assertEquals(failed, "write failed")
+      settings <- thread.getSettings().toFuture
+      stored <- thread.getDat().toFuture
+      _ = assertEquals((settings, stored), ("BBS_LIVE=<>", dat))
+      _ = broken = false
+      _ = keys = Nil
+      _ <- add()
+      saved <- thread.getSettings().toFuture
+    } yield {
+      assertEquals(keys, List(List("dat", "log", "modifiedAt", "settings")))
+      assertEquals(saved, "BBS_LIVE=checked<>")
+    }
+  }
+
+  test("不正なコマンドの引数・Lv 不足・停止中のスレでは、レスもスレ設定も変えない") {
+    val env = newEnv()
+    val instance = env.threadInstance("board1/11")
+    val thread = env.thread("board1/11")
+    val before = "BBS_PHOEBE=2<>"
+    val raise = change("BBS_PHOEBE", "3", "raise")
+    val short = replyWith("11", js.undefined, raise)
+    short.phoebeAdmission = js.Dynamic.literal(lv = 1, exempt = false, board = 0)
+    for {
+      _ <- seed(instance, "dat" -> dat, "settings" -> before)
+      malformed <- rejectionMessage(
+        thread.addRes("r<><>d<> x <>", "2<>log", replyWith("11", js.undefined, raise, change("BBS_SLIP", "vvv", "assign"))).toFuture
+      )
+      _ = assertEquals(malformed, "Invalid posting argument: commands")
+      level <- rejectionMessage(thread.addRes("r<><>d<> x <>", "2<>log", short).toFuture)
+      _ = assertEquals(level, "thread-write:level:2")
+      _ <- seed(instance, "stopped" -> true)
+      _ <- rejectionMessage(thread.addRes("r<><>d<> x <>", "2<>log", replyWith("11", js.undefined, raise)).toFuture)
+      settings <- thread.getSettings().toFuture
+      stored <- thread.getDat().toFuture
+    } yield assertEquals((settings, stored), (before, dat))
+  }
+
+  test("同じスレへの同時のコマンドは直列に当て、後の要求も最新のスレ設定で判定する") {
+    val env = newEnv()
+    val thread = env.thread("board1/12")
+    def add(value: String, rule: String): Future[ThreadAddResult] =
+      thread.addRes("r<><>d<> x <>", "0<>log", replyWith("12", js.undefined, change("BBS_PHOEBE", value, rule))).toFuture
+    for {
+      _ <- seed(env.threadInstance("board1/12"), "dat" -> dat, "settings" -> "")
+      results <- Future.sequence(Seq(add("5", "assign"), add("3", "raise"), add("4", "raise")))
+      settings <- thread.getSettings().toFuture
+    } yield {
+      assertEquals(results.map(_.count), Seq(2, 3, 4))
+      assertEquals(settings, "BBS_PHOEBE=5<>")
+    }
   }
 
   test("書き込む直前に最新のスレ設定の BBS_PHOEBE で Lv を判定し直し、足りなければ保存せず Lv 不足で拒否する") {
@@ -344,7 +469,7 @@ class ThreadSuite extends FunSuite {
   test("スレ立てのコマンドは初期スレ設定に重ね、板の値より上げない要求はスレ設定に書かない") {
     val env = newEnv()
     def create(key: String, board: Int): Future[ThreadAddResult] = env.thread(s"board1/$key").addRes(
-      "n<><>d<> !バルサン <>t",
+      "n<><>d<> !SETTING:BBS_PHOEBE=3 <>t",
       "1<>log",
       js.Dynamic.literal(
         bbs = "board1",
@@ -354,7 +479,7 @@ class ThreadSuite extends FunSuite {
         sage = false,
         maxThreads = 700d,
         initialSettings = "BBS_TITLE=板<>",
-        commands = js.Dynamic.literal(phoebe = js.Dynamic.literal(level = 3, lower = false, board = board))
+        commands = js.Dynamic.literal(settings = js.Array(change("BBS_PHOEBE", "3", "raise", board.toString)))
       )
     ).toFuture
     for {
@@ -572,10 +697,13 @@ class ThreadSuite extends FunSuite {
   test("コピペは on なら dat・log を変えずに吸い込み、log では書き込んで記録だけする") {
     val env = newEnv()
     val first = "n<><>d<> 同じ本文 <>t\n"
+    val command = rated("1800000022", rateLimit(ip = "ip-b"))
+    command.commands = js.Dynamic.literal(settings = js.Array(change("BBS_PHOEBE", "3", "raise")))
     for {
-      _ <- seed(env.threadInstance("board1/1800000022"), "dat" -> first, "log" -> "1<>log\n")
-      swallowed <-
-        env.thread("board1/1800000022").addRes("m<><>e<> 同じ本文 <>", "2<>log", rated("1800000022", rateLimit(ip = "ip-b"))).toFuture
+      _ <- seed(env.threadInstance("board1/1800000022"), "dat" -> first, "log" -> "1<>log\n", "settings" -> "BBS_PHOEBE=1<>")
+      swallowed <- env.thread("board1/1800000022").addRes("m<><>e<> 同じ本文 <>", "2<>log", command).toFuture
+      settings <- env.thread("board1/1800000022").getSettings().toFuture
+      _ = assertEquals(settings, "BBS_PHOEBE=1<>", "吸い込んだ投稿のコマンドは当てない")
       _ = assertEquals((swallowed.count, swallowed.swallowed, swallowed.observed.toList), (2, true, Nil))
       dat <- env.thread("board1/1800000022").getDat().toFuture
       log <- env.thread("board1/1800000022").getLog().toFuture

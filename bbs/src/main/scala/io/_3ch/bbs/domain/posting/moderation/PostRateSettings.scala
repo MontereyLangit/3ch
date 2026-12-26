@@ -98,7 +98,7 @@ object PostRateSettings {
 
   /**
     * board は板設定、merged は返信ならスレ設定を重ねたもの。
-    * 板単位の件数と秒数は板設定だけから、それ以外は merged から読む
+    * 板単位の件数と秒数、BBS_LIVE による免除は板設定だけから、それ以外は merged から読む
     */
   def from(board: BbsSettings, merged: BbsSettings): PostRateSettings = {
     val boardValues = trimmed(board)
@@ -109,7 +109,7 @@ object PostRateSettings {
     PostRateSettings(
       level = PostRateLevel.parse(values.get("BBS_FR_LEVEL")),
       pass = BypassLevel.parse(values.getOrElse("BBS_RENTOU_PASS", "")).getOrElse(BypassLevel.Default),
-      live = values.get("BBS_LIVE").exists(value => value == "checked" || value == "1"),
+      live = boardValues.get("BBS_LIVE").exists(value => value == "checked" || value == "1"),
       board = BoardSettings(
         timecount = integer(boardValues, "timecount", 18, 1000),
         timeclose = integer(boardValues, "timeclose", 10, 1000),

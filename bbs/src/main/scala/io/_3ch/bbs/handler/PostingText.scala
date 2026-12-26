@@ -4,6 +4,7 @@ import io._3ch.bbs.domain.posting.{BrokenLogKind, FailureSite, FormSanitizer, Mo
 import io._3ch.bbs.domain.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
 import io._3ch.common.domain.BbsSettings
 import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.common.domain.posting.command.{CommandBlock, CommandRejection}
 
 /** 投稿処理の既定の板設定と、拒否理由の文言 */
 object PostingText {
@@ -55,6 +56,16 @@ object PostingText {
     s"$label error. $description(${site.clock.label}:${site.time} bbs:${site.bbs} key:${site.key} number:${site.number} errmsg:$label->$cause)<br>このメッセージをコピペして、運用情報板で報告していただけるとありがたいです。"
   }
 
+  /** コマンドの誤りの文言。キーと値は FormSanitizer を通った本文の一部なので、そのまま出す */
+  private def commandMessage(rejection: CommandRejection): String = rejection match {
+    case CommandRejection.Malformed                => "コマンドの書き方が正しくありません。（!SETTING:キー=値）"
+    case CommandRejection.UnknownSetting(key)      => s"このコマンドでは変更できない設定です。（$key）"
+    case CommandRejection.InvalidValue(key, value) => s"設定の値が正しくありません。（${key.name}=$value）"
+    case CommandRejection.Conflict(key)            => s"同じ設定に異なる値が指定されています。（${key.name}）"
+    case CommandRejection.TooMany                  => s"コマンドが多すぎます。（${CommandBlock.MaxDirectives}個まで）"
+    case CommandRejection.StaffUnavailable(key)    => s"この設定は管理者の権限では変更できません。（${key.name}）"
+  }
+
   /** 拒否理由をエラー画面の文言にする */
   def message(error: PostingError): String = error match {
     case PostingError.Authentication(reason) => reason match {
@@ -99,6 +110,7 @@ object PostingText {
     case PostingError.InvalidCreationSettings(reason)                  => creationSettingsMessage(reason)
     case PostingError.ThreadCreation(ThreadCreationRejection.Broad(_)) => threadCreationBroad
     case PostingError.ThreadCreation(_)                                => threadCreationNarrow
+    case PostingError.Command(rejection)                               => commandMessage(rejection)
     case PostingError.PostRate(PostRateRejection.Gontakure)            => "連続投稿ですか？？ しばらく待ってから投稿してください。"
     case PostingError.PostRate(PostRateRejection.Samba24(seconds))     => s"Samba24 で規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"
     case PostingError.PostRate(PostRateRejection.Fr(seconds))          => s"広域連投規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"

@@ -69,12 +69,13 @@ trait ThreadInspectResult extends js.Object {
   val importedFrom: js.UndefOr[String] = js.native
 }
 
-/** `Thread.addRes` の結果。count は確定したレス番号（吸い込みなら採番する予定の番号）、observed は試行モードで記録だけした判定のコード */
+/** `Thread.addRes` の結果。count は確定したレス番号（吸い込みなら採番する予定の番号）、observed は試行モードで記録だけした判定のコード、sage はスレを上げなかったか */
 @js.native
 trait ThreadAddResult extends js.Object {
   val count: Int = js.native
   val swallowed: Boolean = js.native
   val observed: js.Array[String] = js.native
+  val sage: Boolean = js.native
 }
 
 /** 

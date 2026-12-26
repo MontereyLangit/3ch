@@ -49,16 +49,20 @@ class ThreadRepositorySuite extends FunSuite {
     }
   }
 
-  test("確定番号と試行モードの判定を復号し、未知の記録コードを無視する") {
+  test("確定番号・試行モードの判定・sage を復号し、未知の記録コードを無視する") {
     for {
       written <- append(js.Promise.resolve(js.Dynamic.literal(
         count = 3,
         swallowed = false,
-        observed = js.Array("post-rate:board:fr:2", "unknown", "post-rate:thread:copipe")
+        observed = js.Array("post-rate:board:fr:2", "unknown", "post-rate:thread:copipe"),
+        sage = true
       )))
-      swallowed <- append(js.Promise.resolve(js.Dynamic.literal(count = 4, swallowed = true, observed = js.Array[String]())))
+      swallowed <- append(js.Promise.resolve(js.Dynamic.literal(count = 4, swallowed = true, observed = js.Array[String](), sage = false)))
     } yield {
-      assertEquals(written, ThreadWriteResult.Written(3, Seq(PostRateFinding.Rejected(PostRateRejection.Fr(2)), PostRateFinding.Copipe)))
+      assertEquals(
+        written,
+        ThreadWriteResult.Written(3, Seq(PostRateFinding.Rejected(PostRateRejection.Fr(2)), PostRateFinding.Copipe), sage = true)
+      )
       assertEquals(swallowed, ThreadWriteResult.Swallowed(4))
     }
   }

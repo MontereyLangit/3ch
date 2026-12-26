@@ -55,6 +55,8 @@ E-1に含めなかったもの: クライアントIDからの方式移行（E-2�
 
 ## Cの実装範囲
 
+（`!バルサン` の廃止、`BBS_PHOEBE` は板とスレの高いほうにすることなど、本文コマンドの扱いは #16 で変わった。今の動作は [スレッドコマンド](thread-commands.md)）
+
 設計書§4・§5・§8.6・§8.7の段C。レビューと設計からの差分は [レビュー記録](auth-implementation-review.md) の「段 C」にまとめた。
 
 Lvの昇格はcommonの `Phoebe`（T(lv)・N(lv)・開始Lv）と `AccountLevel.afterPost`。成功投稿を数えた後、経過時間と投稿数の両方が揃えば一段だけ上げて数え直す。クライアントIDは23h×2^(lv−1)、ID・パスワードは23h×max(1, lv−2)、GoogleはL10固定。固定値（`lvOverride`）がある間は数えるだけで上げない。Account DOの `recordPost` が昇格後の状態を同じputで保存し、Lvが変わった投稿ではCookieを発行し直してヘッダーの表示を揃える。固定の設定・解除は `Account.setLevel` のRPCとリポジトリまでで、操作画面は段D。
