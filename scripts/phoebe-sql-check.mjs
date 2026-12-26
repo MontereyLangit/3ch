@@ -250,12 +250,12 @@ WHERE id IN (SELECT id FROM email_verifications WHERE expires_at <= ?1 LIMIT ?2)
 q("P-18", "phoebe", "OAuthプロバイダ登録",
   `INSERT INTO oauth_providers(id, name, issuer, trust_level, is_enabled, created_at, updated_at)
 VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)`,
-  ["google", "Google", "https://accounts.google.com", 10, T], changes(1));
+  ["google", "Google", "https://accounts.example.com", 10, T], changes(1));
 seed("phoebe", `INSERT INTO oauth_providers(id, name, issuer, trust_level, created_at, updated_at)
-VALUES ('misskey_io', 'misskey.io', 'https://misskey.io', 3, ?1, ?1)`, [T]);
+VALUES ('social_example_com', 'social.example.com', 'https://social.example.com', 3, ?1, ?1)`, [T]);
 q("P-19", "phoebe", "issuerからOAuthプロバイダ取得（コールバック時）",
   `SELECT id, trust_level, is_enabled FROM oauth_providers WHERE issuer = ?1`,
-  ["https://accounts.google.com"], first({ id: "google", trust_level: 10 }));
+  ["https://accounts.example.com"], first({ id: "google", trust_level: 10 }));
 q("P-20", "phoebe", "OAuthログイン（provider + subject からAccount取得）",
   `SELECT a.id, a.status, a.lv
 FROM oauth_identities i JOIN accounts a ON a.id = i.accounts_id
@@ -267,9 +267,9 @@ q("P-21", "phoebe", "OAuthIdentity登録（新規登録・追加連携）",
 VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
   ["oi_1", "acc_goo", "google", "g-sub-1", "goo", T], changes(1));
 seed("phoebe", `INSERT INTO oauth_identities(id, accounts_id, oauth_providers_id, subject, created_at)
-VALUES ('oi_2', 'acc_cid', 'misskey_io', 'mk-alice', ?1)`, [T]);
+VALUES ('oi_2', 'acc_cid', 'social_example_com', 'mk-alice', ?1)`, [T]);
 seed("phoebe", `INSERT INTO oauth_identities(id, accounts_id, oauth_providers_id, subject, created_at)
-VALUES ('oi_3', 'acc_goo', 'misskey_io', 'mk-goo', ?1)`, [T]);
+VALUES ('oi_3', 'acc_goo', 'social_example_com', 'mk-goo', ?1)`, [T]);
 steps.push({ store: "phoebe", sql: steps.find((s) => s.id === "P-20").sql, params: ["google", "g-sub-1"], expect: first({ id: "acc_goo" }) });
 q("P-22", "phoebe", "Accountの認証状態・OAuth最大信頼度の導出（キャッシュ再構築時）",
   `SELECT a.id, a.status, a.lv, a.username,
@@ -370,10 +370,10 @@ ON CONFLICT(id) DO UPDATE SET
   preferred_username = excluded.preferred_username, name = excluded.name, inbox = excluded.inbox,
   shared_inbox = excluded.shared_inbox, document_json = excluded.document_json,
   fetched_at = excluded.fetched_at, updated_at = excluded.updated_at`,
-  ["https://misskey.io/users/9abc", "alice", "Alice@misskey", "https://misskey.io/users/9abc/inbox",
-    "https://misskey.io/inbox", "{}", T], changes(1));
-steps.push({ store: "activitypub", sql: steps.at(-1).sql, params: ["https://misskey.io/users/9abc", "alice", "Alice (renamed)",
-  "https://misskey.io/users/9abc/inbox", "https://misskey.io/inbox", "{}", T + 1], expect: changes(1) });
+  ["https://social.example.com/users/9abc", "alice", "Alice@social.example.com", "https://social.example.com/users/9abc/inbox",
+    "https://social.example.com/inbox", "{}", T], changes(1));
+steps.push({ store: "activitypub", sql: steps.at(-1).sql, params: ["https://social.example.com/users/9abc", "alice", "Alice (renamed)",
+  "https://social.example.com/users/9abc/inbox", "https://social.example.com/inbox", "{}", T + 1], expect: changes(1) });
 q("AP-03", "activitypub", "WebFinger: ローカルActorをusernameで解決（大文字小文字無視）",
   `SELECT id, type, inbox FROM actors
 WHERE preferred_username = ?1 COLLATE NOCASE AND type <> 'external'`,
@@ -381,7 +381,7 @@ WHERE preferred_username = ?1 COLLATE NOCASE AND type <> 'external'`,
 q("AP-04", "activitypub", "ActorをURIで取得（署名検証・配送時）",
   `SELECT id, type, accounts_id, board_id, preferred_username, name, inbox, shared_inbox, outbox, followers, following, fetched_at
 FROM actors WHERE id = ?1`,
-  ["https://misskey.io/users/9abc"], first({ name: "Alice (renamed)" }));
+  ["https://social.example.com/users/9abc"], first({ name: "Alice (renamed)" }));
 q("AP-05", "activitypub", "板のGroup Actor・匿名Actor取得",
   `SELECT id, preferred_username, inbox FROM actors WHERE board_id = ?1 AND type = ?2`,
   ["news", "board_anonymous"], first({ preferred_username: "774_news" }));
@@ -407,12 +407,12 @@ q("AP-11", "activitypub", "Follow受信（再送は無視）",
   `INSERT INTO actor_follows(follower_id, following_id, activity_id, status, created_at, updated_at)
 VALUES (?1, ?2, ?3, 'pending', ?4, ?4)
 ON CONFLICT(follower_id, following_id) DO NOTHING`,
-  ["https://misskey.io/users/9abc", "https://3ch.io/boards/news", "https://misskey.io/follows/1", T], changes(1));
+  ["https://social.example.com/users/9abc", "https://3ch.io/boards/news", "https://social.example.com/follows/1", T], changes(1));
 seed("activitypub", `INSERT INTO actor_follows(follower_id, following_id, activity_id, status, created_at, updated_at)
 VALUES ('https://3ch.io/users/Alice', 'https://3ch.io/boards/news', NULL, 'accepted', ?1, ?1)`, [T]);
 q("AP-12", "activitypub", "Follow承認・拒否（Activity IDで特定）",
   `UPDATE actor_follows SET status = ?2, updated_at = ?3 WHERE activity_id = ?1 AND status = 'pending'`,
-  ["https://misskey.io/follows/1", "accepted", T + 1], changes(1));
+  ["https://social.example.com/follows/1", "accepted", T + 1], changes(1));
 q("AP-13", "activitypub", "配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除）",
   `SELECT DISTINCT coalesce(a.shared_inbox, a.inbox) AS inbox
 FROM actor_follows f JOIN actors a ON a.id = f.follower_id
@@ -427,15 +427,15 @@ q("AP-15", "activitypub", "Undo Follow",
 q("AP-16", "activitypub", "Block登録",
   `INSERT INTO actor_blocks(blocker_id, blocked_id, created_at) VALUES (?1, ?2, ?3)
 ON CONFLICT(blocker_id, blocked_id) DO NOTHING`,
-  ["https://3ch.io/boards/news", "https://misskey.io/users/9abc", T], changes(1));
+  ["https://3ch.io/boards/news", "https://social.example.com/users/9abc", T], changes(1));
 q("AP-17", "activitypub", "受信Activityのブロック判定",
   `SELECT EXISTS (SELECT 1 FROM actor_blocks WHERE blocker_id = ?1 AND blocked_id = ?2) AS blocked`,
-  ["https://3ch.io/boards/news", "https://misskey.io/users/9abc"], first({ blocked: 1 }));
+  ["https://3ch.io/boards/news", "https://social.example.com/users/9abc"], first({ blocked: 1 }));
 q("AP-18", "activitypub", "Actorをブロックしているローカル Actor一覧",
   `SELECT blocker_id FROM actor_blocks WHERE blocked_id = ?1`,
-  ["https://misskey.io/users/9abc"], rows(1));
+  ["https://social.example.com/users/9abc"], rows(1));
 
-const remoteActor = "https://misskey.io/users/9abc";
+const remoteActor = "https://social.example.com/users/9abc";
 const grantStar = `INSERT INTO external_actor_caps(actors_id, created_at)
 SELECT id, ?2 FROM actors WHERE id = ?1 AND type = 'external'
 ON CONFLICT(actors_id) DO NOTHING`;
@@ -735,7 +735,7 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
   [1, "acc_alice", "ses_w4", "dev_1", "203.0.113.1", UA_A, 64500, "JP", "13", null, T, T + 90 * D], changes(1));
 seed("thread", `INSERT INTO poster_logs(res_no, accounts_id, ip, created_at, expires_at) VALUES (2, 'acc_anon', '198.51.100.7', ?1, ?2)`, [T + 1, T + 90 * D]);
 seed("thread", `INSERT INTO poster_logs(res_no, accounts_id, ip, created_at, expires_at) VALUES (3, 'acc_alice', '203.0.113.1', ?1, ?2)`, [T + 2, T + 90 * D]);
-seed("thread", `INSERT INTO poster_logs(res_no, actor_id, created_at, expires_at) VALUES (4, 'https://misskey.io/users/9abc', ?1, ?2)`, [T - 100 * D, T - 10 * D]);
+seed("thread", `INSERT INTO poster_logs(res_no, actor_id, created_at, expires_at) VALUES (4, 'https://social.example.com/users/9abc', ?1, ?2)`, [T - 100 * D, T - 10 * D]);
 steps.push({ store: "thread", sql: steps.find((s) => s.id === "T-01").sql, params: [1, null, null, null, null, null, null, null, null, null, T, T + 1], expect: fails(/UNIQUE|PRIMARY KEY/) });
 q("T-02", "thread", "レス番号から投稿者情報取得",
   `SELECT res_no, accounts_id, sessions_id, devices_id, ip, user_agent, asn, country, region, actor_id, created_at
