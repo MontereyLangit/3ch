@@ -1,6 +1,8 @@
 package io._3ch.bbs.handler
 
 import cats.data.Kleisli
+import cats.instances.future.*
+import cats.syntax.apply.*
 import hx4s.annotation.route
 import io._3ch.bbs.views.{BoardIndexProps, BoardIndexView}
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
@@ -20,22 +22,22 @@ import scala.scalajs.js.JSConverters.JSRichFutureNonThenable
 /**
   * 依存関係
   *
-  * @param settings 板設定の取得処理
-  * @param headText head.txtの取得処理
-  * @param mergedSubjects 全板共通スレを含むスレッド一覧の取得処理
-  * @param session ログイン中のセッションの取得処理
+  * @param getSettings 板設定の取得処理
+  * @param getHeadText head.txtの取得処理
+  * @param getMergedSubjects 全板共通スレを含むスレッド一覧の取得処理
+  * @param getSession ログイン中のセッションの取得処理
   * @param authEnabled 認証機能が有効かどうか
   * @param imgurClientId ImgurのクライアントID（設定時のみ）
-  * @param nowMillis 現在時刻（ミリ秒）の取得処理
+  * @param getNowMillis 現在時刻（ミリ秒）の取得処理
   */
 private[handler] final case class BoardIndexEnv(
-    settings: BoardId => Future[BbsSettings],
-    headText: BoardId => Future[String],
-    mergedSubjects: BoardId => Future[BbsSubjects],
-    session: () => Future[Option[SessionView]],
+    getSettings: BoardId => Future[BbsSettings],
+    getHeadText: BoardId => Future[String],
+    getMergedSubjects: BoardId => Future[BbsSubjects],
+    getSession: () => Future[Option[SessionView]],
     authEnabled: Boolean,
     imgurClientId: String,
-    nowMillis: () => Double
+    getNowMillis: () => Double
 )
 
 /**
@@ -64,10 +66,10 @@ object BoardHandler {
           BoardRepository.getBoardSettings(_, bindings),
           BoardRepository.getHeadText(_, bindings),
           BoardRepository.getMergedSubjects(_, bindings),
-          session = () => SessionReader.fromRequest(c).map(_.map(_.view)),
+          getSession = () => SessionReader.fromRequest(c).map(_.map(_.view)),
           authEnabled = AuthEnv.settings(bindings).isDefined,
           imgurClientId = bindings.IMGUR_CLIENT_ID.getOrElse(""),
-          nowMillis = () => js.Date.now()
+          getNowMillis = () => js.Date.now()
         )
         val query = c.req.query("q").getOrElse("")
         val sort = c.req.query("sort").filter(Set("new", "speed", "res")).getOrElse("new")
@@ -117,17 +119,13 @@ object BoardHandler {
     */
   private[handler] def load(board: BoardId, query: String, sort: String): Kleisli[Future, BoardIndexEnv, BoardIndexProps] =
     Kleisli { env =>
-      val settingsF = env.settings(board)
-      val headF = env.headText(board)
-      val subjectsF = env.mergedSubjects(board)
-      val sessionF = env.session()
-      for {
-        settings <- settingsF
-        head <- headF
-        subjects <- subjectsF
-        session <- sessionF
-      } yield {
-        val now = env.nowMillis()
+      (
+        env.getSettings(board),
+        env.getHeadText(board),
+        env.getMergedSubjects(board),
+        env.getSession()
+      ).mapN { (settings, head, subjects, session) =>
+        val now = env.getNowMillis()
         BoardIndexProps(
           title = settings.value.getOrElse("BBS_TITLE", "???＠3ch掲示板"),
           headText = head,
