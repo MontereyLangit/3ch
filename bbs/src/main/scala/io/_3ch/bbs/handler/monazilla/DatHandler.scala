@@ -12,10 +12,22 @@ import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
-/** `/{bbs}/dat/{key}.dat` の配信 */
+/** datハンドラ */
 private[bbs] object DatHandler {
 
-  /** パスの file は `{key}.dat`（key は数字 10 桁）。形式が違えば 404 */
+  /**
+   * dat
+   *
+   * スレッドのdat（/板ID/dat/スレッドキー.dat）をShift_JISで返します
+   * 全板共通スレは、どの板のURLでも共通スレ用の板から取得
+   * 旧ドメイン宛てのリクエストには、datに移行案内を付加
+   * 編集済みのdatと移行案内を付加したdatでは、RangeとIf-Modified-Sinceを無視
+   * 板IDかファイル名の形式が不正な場合と、datがない場合は404を返す
+   * 取得に失敗した場合は500を返す
+   *
+   * @param c リクエストコンテキスト
+   * @return datまたはエラーレスポンスを返すPromise
+   */
   @route("[bbs]/dat/[file]")
   @JSExportTopLevel("datHandler", "server")
   def handle(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoardAnd(c, "file", "^[0-9]{10}\\.dat$") { (req, bbs, file) =>

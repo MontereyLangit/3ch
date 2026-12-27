@@ -13,8 +13,19 @@ import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
-/** `/{bbs}/subject.txt` と `/headline/subject.txt` の配信 */
+/** スレッド一覧（subject.txt）ハンドラ */
 private[bbs] object SubjectHandler {
+
+  /**
+   * 板のスレッド一覧
+   *
+   * 全板共通スレを含む板のスレッド一覧（/板ID/subject.txt）をShift_JISで返します
+   * 旧ドメイン宛てのリクエストには移行案内のスレッドを追加
+   * 板IDの形式が不正な場合は404、取得に失敗した場合は500を返す
+   *
+   * @param c リクエストコンテキスト
+   * @return スレッド一覧またはエラーレスポンスを返すPromise
+   */
   @route("[bbs]/subject.txt")
   @JSExportTopLevel("boardSubjectHandler", "server")
   def board(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveBoard)
@@ -36,6 +47,16 @@ private[bbs] object SubjectHandler {
     )
   }
 
+  /**
+   * ヘッドライン
+   *
+   * 全板のヘッドライン（/headline/subject.txt）をUTF-8で返します
+   * 削除済みのスレッドと形式の不正な行は除外
+   * headline.txtがない場合は404、取得に失敗した場合は500を返す
+   *
+   * @param c リクエストコンテキスト
+   * @return ヘッドラインまたはエラーレスポンスを返すPromise
+   */
   @route("headline/subject.txt")
   @JSExportTopLevel("headlineSubjectHandler", "server")
   def headline(c: HonoContextFacade): js.Promise[Response] = serveHeadline(PublicRequest.from(c)).toJSPromise

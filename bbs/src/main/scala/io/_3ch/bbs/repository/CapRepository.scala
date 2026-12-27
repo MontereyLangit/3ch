@@ -10,18 +10,34 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 
-/** KV の CAP からキャップを読む */
+/** キャップリポジトリ */
 object CapRepository {
 
-  /** 照合キーに対応するキャップを読む。未登録や表示名が空ならキャップにしない */
+  /**
+   * 照合キーに対応するキャップを取得します
+   *
+   * @param key キャップの照合キー
+   * @param env Workersの実行環境
+   * @return キャップ（未登録の場合と表示名が空の場合はNone）
+   */
   def get(key: String, env: WorkerEnv): Future[Option[CapHandle]] = env.CAP.get(key).toFuture.map { value =>
     if (value == null || js.isUndefined(value)) None else CapHandle.fromStored(value.asInstanceOf[String])
   }
 
-  /** 投稿処理のポート */
+  /**
+   * 投稿処理で使うキャップの照合ポートを生成します
+   *
+   * @param e Workersの実行環境
+   * @return キャップの照合ポート
+   */
   def store(e: WorkerEnv): CapStore = key => get(key, e)
 
-  /** キャップの発行・失効で KV を書き換える */
+  /**
+   * キャップの発行と失効で使うKVの操作ポートを生成します
+   *
+   * @param e Workersの実行環境
+   * @return キャップの登録先の操作ポート
+   */
   def directory(e: WorkerEnv): CapDirectory = new CapDirectory {
     def exists(key: String): Future[Boolean] = e.CAP.get(key).toFuture.map(value => value != null && !js.isUndefined(value))
     def put(key: String, storedName: String): Future[Unit] = e.CAP.put(key, storedName).toFuture

@@ -11,10 +11,21 @@ import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
-/** `/{bbs}/kako/{yyyy}/subject.txt`（年ごとの過去ログ一覧）と `/{bbs}/kako/subject.txt`（年の一覧）の配信 */
+/** 過去ログ一覧ハンドラ */
 private[bbs] object ArchiveHandler {
 
-  /** 年ごとの過去ログ一覧。削除済みスレを除き、エッジキャッシュは使わない */
+  /**
+   * スレ帯別の過去ログ一覧
+   *
+   * 指定したスレ帯（スレッドキーの先頭4桁）の過去ログ一覧（/板ID/kako/スレ帯/subject.txt）を返します
+   * 削除済みのスレッドと形式の不正な行は除外
+   * 板IDかスレ帯の形式が不正な場合と、一覧がない場合は404を返す
+   * 取得に失敗した場合は500を返す
+   * エッジキャッシュは不使用
+   *
+   * @param c リクエストコンテキスト
+   * @return 過去ログ一覧またはエラーレスポンスを返すPromise
+   */
   @route("[bbs]/kako/[year]/subject.txt")
   @JSExportTopLevel("archiveYearHandler", "server")
   def year(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoardAnd(c, "year", "^[0-9]{4}$")(serveYear)
@@ -38,7 +49,18 @@ private[bbs] object ArchiveHandler {
     }
   }
 
-  /** 過去ログの年の一覧。エッジキャッシュに保存する */
+  /**
+   * 過去ログのスレ帯一覧
+   *
+   * 過去ログがあるスレ帯の一覧（/板ID/kako/subject.txt）を返します
+   * 形式の不正な行は除外
+   * 板IDの形式が不正な場合と、一覧がない場合は404を返す
+   * 取得に失敗した場合は500を返す
+   * 200のレスポンスはエッジキャッシュに保存
+   *
+   * @param c リクエストコンテキスト
+   * @return スレ帯の一覧またはエラーレスポンスを返すPromise
+   */
   @route("[bbs]/kako/subject.txt")
   @JSExportTopLevel("archiveYearsHandler", "server")
   def years(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveYears)

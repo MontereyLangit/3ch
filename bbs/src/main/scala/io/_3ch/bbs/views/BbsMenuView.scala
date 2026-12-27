@@ -7,16 +7,31 @@ import japgolly.scalajs.react.vdom.html_<^.*
 import scala.scalajs.js
 
 /**
- * Web と専ブラが共有する板一覧。専ブラが読み取るカテゴリ見出しと板リンクの並びや改行は変えない。
- * Web ブラウザでは body 先頭の island が一覧を読み取って Tailwind の画面に置き換える（スクリプトが無くても一覧は使える）
+ * 板一覧（BBSMENU）画面
+ *
+ * Webと専用ブラウザで共有
+ * 専用ブラウザが読み取るため、カテゴリ見出しと板リンクの並びや改行は変更禁止
+ * Webブラウザでは、body先頭のislandが一覧を読み取ってTailwindの画面に置換
+ * スクリプトが無効な環境でも一覧を利用可能
  */
 object BbsMenuView {
   import LegacyHtml.*
 
-  /** island を hydrate するクライアント（Vite が出力する固定名）。スタイルシートは island が読み込む */
+  /**
+   * islandをhydrateするクライアントスクリプトのパス
+   *
+   * Viteが出力する固定名
+   * スタイルシートはislandが読み込む
+   */
   val ScriptSrc = "/static/client.js"
 
-  /** boards は (板名, 表示名) の並び。updated は表示用に整形済みの更新日 */
+  /**
+   * 板一覧のHTMLを生成します
+   *
+   * @param boards 板IDと表示名の一覧
+   * @param updated 表示用に整形済みの更新日時
+   * @return 板一覧のHTML要素
+   */
   def apply(boards: Seq[(String, String)], updated: String): VdomElement = {
     val entries = boards.map { case (board, title) =>
       TagMod(<.a(^.href := s"https://www.3ch.io/$board/", title), <.br, "\n")

@@ -6,13 +6,34 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.util.control.NonFatal
 
-/** 発行直後に一度だけ返す専ブラキー。永続化にもログ出力にも使わない */
+/**
+ * 発行直後の専ブラキー
+ *
+ * 平文のキーは発行時に一度だけ返し、永続化とログ出力は禁止
+ *
+ * @param tokenId 専ブラキーのID
+ * @param token 平文の専ブラキー
+ */
 final case class IssuedToken(tokenId: String, token: String)
 
-/** 専ブラキーを予約・発行・確定し、途中で失敗したキーを失効させる */
+/**
+ * 専ブラキーの発行サービス
+ *
+ * @param accounts アカウントと索引の操作ポート
+ * @param keys 専ブラキーと索引キーの生成ポート
+ */
 final class TokenIssuing(accounts: AccountManagementStore, keys: AuthenticationKeys) {
 
-  /** 一アカウント一日の発行回数を数えてから発行する */
+  /**
+   * 専ブラキーを発行します
+   *
+   * アカウントごとの1日の発行回数が上限を超えた場合は、AuthServiceExceptionによるFutureの失敗
+   * 発行の途中で失敗した場合は、キーの失効と索引の削除を試行
+   *
+   * @param account 発行対象のアカウント
+   * @param now 現在時刻（秒）
+   * @return 発行した専ブラキー
+   */
   def issue(account: AccountDescription, now: Double): Future[IssuedToken] = for {
     key <- keys.index("token-issue", account.aid).map(_.getOrElse(throw AuthServiceException(AuthServiceFailure.Unavailable)))
     counts <- accounts.rate(key, "token", now)

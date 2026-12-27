@@ -6,15 +6,43 @@ import io._3ch.common.domain.{BbsSettings, BoardId}
 
 import scala.concurrent.Future
 
-/** スレの読み書き（Thread DO） */
+/** スレッドの読み書きポート */
 trait ThreadStore {
 
-  /** スレ立て前に同じ key の dat を読む。旧形式のログは取り込まない */
+  /**
+   * スレッド作成前に、同じスレッドキーのdatを取得します
+   *
+   * 旧形式のログは取り込まない
+   *
+   * @param board 板ID
+   * @param key スレッドキー
+   * @return dat（存在しない場合は空文字列）
+   */
   def datBeforeCreation(board: BoardId, key: String): Future[String]
 
-  /** 返信先のスレを読む。旧形式のログがあれば取り込む */
+  /**
+   * 返信先のスレッドを取得します
+   *
+   * 旧形式のログがある場合は取り込みを実施
+   *
+   * @param board 板ID
+   * @param key スレッドキー
+   * @return 返信先のdat、スレッド設定、スレ主
+   */
   def readForReply(board: BoardId, key: String): Future[ThreadSnapshot]
 
-  /** dat 行と log 行を追記する。拒否は結果で返し、それ以外の障害は Future の失敗 */
+  /**
+   * datと投稿ログに1レス分を追記します
+   *
+   * 規制などによる拒否は戻り値で表現
+   * それ以外の障害はFutureの失敗
+   *
+   * @param board 板ID
+   * @param key スレッドキー
+   * @param datLine 追記するdatの行
+   * @param logLine 追記する投稿ログの行
+   * @param posting 書き込み時の判定に使う投稿情報
+   * @return 追記の結果
+   */
   def addRes(board: BoardId, key: String, datLine: String, logLine: String, posting: ThreadPosting): Future[ThreadWriteResult]
 }

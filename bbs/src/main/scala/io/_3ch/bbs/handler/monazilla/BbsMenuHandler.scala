@@ -13,8 +13,20 @@ import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
-/** `/bbsmenu.html` の配信。エッジキャッシュに保存する */
+/** 板一覧（BBSMENU）ハンドラ */
 private[bbs] object BbsMenuHandler {
+
+  /**
+   * 板一覧（BBSMENU）
+   *
+   * Webと専用ブラウザで共有する板一覧（/bbsmenu.html）を描画します
+   * 文字コードはShift_JIS
+   * headline.txtがない場合は404、取得に失敗した場合は500を返す
+   * 200のレスポンスはエッジキャッシュに保存
+   *
+   * @param c リクエストコンテキスト
+   * @return 板一覧またはエラーレスポンスを返すPromise
+   */
   @route("bbsmenu.html")
   @JSExportTopLevel("bbsMenuHandler", "server")
   def handle(c: HonoContextFacade): js.Promise[Response] = serve(PublicRequest.from(c)).toJSPromise
