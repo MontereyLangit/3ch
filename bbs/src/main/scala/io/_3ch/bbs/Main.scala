@@ -13,7 +13,15 @@ import scala.scalajs.js.annotation.JSExportTopLevel
 
 object Main {
 
-  /** HonoX の renderer から HTML ドキュメント全体を組み立てる */
+  /**
+   * HonoX の renderer 向けに HTML ドキュメント全体を組み立てます
+   *
+   * @param children body に置く子要素
+   * @param title ページタイトル（未指定なら title 要素なし）
+   * @param clientScriptSrc クライアント JS の URL
+   * @param authModal 認証モーダルを置くかどうか（未指定なら置かない）
+   * @return html 要素
+   */
   @JSExportTopLevel("renderShell", "server")
   def renderShell(
       children: js.Any,

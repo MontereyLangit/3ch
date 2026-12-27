@@ -5,13 +5,28 @@ import japgolly.scalajs.react.facade.React
 
 import scala.scalajs.js
 
-/** UTF-8 の通常画面の React シェル。専ブラ向けの画面は rendering.MonazillaRenderer が扱う */
+/**
+ * 通常画面のレイアウト
+ *
+ * UTF-8 の通常画面の React シェル
+ * 専ブラ向けの画面は rendering.MonazillaRenderer の担当
+ */
 object Layout {
   private def clientScript(src: String): React.Element = {
     React.createElement("script", js.Dictionary("type" -> "module", "src" -> src).asInstanceOf[js.Object])
   }
 
-  /** UTF-8 の通常画面を組み立てる。認証を有効にした画面だけ認証モーダルを置く */
+  /**
+   * UTF-8 の通常画面を組み立てます
+   *
+   * 認証モーダルの配置は認証を有効にした画面のみ
+   *
+   * @param children body に置く子要素
+   * @param title ページタイトル（未指定なら title 要素なし）
+   * @param clientScriptSrc クライアント JS の URL
+   * @param authModal 認証モーダルを置くかどうか
+   * @return html 要素
+   */
   def render(children: js.Any, title: js.UndefOr[String], clientScriptSrc: String, authModal: Boolean = false): React.Element = {
     val meta = React.createElement("meta", js.Dictionary("charSet" -> "UTF-8").asInstanceOf[js.Object])
     val viewport = React.createElement(
