@@ -9,6 +9,7 @@ import scala.scalajs.js.JSStringOps.*
 object PostRouting {
   private val NewThread = new js.RegExp("^!newthread([^\\r\\t\\n\\f\\v<]+)(.*)$")
   private val LineBreak = new js.RegExp(" ?<br> ?", "g")
+  private val LeadingBreak = new js.RegExp("^<br>")
   private val BoardChars = new js.RegExp("[^a-zA-Z0-9_-]", "g")
   private val NonDigit = new js.RegExp("\\D", "g")
   private val Digits = new js.RegExp("^[0-9]+$")
@@ -16,12 +17,15 @@ object PostRouting {
 
   /**
     * スレ立てなら key を unixtime（本文先頭が !924 か !900 なら共通スレのキー）にし、返信なら題名を空にする。
+    * 9 始まりの key への返信の本文が !newthread題名 で始まればスレ立てにし、題名直後の改行は本文に残さない。
     * 拒否時はそこまで整えたフォームを添えて返す
     */
   def route(form: PostForm, unixtime: String): Either[(PostingError, PostForm), PostForm] = {
     val next = NewThread.exec(form.message)
     val converted =
-      if (form.key.startsWith("9") && next != null) form.copy(subject = next(1).get, message = next(2).get, key = "") else form
+      if (form.key.startsWith("9") && next != null)
+        form.copy(subject = next(1).get, message = next(2).get.jsReplace(LeadingBreak, ""), key = "")
+      else form
     val stripped = converted.copy(
       subject = converted.subject.jsReplace(LineBreak, ""),
       name = converted.name.jsReplace(LineBreak, ""),

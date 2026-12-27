@@ -6,8 +6,8 @@ import io._3ch.bbs.service.posting.ports.{
   PostingUserSource, Random, RuleStore, SettingsStore, ThreadStore, UserAgentTableStore
 }
 import io._3ch.bbs.domain.posting.{
-  BrokenLogKind, FailureClock, FailureSite, ModerationDenial, PostingError, PostingStage, PostingUser, ThreadOwner, ThreadPosting,
-  ThreadWriteResult, UserAgentRule, UserAgentTable
+  BrokenLogKind, FailureClock, FailureSite, ModerationDenial, PostField, PostingError, PostingStage, PostingUser, ThreadOwner,
+  ThreadPosting, ThreadWriteResult, UserAgentRule, UserAgentTable
 }
 import io._3ch.bbs.domain.posting.moderation.{
   PhoebeCapRules, ModerationRuleFile, ModerationRuleSet, ModerationRuleSource, PostRateFinding, PostRateIdentity, PostRateLevel,
@@ -200,6 +200,21 @@ class PostingServiceSuite extends FunSuite {
       if (failRecord) Future.failed(new IllegalStateException("unavailable")) else Future.successful(refreshed)
     }
     def recordFailed(error: Throwable): Unit = { recordFailures += 1 }
+  }
+
+  test("使えない数値文字参照はキャップ付きでも、ほかの読み書きや予約の前に拒否する") {
+    Future.traverse(Seq(
+      Seq("MESSAGE" -> "a&#11;b") -> PostField.Message,
+      reply("FROM" -> "&#9733;") -> PostField.Name,
+      // 禁止板・本文なしより先に出る
+      Seq("subject" -> "&#11;", "bbs" -> "test", "MESSAGE" -> "") -> PostField.Subject
+    )) { (fields, field) =>
+      val fake = Fake()
+      fake.post((fields :+ ("mail" -> "#pass"))*)().map { outcome =>
+        assertEquals(rejected(outcome).error, PostingError.ForbiddenReference(field))
+        assertEquals(fake.calls.toList, List("body"))
+      }
+    }.map(_ => ())
   }
 
   test("認証未設定の既存利用者ポートは UID ログの互換性を保つ") {
@@ -852,6 +867,26 @@ class PostingServiceSuite extends FunSuite {
       assertEquals(phoebeOf(staff), Some(ThreadPhoebeRequest(0, lower = true, 0)))
       assertEquals(phoebeOf(creator), Some(ThreadPhoebeRequest(4, lower = false, 0)))
     }
+  }
+
+  test("!newthread で立てるスレの 2 行目の !バルサン・!SETTING はスレ立て人のコマンドにし、スレ主表示を止めた板では読まない") {
+    def fields(command: String) = Seq("subject" -> "", "key" -> "9123", "MESSAGE" -> s"!newthread題名\n$command 本文")
+    def creator = Fake(authSource = Some(new AuthSource(member, lv = 3)))
+    def disabled = Fake(boardSettings = "BBS_DISABLE_NUSI=checked\n", authSource = Some(new AuthSource(member, lv = 3)))
+    val cases = Seq(
+      ("!バルサン", Some(ThreadPhoebeRequest(3, lower = false, 0))),
+      ("!SETTING:BBS_PHOEBE:2", Some(ThreadPhoebeRequest(2, lower = false, 0)))
+    )
+    Future.traverse(cases) { case (command, expected) =>
+      val (enabled, off) = (creator, disabled)
+      for {
+        _ <- enabled.post(fields(command)*)()
+        _ <- off.post(fields(command)*)()
+      } yield {
+        assertEquals(phoebeOf(enabled), expected, command)
+        assertEquals(phoebeOf(off), None, command)
+      }
+    }.map(_ => ())
   }
 
   test("スレ立て人が求められる Lv は自分の Lv までで、それ以上の指定は自分の Lv にする") {

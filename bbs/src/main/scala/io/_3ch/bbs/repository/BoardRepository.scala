@@ -8,6 +8,9 @@ import io._3ch.common.domain.{BbsSettings, BbsSubjects, BoardId}
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
+/**
+  * 板情報リポジトリ
+  */
 object BoardRepository {
 
   /**
@@ -80,6 +83,11 @@ object BoardRepository {
       )
   }
 
-  /** 投稿処理のポート */
+  /**
+    * 投稿処理で使う板設定ストアを生成します
+    *
+    * @param e Workersの実行環境
+    * @return 板設定ストア
+    */
   def settingsStore(e: WorkerEnv): SettingsStore = board => getBoardSettings(board, e)
 }

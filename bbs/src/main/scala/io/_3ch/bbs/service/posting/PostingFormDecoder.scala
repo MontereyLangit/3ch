@@ -10,12 +10,30 @@ import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 import scala.scalajs.js.typedarray.Uint8Array
 
-/** bbs.cgi のフォーム本文を復号する。submit=書… なら UTF-8、それ以外は Monazilla の Shift_JIS とみなす */
+/**
+ * bbs.cgi のフォーム本文の復号
+ *
+ * submit が「書」で始まれば UTF-8、それ以外は専用ブラウザの Shift_JIS とみなす
+ */
 object PostingFormDecoder {
+
+  /** submit の値を取り出す正規表現 */
   private val Submit = new js.RegExp("submit=([^&]+)")
+
+  /** パーセント符号化の 16 進 2 桁に一致する正規表現 */
   private val HexByte = new js.RegExp("^[0-9a-fA-F]{2}$")
 
-  /** 拒否時は、その時点のフォームを添えて返す */
+  /**
+   * フォーム本文を復号し、投稿フォームに変換します
+   *
+   * submit がない本文と、専用ブラウザ以外からの Shift_JIS は、復号前に拒否
+   * 使えない数値文字参照を含む投稿は、整形済みのフォームを添えて拒否
+   *
+   * @param body リクエスト本文のバイト列
+   * @param isMonazilla 専用ブラウザからの投稿かどうか
+   * @return 整形済みの投稿フォーム（拒否時は理由と、その時点のフォーム）
+   * @throws js.JavaScriptException UTF-8 の本文のパーセント符号化が不正な場合
+   */
   def decode(body: Uint8Array, isMonazilla: Boolean): Either[(PostingError, PostForm), PostForm] = {
     val text = new TextDecoder("utf-8").decode(body)
     val empty = PostForm(isMonazilla = isMonazilla)
@@ -31,7 +49,11 @@ object PostingFormDecoder {
           acc.updated(parts(0), decoded)
         } else acc
       }
-      Right(FormSanitizer.fromFields(fields, isSJIS, isMonazilla))
+      val form = FormSanitizer.fromFields(fields, isSJIS, isMonazilla)
+      FormSanitizer.forbiddenField(fields) match {
+        case Some(field) => Left(PostingError.ForbiddenReference(field) -> form)
+        case None        => Right(form)
+      }
     }
   }
 

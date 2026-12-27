@@ -93,7 +93,7 @@ class PostingSuite extends FunSuite {
     val req = makeRequest(headers = merge(DefaultHeaders, headers), cf = merge(DefaultCf, cf), body = body)
     for {
       res <- entry(env, req, (_, _) => Future.successful(user))
-      body <- text(res)
+      body <- if header(res, "content-type").exists(_.contains("Shift_JIS")) then sjisText(res) else text(res)
     } yield Posted(res, body)
   }
 
@@ -1150,9 +1150,177 @@ class PostingSuite extends FunSuite {
       d <- dat(env, "sample", threadKey(p))
     } yield {
       val fields = fieldsOf(d)
-      assertEquals(fields(3), "  <br> 本文本文 ") // subjectとして切り出された残りの本文（先頭の<br>のぶん、前後のスペースが重複する）
+      assertEquals(fields(3), " 本文本文 ") // 題名直後の改行は本文に残さない
       assertEquals(fields(4), "議題ですね")
     }
+  }
+
+  test("特殊ルーティング: !newthread は CRLF・CR・参照の改行や Shift_JIS の専ブラからでも題名直後の改行を除き、空行は残す") {
+    // スレ立て規制を避けるため、投稿ごとに環境を分ける
+    def created(message: String, sjisMode: Boolean = false): Future[String] = {
+      val env = DurableTestKit.newEnv()
+      val headers = if sjisMode then Seq("user-agent" -> "Monazilla/1.00") else Nil
+      for {
+        p <- post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> message), headers = headers, sjisMode = sjisMode)
+        d <- dat(env, "sample", threadKey(p))
+      } yield fieldsOf(d)(3)
+    }
+    for {
+      crlf <- created("!newthread題名\r\n本文")
+      cr <- created("!newthread題名\r本文")
+      references <- Seq("&#10;", "&#13;&#10;", "&#x0D;&#x0A;", "&#13;\n").foldLeft(Future.successful(Seq.empty[String])) { (done, text) =>
+        done.flatMap(acc => created(s"!newthread題名${text}本文").map(acc :+ _))
+      }
+      sjisReference <- created("!newthread題名&#13;&#10;本文", sjisMode = true)
+      sjis <- created("!newthread題名\n本文", sjisMode = true)
+      blank <- created("!newthread題名\n\n本文")
+    } yield {
+      assertEquals(crlf, " 本文 ")
+      assertEquals(cr, " 本文 ")
+      references.foreach(assertEquals(_, " 本文 "))
+      assertEquals(sjisReference, " 本文 ")
+      assertEquals(sjis, " 本文 ")
+      assertEquals(blank, "  <br> 本文 ") // 2 つ目の改行は残る（dat では <br> の前後に空白が付く）
+    }
+  }
+
+  test("使えない数値文字参照は、!newthread・スレ立て・返信とも、Web・専ブラのどちらでも拒否し、何も書かない") {
+    val message = "本文に使えない文字参照（&amp;#…;）が含まれています。取り除いてから書き込んでください。"
+    def rejected(sjisMode: Boolean, key: String, body: String): Future[Unit] = {
+      val env = DurableTestKit.newEnv()
+      val headers = if sjisMode then Seq("user-agent" -> "Monazilla/1.00") else Nil
+      val clue = s"$sjisMode $key $body"
+      def stored(): Future[(String, String, String, Option[String])] = for {
+        thread <- dat(env, "sample", "1700000000")
+        other <- dat(env, "sample", "1700000100")
+        subject <- env.board("sample").getSubject().toFuture
+      } yield (thread, other, subject, env.r2Text("headline.txt"))
+      for {
+        _ <- atSecond(1700000000d)(post(env))
+        before <- stored()
+        p <- atSecond(1700000100d)(post(env, Seq("key" -> key, "MESSAGE" -> body), headers = headers, sjisMode = sjisMode))
+        after <- stored()
+      } yield {
+        assert(before._1.contains("テスト本文"), clue)
+        assertEquals(status(p.res), 200, clue)
+        assert(p.text.contains("<!-- 2ch_X:error -->"), clue)
+        assertEquals(errorMessage(p.text), Some(message), clue)
+        assertEquals(after, before, clue)
+      }
+    }
+    val cases = for {
+      sjisMode <- Seq(false, true)
+      (key, body) <- Seq(
+        "9" -> "!newthread題&#11;名\n本文",
+        "9" -> "!newthread題名\n本&#x2028;文",
+        "" -> "a&#133;b",
+        "1700000000" -> "a&#xD800;b"
+      )
+    } yield (sjisMode, key, body)
+    // 時刻を固定する間に他の投稿を重ねないよう、1 件ずつ送る
+    cases.foldLeft(Future.unit) { case (done, (sjisMode, key, body)) => done.flatMap(_ => rejected(sjisMode, key, body)) }
+  }
+
+  test("使えない数値文字参照の拒否画面に、メール欄のキャップのパスワードを出さない") {
+    Future.traverse(for {
+      sjisMode <- Seq(false, true)
+      mail <- Seq("#!weakpass", "sage#!weakpass", "sage＃!weakpass")
+    } yield (sjisMode, mail)) { (sjisMode, mail) =>
+      val headers = if sjisMode then Seq("user-agent" -> "Monazilla/1.00") else Nil
+      post(DurableTestKit.newEnv(), Seq("mail" -> mail, "MESSAGE" -> "a&#11;b"), headers = headers, sjisMode = sjisMode).map { p =>
+        assert(errorMessage(p.text).exists(_.contains("使えない文字参照")), mail)
+        assert(p.text.contains("E-mail： " + mail.takeWhile(c => c != '#' && c != '＃') + "<"), p.text)
+        assert(!p.text.contains("weakpass"), mail)
+      }
+    }.map(_ => ())
+  }
+
+  test("特殊ルーティング: !newthread の題名直後が改行 1 つだけなら「本文がありません！」で、スレは立たない") {
+    def rejected(message: String): Future[Unit] = {
+      val env = DurableTestKit.newEnv()
+      for {
+        p <- atSecond(1700000000d)(post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> message)))
+        d <- dat(env, "sample", "1700000000")
+      } yield {
+        assertEquals(errorMessage(p.text), Some("本文がありません！"), message)
+        assertEquals(d, "", message)
+      }
+    }
+    for {
+      _ <- rejected("!newthread題名\n")
+      _ <- rejected("!newthread題名\r\n")
+      _ <- rejected("!newthread題名&#13;&#10;")
+    } yield ()
+  }
+
+  test("特殊ルーティング: !newthread の題名直後の改行が 2 つなら 1 つ残り、本文が空とみなされずスレが立つ") {
+    val env = DurableTestKit.newEnv()
+    for {
+      p <- atSecond(1700000000d)(post(env, Seq("key" -> "9", "subject" -> "", "MESSAGE" -> "!newthread題名\n\n")))
+      d <- dat(env, "sample", "1700000000")
+    } yield {
+      assertEquals(header(p.res, "x-threadkey"), Some("1700000000"))
+      assertEquals(fieldsOf(d)(3), "  <br>  ")
+    }
+  }
+
+  test("特殊ルーティング: 9 で始まらないスレへの返信の !newthread は変換せず、改行も除かずに普通のレスにする") {
+    val env = DurableTestKit.newEnv()
+    for {
+      created <- atSecond(1700000000d)(post(env, Seq("subject" -> "通常スレ", "MESSAGE" -> "本文")))
+      key = header(created.res, "x-threadkey").get
+      reply <- atSecond(1700000100d)(post(env, Seq("key" -> key, "subject" -> "", "MESSAGE" -> "!newthread題名\n本文")))
+      d <- dat(env, "sample", key)
+    } yield {
+      assert(!key.startsWith("9"), key)
+      assertEquals(header(reply.res, "x-resnum"), Some("2"))
+      assertEquals(d.split("\n").lift(1).map(_.split("<>", -1)(3)), Some(" !newthread題名 <br> 本文 "))
+    }
+  }
+
+  test("特殊ルーティング: ★でない投稿者も 924 始まりのキーへの返信の !newthread で投稿先の板に通常スレを立てられる") {
+    val env = DurableTestKit.newEnv()
+    env.putCap("weakpass", "キャップ")
+    for {
+      seeded <- atSecond(1600000000d)(post(env, Seq("subject" -> "共通スレ", "mail" -> "#!weakpass", "MESSAGE" -> "!924 本文")))
+      sourceKey = header(seeded.res, "x-threadkey").get
+      before <- dat(env, "924", sourceKey)
+      p <- atSecond(1700000000d)(post(env, Seq("bbs" -> "sample", "key" -> sourceKey, "subject" -> "", "MESSAGE" -> "!newthread題名\n本文")))
+      d <- dat(env, "sample", "1700000000")
+      after <- dat(env, "924", sourceKey)
+    } yield {
+      assert(sourceKey.startsWith("924"), sourceKey)
+      assert(before.nonEmpty)
+      assertEquals(header(p.res, "x-threadkey"), Some("1700000000"))
+      assertEquals(fieldsOf(d)(3), " 本文 ")
+      assertEquals(fieldsOf(d)(4), "題名")
+      assertEquals(after, before) // 元スレにはレスを付けない
+    }
+  }
+
+  test("特殊ルーティング: !newthread の 2 行目の !924 / !900 は★なら共通スレを立て、★以外は拒否して dat を作らない") {
+    def check(prefix: String): Future[Unit] = {
+      val env = DurableTestKit.newEnv()
+      env.putCap("weakpass", "キャップ")
+      val key = prefix + "0000000"
+      val fields = Seq("key" -> "9", "subject" -> "", "MESSAGE" -> s"!newthread共通スレ\n!$prefix 本文")
+      for {
+        denied <- atSecond(1700000000d)(post(env, fields))
+        none <- dat(env, "924", key)
+        capped <- atSecond(1700000000d)(post(env, fields :+ ("mail" -> "#!weakpass")))
+        d <- dat(env, "924", key)
+      } yield {
+        assertEquals(errorMessage(denied.text), Some(PostingText.globalThreadCreateCapOnly), prefix)
+        assertEquals(none, "", prefix)
+        assertEquals(header(capped.res, "x-threadkey"), Some(key), prefix)
+        assertEquals(fieldsOf(d)(3), " 本文 ", prefix)
+        assert(fieldsOf(d)(4).startsWith("共通スレ"), fieldsOf(d)(4))
+      }
+    }
+    for {
+      _ <- check("924")
+      _ <- check("900")
+    } yield ()
   }
 
   test("特殊ルーティング: keyが924または900始まりだと板名が強制的に\"924\"へ書き換えられる") {

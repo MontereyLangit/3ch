@@ -1,0 +1,926 @@
+<html style="--wm-toolbar-height: 1px;"><head>
+
+
+
+
+
+
+
+
+
+<title>無料レンタル掲示板運用情報</title>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta http-equiv="pragma" content="no-cache">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+
+<style>
+.title{color:red;font-size:18px;font-weight:400}.box{background-color: #EFEFEF;width: 95%;margin: 0 auto 1.2em auto;border-top: 1px solid #888;border-right: 1px solid #222;border-bottom: 1px solid #222;border-left: 1px solid #888;}@media screen and (max-width: 460px) {.lum-lightbox-inner img {max-width: 160vw !important;max-height: 85vh !important;}}#headline{margin-bottom:10px;font-size:10pt;overflow-y:scroll;height:150px;border-radius:3px;word-break:break-all;}.hdr{padding:1px}#hl_ng,#hl_ok{font-size:12pt}.ftag{width:50px}.rnum{float:right;margin-right:2px;font-size:9pt}.hres{display:inline-block}.hsub{margin-left:5px;text-overflow:ellipsis; overflow: hidden;white-space: nowrap;max-width:80%;display:inline-block}.hrnum{font-size:8pt;text-align:center;display:inline-block;white-space:nowrap;color:red}.hkeika{margin-left:10px;font-size:8pt;color:#888;text-align:center;display:inline-block;white-space:nowrap;}.hrnin{font-size:5pt;color:#888;padding-left:1px}.hrninzu{border-radius:5px;color:#333;white-space:nowrap;display:inline-block;margin-right:3px;}.hrninnum{text-align:center;;display:inline-block;min-width:16px;font-size:7pt;}.hrbatuhrbatu{text-align:center;width:10px;white-space:nowrap;color:red;display:inline-block}.hrresnum{text-align:center;white-space:nowrap;display:inline-block;position:relative;top:-3px}}.hrbatu{text-align:center;width:10px;white-space:nowrap;color:red;display:inline-block}.htime{color:darkgreen}.hide{display:none}.menu{line-height:30px}.bg{background:#ddd}.bg1{background:eee}.clear{clear:both}.hrbatu{display:inline-block}.ignore_headline{color:red;text-decoration:none}.headline_tab{cursor:pointer;margin-left:2px;-webkit-user-select: none;background:#fff;border:1px solid #ddd;border-radius:5px;padding-left:5px;padding-right:5px;text-align:center}.headline_tab a{color:black;text-decoration:none;font-size:10pt}.headlineSetting{display:none;background:#ddd;width:100%;position:fixed;top:0;left:0;z-index:1000;border-bottom:1px solid black}.headlineSettingContent{padding:5px}.headlineCommentSelected {background:#ffffdd}._iki_zero{background:#bababa}._iki_normal_headline{background:#FFFFFF}._iki_normal{background:#FFFFFF}._iki_middle{background:#ffffcc}._iki_high{background:#ffbbbb}._iki_super{background:#ff6666;}.hd_cl_icon{display:inline-block;margin-right:1px;width:5px}.headlineMessage{word-break:break-all;margin-left:20px;font-size:10pt;position: relative;padding-right:4px;padding-left:4px;padding:4px;display:inline-block;max-width:95%;text-overflow:ellipsis;overflow: hidden;white-space: nowrap}.hhead-bg{background:rgba(150,150,150,.1);}.hhead-bg .hsub{//font-weight:bold;}video{max-width: 100%}iframe{max-width: 100%}
+@media screen and (max-width: 480px) {
+textarea{width:100%;}.thread{border-top: 0px solid #FFFFFF;border-right: 0px solid #FFFFFF;border-bottom: 0px solid #FFFFFF;border-left: 0px solid #FFFFFF;}table{overflow-x:auto;min-width:100%;}.mmenu{width:100%}.aimg{width:100%}#headline{margin-bottom:10px;font-size:10pt;overflow-y:scroll;height:150px;border-radius:3px;word-break:break-all;}
+}
+</style>
+<script language="JavaScript"><!-- 
+function l(e){
+ var N=getCookie("NAME"),M=getCookie("MAIL"),i;
+ with(document) for(i=0;i<forms.length;i++)if(forms[i].FROM&&forms[i].mail)with(forms[i]){
+  FROM.value=N;
+  mail.value=M;
+ }
+}
+onload=l;
+function getCookie(key, tmp1, tmp2, xx1, xx2, xx3) {
+ tmp1 = " " + document.cookie + ";";
+ while(tmp1.match(/\+/)) {tmp1 = tmp1.replace("+", " ");};
+ xx1 = xx2 = 0;
+ len = tmp1.length;
+ while (xx1 < len) {
+  xx2 = tmp1.indexOf(";", xx1);
+  tmp2 = tmp1.substring(xx1 + 1, xx2);
+  xx3 = tmp2.indexOf("=");
+  if (tmp2.substring(0, xx3) == key) {return(unescape(tmp2.substring(xx3 + 1, xx2 - xx1 - 1)));}
+  xx1 = xx2 + 1;
+ }
+ return("");
+}
+//--></script>
+<script>
+!function(a){"function"==typeof define&&define.amd?define(["jquery"],a):"object"==typeof exports?module.exports=a(require("jquery")):a(jQuery)}(function(a){function i(){var b,c,d={height:f.innerHeight,width:f.innerWidth};return d.height||(b=e.compatMode,(b||!a.support.boxModel)&&(c="CSS1Compat"===b?g:e.body,d={height:c.clientHeight,width:c.clientWidth})),d}function j(){return{top:f.pageYOffset||g.scrollTop||e.body.scrollTop,left:f.pageXOffset||g.scrollLeft||e.body.scrollLeft}}function k(){if(b.length){var e=0,f=a.map(b,function(a){var b=a.data.selector,c=a.$element;return b?c.find(b):c});for(c=c||i(),d=d||j();e<b.length;e++)if(a.contains(g,f[e][0])){var h=a(f[e]),k={height:h[0].offsetHeight,width:h[0].offsetWidth},l=h.offset(),m=h.data("inview");if(!d||!c)return;l.top+k.height>d.top&&l.top<d.top+c.height&&l.left+k.width>d.left&&l.left<d.left+c.width?m||h.data("inview",!0).trigger("inview",[!0]):m&&h.data("inview",!1).trigger("inview",[!1])}}}var c,d,h,b=[],e=document,f=window,g=e.documentElement;a.event.special.inview={add:function(c){b.push({data:c,$element:a(this),element:this}),!h&&b.length&&(h=setInterval(k,250))},remove:function(a){for(var c=0;c<b.length;c++){var d=b[c];if(d.element===this&&d.data.guid===a.guid){b.splice(c,1);break}}b.length||(clearInterval(h),h=null)}},a(f).on("scroll resize scrollstop",function(){c=d=null}),!g.addEventListener&&g.attachEvent&&g.attachEvent("onfocusin",function(){d=null})});
+
+$(document).ready(function(){
+	$('#linkToTop').on('click',function(e){
+		e.preventDefault();
+		$('html,body').scrollTop(0);
+	});	
+
+	$(document).on("click",".up",function(e){
+		$(this).fadeOut("slow");
+		$("html,body").animate({scrollTop:$("#pc-header").scrollTop()},{duration:500});
+		e.preventDefault();
+	});
+
+	$(document).on("click",".down",function(e){
+		$(this).fadeOut("slow");
+		$("html,body").animate({scrollTop:$(".footer").position().top},{duration:500});
+		e.preventDefault();
+	});
+
+
+
+	$(document).on("inview",".footer",function(e,inview){
+	
+	
+		if(inview){
+			if($(".down").is(":visible")){
+				$(".down").fadeOut("fast");
+				$(".up").fadeIn("fast");
+			}
+		} else {
+			if(!$(".down").is(":visible")){
+				$(".down").fadeIn("fast");
+			}
+		}
+	})
+
+
+
+	$(document).on("inview","h1",function(e,inview){
+		if(inview){
+			if($(".up").is(":visible")){
+				$(".up").fadeOut("fast");
+				$(".down").fadeIn("fast");
+			}
+		} else {
+			if(!$(".up").is(":visible")){
+				$(".up").fadeIn("fast");
+			}
+		}
+	})
+
+	if($(window).scrollTop() > $("#pc-header").scrollTop()){
+		$(".up").fadeIn("sfast");
+	}
+
+
+	$("body").append(
+		'<div class="up_down_div" style="z-index:10000;position: fixed; bottom: 220px; right: 10px; top: 333px;">'+
+		'<div style="position:relative">'+
+		'<div style="font-size:16px;position:absolute;top:-30px;right:0px">'+
+		'<a href="#" class="up" style="color: rgba(0, 0, 0, 0.3); "><div class="fas fa-chevron-circle-up">▲</div></a>'+
+		'</div>'+
+		'<div style="font-size:16px;position:absolute;top:+30px;right:0px">'+
+		'<a href="#" class="down" style="color: rgba(0, 0, 0, 0.3); "><div class="fas fa-chevron-circle-down">▼</div></a>'+
+		'</div>'+
+		'</div>'+
+		'</div>'
+	);
+
+
+
+});
+</script>
+</head>
+<body text="#000000" bgcolor="#FFFFFF" link="#0000FF" alink="#FF0000" vlink="#660099" background="ba.gif">
+
+
+
+
+ 
+
+<br><span id="pc-header"><table width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#CCFFCC" align="center"><tbody><tr><td align="center">
+<table width="100%" cellpadding="1" border="0">
+<tbody><tr><td colspan="2" nowrap="">
+<font size="+1"><b>無料レンタル掲示板運用情報</b></font><br>
+<font color="#FF0000"></font><br>
+</td>
+<td width="5%" valign="top" nowrap="" align="right"><a href="#menu">■</a> <a href="#t-1">▼</a></td>
+</tr>
+<tr><td colspan="3">
+ <div align="right">
+        <form method="GET" action="#/20230323122122mp_/https://akari.rentalbbs.net/search/" accept-charset="Shift_JIS">
+          <input type="text" name="q" size="40"><input type="submit" value="スレッド検索">
+        </form>
+      </div>
+<div>★</div></td></tr></tbody></table>
+あなたも掲示板を作りませんか？→ <b><a href="#/20230323122122mp_/https://rentalbbs.net/" target="_blank">無料レンタル掲示板delight</a>
+  ｜ <a href="#/20230323122122mp_/https://rentalbbs.net/faq/" target="_blank">FAQ</a></b></td></tr><tr><td><font size="2"><center><a href="#/20230323122122mp_/https://akari.rentalbbs.net/menu/" target="_blank">■<b>掲示板一覧</b>■</a><br>他の仲間掲示板へのリンクです</center></font></td></tr></tbody></table></span><br><table width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#CCFFCC" align="center"><tbody><tr><td><div align="right"><font color="#0000FF"><strong><u>広告出稿のお問い合わせ</u></strong></font></div></td></tr></tbody></table><br><table class="mmenu" style="margin-top:5px;word-break: break-all;" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#CCFFCC" align="center"><tbody><tr><td align="right"><div align="left"><table width="100%" border="0"><tbody><tr><td style="line-height:16px"><div id="headline" class="hl_scroll" style="height: 200px;"><script type="text/javascript" src="https://web-static.archive.org/_static/js/bundle-playback.js?v=uno-E0Ro" charset="utf-8"></script>
+<script type="text/javascript" src="https://web-static.archive.org/_static/js/wombat.js?v=o9P2E1FK" charset="utf-8"></script>
+<script>var _____WB$wombat$assign$function_____ = function(name) {return (self._wb_wombat && self._wb_wombat.local_init && self._wb_wombat.local_init(name)) || self[name]; };
+if (!self.__WB_pmw) { self.__WB_pmw = function(obj) { this.__WB_source = obj; return this; } }
+{
+let window = _____WB$wombat$assign$function_____("window");
+let self = _____WB$wombat$assign$function_____("self");
+let document = _____WB$wombat$assign$function_____("document");
+let location = _____WB$wombat$assign$function_____("location");
+let top = _____WB$wombat$assign$function_____("top");
+let parent = _____WB$wombat$assign$function_____("parent");
+let frames = _____WB$wombat$assign$function_____("frames");
+let opener = _____WB$wombat$assign$function_____("opener");
+{
+window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config={"autoplay": "on", "showSwfDownload": true, "unmuteOverlay": "hidden"};
+
+}}</script>
+<script type="text/javascript" src="https://web-static.archive.org/_static/ruffle/0.7.1/ruffle.js"></script><script type="text/javascript">
+    __wm.init("#");
+  __wm.wombat("https://akari.rentalbbs.net/test/headline.php?bbs=delight","20230323122123","https://web.archive.org/","web","https://web-static.archive.org/_static/",
+	      "1679574083");
+</script>
+<link rel="stylesheet" type="text/css" href="https://web-static.archive.org/_static/css/banner-styles.css?v=1utQkbB3">
+<link rel="stylesheet" type="text/css" href="https://web-static.archive.org/_static/css/iconochive.css?v=3PDvdIFv">
+<!-- End Wayback Rewrite JS Include -->
+<span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (517)</a></font> <font color="#666666" size="-1">2分</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/516" target="_blank">&gt;&gt;516</a>ちびびとかそれないとなんにもできなさそう </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (516)</a></font> <font color="#666666" size="-1">3分</font></div></div> <font size="2"> ノレレぜろちゃんねるプラス用のcss作ってよぉ🤥💦 </font><br></span><span class="l-1679566751"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10">板に関する各種依頼所 (6)</a></font> <font color="#666666" size="-1">8分</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/4" target="_blank">&gt;&gt;4</a>入力しました </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (515)</a></font> <font color="#666666" size="-1">12分</font></div></div> <font size="2"> 板一覧出来てるぅ🤥お仕事早いねぇ🤥ありがとぉ🤥 </font><br></span><span class="l-1679566751"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10">板に関する各種依頼所 (5)</a></font> <font color="#666666" size="-1">17分</font></div></div> <font size="2"> bbsmenuへの登録ありがとうございます </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (558)</a></font> <font color="#666666" size="-1">18分</font></div></div> <font size="2"> 板立てた管理人の移行による </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (557)</a></font> <font color="#666666" size="-1">21分</font></div></div> <font size="2"> ここって転載自由だよね？ </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (556)</a></font> <font color="#666666" size="-1">23分</font></div></div> <font size="2"> パスワードって今のところ英数字なんでも何文字でも設定できるの？ </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (26)</a></font> <font color="#666666" size="-1">25分</font></div></div> <font size="2"> かけん </font><br></span><span class="l-1678689862"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/l10">なんGが落ちたようですが (27)</a></font> <font color="#666666" size="-1">26分</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/26" target="_blank">&gt;&gt;26</a>激重になってて草 </font><br></span><span class="l-1679552206"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679552206/l10">新板報告所 (9)</a></font> <font color="#666666" size="-1">37分</font></div></div> <font size="2"> なんでも実況（プルート）<a href="#/20230323122123mp_/http://akari.rentalbbs.net/livepluto/" target="_blank">http://akari.rentalbbs.net/livepluto/</a> </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (25)</a></font> <font color="#666666" size="-1">37分</font></div></div> <font size="2"> 本当に死んじゃった… </font><br></span><span class="l-1679566751"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10">板に関する各種依頼所 (3)</a></font> <font color="#666666" size="-1">37分</font></div></div> <font size="2"> 板閉鎖をお願いします<a href="#/20230323122123mp_/https://akari.rentalbbs.net/yumechan" target="_blank">https://akari.rentalbbs.net/yumechan</a> </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (24)</a></font> <font color="#666666" size="-1">38分</font></div></div> <font size="2"> 文字通り逝ってるやん </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (555)</a></font> <font color="#666666" size="-1">45分</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/553" target="_blank">&gt;&gt;553</a>おぉうマジか </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (554)</a></font> <font color="#666666" size="-1">54分</font></div></div> <font size="2"> これ運用開始宣言したの見て閉鎖宣言したろw </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (553)</a></font> <font color="#666666" size="-1">55分</font></div></div> <font size="2"> 3ch閉鎖<a href="#/20230323122123mp_/https://www.3chan.jp/heisa.htm" target="_blank">https://www.3chan.jp/heisa.htm</a> </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (552)</a></font> <font color="#666666" size="-1">56分</font></div></div> <font size="2"> てす </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (23)</a></font> <font color="#666666" size="-1">58分</font></div></div> <font size="2"> 3ch自体閉鎖で草枯れる </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (514)</a></font> <font color="#666666" size="-1">59分</font></div></div> <font size="2"> 春になっても開発中です Part3<a href="#/20230323122123mp_/http://akari.rentalbbs.net/test/read.cgi/delight/1679422234/" target="_blank">http://akari.rentalbbs.net/test/read.cgi/delight/1679422234/</a>こっち死んだのなんで？ </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (512)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> 結果としてちびびが終わらせたわけじゃないよぉ🤥終盤は純粋に人が多かったからだよぁ🤥 </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (511)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> システムの老朽化（自分から戻した） </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (510)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> まーたちびびが調子乗るよ </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (509)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> 特定の人物（ちびび） </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (508)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> 3ch閉鎖告知きたよぉ🤥 </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (551)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> ここがnore板ですか </font><br></span><span class="l-1677989526"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/l10">ゆめちゃん落とされたよぉ🤥💢 (285)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/284" target="_blank">&gt;&gt;284</a>しっかり休むんだよぉ🤥 </font><br></span><span class="l-1679566751"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10">板に関する各種依頼所 (2)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> bbsmenuへの登録をお願いしますはるひ掲示板<a href="#/20230323122123mp_/https://akari.rentalbbs.net/haruhi/" target="_blank">https://akari.rentalbbs.net/haruhi/</a>ジャンルカテゴリ雑談  👀 </font><br></span><span class="l-1679566003"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10">delightで初完走を目指すスレ (5)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> レンタル掲示板開発スレッド<a href="#/20230323122123mp_/http://akari.rentalbbs.net/test/read.cgi/delight/1678611714/" target="_blank">http://akari.rentalbbs.net/test/read.cgi/delight/1678611714/</a> </font><br></span><span class="l-1679567738"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679567738/l10">過疎で草🥺 (1)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> 誰も来ないね🥺 </font><br></span><span class="l-1677989526"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/l10">ゆめちゃん落とされたよぉ🤥💢 (284)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> ゆめちゃん風邪気味だよぉ🤥 </font><br></span><span class="l-1678525799"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678525799/l10">🥺ぷゆゆもきたよぉ🥺 (42)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> 人気者ぺゆゆが来ちゃった🥺💦 </font><br></span><span class="l-1678525799"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678525799/l10">🥺ぷゆゆもきたよぉ🥺 (41)</a></font> <font color="#666666" size="-1">1時間</font></div></div> <font size="2"> ぺゆゆもきたぺゆ😳🖕 </font><br></span><span class="l-1679566751"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10">板に関する各種依頼所 (1)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> ・板閉鎖・bbsmenuでの板名の変更・権限譲渡？・その他諸々 </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (550)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> ここってしたらばと何が違うの？ </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (549)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> ここの板の仕組みがよくわからんけど、3chの頃のスレが落ちてもdat落ち判定にならなかったやつが無かったらええな </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (22)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> Ace（Jack）が居た5chより酷いって相当ヤバいな </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (21)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/20" target="_blank">&gt;&gt;20</a>参加した時点で上がアレ？こわい </font><br></span><span class="l-1679566003"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10">delightで初完走を目指すスレ (4)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 😭 </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (507)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> ノレレゆめちゃんスレの過去ログ持ってない？🤥57 アフィサイトへの転載は禁止です。：2023/03/23(木) 19:06:23.38 ID:LqSAPNvQ0    ゆめちゃんの過去ロ</font><br></span><span class="l-1679566003"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10">delightで初完走を目指すスレ (3)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 🤔 </font><br></span><span class="l-1679566003"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10">delightで初完走を目指すスレ (2)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> うおおおおおお！delight！ </font><br></span><span class="l-1679566003"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10">delightで初完走を目指すスレ (1)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> なかったので </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (506)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> noreってコードエディタ何使ってるのぉ？🤥 </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (505)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 削除メニューでは？ </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (503)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 板ってどう消すんだ？ </font><br></span><span class="l-1677989526"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/l10">ゆめちゃん落とされたよぉ🤥💢 (283)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 🤥✌️ </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (19)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> もうだめだね </font><br></span><span class="l-1679443296"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (18)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> あーあ、壊れちゃったw </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (501)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> カタカナ文字がわかりにくい名前！！ゆめちゃん読み方間違えて頭Fって馬鹿にされちゃう！！！！ </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (498)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/496" target="_blank">&gt;&gt;496</a>キャッシュもわからないアホ辞めてな🤥💢 </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (547)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> いきなり板名が運用情報だけになったからBBSMENUからDelight消えて焦った </font><br></span><span class="l-1679246701"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (497)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/474300" target="_blank">&gt;&gt;474300</a>くらいだった気がするよぉ🤥２の乗数ではなかった気がする </font><br></span><span class="l-1679422234"><div class="hhead hhead-bg"><div><font size="-1"><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (546)</a></font> <font color="#666666" size="-1">2時間</font></div></div> <font size="2"> 仕事終わったらむちゃくちゃなってて草しかし残ってた権限持ちがここまでアホやとは思わんかった😅やる気ないなら何もしなきゃいいのに </font><br></span><!--
+     FILE ARCHIVED ON 12:21:23 Mar 23, 2023 AND RETRIEVED FROM THE
+     INTERNET ARCHIVE ON 16:47:25 Dec 23, 2026.
+     JAVASCRIPT APPENDED BY WAYBACK MACHINE, COPYRIGHT INTERNET ARCHIVE.
+
+     ALL OTHER CONTENT MAY ALSO BE PROTECTED BY COPYRIGHT (17 U.S.C.
+     SECTION 108(a)(3)).
+-->
+<!--
+playback timings (ms):
+  capture_cache.get: 75.326
+  load_resource: 273.385
+  Locations.resolve: 243.725
+  PetaboxLoader3.datanode: 27.958
+--></div></td></tr></tbody></table></div></td></tr></tbody></table><br>
+<a name="menu"></a>
+<table border="1" cellspacing="7" cellpadding="3" width="95%" bgcolor="#CCFFCC" align="center">
+<tbody><tr><td><font style="text-align:left;" size="2"><div style="text-align:left;font-weight:bold;"><a href="javascript:void(0);" onclick="reloadlist()">更新</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/delight/subback.html" style="color:rgb(0, 0, 255);" target="_blank">スレッド一覧はこちら</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/delight/subject.html" style="color:rgb(0, 0, 255);" target="_blank">過去ログ一覧はこちら</a></div>
+<div id="threadlist" style="margin: 0; padding: 0 0 0 0.5em; padding: 0 0 1.0em 0.5em; height: 25em; overflow-y: scroll;word-break: break-all;"><div class="l-1679246701 id- hhead hhead-bg"><a href="#t-1">1:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10">🤥YuMechanOnly🤥 [448996054] (517)</a> <span style="color:#666666;"><font color="#000">2分</font> <font color="#ff9025">136</font> 03/20 02:25 </span><br></div>
+<div class="l-1679566751 id-CAP_USER"><a href="#t-2">2:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10">板に関する各種依頼所 (7)</a> <span style="color:#666666;"><font color="#000">4分</font> <font color="#ff9025">82.5</font> 03/23 19:19 ID:CAP_USER99</span><br></div>
+<div class="l-1679422234 id-CAP_USER hhead hhead-bg"><a href="#t-3">3:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10">春になっても開発中です Part3 (558)</a> <span style="color:#666666;"><font color="#000">18分</font> <font color="#ff9025">317</font> 03/22 03:10 ID:CAP_USER99</span><br></div>
+<div class="l-1679443296 id-SMfgMInM"><a href="#t-4">4:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10">3G、逝く (26)</a> <span style="color:#666666;"><font color="#000">25分</font> <font color="#ff9025">17.2</font> 03/22 09:01 ID:SMfgMInM</span><br></div>
+<div class="l-1678689862 id-7Pn+1TsR hhead hhead-bg"><a href="#t-5">5:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/l10">なんGが落ちたようですが (27)</a> <span style="color:#666666;"><font color="#000">26分</font> <font color="#ff9025">2.6</font> 03/13 15:44 ID:7Pn+1TsR</span><br></div>
+<div class="l-1679552206 id-CAP_USER"><a href="#t-6">6:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679552206/l10">新板報告所 (9)</a> <span style="color:#666666;"><font color="#000">37分</font> <font color="#ff9025">35.5</font> 03/23 15:16 ID:CAP_USER</span><br></div>
+<div class="l-1677989526 id- hhead hhead-bg"><a href="#t-7">7:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/l10">ゆめちゃん落とされたよぉ🤥💢 (285)</a> <span style="color:#666666;"><font color="#000">1時間</font> <font color="#ff9025">15.5</font> 03/05 13:12 </span><br></div>
+<div class="l-1679566003 id-Wti+ZiDG"><a href="#t-8">8:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10">delightで初完走を目指すスレ (5)</a> <span style="color:#666666;"><font color="#000">1時間</font> <font color="#ff9025">53.5</font> 03/23 19:06 ID:Wti+ZiDG0D</span><br></div>
+<div class="l-1678525799 id- hhead hhead-bg"><a href="#t-9">9:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678525799/l10">🥺ぷゆゆもきたよぉ🥺 (42)</a> <span style="color:#666666;"><font color="#000">1時間</font> <font color="#ff9025">3.5</font> 03/11 18:09 </span><br></div>
+<div class="l-1679567738 id-q4DNIgu+"><a href="#t-10">10:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679567738/l10">過疎で草🥺 (1)</a> <span style="color:#666666;"><font color="#000">1時間</font> <font color="#ff9025">13.6</font> 03/23 19:35 ID:q4DNIgu+05</span><br></div>
+<div class="l-1679387775 id-TcrFtxIw hhead hhead-bg"><a href="#t-11">11:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679387775/l10">🤮社畜避難所🤮 [691214006] (7)</a> <span style="color:#666666;"><font color="#000">4時間</font> <font color="#ff9025">3.2</font> 03/21 17:36 ID:TcrFtxIw0A</span><br></div>
+<div class="l-1678684683 id-HPKSjQRA"><a href="#t-12">12:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678684683/l10">差別語への目玉マーク付与を提案した人を探しています (49)</a> <span style="color:#666666;"><font color="#000">4時間</font> <font color="#ff9025">4.8</font> 03/13 14:18 ID:HPKSjQRA</span><br></div>
+<div class="l-1679139725 id-AOakJzZa hhead hhead-bg"><a href="#t-13">13:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679139725/l10">ゆめちゃん🤥の絵文字って目を擦ってるの？それともピノキオみたいになってるの？ (9)</a> <span style="color:#666666;"><font color="#000">5時間</font> <font color="#ff9025">1.8</font> 03/18 20:42 ID:AOakJzZa</span><br></div>
+<div class="l-1679551922 id-bbcL3OZK"><a href="#t-14">14:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/l10">連投テスト (8)</a> <span style="color:#666666;"><font color="#000">4時間</font> <font color="#ff9025">31.2</font> 03/23 15:12 ID:bbcL3OZK</span><br></div>
+<div class="l-1678694529 id-mzXtbAuy hhead hhead-bg"><a href="#t-15">15:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678694529/l10">さんGから来たよ (9)</a> <span style="color:#666666;"><font color="#000">6時間</font> <font color="#ff9025">0.9</font> 03/13 17:02 ID:mzXtbAuy</span><br></div>
+<div class="l-1678675822 id-8TBwiq04"><a href="#t-16">16:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678675822/l10">⎛߯(०̄  ̬०̄̆͒)͑̆͒⎞アドガールスレ (11)</a> <span style="color:#666666;"><font color="#000">1日</font> <font color="#ff9025">1.1</font> 03/13 11:50 ID:8TBwiq04</span><br></div>
+<div class="l-1679394474 id-arY0aSPy hhead hhead-bg"><a href="#t-17">17:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679394474/l10">なんかスレ消えた (7)</a> <span style="color:#666666;"><font color="#000">2日</font> <font color="#ff9025">3.4</font> 03/21 19:27 ID:arY0aSPySD</span><br></div>
+<div class="l-1678535055 id-wgFryyw4"><a href="#t-18">18:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678535055/l10">【緊急確認】とうふさんはすこか？🙋 (10)</a> <span style="color:#666666;"><font color="#000">2日</font> <font color="#ff9025">0.8</font> 03/11 20:44 ID:wgFryyw4</span><br></div>
+<div class="l-1678522083 id-lZJSf1AK hhead hhead-bg"><a href="#t-19">19:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678522083/l10">さんGから来ました (21)</a> <span style="color:#666666;"><font color="#000">2日</font> <font color="#ff9025">1.7</font> 03/11 17:08 ID:lZJSf1AK</span><br></div>
+<div class="l-1679310974 id-vNWVZPRd"><a href="#t-20">20:</a> <a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679310974/l10">FAXの3/15~の書き込みまとめてみたよぉ [598493602] (6)</a> <span style="color:#666666;"><font color="#000">2日</font> <font color="#ff9025">2</font> 03/20 20:16 ID:vNWVZPRd0D</span><br></div>
+</div></font></td></tr></tbody></table><br><table width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#CCFFCC" align="center">
+<tbody><tr>
+<td>
+<form method="POST" action="#/20230323122122mp_/https://akari.rentalbbs.net/test/bbs.cgi?captcha=true">
+<p style="margin: 0 0 0 2em;">
+タイトル：<input type="text" name="subject" size="40"><input type="submit" value="新規スレッド作成" name="submit"><br>
+名前：<input type="text" name="FROM" size="24"> E-mail：<input type="text" name="mail" size="24" value=""><br>
+<textarea id="bbs-textarea" rows="8" cols="80" name="MESSAGE" wrap="OFF"></textarea><input type="hidden" name="bbs" value="delight"><input type="hidden" name="time" value="1679574082"><br>画像：<input id="uploadImage" type="file" name="file" size="50" onchange="upload();"><span id="imgnotic">
+<script>var _____WB$wombat$assign$function_____ = function(name) {return (self._wb_wombat && self._wb_wombat.local_init && self._wb_wombat.local_init(name)) || self[name]; };
+if (!self.__WB_pmw) { self.__WB_pmw = function(obj) { this.__WB_source = obj; return this; } }
+{
+let window = _____WB$wombat$assign$function_____("window");
+let self = _____WB$wombat$assign$function_____("self");
+let document = _____WB$wombat$assign$function_____("document");
+let location = _____WB$wombat$assign$function_____("location");
+let top = _____WB$wombat$assign$function_____("top");
+let parent = _____WB$wombat$assign$function_____("parent");
+let frames = _____WB$wombat$assign$function_____("frames");
+let opener = _____WB$wombat$assign$function_____("opener");
+{
+function upload() {
+  const preview = document.querySelector('img');
+  const file = document.querySelector('input[type=file]').files[0];
+  const reader = new FileReader();
+
+  reader.addEventListener("load", () => {
+    base64Url = reader.result;
+    base64 = base64Url.replace(new RegExp('data.*base64,'), '');
+	imgur();
+  }, false);
+
+  if (file) {
+    reader.readAsDataURL(file);
+  }
+	/// APIに渡すときは先頭の data:~~~base64 を除外
+
+}
+function imgur(s) {
+$.ajax({
+  url: 'https://api.imgur.com/3/image',
+  method: 'POST',
+  headers: {
+	"Authorization": 'Client-ID 34ee59e33373302'
+  },
+  data: {
+    image: base64,
+    type: 'base64'
+  },
+  success: function(r){
+	imgurlink = r.data.link
+	document.getElementById("bbs-textarea").value += '\n'+imgurlink;
+	document.getElementById("imgnotic").innerHTML = '画像をアップロードしました';
+  },
+
+  error: function () {
+	document.getElementById("imgnotic").innerHTML = 'アップロードできません';
+  }
+});
+
+}
+
+}}</script>
+</span></p></form>
+
+</td>
+</tr>
+</tbody></table><br>
+	<table class="l-1679246701" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-1"></a><div align="right"><a href="#menu">■</a><a href="#t-20">▲</a><a href="#t-2">▼</a></div><b>【1】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l10" style="text-decoration:none"><font size="5" color="#FF0000">🤥YuMechanOnly🤥 [448996054]</font></a></b><dl id="thread-1679246701" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。</b></font> 2023/03/20(月) 02:25:01 </dt><dd> !extend:none:none: <br> !SETTING:BBS_FORCE_NONAME:yes <br> !SETTING:BBS_FORCE_NOEMAIL:yes <br> !SETTING:BBS_DISABLE_NUSI:checked <br>  <br> YMOの話とかしたりしなかったりするよぉ🤥  <hr>VIPQ2_EXTDAT: none:none::: EXT was configured <br> <span style="color: red;">BBS_FORCE_NONAME=yes</span>  <br> <span style="color: red;">BBS_FORCE_NOEMAIL=yes</span>  <br> <span style="color: red;">BBS_DISABLE_NUSI=checked</span> <br><br></dd>
+<dt>509 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 20:13:53 </dt><dd> 特定の人物（ちびび） <br><br></dd>
+<dt>510 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 20:14:40 </dt><dd> まーたちびびが調子乗るよ <br><br></dd>
+<dt>511 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 20:15:16 </dt><dd> システムの老朽化（自分から戻した） <br><br></dd>
+<dt>512 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 20:15:47 </dt><dd> 結果としてちびびが終わらせたわけじゃないよぉ🤥 <br> 終盤は純粋に人が多かったからだよぁ🤥 <br><br></dd>
+<dt>513 名前：<a href="#/20230323122123mp_/https://20230323122123/mailto:sage"><b>自治は要求じゃない。</b></a> ：2023/03/23(木) 20:18:21 </dt><dd> 匿名掲示板運営が技術者軽視するのなんなんやろな🤥 <br><br></dd>
+<dt>514 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 20:21:40 </dt><dd> 春になっても開発中です Part3 <br> <a href="#/20230323122123mp_/http://akari.rentalbbs.net/test/read.cgi/delight/1679422234/">http://akari.rentalbbs.net/test/read.cgi/delight/1679422234/</a> <br>  <br> こっち死んだのなんで？ <br><br></dd>
+<dt>515 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 21:09:16 </dt><dd> 板一覧出来てるぅ🤥 <br> お仕事早いねぇ🤥 <br> ありがとぉ🤥 <br><br></dd>
+<dt>516 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 21:17:35 </dt><dd> ノレレぜろちゃんねるプラス用のcss作ってよぉ🤥💦 <br><br></dd>
+<dt>517 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 21:18:36 </dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/516" rel="noopener noreferrer" target="_blank">&gt;&gt;516</a> <br> ちびびとかそれないとなんにもできなさそう <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679246701/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679246701"><input type="hidden" name="time" value="1679574083"><input type="hidden" name="cert" value="6b5a8396333366e4fe43cfa57624af6af486febeb4147733b3709a02e103ea9b"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1679566751" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-2"></a><div align="right"><a href="#menu">■</a><a href="#t-1">▲</a><a href="#t-3">▼</a></div><b>【2】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l10" style="text-decoration:none"><font size="5" color="#FF0000">板に関する各種依頼所</font></a></b><dl id="thread-1679566751" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>delight ★</b></font> 2023/03/23(木) 19:19:11 ID:CAP_USER99</dt><dd> ・板閉鎖 <br> ・bbsmenuでの板名の変更 <br> ・権限譲渡？ <br> ・その他諸々 <br><br></dd>
+<dt>2 名前：<font color="green"><b>自治は要求じゃない。 </b>(KDDI SS-21de8df23eb8aff0)<b></b></font> ：2023/03/23(木) 19:52:27 ID:6Ni+dAPRSD</dt><dd> bbsmenuへの登録をお願いします <br>  <br> はるひ掲示板 <br> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/haruhi/">https://akari.rentalbbs.net/haruhi/</a> <br>  <br> ジャンル <br> カテゴリ雑談  <i>👀</i> <br><br></dd>
+<dt>3 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 20:43:29 ID:2qcQIQ2L04</dt><dd> 板閉鎖をお願いします <br> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/yumechan">https://akari.rentalbbs.net/yumechan</a> <br><br></dd>
+<dt>4 名前：<a href="#/20230323122123mp_/https://20230323122123/mailto:sage"><b>delight ★</b></a> ：2023/03/23(木) 20:53:46 ID:CAP_USER99</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/3" rel="noopener noreferrer" target="_blank">&gt;&gt;3</a> <br> 板ヘッダに閉鎖する旨を書いていただければ閉鎖します。 <br><br></dd>
+<dt>5 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｱｳｱｳｳｰ Sa-21de8df23eb8a198)<b></b></font> ：2023/03/23(木) 21:03:59 ID:5tTSAnvLa0</dt><dd> bbsmenuへの登録ありがとうございます <br><br></dd>
+<dt>6 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 21:12:42 ID:2qcQIQ2L04</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/4" rel="noopener noreferrer" target="_blank">&gt;&gt;4</a> <br> 入力しました <br><br></dd>
+<dt>7 名前：<a href="#/20230323122123mp_/https://20230323122123/mailto:sage"><b>delight ★</b></a> ：2023/03/23(木) 21:16:53 ID:CAP_USER99</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/6" rel="noopener noreferrer" target="_blank">&gt;&gt;6</a> <br> 停止しました <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566751/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679566751"><input type="hidden" name="time" value="1679574083"><input type="hidden" name="cert" value="18ea9c7f91b597c181931f500b7a3a3ceff64c0bd17eec7a8f6fe076ae717516"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1679422234" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-3"></a><div align="right"><a href="#menu">■</a><a href="#t-2">▲</a><a href="#t-4">▼</a></div><b>【3】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l10" style="text-decoration:none"><font size="5" color="#FF0000">春になっても開発中です Part3</font></a></b><dl id="thread-1679422234" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<a href="#/20230323122123mp_/https://20230323122123/mailto:sage"><b><font color="#FF8C00">Monterey Langit ★</font></b></a> 2023/03/22(水) 03:10:34 ID:CAP_USER99</dt><dd> !extend:none:vvv: <br> !SETTING:BBS_DISABLE_NUSI:checked <br> 春の開発スレ Part2 <br> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679295299/">https://akari.rentalbbs.net/test/read.cgi/delight/1679295299/</a> <br> レンタル掲示板開発スレッド <br> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678611714/">https://akari.rentalbbs.net/test/read.cgi/delight/1678611714/</a>  <hr>VIPQ2_EXTDAT: none:vvv::: EXT was configured <br> <span style="color: red;">BBS_DISABLE_NUSI=checked</span> <br><br></dd>
+<dt>550 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲ)<b></b></font> ：2023/03/23(木) 19:16:56 05</dt><dd> ここってしたらばと何が違うの？ <br><br></dd>
+<dt>551 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 20:07:04 06</dt><dd> ここがnore板ですか <br><br></dd>
+<dt>552 名前：<font color="green"><b>自治は要求じゃない。 </b>(KDDI SS-0ee0c5bfb54e7ff0)<b></b></font> ：2023/03/23(木) 20:24:31 SD</dt><dd> てす <br><br></dd>
+<dt>553 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 20:26:17 04</dt><dd> 3ch閉鎖 <br> <a href="#/20230323122123mp_/https://www.3chan.jp/heisa.htm">https://www.3chan.jp/heisa.htm</a> <br><br></dd>
+<dt>554 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｵｯﾍﾟｹ Sr-fab8e9ffb5a0325d)<b></b></font> ：2023/03/23(木) 20:26:56 rB</dt><dd> これ運用開始宣言したの見て閉鎖宣言したろw <br><br></dd>
+<dt>555 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 20:36:02 0D</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/553" rel="noopener noreferrer" target="_blank">&gt;&gt;553</a> <br> おぉうマジか <br><br></dd>
+<dt>556 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｵｯﾍﾟｹ Sr-fab8e9ffb5a0325d)<b></b></font> ：2023/03/23(木) 20:57:51 rB</dt><dd> パスワードって今のところ英数字なんでも何文字でも設定できるの？ <br><br></dd>
+<dt>557 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 21:00:06 07</dt><dd> ここって転載自由だよね？ <br><br></dd>
+<dt>558 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｵｯﾍﾟｹ Sr-fab8e9ffb5a0325d)<b></b></font> ：2023/03/23(木) 21:03:16 rB</dt><dd> 板立てた管理人の移行による <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679422234/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679422234"><input type="hidden" name="time" value="1679574083"><input type="hidden" name="cert" value="1d9ba2793e9f511a71488ef0aff95d22a6da27787b11178c25fb75531558138d"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1679443296" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-4"></a><div align="right"><a href="#menu">■</a><a href="#t-3">▲</a><a href="#t-5">▼</a></div><b>【4】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l10" style="text-decoration:none"><font size="5" color="#FF0000">3G、逝く</font></a></b><dl id="thread-1679443296" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<a href="#/20230323122123mp_/https://20230323122123/mailto:sage"><b>自治は要求じゃない。</b></a> 2023/03/22(水) 09:01:36 ID:SMfgMInM</dt><dd> は？ <br><br></dd>
+<dt>18 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 18:59:26 ID:bbcL3OZK0D</dt><dd> あーあ、壊れちゃったw <br><br></dd>
+<dt>19 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 18:59:46 ID:T+9ySkfq0A</dt><dd> もうだめだね <br><br></dd>
+<dt>20 名前：<a href="#/20230323122123mp_/https://20230323122123/mailto:sage"><b><font color="#FF8C00">Monterey Langit ★</font></b></a> ：2023/03/23(木) 19:07:28 ID:CAP_USER99</dt><dd> もはや死にかけの3ch <br> 5ch(2ch)と違ってロクな思い出が無いんだがなw <br><br></dd>
+<dt>21 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｵｯﾍﾟｹ Sr-fab8e9ffb5a0325d)<b></b></font> ：2023/03/23(木) 19:13:21 ID:fPvrvJgWrB</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/20" rel="noopener noreferrer" target="_blank">&gt;&gt;20</a> <br> 参加した時点で上がアレ？ <br> こわい <br><br></dd>
+<dt>22 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 19:14:18 ID:hAeNcTbW09</dt><dd> Ace（Jack）が居た5chより酷いって相当ヤバいな <br><br></dd>
+<dt>23 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 20:22:34 ID:aUpQ6by904</dt><dd> 3ch自体閉鎖で草枯れる <br><br></dd>
+<dt>24 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 20:43:03 ID:rNUNerei02</dt><dd> 文字通り逝ってるやん <br><br></dd>
+<dt>25 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 20:43:43 ID:T+9ySkfq0A</dt><dd> 本当に死んじゃった… <br><br></dd>
+<dt>26 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 20:56:20 ID:ia1d9og80B</dt><dd> かけん <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679443296/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679443296"><input type="hidden" name="time" value="1679574083"><input type="hidden" name="cert" value="206607a284d0a3c3a8be7a8b64f4bbfec840c8c9b70f8a57506e0477ce342c56"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1678689862" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-5"></a><div align="right"><a href="#menu">■</a><a href="#t-4">▲</a><a href="#t-6">▼</a></div><b>【5】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/l10" style="text-decoration:none"><font size="5" color="#FF0000">なんGが落ちたようですが</font></a></b><dl id="thread-1678689862" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。</b></font> 2023/03/13(月) 15:44:22 ID:7Pn+1TsR</dt><dd> どうなんの <br><br></dd>
+<dt>19 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/14(火) 10:31:52 ID:19gAb3D9</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/17" rel="noopener noreferrer" target="_blank">&gt;&gt;17</a> <br> 3chが採算とれないからって人員削減食らったってきいた <br><br></dd>
+<dt>20 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/14(火) 10:39:17 ID:MHps+QMB</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/19" rel="noopener noreferrer" target="_blank">&gt;&gt;19</a> <br> 無能采配すぎるやろ <br><br></dd>
+<dt>21 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/19(日) 17:01:53 ID:7o+PPWJF0F UA:2chMate</dt><dd> 今回の原因はなんじゃらほい <br><br></dd>
+<dt>22 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/21(火) 22:00:05 ID:IJ116XIR</dt><dd> ここでwbcの実況してもいい？ <br><br></dd>
+<dt>23 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/21(火) 22:01:33 ID:bBetHwgu</dt><dd> 板作らなあかんやろ <br><br></dd>
+<dt>24 名前：<a href="#/20230323122123mp_/https://20230323122123/mailto:sage"><b>自治は要求じゃない。</b></a> ：2023/03/22(水) 11:46:28 ID:+O3Frt4r</dt><dd> 案の定さんG吹き飛んでて草 <br><br></dd>
+<dt>25 名前：<a href="#/20230323122123mp_/https://20230323122123/mailto:sage"><b>自治は要求じゃない。</b></a> ：2023/03/22(水) 11:48:27 ID:+O3Frt4r</dt><dd> GもJもUも駄目やんけ <br><br></dd>
+<dt>26 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 17:19:52 ID:fQ95PE+S</dt><dd> 5Gのスレ立て設定タテスギ値8以外の設定何もないから圧縮かからないんだ🤣 <br><br></dd>
+<dt>27 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 20:55:05 ID:rNUNerei02</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/26" rel="noopener noreferrer" target="_blank">&gt;&gt;26</a> <br> 激重になってて草 <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678689862/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1678689862"><input type="hidden" name="time" value="1679574083"><input type="hidden" name="cert" value="33e54cc75cddc0d6252ffa42fd5d4e352cfb7bca37d165fae59649adb66fc4b7"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1679552206" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-6"></a><div align="right"><a href="#menu">■</a><a href="#t-5">▲</a><a href="#t-7">▼</a></div><b>【6】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679552206/l10" style="text-decoration:none"><font size="5" color="#FF0000">新板報告所</font></a></b><dl id="thread-1679552206" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<a href="#/20230323122123mp_/https://20230323122123/mailto:sage"><b><font color="#FF8C00">Monterey Langit ★</font></b></a> 2023/03/23(木) 15:16:46 ID:CAP_USER</dt><dd> ここに <br><br></dd>
+<dt>2 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 15:36:15 ID:aUpQ6by9</dt><dd> 仕組みがよくわかってないんだけどなんかまとめてあるところとかないん？ <br><br></dd>
+<dt>3 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 15:43:32 ID:HoTnsMDh</dt><dd> 199 †Sugarhill Gang ★ sage 2023/03/21(火) 16:31:28 ID:CAP_USER99 <br> まだ削除もログ表示も出来ないが取りあえず動かしてみよう@レンタル <br> まだテストもしてないが <br> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/join/">https://akari.rentalbbs.net/join/</a> <br>  <br> こっから板を作るんだと <br> 板一覧は多分無いからで板作ったらそのURLをここに貼って自分で宣伝しろって事やない？  <i>👀</i> <br><br></dd>
+<dt>4 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 16:00:46 ID:aUpQ6by9</dt><dd> サンガツ <br> 古のインターネッツの香りがするな <br><br></dd>
+<dt>5 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 16:15:08 ID:5tTSAnvL</dt><dd> 作ってみたのでスレ立て・書き込みやってみてください <br>  <br> はるひ掲示板 <br> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/haruhi/subback/">https://akari.rentalbbs.net/haruhi/subback/</a> <br><br></dd>
+<dt>6 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 16:23:12 ID:8byzLga9</dt><dd> <span class="AA">カメムシ掲示板 <br> <a href="#/20230323122123mp_/http://akari.rentalbbs.net/pentatomoidea/">http://akari.rentalbbs.net/pentatomoidea/</a> <br>  <br> リンク集はモヒケーから流用</span> <br><br></dd>
+<dt>7 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲ)<b></b></font> ：2023/03/23(木) 17:44:23 ID:96S0bxuX0F</dt><dd> なんでも実況（ゆめちゃん） <br> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/liveyumechan/">https://akari.rentalbbs.net/liveyumechan/</a> <br><br></dd>
+<dt>8 名前：<font color="green"><b>自治は要求じゃない。 </b>(KDDI SS-21de8df23eb8aff0)<b></b></font> ：2023/03/23(木) 18:07:05 ID:6Ni+dAPRSD</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679552206/5" rel="noopener noreferrer" target="_blank">&gt;&gt;5</a> <br> スマホ用のURLになっていました <br>  <br> はるひ掲示板 <br> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/haruhi/">https://akari.rentalbbs.net/haruhi/</a> <br><br></dd>
+<dt>9 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 20:43:52 ID:rNUNerei02</dt><dd> なんでも実況（プルート） <br> <a href="#/20230323122123mp_/http://akari.rentalbbs.net/livepluto/">http://akari.rentalbbs.net/livepluto/</a> <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679552206/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679552206/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679552206/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679552206"><input type="hidden" name="time" value="1679574083"><input type="hidden" name="cert" value="f710f910dddd71bed24caa11fdcc33429f6359c110035dc37576b2dba28ecbfa"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1677989526" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-7"></a><div align="right"><a href="#menu">■</a><a href="#t-6">▲</a><a href="#t-8">▼</a></div><b>【7】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/l10" style="text-decoration:none"><font size="5" color="#FF0000">ゆめちゃん落とされたよぉ🤥💢</font></a></b><dl id="thread-1677989526" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。</b></font> 2023/03/05(日) 13:12:06 </dt><dd> !extend:none:none: <br> !SETTING:BBS_FORCE_NONAME:yes <br> !SETTING:BBS_FORCE_NOEMAIL:yes <br> !SETTING:BBS_DISABLE_NUSI:checked <br>  <br> スレ立て主だからってやめてな🤥💢  <hr>VIPQ2_EXTDAT: none:none::: EXT was configured <br> <span style="color: red;">BBS_FORCE_NONAME=yes</span>  <br> <span style="color: red;">BBS_FORCE_NOEMAIL=yes</span>  <br> <span style="color: red;">BBS_DISABLE_NUSI=checked</span> <br><br></dd>
+<dt>277 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 08:10:29 </dt><dd> 🤥🍓ﾓｸﾞﾓｸﾞ <br><br></dd>
+<dt>278 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 08:57:09 </dt><dd> あめめ🤥☔️ <br><br></dd>
+<dt>279 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 09:23:46 </dt><dd> 花粉が減るから雨すき🤥✨ <br><br></dd>
+<dt>280 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 09:48:34 </dt><dd> ゆめちゃんも雨好きだよぉ🤥 <br><br></dd>
+<dt>281 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 10:28:40 </dt><dd> 雨の日却って鼻の調子悪かったりするわ🤧 <br><br></dd>
+<dt>282 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 17:48:01 </dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/281" rel="noopener noreferrer" target="_blank">&gt;&gt;281</a> <br> これ誰🤥💢 <br><br></dd>
+<dt>283 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 19:00:57 </dt><dd> 🤥✌️ <br><br></dd>
+<dt>284 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 19:35:04 </dt><dd> ゆめちゃん風邪気味だよぉ🤥 <br><br></dd>
+<dt>285 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 19:54:02 </dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/284" rel="noopener noreferrer" target="_blank">&gt;&gt;284</a> <br> しっかり休むんだよぉ🤥 <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1677989526/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1677989526"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="bf84fd88b1b9ad1db1c5d76a5315f0a0636dbb648a9de7d05ced74ee50316c71"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1679566003" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-8"></a><div align="right"><a href="#menu">■</a><a href="#t-7">▲</a><a href="#t-9">▼</a></div><b>【8】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l10" style="text-decoration:none"><font size="5" color="#FF0000">delightで初完走を目指すスレ</font></a></b><dl id="thread-1679566003" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> 2023/03/23(木) 19:06:43 ID:Wti+ZiDG0D</dt><dd> なかったので <br><br></dd>
+<dt>2 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 19:07:41 ID:Wti+ZiDG0D</dt><dd> うおおおおおお！delight！ <br><br></dd>
+<dt>3 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 19:08:09 ID:Wti+ZiDG0D</dt><dd> 🤔 <br><br></dd>
+<dt>4 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/23(木) 19:13:12 ID:Wti+ZiDG0D</dt><dd> 😭 <br><br></dd>
+<dt>5 名前：<font color="green"><b>自治は要求じゃない。 </b>(KDDI SS-0ee0c5bfb54e7ff0)<b></b></font> ：2023/03/23(木) 19:37:33 ID:q8glrwhjSD</dt><dd> レンタル掲示板開発スレッド <br> <a href="#/20230323122123mp_/http://akari.rentalbbs.net/test/read.cgi/delight/1678611714/">http://akari.rentalbbs.net/test/read.cgi/delight/1678611714/</a> <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679566003/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679566003"><input type="hidden" name="time" value="1679574083"><input type="hidden" name="cert" value="d05e93192911016644599609b37ecc29541bf19cccde3972f93cca12dc7ed577"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1678525799" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-9"></a><div align="right"><a href="#menu">■</a><a href="#t-8">▲</a><a href="#t-10">▼</a></div><b>【9】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678525799/l10" style="text-decoration:none"><font size="5" color="#FF0000">🥺ぷゆゆもきたよぉ🥺</font></a></b><dl id="thread-1678525799" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。</b></font> 2023/03/11(土) 18:09:59 </dt><dd> !extend:none:none: <br> !SETTING:BBS_FORCE_NONAME:yes <br> !SETTING:BBS_DISABLE_NUSI:checked <br>  <br> なかよくつかってね🥺✨  <hr>VIPQ2_EXTDAT: none:none::: EXT was configured <br> <span style="color: red;">BBS_FORCE_NONAME=yes</span>  <br> <span style="color: red;">BBS_DISABLE_NUSI=checked</span> <br><br></dd>
+<dt>34 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/22(水) 11:53:49 </dt><dd> 勝ったよぉ🥺🇯🇵 <br><br></dd>
+<dt>35 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/22(水) 19:54:43 </dt><dd> このスレも書き込みテストには最適だよぉ🥺 <br><br></dd>
+<dt>36 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/22(水) 20:08:17 </dt><dd> 🤥🦪ﾚﾛﾚﾛ <br><br></dd>
+<dt>37 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/22(水) 20:15:10 </dt><dd> ぴえーこわいぷゆ🥺💦 <br> 🥺💦三💨 <br><br></dd>
+<dt>38 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 07:05:59 </dt><dd> 🌱🌱🌱👐🥺……ﾝｼｮ……ﾝｼｮ <br><br></dd>
+<dt>39 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 11:25:14 </dt><dd> 🥔🥺ｼｬﾘｼｬﾘ <br><br></dd>
+<dt>40 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 14:41:50 </dt><dd> ぷゆゆ🥺 <br><br></dd>
+<dt>41 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 19:21:41 </dt><dd> ぺゆゆもきたぺゆ😳🖕 <br><br></dd>
+<dt>42 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 19:24:42 </dt><dd> 人気者ぺゆゆが来ちゃった🥺💦 <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678525799/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678525799/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678525799/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1678525799"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="1d594394ec87d8d7df7e738f596e4ed8ce4bb6f17647ce6096d54ec5a1a6f0e1"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1679567738" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-10"></a><div align="right"><a href="#menu">■</a><a href="#t-9">▲</a><a href="#t-11">▼</a></div><b>【10】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679567738/l10" style="text-decoration:none"><font size="5" color="#FF0000">過疎で草🥺</font></a></b><dl id="thread-1679567738" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲ)<b></b></font> 2023/03/23(木) 19:35:38 ID:q4DNIgu+05</dt><dd> 誰も来ないね🥺 <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679567738/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679567738/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679567738/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679567738"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="6c2e98204af8d020a14e3eb362f63466541464b57e9ac922a809d4bf5c6c3279"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1679387775" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-11"></a><div align="right"><a href="#menu">■</a><a href="#t-10">▲</a><a href="#t-12">▼</a></div><b>【11】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679387775/l10" style="text-decoration:none"><font size="5" color="#FF0000">🤮社畜避難所🤮 [691214006]</font></a></b><dl id="thread-1679387775" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> 2023/03/21(火) 17:36:15 ID:TcrFtxIw0A</dt><dd> 一応建てとく <br><br></dd>
+<dt>2 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲ)<b></b></font> ：2023/03/21(火) 17:36:43 ID:UOHw5cII02</dt><dd> 乙 <br><br></dd>
+<dt>3 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｵｲｺﾗﾐﾈｵ MM-d8edb86c99ad8f84)<b></b></font> ：2023/03/21(火) 18:25:24 ID:n8ZRT9AqM2</dt><dd> ここもう使って大丈夫なん？ <br><br></dd>
+<dt>4 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/22(水) 07:13:35 ID:QxQ368Ms0B</dt><dd> 社畜どこおる？ <br><br></dd>
+<dt>5 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｱｳｱｳｳｰ Sa-badbd4f0aca63af6)<b></b></font> ：2023/03/22(水) 07:28:28 ID:ovN7h9Ysa0</dt><dd> ここに <br><br></dd>
+<dt>6 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｱｳｱｳｷｰ Sa-89a9314fb5b8a4df)<b></b></font> ：2023/03/23(木) 15:10:14 ID:2Pbo+l4qa9</dt><dd> 🤮 <br><br></dd>
+<dt>7 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｻｻｸｯﾃﾛﾚ Sp-fdebf6a66fa03fdc)<b></b></font> ：2023/03/23(木) 16:36:38 ID:EmEj8SozpC</dt><dd> 来たで <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679387775/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679387775/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679387775/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679387775"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="03d84ae61ae9807d50ec2fc9a592446588a59c6dcf987c1107ea5c5713c99a85"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1678684683" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-12"></a><div align="right"><a href="#menu">■</a><a href="#t-11">▲</a><a href="#t-13">▼</a></div><b>【12】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678684683/l10" style="text-decoration:none"><font size="5" color="#FF0000">差別語への目玉マーク付与を提案した人を探しています</font></a></b><dl id="thread-1678684683" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。</b></font> 2023/03/13(月) 14:18:03 ID:HPKSjQRA</dt><dd> ここで板を立てる事を考えてるんですが、良ければ共同管理人をやりませんか？ <br> 1、2週間くらい前までの比較的平和なさんGみたいな感じで <br>  <br> （偏見にまみれた侮辱的な言説で申し訳ないですが）以下の人も含めてある程度倫理観のある方々を集めて積極的に治安維持をしたらどうなるのか、気になってます <br>  <br> 215 : 名無しさん2023/03/08(水) 17:52:57 <br> ゆめちゃん言論統制やだ🤥💢 <br> ただあまりにも差別的な言葉は👀つくようになってもいいかもとは思うよぉ🤥 <br> 利用規約にも反してるし🤥 <br><br></dd>
+<dt>41 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲ)<b></b></a> ：2023/03/21(火) 16:40:34 ID:UOHw5cII02 主</dt><dd> こちらから話をさせて頂いたにも関わらず、この様なご返答となってしまいました事申し訳ありません <br> お詫び申し上げます <br><br></dd>
+<dt>42 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/21(火) 16:51:48 ID:SjdTWh0404</dt><dd> そうですよね… <br> 運営の負担もある以上容易にはできませんよね <br> 自分もトラブルがあった際対応ができる術もありませんし…ただそれでも目に見える混乱はどうにか防げないものかと思ってしまいますね <br><br></dd>
+<dt>43 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲ)<b></b></a> ：2023/03/21(火) 17:07:54 ID:UOHw5cII02 主</dt><dd> まさしく仰る通りです <br> 自分も技術面での興味はあるので勉強したいとは思っていたのですが…時期と現在での自らの能力が憎らしい限りです <br><br></dd>
+<dt>44 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/21(火) 17:10:32 ID:+jeOT9h902</dt><dd> せっかくβ版あるんだからやればええやん <br> 失敗があっても水に流せるやろ <br><br></dd>
+<dt>45 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/21(火) 18:10:42 ID:SjdTWh0404</dt><dd> WBCお断りならこの話なかったことなるわ <br><br></dd>
+<dt>46 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/21(火) 18:26:58 ID:+jeOT9h902</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678684683/45" rel="noopener noreferrer" target="_blank">&gt;&gt;45</a> <br> 良かったなやっていいってよ <br><br></dd>
+<dt>47 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 16:08:33 ID:aUpQ6by9</dt><dd> 掲示板の管理ってどんな知識いるのよ <br><br></dd>
+<dt>48 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 16:16:09 ID:bbcL3OZK</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678684683/47" rel="noopener noreferrer" target="_blank">&gt;&gt;47</a> <br> ゴミ共の意見を真に受けない圧倒的な自己 <br> その上で頭ACE頭FAX頭削女人にならない確固たる信念 <br>  <br> レンタル掲示板は制限多いかわりに深い知識いるところはあっちがやってくれる <br><br></dd>
+<dt>49 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 16:30:25 ID:aUpQ6by9</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678684683/48" rel="noopener noreferrer" target="_blank">&gt;&gt;48</a> <br> IT知識は別に要らんのか？ <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678684683/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678684683/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678684683/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1678684683"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="d601d8db3d63bd475dba071e33a4890687dd72a878463496398b73e45ffa7d60"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1679139725" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-13"></a><div align="right"><a href="#menu">■</a><a href="#t-12">▲</a><a href="#t-14">▼</a></div><b>【13】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679139725/l10" style="text-decoration:none"><font size="5" color="#FF0000">ゆめちゃん🤥の絵文字って目を擦ってるの？それともピノキオみたいになってるの？</font></a></b><dl id="thread-1679139725" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。</b></a> 2023/03/18(土) 20:42:05 ID:AOakJzZa</dt><dd> この右側の棒や <br> <a href="#/20230323122123mp_/https://i.imgur.com/LQNLCHC.jpg" data-lightbox="image">https://i.imgur.com/LQNLCHC.jpg<br><img class="image img-1" src="#/20230323122123im_/https://i.imgur.com/LQNLCHC.jpg" width="65" height="65"></a> <br><br></dd>
+<dt>2 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/18(土) 20:42:36 ID:54EANCpA</dt><dd> うそつきで変換できるのが答えやで <br><br></dd>
+<dt>3 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。</b></a> ：2023/03/18(土) 20:43:18 ID:AOakJzZa 主</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679139725/2" rel="noopener noreferrer" target="_blank">&gt;&gt;2</a> <br> うわマジかよ超びっくりや <br> ずっと目擦ってる絵文字だと思ってた <br><br></dd>
+<dt>4 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/18(土) 20:43:40 ID:MRo4mmzv</dt><dd> そもそもピノキオで変換できるよぉ🤥 <br><br></dd>
+<dt>5 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/18(土) 20:44:36 ID:54EANCpA</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679139725/4" rel="noopener noreferrer" target="_blank">&gt;&gt;4</a> <br> できないけど🤥💢 <br><br></dd>
+<dt>6 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/18(土) 20:44:59 ID:WrEEP4+2</dt><dd> Gbordはピノキオじゃ出てこんぞ <br> ぴで🥺がでる <br><br></dd>
+<dt>7 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/22(水) 11:40:36 ID:ovN7h9Ys</dt><dd> Sikiに読み上げさせると「嘘をついて鼻が伸びた顔」で草 <br><br></dd>
+<dt>8 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 15:20:47 ID:CaWzq0G0</dt><dd> 👺 <br><br></dd>
+<dt>9 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 16:02:10 ID:q+KP9Q7V</dt><dd> この絵文字使ってる人全員嘘つきなの？🥺 <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679139725/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679139725/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679139725/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679139725"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="41d2f3342cb71735ccf79f81f5dddf16317a1fa7b05b93b90c50d898b75a1ec8"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1679551922" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-14"></a><div align="right"><a href="#menu">■</a><a href="#t-13">▲</a><a href="#t-15">▼</a></div><b>【14】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/l10" style="text-decoration:none"><font size="5" color="#FF0000">連投テスト</font></a></b><dl id="thread-1679551922" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。</b></font> 2023/03/23(木) 15:12:02 ID:bbcL3OZK</dt><dd> てすと <br><br></dd>
+<dt>2 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 15:12:58 ID:bbcL3OZK</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/" rel="noopener noreferrer" target="_blank">&gt;&gt;400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/" rel="noopener noreferrer" target="_blank">&gt;&gt;400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/" rel="noopener noreferrer" target="_blank">&gt;&gt;400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a>,<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" rel="noopener noreferrer" target="_blank">&gt;&gt;500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</a> <br><br></dd>
+<dt>3 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 15:31:03 ID:q+KP9Q7V</dt><dd> 誰かdelightで規制されたからスレ落とせないってかわりに報告しといて  <br> <a href="#/20230323122123mp_/http://hayabusa4.3chan.jp/test/read.cgi/livegalileo/1679552329/">http://hayabusa4.3chan.jp/test/read.cgi/livegalileo/1679552329/</a> <br>  <br> 1 名無しさん[] 2023/03/23(木) 15:18:49 ID:cE6Ta1kg0 <br>  <br> このスレに「連投で規制されたから後で落とすらしい」って書いてくれるだけでいい <br>  <br> <a href="#/20230323122123mp_/http://akari.rentalbbs.net/test/read.cgi/delight/1679551922/">http://akari.rentalbbs.net/test/read.cgi/delight/1679551922/</a> <br><br></dd>
+<dt>4 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b><font color="#FF8C00">Monterey Langit ★</font></b></a> ：2023/03/23(木) 16:16:02 ID:CAP_USER</dt><dd> ここで削除CGIの実験しますm(_ _)m深謝 <br> 終わったら戻す予定 <br><br></dd>
+<dt>5 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。</b></a> ：2023/03/23(木) 16:17:00 ID:bbcL3OZK</dt><dd> 止めようとしてたけどそのままのほうがいいですか？ <br><br></dd>
+<dt>6 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。</b></a> ：2023/03/23(木) 16:19:51 ID:bbcL3OZK</dt><dd> よく見たらいつの間にか主放棄になってた！！！ <br> どうせ落とせないじゃん！ｽﾏｿ <br>  <br> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/SETTING.TXT">https://akari.rentalbbs.net/delight/SETTING.TXT</a> <br><br></dd>
+<dt>7 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b><font color="#FF8C00">Monterey Langit ★</font></b></a> ：2023/03/23(木) 16:24:52 ID:CAP_USER</dt><dd> 削除<a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/2" rel="noopener noreferrer" target="_blank">&gt;&gt;2</a> <br><br></dd>
+<dt>8 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b><font color="#FF8C00">Monterey Langit ★</font></b></a> ：2023/03/23(木) 16:25:19 ID:CAP_USER</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/2" rel="noopener noreferrer" target="_blank">&gt;&gt;2</a> <br> 復帰 <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679551922/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679551922"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="2cfa7a71b8345f98cf1c4e7e46565ac33551e1436b29ed5c12919c6a20363591"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1678694529" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-15"></a><div align="right"><a href="#menu">■</a><a href="#t-14">▲</a><a href="#t-16">▼</a></div><b>【15】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678694529/l10" style="text-decoration:none"><font size="5" color="#FF0000">さんGから来たよ</font></a></b><dl id="thread-1678694529" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。</b></font> 2023/03/13(月) 17:02:09 ID:mzXtbAuy</dt><dd> よろしくね <br><br></dd>
+<dt>2 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/13(月) 17:15:38 ID:u9TZ52rV</dt><dd> 俺、佐藤裕也 <br> よろしくね <br><br></dd>
+<dt>3 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/13(月) 17:27:06 ID:3VeyNTQt</dt><dd> 書き込みテスト <br><br></dd>
+<dt>4 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。</b></a> ：2023/03/13(月) 17:48:14 ID:1WXgMN9y</dt><dd> てす <br><br></dd>
+<dt>5 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/13(月) 17:48:37 ID:1WXgMN9y</dt><dd> ここ末尾で回線わかるとかあるんか？ <br><br></dd>
+<dt>6 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 15:01:23 ID:JjRyIfDm</dt><dd> mate使えるんか？ <br><br></dd>
+<dt>7 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 15:03:20 ID:1SlTJwJ+</dt><dd> かけるか？ <br><br></dd>
+<dt>8 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 15:07:28 ID:XlyxDbLY</dt><dd> 鍵？？？ <br><br></dd>
+<dt>9 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/23(木) 15:18:04 ID:u1ukSSWA</dt><dd> てすとうんち💩 <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678694529/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678694529/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678694529/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1678694529"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="64d358376605658d75fd8b5924c5ff6f3e27e12955880008b89acf6a7d75bf48"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1678675822" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-16"></a><div align="right"><a href="#menu">■</a><a href="#t-15">▲</a><a href="#t-17">▼</a></div><b>【16】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678675822/l10" style="text-decoration:none"><font size="5" color="#FF0000">⎛߯(०̄  ̬०̄̆͒)͑̆͒⎞アドガールスレ</font></a></b><dl id="thread-1678675822" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。</b></font> 2023/03/13(月) 11:50:22 ID:8TBwiq04</dt><dd> 絵描いたり貼ったり <br><br></dd>
+<dt>3 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/13(月) 20:17:50 ID:8TBwiq04 主</dt><dd> 部員不足だからね、仕方ないね <br> 部長一人で精力的にスレ回してる下着部とかはようやっとる <br><br></dd>
+<dt>4 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/13(月) 20:19:25 ID:8TBwiq04 主</dt><dd> ちなみに現在設立されている部はそれで全部です...😔 <br><br></dd>
+<dt>5 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/14(火) 14:19:22 ID:19gAb3D9</dt><dd> adguardとadawayどっちがよき？ <br><br></dd>
+<dt>6 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/14(火) 16:28:21 ID:F0p3ThTO</dt><dd> ぶっちゃけアドガのpublic dns登録すればやってることは同じやし手軽で電池も食わん <br> 有料版のhttpsフィルタリング使ってるならアプリ必須やけど <br><br></dd>
+<dt>7 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/14(火) 16:37:28 ID:F0p3ThTO</dt><dd> アドガdnsの謳い文句が「プロパイダのdnsを使うということは、プロパイダがあなたの閲覧したサイトを個人情報として集めて売る可能性があることを意味します！なのでアドガdnsを使いましょう」なのは笑えるけどな <br> アドガdns通ったデータも集めて売れるやんけ <br><br></dd>
+<dt>8 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。</b></a> ：2023/03/15(水) 02:04:13 ID:LxoSGUSs</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678675822/7" rel="noopener noreferrer" target="_blank">&gt;&gt;7</a> <br> 通常の通信を覗いたり売ったりはできんよ検閲になるから <br> ただ名前解決サービスの仕様上アクセスしたサイトと個人とは普通にわかるからよく考えて選ぼうって話 <br><br></dd>
+<dt>9 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/15(水) 05:05:52 ID:50E85JwN</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678675822/7" rel="noopener noreferrer" target="_blank">&gt;&gt;7</a> <br> dnsスプーフィングはできない <br><br></dd>
+<dt>10 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/21(火) 15:30:07 ID:jDnNNPqW04 主</dt><dd> また落ちてる.... <br><br></dd>
+<dt>11 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/22(水) 07:14:09 ID:QxQ368Ms</dt><dd> ここはじめたきた <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678675822/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678675822/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678675822/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1678675822"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="45842810139bbae78dbea07432ff0250bc58ba97535353a503807c6fa1005370"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1679394474" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-17"></a><div align="right"><a href="#menu">■</a><a href="#t-16">▲</a><a href="#t-18">▼</a></div><b>【17】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679394474/l10" style="text-decoration:none"><font size="5" color="#FF0000">なんかスレ消えた</font></a></b><dl id="thread-1679394474" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。 </b>(KDDI SS-7383bd187c517697)<b></b></font> 2023/03/21(火) 19:27:54 ID:arY0aSPySD</dt><dd> どうしたんや <br><br></dd>
+<dt>2 名前：<font color="green"><b>自治は要求じゃない。 </b>(KDDI SS-d4ffbaec99907697)<b></b></font> ：2023/03/21(火) 19:28:18 ID:nITZETgkSD</dt><dd> 草 <br> 何やってんねん <br><br></dd>
+<dt>3 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｻｻｸｯﾃﾛﾙ Sp-5ed32dd87c119cd4)<b></b></font> ：2023/03/21(火) 19:28:44 ID:Ctb+UGHWp0</dt><dd> 500どころじゃなくて草 <br><br></dd>
+<dt>4 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW 16-e5d7b7ac99f5ffd9)<b></b></font> ：2023/03/21(火) 19:43:29 ID:nDn57otj0D</dt><dd> 更地から戻ったな <br><br></dd>
+<dt>5 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW 71-ccd7c1687cf28e64)<b></b></font> ：2023/03/21(火) 19:44:11 ID:r9ASvob70A</dt><dd> 復活や！ <br><br></dd>
+<dt>6 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｱｳｱｳｳｰ Sa-9a8d57087c517dad)<b></b></font> ：2023/03/21(火) 19:45:02 ID:ksODn4Aga0</dt><dd> てす <br><br></dd>
+<dt>7 名前：<font color="green"><b>自治は要求じゃない。 </b>(ｱｳｱｳｳｰ Sa-9a8d57087c517dad)<b></b></font> ：2023/03/21(火) 19:46:38 ID:ksODn4Aga0</dt><dd> noreおらんの？ <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679394474/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679394474/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679394474/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679394474"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="9c4669a2e39e78e714b5f1ef46bb918157d9a429665ab63203096cc2cb6e9e6b"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1678535055" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-18"></a><div align="right"><a href="#menu">■</a><a href="#t-17">▲</a><a href="#t-19">▼</a></div><b>【18】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678535055/l10" style="text-decoration:none"><font size="5" color="#FF0000">【緊急確認】とうふさんはすこか？🙋</font></a></b><dl id="thread-1678535055" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。</b></a> 2023/03/11(土) 20:44:15 ID:wgFryyw4</dt><dd> とうふさんをすこれ😡 <br><br></dd>
+<dt>2 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/11(土) 20:44:28 ID:ZLy0DVX8 主</dt><dd> とうふさんすこだ😭 <br><br></dd>
+<dt>3 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/11(土) 20:44:43 ID:MRvCTVbd</dt><dd> くこけ？🐔 <br><br></dd>
+<dt>4 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/11(土) 20:44:57 ID:8xMRMObT</dt><dd> くこは罠 <br><br></dd>
+<dt>5 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/11(土) 20:45:27 ID:+bS+suV9</dt><dd> 🆔消えてないやん😰 <br><br></dd>
+<dt>6 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。</b></a> ：2023/03/11(土) 21:36:14 ID:llSl9i6k</dt><dd> すこじゃない😡 <br><br></dd>
+<dt>7 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/20(月) 18:18:23 ID:ya7536wD0A</dt><dd> くこは罠 <br><br></dd>
+<dt>8 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/21(火) 13:11:07 ID:dz4kykWD0B</dt><dd> !extend:none:none: <br> !SETTING:BBS_FORCE_NONAME:yes <br> !SETTING:BBS_FORCE_NOEMAIL:yes <br> !SETTING:BBS_DISABLE_NUSI:checked <br><br></dd>
+<dt>9 名前：<font color="green"><b>自治は要求じゃない。 </b>(KDDI SS-7383bd187c517697)<b></b></font> ：2023/03/21(火) 13:17:51 ID:Bliq4RNmSD</dt><dd> すこだ😍 <br><br></dd>
+<dt>10 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/21(火) 13:21:50 ID:dz4kykWD0B</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678535055/9" rel="noopener noreferrer" target="_blank">&gt;&gt;9</a> <br> でも本当は？😒 <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678535055/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678535055/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678535055/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1678535055"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="609ddf605f7f20e0d523ee8b7f2b240f9a0b363562293eafd51a24459a2fa352"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+		<table class="l-1678522083" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-19"></a><div align="right"><a href="#menu">■</a><a href="#t-18">▲</a><a href="#t-20">▼</a></div><b>【19】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678522083/l10" style="text-decoration:none"><font size="5" color="#FF0000">さんGから来ました</font></a></b><dl id="thread-1678522083" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。</b></font> 2023/03/11(土) 17:08:03 ID:lZJSf1AK</dt><dd> 荒らされてるので <br><br></dd>
+<dt>13 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/12(日) 16:34:22 ID:mni5mjK3</dt><dd> 安住の地を求めて流浪の旅は続くんやね <br><br></dd>
+<dt>14 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/12(日) 17:42:51 ID:x1ZEyRgZ</dt><dd> テスト <br><br></dd>
+<dt>15 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/12(日) 17:43:48 ID:x1ZEyRgZ</dt><dd> おお！書き込めた！基本はnoreがやってた時の3chと同じ感じなのかな？ <br><br></dd>
+<dt>16 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/12(日) 18:14:38 ID:aw0oAjIL</dt><dd> たぶん <br><br></dd>
+<dt>17 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/12(日) 18:41:09 ID:D1jTOoFl</dt><dd> かけるか？ <br><br></dd>
+<dt>18 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/12(日) 18:54:37 ID:q8qoH8hS</dt><dd> 整備されたらこっちに移住したい <br><br></dd>
+<dt>19 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。</b></a> ：2023/03/13(月) 09:39:43 ID:sfvZGEdL</dt><dd> なんでも実況GのGはジプシーのGやな <br><br></dd>
+<dt>20 名前：<font color="green"><b>自治は要求じゃない。</b></font> ：2023/03/13(月) 15:31:39 ID:ivzOlE8y</dt><dd> よろしく🤗 <br><br></dd>
+<dt>21 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/21(火) 12:09:28 ID:+jeOT9h902</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678522083/5" rel="noopener noreferrer" target="_blank">&gt;&gt;5</a> <br> レンタル掲示板ってなに？ <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678522083/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678522083/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1678522083/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1678522083"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="f3e7196fa52d5a404f32e0bf7b4551c19f01535aee32ee76f7ff36fb1136f82d"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form><!--
+     FILE ARCHIVED ON 12:21:24 Mar 23, 2023 AND RETRIEVED FROM THE
+     INTERNET ARCHIVE ON 16:42:30 Dec 23, 2026.
+     JAVASCRIPT APPENDED BY WAYBACK MACHINE, COPYRIGHT INTERNET ARCHIVE.
+
+     ALL OTHER CONTENT MAY ALSO BE PROTECTED BY COPYRIGHT (17 U.S.C.
+     SECTION 108(a)(3)).
+-->
+<!--
+playback timings (ms):
+  capture_cache.get: 0.515
+  load_resource: 281.402
+  Locations.resolve: 214.905
+  PetaboxLoader3.datanode: 16.527
+--></dl></td></tr></tbody></table><br>
+	
+		<table class="l-1679310974" width="95%" cellspacing="7" cellpadding="3" border="1" bgcolor="#EFEFEF" align="center"><tbody><tr><td><a name="t-20"></a><div align="right"><a href="#menu">■</a><a href="#t-19">▲</a><a href="#t-1">▼</a></div><b>【20】<a href="#/20230323122122mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679310974/l10" style="text-decoration:none"><font size="5" color="#FF0000">FAXの3/15~の書き込みまとめてみたよぉ [598493602]</font></a></b><dl id="thread-1679310974" class="thread" style="margin-top: 0px;word-break: break-all;">
+
+
+
+
+
+
+<dt>1 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲ)<b></b></font> 2023/03/20(月) 20:16:14 ID:vNWVZPRd0D</dt><dd> 特定の役に立ててな <br> ■怪しいけどたぶんFAX <br> 　<a href="#/20230323122123mp_/https://anonfiles.com/KdG1Iff2z9/_fax_csv">https://anonfiles.com/KdG1Iff2z9/_fax_csv</a> <br> ■ほぼ間違いなくFAX <br> 　<a href="#/20230323122123mp_/https://anonfiles.com/LbG1Ibffz3/_csv">https://anonfiles.com/LbG1Ibffz3/_csv</a> <br><br></dd>
+<dt>2 名前：<font color="green"><b>自治は要求じゃない。 </b>(KDDI SS-5a4d5abde50b2a6e)<b></b></font> ：2023/03/20(月) 20:17:37 ID:DBNtuPscSD</dt><dd> 暇人かよ <br><br></dd>
+<dt>3 名前：<font color="green"><b>自治は要求じゃない。 </b>(KDDI SS-dd0c275115e7da6e)<b></b></font> ：2023/03/20(月) 20:29:17 ID:ngUX5cXlSD</dt><dd> 元々ある程度はネットヲチでまとめてたからね <br><br></dd>
+<dt>4 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾌﾞｰｲﾓ MM-7ab1402de5a08ae1)<b></b></font> ：2023/03/20(月) 20:38:17 ID:dIK7D4fhM6</dt><dd> パソコン蛾物故割れた <br><br></dd>
+<dt>5 名前：<font color="green"><b>自治は要求じゃない。 </b>(ﾜｯﾁｮｲW)<b></b></font> ：2023/03/20(月) 22:50:09 ID:7ME60x8l0D</dt><dd> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679310974/1" rel="noopener noreferrer" target="_blank">&gt;&gt;1</a> <br> すまん、役立てたいけどアップローダにトラウマ持ってるから中身だけスレに貼ってくれんか <br><br></dd>
+<dt>6 名前：<a href="#/20230323122123mp_/https://20230323122124/mailto:sage"><b>自治は要求じゃない。 </b>(ｱｳｱｳｳｰ Sa-ca4e1a187c907c48)<b></b></a> ：2023/03/21(火) 01:44:04 ID:X1IEwY4Ua9</dt><dd> <span class="AA">これAIに学習させてメカ📠作ろうや</span> <br><br></dd>
+<hr><a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679310974/">全部読む</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679310974/l50">最新50</a> <a href="/web/20230323122123mp_/https://akari.rentalbbs.net/test/read.cgi/delight/1679310974/-100">1-100</a> <a href="#menu">板のトップ</a> <a href="#/20230323122123mp_/https://akari.rentalbbs.net/delight/index.html">リロード</a><hr><h3 style="color: #06F;">書き込み欄</h3><form method="POST" action="/web/20230323122123mp_/https://akari.rentalbbs.net/test/bbs.cgi?guid=ON"><p style="margin: 0 0 0 2em;"><input type="hidden" name="bbs" value="delight"><input type="hidden" name="key" value="1679310974"><input type="hidden" name="time" value="1679574084"><input type="hidden" name="cert" value="687a60d6055383699cc6175a72a060278d03398e5a86d33088cb101e9687f593"><input type="submit" value="書き込む" name="submit">
+ 名前：	
+<input type="text" name="FROM" size="24">
+ E-mail：
+<input type="text" name="mail" size="24" value="">
+<br>
+<textarea rows="8" cols="80" name="MESSAGE" wrap="off"></textarea><br></p></form>
+</dl></td></tr></tbody></table><br>
+	
+	<br>
+<form method="POST" action="#/20230323122122mp_/https://akari.rentalbbs.net/test/delete.cgi">
+<input type="hidden" name="bbs" value="delight">
+<input type="submit" name="submit" value="削除画面">
+</form>
+
+<form method="POST" action="#/20230323122122mp_/https://akari.rentalbbs.net/test/admin.cgi">
+<input type="hidden" name="bbs" value="delight">
+<input type="submit" name="submit" value="管理者メニュー">
+<input type="password" size="20" name="pass" value="">
+</form>
+
+管理者：webmaster＠rentalbbs.net<br>
+<small>スパム対策のため「@」を全角の「＠」に置き換えて表記しています。</small>
+<div class="footer">bbs.cgi Ver.0.1(2023/03) +BBQ +BBM +CoPiPe +Samba24=15</div>
+<script src="#/20230323122122js_/https://platform.twitter.com/widgets.js" charset="utf-8"></script><style type="text/css">.csptesti1679574095554947901 { visibility: hidden; }</style><div style="display: none;" class="csptesti1679574095554947901"></div>
+<script src="#/20230323122122js_/https://rentalbbs.net/js/lightbox.js"></script>
+<script>var _____WB$wombat$assign$function_____ = function(name) {return (self._wb_wombat && self._wb_wombat.local_init && self._wb_wombat.local_init(name)) || self[name]; };
+if (!self.__WB_pmw) { self.__WB_pmw = function(obj) { this.__WB_source = obj; return this; } }
+{
+let window = _____WB$wombat$assign$function_____("window");
+let self = _____WB$wombat$assign$function_____("self");
+let document = _____WB$wombat$assign$function_____("document");
+let location = _____WB$wombat$assign$function_____("location");
+let top = _____WB$wombat$assign$function_____("top");
+let parent = _____WB$wombat$assign$function_____("parent");
+let frames = _____WB$wombat$assign$function_____("frames");
+let opener = _____WB$wombat$assign$function_____("opener");
+{
+function headline() {
+    $.ajax({
+        type: "GET",
+ 
+        url: "/test/headline.php?bbs=delight",
+ 
+        cache: true,
+
+        success: function (data) {
+        	document.getElementById('headline').innerHTML = data;
+        },
+
+        error: function () {
+		return;
+        }
+    });
+ 
+}
+setInterval(headline, 5000);
+
+}}</script>
+<script>var _____WB$wombat$assign$function_____ = function(name) {return (self._wb_wombat && self._wb_wombat.local_init && self._wb_wombat.local_init(name)) || self[name]; };
+if (!self.__WB_pmw) { self.__WB_pmw = function(obj) { this.__WB_source = obj; return this; } }
+{
+let window = _____WB$wombat$assign$function_____("window");
+let self = _____WB$wombat$assign$function_____("self");
+let document = _____WB$wombat$assign$function_____("document");
+let location = _____WB$wombat$assign$function_____("location");
+let top = _____WB$wombat$assign$function_____("top");
+let parent = _____WB$wombat$assign$function_____("parent");
+let frames = _____WB$wombat$assign$function_____("frames");
+let opener = _____WB$wombat$assign$function_____("opener");
+{
+function reloadlist() {
+    $.ajax({
+        type: "GET",
+ 
+        url: "/delight/subback.html",
+ 
+        cache: true,
+
+        success: function (data) {
+        	document.getElementById('threadlist').innerHTML = data;
+        },
+
+        error: function () {
+		return;
+        }
+    });
+ 
+}
+
+}}</script>
+<script>var _____WB$wombat$assign$function_____ = function(name) {return (self._wb_wombat && self._wb_wombat.local_init && self._wb_wombat.local_init(name)) || self[name]; };
+if (!self.__WB_pmw) { self.__WB_pmw = function(obj) { this.__WB_source = obj; return this; } }
+{
+let window = _____WB$wombat$assign$function_____("window");
+let self = _____WB$wombat$assign$function_____("self");
+let document = _____WB$wombat$assign$function_____("document");
+let location = _____WB$wombat$assign$function_____("location");
+let top = _____WB$wombat$assign$function_____("top");
+let parent = _____WB$wombat$assign$function_____("parent");
+let frames = _____WB$wombat$assign$function_____("frames");
+let opener = _____WB$wombat$assign$function_____("opener");
+{
+let ntjson;
+	let ntlist = [];
+	ntjson = localStorage.getItem('ngtitle');
+	if (ntjson) {
+	ntlist = JSON.parse(ntjson);
+	ntlist = ntlist.filter(Boolean);
+	}
+	let mutejson;
+	let mutelist = [];
+	mutejson = localStorage.getItem('mutelist');
+	if (mutejson) {
+	mutelist = JSON.parse(mutejson);
+	mutelist = mutelist.filter(Boolean);
+	}
+			let mute = '<style>';
+			let threadlist = document.getElementById('threadlist');
+			let data = threadlist.innerHTML.split('\n');
+			data.forEach(function(value) {
+			if (value.indexOf('../test/read.cgi/') == -1) return;
+			let key = value.match(/<a href="..\/test\/read.cgi\/delight\/([0-9]+)\/l10">/);
+			if (!key) return;
+			key = key[1];
+			let title = value.match(/">[0-9]+: (.+)\([0-9]+\)<\/a>/);
+			if (!title) title = value.match(/\/l10">(.+)\([0-9]+\)<\/a>/);
+			if (!title) return;
+			title = title[1];
+			let NG;
+	if (ntlist) {
+			 for (let i = 0; i < ntlist.length; i++) {
+			 if (!ntlist[i]) continue;
+			  if (title.indexOf(ntlist[i]) != -1) {
+			  mute += '.l-'+key+'{display:none;}';
+			  break;
+			  }
+			 }
+	}
+			});
+			mute += '</style>';
+			document.body.innerHTML += mute;
+	if (mutelist) {
+			let mute = '<style>';
+			let target;
+			for (let i = 0; i < mutelist.length; i++) {
+			if (!mutelist[i]) continue;
+			if (mutelist[i].indexOf('ID:') != -1) {
+			target = mutelist[i].replace('ID:','');
+			mute += '.id-'+target+'{display:none;}';
+			}
+			}
+			mute += '</style>';
+			document.body.innerHTML += mute;
+	}
+
+}}</script><style></style><style></style>
+
+
+<div class="up_down_div" style="z-index:10000;position: fixed; bottom: 220px; right: 10px; top: 333px;"><div style="position:relative"><div style="font-size:16px;position:absolute;top:-30px;right:0px"><a href="#" class="up" style="color: rgba(0, 0, 0, 0.3); "><div class="fas fa-chevron-circle-up">▲</div></a></div><div style="font-size:16px;position:absolute;top:+30px;right:0px"><a href="#" class="down" style="color: rgba(0, 0, 0, 0.3); display: inline;"><div class="fas fa-chevron-circle-down">▼</div></a></div></div></div><div id="lightboxOverlay" tabindex="-1" class="lightboxOverlay" style="display: none;"></div><div id="lightbox" tabindex="-1" class="lightbox" style="display: none;"><div class="lb-outerContainer"><div class="lb-container"><img class="lb-image" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" alt=""><div class="lb-nav"><a class="lb-prev" aria-label="Previous image" href=""></a><a class="lb-next" aria-label="Next image" href=""></a></div><div class="lb-loader"><a class="lb-cancel"></a></div></div></div><div class="lb-dataContainer"><div class="lb-data"><div class="lb-details"><span class="lb-caption"></span><span class="lb-number"></span></div><div class="lb-closeContainer"><a class="lb-close"></a></div></div></div></div><iframe scrolling="no" frameborder="0" allowtransparency="true" src="#/20230323122121/https://platform.twitter.com/widgets/widget_iframe.2b2d73daf636805223fb11d48f3e94f7.html?origin=https%3A%2F%2Fakari.rentalbbs.net" title="Twitter settings iframe" style="display: none;" allow="autoplay 'self'; fullscreen 'self'"></iframe></body></html>

@@ -12,6 +12,23 @@ import japgolly.scalajs.react.vdom.html_<^.*
 import scala.scalajs.js
 import scala.scalajs.js.URIUtils
 
+/**
+  * 板top画面のprops
+  *
+  * @param title 板の表示名
+  * @param headText head.txt
+  * @param bbs 板ID
+  * @param subjects スレッド一覧
+  * @param settings 板設定
+  * @param query スレッドの検索語
+  * @param sort 並び順（new、speed、res）
+  * @param time 投稿フォームに埋め込む現在時刻（秒）
+  * @param imgurClientId ImgurのクライアントID（設定時のみ）
+  * @param now スレッド一覧の表示に使う現在時刻（ミリ秒）
+  * @param authEnabled 認証機能が有効かどうか
+  * @param session ログイン中のセッション
+  * @param returnPath 認証後の戻り先パス
+  */
 final case class BoardIndexProps(
     title: String,
     headText: String,
@@ -28,8 +45,16 @@ final case class BoardIndexProps(
     returnPath: String = "/"
 )
 
-/** 板top */
+/**
+  * 板top画面
+  */
 object BoardIndexView {
+
+  /**
+    * 板top画面の描画コンポーネント
+    *
+    * 板の案内、スレッド一覧、投稿フォームを表示
+    */
   final val Component = ScalaFnComponent[BoardIndexProps] { props =>
     val details = new islands.BoardDetailsProps {
       val bbs = props.bbs.value

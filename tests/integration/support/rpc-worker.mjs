@@ -1,6 +1,7 @@
-// 実 workerd で DO の RPC を直接呼ぶテスト専用 Worker（tests/rpc.integration.test.js）。
+// 実 workerd で DO の RPC を直接呼ぶテスト専用 Worker（tests/integration/rpc.test.js）。
 // 本番ビルド dist/index.js の DO クラスをそのまま使い、本番 Worker の公開ルートは持たない。
-export { Thread, Board } from '../../dist/index.js';
+// 設定は wrangler.jsonc から作るため、そこにある DO クラスはすべて再 export する。
+export { Thread, Board, Account, AccountIndex, AuthRate } from '../../../dist/index.js';
 
 const namespaces = { THREAD_DO: 'THREAD_DO', BOARD_DO: 'BOARD_DO' };
 

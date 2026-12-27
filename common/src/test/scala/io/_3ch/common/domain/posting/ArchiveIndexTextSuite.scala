@@ -25,6 +25,12 @@ class ArchiveIndexTextSuite extends munit.FunSuite {
     )
   }
 
+  test("headline は数値文字参照の途中でも 30 文字で切る") {
+    // KB-48: 切れた参照は、別の番号の参照として表示されることがある
+    val lines = ArchiveIndexText.headline("9", "sample", Some("看板"), "1", "あ" * 26 + "&#100;", None).split("\n", -1)
+    assertEquals(lines(1), s"sample<>看板<>9<>1<>${"あ" * 26}&#10")
+  }
+
   test("headline は板の題名が無ければ undefined と書き、既存は 300 行まで見る") {
     val current = (Seq("0") ++ (1 to 305).map(i => s"b$i<>t<>1<>2<>m")).mkString("\n")
     val lines = ArchiveIndexText.headline("9", "sample", None, "1", "m", Some(current)).split("\n", -1)

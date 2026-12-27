@@ -7,10 +7,21 @@ import io._3ch.bbs.external.cloudflare.WorkerEnv
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
-/** R2 の規制ルール（deny.cgi / ngwords.cgi） */
+/**
+  * 規制ルールリポジトリ
+  */
 object ModerationRuleRepository {
 
-  /** ルールファイルを読む。R2 の get の失敗はそのまま失敗にし、本文が読めないか書式が不正なら Broken */
+  /**
+    * R2から規制ルールのファイルを読み込みます
+    *
+    * R2からの取得に失敗した場合はFutureの失敗
+    * 本文を読めない場合と書式が不正な場合はBroken、ファイルがない場合はMissingを返す
+    *
+    * @param file 対象のルールファイル
+    * @param e Workersの実行環境
+    * @return 読み込み結果
+    */
   def load(file: ModerationRuleFile, e: WorkerEnv): Future[ModerationRuleSource] =
     e.ch3www.get(file.path).toFuture.flatMap { obj =>
       if (obj == null) Future.successful(ModerationRuleSource.Missing)
@@ -19,6 +30,11 @@ object ModerationRuleRepository {
       }.recover { case _ => ModerationRuleSource.Broken }
     }
 
-  /** 投稿処理のポート */
+  /**
+    * 投稿処理で使う規制ルールストアを生成します
+    *
+    * @param e Workersの実行環境
+    * @return 規制ルールストア
+    */
   def store(e: WorkerEnv): RuleStore = file => load(file, e)
 }

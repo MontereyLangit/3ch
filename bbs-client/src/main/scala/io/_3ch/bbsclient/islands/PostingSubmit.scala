@@ -7,8 +7,10 @@ import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
 
 import scala.concurrent.Future
+import scala.concurrent.duration.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
+import scala.util.Try
 
 /** 送信結果の表示。Idle は何も表示しない */
 private[islands] sealed trait SubmitResult
@@ -21,14 +23,31 @@ private[islands] object SubmitResult {
   final case class Unknown(message: String) extends SubmitResult
 }
 
-/** formに付けるTagMod（action と、マウント前の method）と、直近の送信結果 */
-private[islands] final case class PostingSubmit(action: TagMod, result: SubmitResult)
+/** 送信ボタンの表示用の状態。送信中かどうか（useFormStatus）とは別に持つ */
+private[islands] enum SubmitPhase {
+
+  /** 通常（送信中かどうかは useFormStatus で決まる） */
+  case Ready
+
+  /** 送信に成功してページの移動を始めた（action は完了している） */
+  case Leaving
+}
+
+private[islands] object SubmitPhase {
+  given Reusability[SubmitPhase] = Reusability.by_==
+}
+
+/** formに付けるTagMod（action と、マウント前の method）と、直近の送信結果、送信ボタンの表示用の状態 */
+private[islands] final case class PostingSubmit(action: TagMod, result: SubmitResult, phase: SubmitPhase)
 
 private[islands] object PostingSubmit {
 
   private val UnknownMessage = "書き込みに失敗しました"
   private val NoRedirectMessage = "書き込みは完了しましたが、移動先を取得できませんでした。スレ一覧を再読み込みしてください。"
   private val UploadingMessage = "アップロード中です。完了してから送信してください"
+
+  /** 移動を始めてから、移動しなかったとみなして通常に戻すまでの時間 */
+  private val LeaveTimeout: FiniteDuration = 10.seconds
 
   /** `<br>` を改行として本文を取り出す */
   private def textWithBreaks(node: dom.Node): String = {
@@ -84,12 +103,27 @@ private[islands] object PostingSubmit {
     }.recover { case _ => Reply(PostingOutcome.Unrecognized, "", "") }
   }
 
+  /**
+   * 送信ボタンを移動中にしてから navigate で移動する
+   * 移動が例外で失敗したら通常に戻し、移動先を取得できなかったときと同じ結果を返す
+   */
+  private def leave(setPhase: SubmitPhase => Callback)(navigate: => Unit): SubmitResult = {
+    setPhase(SubmitPhase.Leaving).runNow()
+    Try(navigate).fold(
+      _ => {
+        setPhase(SubmitPhase.Ready).runNow()
+        SubmitResult.Unknown(NoRedirectMessage)
+      },
+      _ => SubmitResult.Idle
+    )
+  }
+
   /** 
    * form action
-   * 成功時は下書きを消して遷移する（TODO: 返信は暫定でリロード）
+   * 成功時は下書きを消し、送信ボタンを移動中にして遷移する（返信は暫定でリロード）
    * 失敗時は入力を残して結果を返す
    */
-  private def submitAction(props: PostingFormIsland.Props, fields: PostingFields, upload: ImgurUpload)(
+  private def submitAction(props: PostingFormIsland.Props, fields: PostingFields, upload: ImgurUpload, setPhase: SubmitPhase => Callback)(
       previous: SubmitResult,
       formData: dom.FormData
   ): AsyncCallback[SubmitResult] = {
@@ -121,15 +155,11 @@ private[islands] object PostingSubmit {
         case Reply(outcome, _, _, _) => outcome match {
             case PostingOutcome.Posted(redirect) =>
               fields.clearPosted.runNow()
-              if props.threadKey.isDefined then {
-                dom.window.location.reload()
-                SubmitResult.Idle
-              } else {
+              if props.threadKey.isDefined then leave(setPhase)(dom.window.location.reload())
+              else {
                 redirect match {
-                  case Some(url) =>
-                    dom.window.location.assign(url)
-                    SubmitResult.Idle
-                  case None => SubmitResult.Unknown(NoRedirectMessage)
+                  case Some(url) => leave(setPhase)(dom.window.location.assign(url))
+                  case None      => SubmitResult.Unknown(NoRedirectMessage)
                 }
               }
             case PostingOutcome.Rejected(message)           => SubmitResult.Error(message)
@@ -140,18 +170,42 @@ private[islands] object PostingSubmit {
     }
   }
 
+  /**
+   * 送信の action と結果、送信ボタンの表示用の状態を返す
+   * 成功して移動を始めたら Leaving にし、LeaveTimeout たってもページが残っているか bfcache から戻ったら Ready に戻す
+   */
   def usePostingSubmit(props: PostingFormIsland.Props, fields: PostingFields, upload: ImgurUpload): HookResult[PostingSubmit] = {
     for {
-      action <- useActionStateAsync[AsyncCallback, SubmitResult, dom.FormData](submitAction(props, fields, upload)(_, _), SubmitResult.Idle)
+      phase <- useState[SubmitPhase](SubmitPhase.Ready)
+      action <- useActionStateAsync[AsyncCallback, SubmitResult, dom.FormData](
+        submitAction(props, fields, upload, phase.setState)(_, _),
+        SubmitResult.Idle
+      )
       ready <- useState(false)
-      _ <- useEffectOnMount(ready.setState(true))
+      _ <- useEffectOnMount(CallbackTo {
+        ready.setState(true).runNow()
+        val onPageShow: js.Function1[dom.PageTransitionEvent, Unit] = event => {
+          if event.persisted then phase.setState(SubmitPhase.Ready).runNow()
+        }
+        dom.window.addEventListener("pageshow", onPageShow)
+        Callback(dom.window.removeEventListener("pageshow", onPageShow))
+      })
+      _ <- useEffectWithDeps(phase.value) {
+        case SubmitPhase.Leaving =>
+          CallbackTo {
+            val timer = dom.window.setTimeout(() => phase.setState(SubmitPhase.Ready).runNow(), LeaveTimeout.toMillis.toDouble)
+            Callback(dom.window.clearTimeout(timer))
+          }
+        // Leaving の分岐と同じく、cleanup を返す CallbackTo[Callback] にする
+        case SubmitPhase.Ready => CallbackTo(Callback.empty)
+      }
     } yield {
       // SSR・hydration では通常の POST 先を出し、マウント後に関数 action へ切り替える（JS 無しでも投稿できる）。
       // 関数 action では method を指定できない（React が補う）ため、切り替え時に外す。
       val tag: TagMod =
         if ready.value then ^.action ==> ((fd: dom.FormData) => action.dispatch(fd))
         else TagMod(^.action := "/test/bbs.cgi", ^.method := "post")
-      PostingSubmit(tag, action.state)
+      PostingSubmit(tag, action.state, phase.value)
     }
   }
 }
