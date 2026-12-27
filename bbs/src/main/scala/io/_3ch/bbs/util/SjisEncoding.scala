@@ -75,6 +75,23 @@ object SjisEncoding {
     (encode.toMap, root)
   }
 
+  /** JIS X 0208 の文字。CP932 の NEC・IBM の拡張の行は含めない */
+  private lazy val jisX0208: Set[Int] = {
+    val leads = (0x81 to 0x84) ++ (0x88 to 0x9f) ++ (0xe0 to 0xea)
+    leads.iterator.filter(lead => !js.isUndefined(rootTable(lead))).flatMap { lead =>
+      val branch = rootTable(lead).asInstanceOf[js.Array[js.Any]]
+      (0 until 256).iterator.map(branch(_)).filter(leaf => js.typeOf(leaf) == "string").map(_.asInstanceOf[String].charAt(0).toInt)
+    }.toSet
+  }
+
+  /**
+    * コードポイントが JIS X 0208 の文字かを判定します
+    *
+    * @param codePoint コードポイント
+    * @return JIS X 0208 の文字なら true
+    */
+  def isJisX0208(codePoint: Int): Boolean = jisX0208.contains(codePoint)
+
   /** 文字列 → SJIS バイト列。未登録文字は NCR `&#codepoint;` にする */
   def encode(text: String): Uint8Array = {
     val out = js.Array[Int]()

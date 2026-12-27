@@ -85,6 +85,9 @@ object PostRateSettings {
   /** スレ立て時にスレ設定へ書き写さないキー。BBS_PHOEBE はコマンドで書いたときだけスレ設定に置く */
   val NotCopiedToThread: Set[String] =
     Set(
+      "BBS_SLIP",
+      "BBS_ID",
+      "BBS_ASN_NICKNAMES",
       "BBS_SAMBA24",
       "BBS_FR_SECOND",
       "BBS_THREAD_RENTOU",

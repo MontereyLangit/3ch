@@ -32,4 +32,11 @@ class WebHashSuite extends FunSuite {
       }
     }.map(_ => ())
   }
+
+  test("識別子の HMAC-SHA-256 は RFC 4231 の Test Case 2 と一致する") {
+    WebHasher.hmacSha256Hex("Jefe", "what do ya want for nothing?").map { got =>
+      assertEquals(got, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+    }
+  }
+
 }

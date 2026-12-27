@@ -3,6 +3,7 @@ package io._3ch.bbs.handler
 import io._3ch.bbs.domain.posting.{BrokenLogKind, FailureSite, FormSanitizer, ModerationDenial, PostField, PostingError, PostingStage}
 import io._3ch.bbs.domain.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
 import io._3ch.common.domain.BbsSettings
+import io._3ch.common.domain.identity.{AsnNicknamePool, IdentifierPolicy, IdentifierSettingError, NicknamePoolError}
 import io._3ch.common.domain.posting.ThreadWriteRejection
 
 /** 投稿処理の既定の板設定と、拒否理由の文言 */
@@ -30,6 +31,22 @@ object PostingText {
     case ThreadCreationSettingError.AboveMaximum(setting, maximum)      => s"$setting は $maximum 以下で指定してください。"
     case ThreadCreationSettingError.InvalidFormat(setting)              => s"$setting の形式が不正です。"
     case ThreadCreationSettingError.PositiveAsnRequired                 => "BBS_THREAD_JUNBAN_AS_ONLY のASNは1以上で指定してください。"
+  }
+
+  /** 管理画面で保存を拒否する識別子の設定の誤りの文 */
+  def identifierSettingsMessage(error: IdentifierSettingError): String = error match {
+    case IdentifierSettingError.UnknownSlip(_)    => "BBS_SLIP の値が正しくありません。off・checked・vvv・vvvvv のどれかを書いてください。"
+    case IdentifierSettingError.UnreleasedSlip(_) => "BBS_SLIP の vvvv・vvvvvv はまだ使えません。"
+    case IdentifierSettingError.RetiredSlip(_)    => "BBS_SLIP の 1・2 は使えません。vvv を使ってください。"
+    case IdentifierSettingError.InvalidId(_)      => "BBS_ID は on か off を書いてください。"
+    case IdentifierSettingError.InvalidReset(_)   =>
+      s"BBS_ID_RESET は ${IdentifierPolicy.MinResetSeconds}〜${IdentifierPolicy.MaxResetSeconds} の秒数で書いてください。"
+    case IdentifierSettingError.InvalidNicknames(reason) => "BBS_ASN_NICKNAMES が正しくありません。" +
+        (reason match {
+          case NicknamePoolError.TooMany(_)             => s"${AsnNicknamePool.MaxEntries} 件以内にしてください。"
+          case NicknamePoolError.TooLong(_)             => s"1 件は ${AsnNicknamePool.MaxLength} 文字以内にしてください。"
+          case NicknamePoolError.UnsafeCharacter(entry) => s"使えない文字があります: $entry"
+        })
   }
 
   private def stageLabel(stage: PostingStage): String = stage match {

@@ -50,8 +50,10 @@ class PostingServiceSuite extends FunSuite {
       record: PostRateObservation => Unit = _ => (),
       agents: UserAgentTableStore = UserAgentTableStore.empty,
       edge: EdgeRuleStore = EdgeRuleStore.empty,
-      phoebe: String = ""
+      phoebe: String = "",
+      salt: String = "salt"
   ) {
+    val hmacInputs: mutable.Buffer[String] = mutable.Buffer.empty
     val calls: mutable.Buffer[String] = mutable.Buffer.empty
     val postings: mutable.Buffer[(String, String, ThreadPosting)] = mutable.Buffer.empty
     val writes: mutable.Buffer[(String, String)] = mutable.Buffer.empty
@@ -110,6 +112,10 @@ class PostingServiceSuite extends FunSuite {
       hasher = new Hasher {
         def sha1Base64(value: String): Future[String] = Future.successful(s"s1($value)")
         def sha256Hex(value: String): Future[String] = { sha256Inputs += value; Future.successful(s"s2($value)") }
+        def hmacSha256Hex(key: String, message: String): Future[String] = {
+          hmacInputs += message
+          Future.successful(f"${message.hashCode}%08x" * 8)
+        }
       },
       clock = new Clock {
         def nowMillis(): Double = Now
@@ -153,7 +159,7 @@ class PostingServiceSuite extends FunSuite {
         city = Some("Chiyoda"),
         body = () => { calls += "body"; Future.successful(new TextEncoder().encode(text)) }
       )
-      new PostingService(ports, "salt").post(headers(request))
+      new PostingService(ports, salt, salt.trim.nonEmpty).post(headers(request))
     }
   }
 
@@ -393,9 +399,17 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("返信のスレ主には (主) を付ける") {
-    val fake = Fake(owner = Some(ThreadOwner(s"s2(192.0.2.1:$salt)", "", "")))
-    fake.post(reply()*)().map(outcome => assert(outcome.context.form.name.endsWith(" </b>(主)<b>"), outcome.context.form.name))
+  test("返信はスレ主のアカウントの投稿にだけ (主) を付ける") {
+    val owner = Some(ThreadOwner(s"s2(192.0.2.1:$salt)", "", s"s2(account:$salt)"))
+    val account = Fake(owner = owner, user = Some(PostingUser("account", "alice")))
+    val anonymous = Fake(owner = owner)
+    for {
+      owned <- account.post(reply()*)()
+      other <- anonymous.post(reply()*)()
+    } yield {
+      assert(owned.context.form.name.endsWith(" </b>(主)<b>"), owned.context.form.name)
+      assert(!other.context.form.name.contains("(主)"), other.context.form.name)
+    }
   }
 
   test("スレ立て (>>1) の投稿者にも (主) を付ける") {
@@ -1049,6 +1063,107 @@ class PostingServiceSuite extends FunSuite {
       assertEquals(fake.postings.size, 1)
       assertEquals(fake.observations.size, 1)
       assertEquals(fake.writes.map(_._1).toList, List("BandList(sample)", "ThreadIndex(sample,1700000000)", "headline"))
+    }
+  }
+
+  private val SlipBoard = "BBS_TITLE=看板\nBBS_SLIP=vvv\nBBS_ID=on\nBBS_SAMBA24=30\n"
+
+  test("BBS_SLIP の板は名前欄にスリップ、日付欄に ID を付け、未ログインのコアは ??? にする") {
+    val fake = Fake(boardSettings = SlipBoard)
+    fake.post()().map { outcome =>
+      assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
+      val fields = fake.postings.head._1.split("<>", -1)
+      assert(fields(0).matches(""".*</b>\(ﾜｯﾁｮｲ [A-Za-z0-9+/]{2}-[A-Za-z0-9+/]{3}.*\)<b>.*"""), fields(0))
+      assert(fields(2).matches("""date\(\d+\) ID:\?\?\?[0-9A-Za-z]{2}"""), fields(2))
+      assert(!fake.hmacInputs.exists(_.startsWith("3ch-slip/2|core|")))
+      assert(fields(0).contains(s"(${outcome.context.shikibetsu})"))
+    }
+  }
+
+  test("BBS_SLIP の板のログイン済みの投稿者には、aid から作る 8 文字のコアと末尾 2 文字の ID を付ける") {
+    val fake = Fake(boardSettings = SlipBoard, user = Some(PostingUser("account", "alice")))
+    fake.post()().map { _ =>
+      val date = fake.postings.head._1.split("<>", -1)(2)
+      assert(date.matches("""date\(\d+\) ID:[0-9A-Za-z]{10}"""), date)
+      assert(fake.hmacInputs.exists(m => m.startsWith("3ch-slip/2|core|sample|r86400:") && m.endsWith("|7:account")))
+    }
+  }
+
+  test("BBS_SLIP の有無で連投規制の照合値は変わらず、過去ログ目次には表示した識別子だけを書く") {
+    val legacy = Fake(boardSettings = "BBS_TITLE=看板\nBBS_SAMBA24=30\n")
+    val slip = Fake(boardSettings = SlipBoard)
+    val off = Fake(boardSettings = "BBS_TITLE=看板\nBBS_SLIP=off\nBBS_SAMBA24=30\n")
+    def identity(fake: Fake) = fake.postings.head._3.rateLimit.map(_.identity)
+    for {
+      before <- legacy.post()()
+      _ <- slip.post()()
+      _ <- off.post()()
+    } yield {
+      assertEquals(identity(slip), identity(legacy))
+      assertEquals(identity(off), identity(legacy))
+      val written = slip.writes.map(_._2) ++ off.writes.map(_._2)
+      assert(!written.exists(_.contains(before.context.shikibetsu)), written.toString)
+    }
+  }
+
+  test("BBS_SLIP=off で BBS_ID が無い板は、識別子を付けず秘密値が無くても書き込める") {
+    val fake = Fake(boardSettings = "BBS_TITLE=看板\nBBS_SLIP=off\n", salt = "")
+    fake.post()().map { outcome =>
+      assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
+      val fields = fake.postings.head._1.split("<>", -1)
+      assertEquals(fields(0), "名無しさん＠３ちゃんねる </b>(主)<b>")
+      assert(fields(2).matches("""date\(\d+\)"""), fields(2))
+      assertEquals(fake.hmacInputs.size, 0)
+    }
+  }
+
+  test("派生する部品が要る板で秘密値が無ければ、書き込まずに失敗する") {
+    val fake = Fake(boardSettings = SlipBoard, salt = " ")
+    fake.post()().failed.map { error =>
+      assert(error.isInstanceOf[IllegalStateException], error.toString)
+      assertEquals(fake.postings.size, 0)
+    }
+  }
+
+  test("返信のスレに書き写された BBS_SLIP は読まない") {
+    val fake = Fake(threadSettings = "BBS_SLIP=vvv<>BBS_ID=on<>")
+    fake.post(reply()*)().map { _ =>
+      assertEquals(fake.hmacInputs.size, 0)
+    }
+  }
+
+  private def nameAndDate(fake: Fake): (String, String) = {
+    val fields = fake.postings.head._1.split("<>", -1)
+    (fields(0), fields(2))
+  }
+
+  test("checked は名前欄にスリップを出さず、末尾を 1 文字にする") {
+    val fake = Fake(boardSettings = "BBS_TITLE=看板\nBBS_SLIP=checked\n")
+    fake.post()().map { _ =>
+      val (name, date) = nameAndDate(fake)
+      assertEquals(name, "名無しさん＠３ちゃんねる </b>(主)<b>")
+      assert(date.matches("""date\(\d+\) ID:\?\?\?[0-9A-Za-z]"""), date)
+    }
+  }
+
+  test("vvvvv は短縮 ID を付け、指定した一覧のニックネームと専ブラの W を使う") {
+    val fake = Fake(boardSettings = "BBS_TITLE=看板\nBBS_SLIP=vvvvv\nBBS_ASN_NICKNAMES=船見\n")
+    fake.post()(_.copy(userAgent = "Monazilla/1.00 Test")).map { outcome =>
+      assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
+      val (name, date) = nameAndDate(fake)
+      assert(name.matches(""".*</b>\(船見W [A-Za-z0-9+/]{4}-[A-Za-z0-9+/]{4}\)<b>.*"""), name)
+      assert(date.matches("""date\(\d+\) ID:\?\?\?[0-9A-Za-z]{2}"""), date)
+    }
+  }
+
+  test("BBS_SLIP の板でもキャップは ★ だけで ID を付けない") {
+    val fake = Fake(boardSettings = SlipBoard, caps = Map("pass" -> "運営"))
+    fake.post("mail" -> "#!pass")().map { outcome =>
+      val (name, date) = nameAndDate(fake)
+      assertEquals(outcome.context.shikibetsu, "★")
+      assert(name.endsWith("</b>(★)<b>"), name)
+      assert(date.matches("""date\(\d+\)"""), date)
+      assertEquals(fake.hmacInputs.size, 0)
     }
   }
 }

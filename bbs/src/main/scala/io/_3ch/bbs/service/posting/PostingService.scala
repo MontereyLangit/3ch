@@ -12,9 +12,13 @@ import io._3ch.bbs.domain.posting.moderation.{
   ThreadCreationNetwork, ThreadCreationRequest, ThreadCreationSettings
 }
 import io._3ch.bbs.external.web.URL
+import io._3ch.bbs.util.SjisEncoding
 import io._3ch.common.domain.{BbsSettings, BoardId, ThreadKey}
 import io._3ch.common.domain.account.Phoebe
-import io._3ch.common.domain.identity.{DateSalt, IdentifierAxes, IdentifierAxis, ShikibetsuFormat, ShikibetsuMode, ShikibetsuSeeds}
+import io._3ch.common.domain.identity.{
+  DateSalt, IdentifierAxes, IdentifierAxis, IdentifierPolicy, PosterIdentity, PublicIdentifier, ShikibetsuFormat, ShikibetsuMode,
+  ShikibetsuSeeds, SlipMode
+}
 import io._3ch.common.domain.posting.{
   ArchiveIndexText, CapHandle, MailCommands, DatLineFormatter, NameField, PhoebeAdmission, PhoebeCommand, PostForm, PostKind, SageRule,
   ThreadPhoebeRequest, UserInfo
@@ -27,8 +31,8 @@ import scala.scalajs.js
 import scala.util.Try
 import scala.util.control.NonFatal
 
-/** bbs.cgi の書き込み。段の並びはこのクラスの post だけで決まる。salt は投稿者の照合値に混ぜる秘密の値 */
-final class PostingService(ports: PostingPorts, salt: String) {
+/** bbs.cgi の書き込み。段の並びはこのクラスの post だけで決まる。salt は投稿者の照合値に混ぜる秘密の値で、saltConfigured が false なら公開識別子の鍵を作らない */
+final class PostingService(ports: PostingPorts, salt: String, saltConfigured: Boolean) {
   import PostingService.*
 
   /** 書き込む。拒否は Rejected で返し、規制ルールの読込失敗などの想定外の障害は Future の失敗になる */
@@ -64,7 +68,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
       sized = PostFormLimits.check(moderated.form, moderated.settings, moderated.number, moderated.cap.exists(_.strong))
         .fold(reject(_, moderated), form => moderated.copy(form = form))
       creationLimit <- threadCreationLimit(sized, request, board.settings, bypass)
-      named <- makeShikibetsu(sized, account, request)
+      named <- makeShikibetsu(sized, board, account, request)
       (marked, owner) <- markNusi(named, user, board.settings)
       decided = marked.copy(sage =
         SageRule.sage(marked.number, marked.form.mail, marked.form.key, marked.unixtime, marked.settings, ports.random.next())
@@ -259,8 +263,73 @@ final class PostingService(ports: PostingPorts, salt: String) {
       }
     }
 
-  private def makeShikibetsu(context: PostingContext, account: PostingAccount, request: PostingRequest): Future[PostingContext] = {
-    val user = account.user
+  /** 名前欄の識別子と ID 欄を付ける。BBS_SLIP を指定した板は公開識別子、ほかは BBS_ID_SHIKIBETSU の従来の方式 */
+  private def makeShikibetsu(
+      context: PostingContext,
+      board: PostingBoard,
+      account: PostingAccount,
+      request: PostingRequest
+  ): Future[PostingContext] = {
+    val suffix = PostingUser.nameSuffix(account.user, context.form.showId, context.cap.isDefined)
+    def named(shikibetsu: String, name: String): PostingContext =
+      context.copy(shikibetsu = shikibetsu, moderationShikibetsu = shikibetsu, form = context.form.copy(name = name))
+    IdentifierPolicy.resolve(board.settings, SjisEncoding.isJisX0208).filter(_ => context.cap.isEmpty) match {
+      case None =>
+        val shikibetsu = if (context.cap.isDefined) Future.successful("★")
+        else legacyShikibetsu(ShikibetsuMode.parse(context.settings.orElse("BBS_ID_SHIKIBETSU", "checked")), context, account, request)
+        shikibetsu.map(value => named(value, NameField.withIdentity(context.form.name, suffix, value)))
+      case Some(policy) =>
+        for {
+          identifier <- publicIdentifier(policy, board.id, context, account, request)
+          moderation <- moderationShikibetsu(context, account, request)
+        } yield {
+          val name = if (identifier.slip.isEmpty) context.form.name + suffix
+          else NameField.withIdentity(context.form.name, suffix, identifier.slip)
+          named(identifier.slip, name).copy(dateId = identifier.id, moderationShikibetsu = moderation)
+        }
+    }
+  }
+
+  /** BBS_SLIP の板の公開識別子。派生値が要るのに秘密値が無ければ Future の失敗にし、書き込みに進まない */
+  private def publicIdentifier(
+      policy: IdentifierPolicy,
+      board: BoardId,
+      context: PostingContext,
+      account: PostingAccount,
+      request: PostingRequest
+  ): Future[PublicIdentifier] = {
+    val poster = account.user.fold[PosterIdentity](PosterIdentity.Anonymous)(user => PosterIdentity.Account(user.accountKey))
+    PublicIdentifier.keyless(policy, poster) match {
+      case Some(fixed) => Future.successful(fixed)
+      case None        =>
+        val needsAxes = policy.mode == SlipMode.Vvv || policy.mode == SlipMode.Vvvvv
+        for {
+          key <- if (!saltConfigured) Future.failed(new IllegalStateException("salt is not configured"))
+          else ports.hasher.hmacSha256Hex(context.identity.salt, "3ch-slip-key/2")
+          axes <- if (needsAxes) identifierAxes(account, request) else Future.successful(IdentifierAxes(Map.empty))
+          identifier <- new PublicIdentifierRenderer(ports.hasher, key).render(
+            policy,
+            board,
+            context.unixtime.toLong,
+            IdentifierSubject(context.identity.asn, context.identity.region, axes, account.lv, poster, context.form.isMonazilla)
+          )
+        } yield identifier
+    }
+  }
+
+  /** 公開識別子の板の連投規制には、表示しない従来の checked の識別子を使う。BBS_ID_SHIKIBETSU が checked 以外なら照合しないので空 */
+  private def moderationShikibetsu(context: PostingContext, account: PostingAccount, request: PostingRequest): Future[String] =
+    ShikibetsuMode.parse(context.settings.orElse("BBS_ID_SHIKIBETSU", "checked")) match {
+      case ShikibetsuMode.Checked => legacyShikibetsu(ShikibetsuMode.Checked, context, account, request)
+      case _                      => Future.successful("")
+    }
+
+  private def legacyShikibetsu(
+      mode: ShikibetsuMode,
+      context: PostingContext,
+      account: PostingAccount,
+      request: PostingRequest
+  ): Future[String] = {
     val identity = context.identity
     val date = DateSalt.window(context.unixtime, context.settings.orElse("BBS_ID_RESET", "86400")).toString
     val seeds = ShikibetsuSeeds(
@@ -274,8 +343,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
     )
     val hasher = ports.hasher
     def id(seed: String): Future[String] = hasher.sha256Hex(seed).flatMap(hasher.sha1Base64)
-    val shikibetsu = if (context.cap.isDefined) Future.successful("★")
-    else ShikibetsuMode.parse(context.settings.orElse("BBS_ID_SHIKIBETSU", "checked")) match {
+    mode match {
       case ShikibetsuMode.Checked =>
         for {
           region <- id(seeds.regionSeed)
@@ -295,10 +363,6 @@ final class PostingService(ports: PostingPorts, salt: String) {
         } yield ShikibetsuFormat.phoebe(identity.country, region, asn, parts, account.lv)
       case mode => Future.successful(ShikibetsuFormat.plain(mode, identity.country, identity.region, identity.city, identity.asn))
     }
-    shikibetsu.map { value =>
-      val suffix = PostingUser.nameSuffix(user, context.form.showId, context.cap.isDefined)
-      context.copy(shikibetsu = value, form = context.form.copy(name = NameField.withIdentity(context.form.name, suffix, value)))
-    }
   }
 
   /** phoebe 書式の5軸を決める。認証済みで端末ハッシュがあればそれを使い、無ければ UA 解析表で解析した値を使う */
@@ -315,7 +379,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
         }
     }
 
-  /** スレ立てなら保存するスレ主を返し、>>1 を含めスレ主なら名前欄に (主) を付ける。キャップは対象外（docs/トリップ・ID廃止とスレ主表示.md §2.4） */
+  /** スレ立てなら保存するスレ主を返し、>>1 とスレ主のアカウントの返信は名前欄に (主) を付ける。キャップは対象外（docs/トリップ・ID廃止とスレ主表示.md §2.4） */
   private def markNusi(
       context: PostingContext,
       user: Option[PostingUser],
@@ -327,14 +391,14 @@ final class PostingService(ports: PostingPorts, salt: String) {
       accountHash <- digest(context, user.fold("")(_.accountKey))
     } yield {
       val poster = ThreadOwner(ipHash, context.shikibetsu, accountHash)
-      val owner = if (context.creating) Some(poster) else context.threadOwner()
       val marked = NusiMark.applies(
         cap = false,
         noNusi = context.form.noNusi,
         boardDisabled = boardSettings.checked("BBS_DISABLE_NUSI"),
         threadDisabled = context.settings.checked("BBS_DISABLE_NUSI"),
-        owner = owner,
-        poster = poster
+        creating = context.creating,
+        owner = if (context.creating) Some(poster) else context.threadOwner(),
+        accountHash = accountHash
       )
       val named = if (marked) context.copy(form = context.form.copy(name = context.form.name + NusiMark.suffix)) else context
       (named, Option.when(context.creating)(poster))
@@ -353,7 +417,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
     else for {
       ip <- digest(context, canonicalIp(request.connectingIp.getOrElse("")))
       mode = ShikibetsuMode.parse(context.settings.orElse("BBS_ID_SHIKIBETSU", "checked"))
-      shiki <- digest(context, PostRateSettings.shikiSource(mode, context.cap.isDefined, context.shikibetsu))
+      shiki <- digest(context, PostRateSettings.shikiSource(mode, context.cap.isDefined, context.moderationShikibetsu))
       aid <- digest(context, user.fold("")(_.accountKey))
     } yield Some(PostRateCheck(settings.level, PostRateIdentity(ip, shiki, aid), settings.board, settings.thread))
   }
@@ -402,7 +466,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
       val create = spaced.creating
       val dat = DatLineFormatter.datLine(
         form.name,
-        ports.clock.datDate(JsNumber.parseInt(spaced.unixtime)),
+        ports.clock.datDate(JsNumber.parseInt(spaced.unixtime)) + spaced.dateId.fold("")(" " + _),
         form.message,
         if (create) spaced.title else ""
       )

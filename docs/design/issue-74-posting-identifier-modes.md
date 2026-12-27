@@ -482,8 +482,26 @@ val id     = if (!policy.idVisible && suffix.isEmpty) None else Some(PublicIdent
 - Q54（2026-12-24 暫定決定）この板のハンドルは、文法が一意になる形で `ID:@username-h8` を優先する（`username` に `-` を使えないことが前提。#112）。内部と連合では、ハンドルと末尾を別の値として持つ。
 - Q55（2026-12-25 暫定決定）他サーバーのハンドルの表示の文法では `/` を予約する。例 `ID:@user@my-host.example/h8`。`-` を含むドメインを保ち、末尾も空白で区切られた同じ欄に入る。連合ではハンドルと末尾を別の値として持つ。この板のハンドルの `-` は、#112 で `username` の文法が一意になると確かめられてから使う。`BBS_SLIP=off` では末尾も区切りの記号も付けない。
 - Q51（2026-12-24 暫定決定）`BBS_SLIP` を初めて書く板で範囲外の `BBS_ID_RESET` は、管理画面の保存で拒否する。保存済みの値を読むときは、新しいコアの周期だけ範囲に丸める。従来の方式の識別子・連投規制の入力は生の値を使う。
+- Q56（2026-12-28 実装時の確認事項）`WW`（スマートフォンの専ブラ）の判定方法：判定は UA 解析表の端末種別で行う方針だが、表のラベル（R2 の `ua-profiles.json`）のどの値をスマートフォンとみなすかが決まっていない。
+  - 選択肢：(a) 端末種別のラベルが決めた語（例 `SP`）と一致するとき。(b) 表の行に印を足す（表の書式の変更）。(c) UA の `Mobile`・`iPhone`・`Android` を直接見る。
+  - 推奨：(a)。表の書式を変えず、表のデータだけで調整できる。使う語を決めてほしい。
+  - 決まるまで、専ブラの印は `W` だけを付ける。
 
 7.4 特記事項
+
+- 実装進捗（2026-12-28）
+  - [x] common の純粋関数と単体テスト（`SlipMode`・`AsnNicknamePool`・`IdentifierPolicy`・`IdentifierSettingsCheck`・`IdentifierPeriod`・`IdentifierDerivation`・`PublicIdentifierFormat`）
+  - [x] `Hasher.hmacSha256Hex` と `PublicIdentifierRenderer`
+  - [x] `PostingService`（名前欄・日付欄・連投規制の入力）、管理画面の検証、書き写しの除外
+  - [x] スレ主の照合をアカウントだけにする
+  - [x] `docs/posting-identifier.md`、スレ主表示の仕様の改訂
+  - [ ] `WW`（Q56 の決定後）
+  - [ ] スレ設定の値の読み出し（Q43 の本番の棚卸し後）。公開アカウント・Client-ID の表示（#112 の後）
+- 設計からの差分（軽微）
+  - `IdentifierPolicy.resolve` は板設定だけを受け取り、従来の方式の板は `None` を返す。スレの値はまだ読まないので `thread` 引数を作らない。そのため `IdentifierScheme`・`NicknameSource` は作らず、方式は `SlipMode`、ニックネームは `Option[AsnNicknamePool]` にした。
+  - `PublicIdentifierPlan.keyless` は `PublicIdentifier.keyless` にした。`IdentifierSubject` は bbs の描画の入力にし、`ClientMarkerInput` は専ブラかの真偽値にした（Q56 まで）。
+  - `checked` の末尾は、AS と県をまとめた属性 `suffix-ar` から作る。
+  - 管理画面の `BBS_ID_RESET` は、`BBS_SLIP` を指定した板だけで検証する（従来の方式の板の挙動を変えないため）。
 
 - 旧版の確認事項の扱い
 
@@ -628,3 +646,9 @@ val id     = if (!policy.idVisible && suffix.isEmpty) None else Some(PublicIdent
 - 2026-12-25 利用者の詳細設計レビュー（オプトインの設計として承認。対象 `cf9133490c`）
   - Q55 の暫定決定（他サーバーのハンドルは `/`、連合ではハンドルと末尾を別に持つ、この板の `-` は #112 で `username` の文法が確かめられてから、`off` では区切りも付けない）を 7.3 に記録した。
   - 実装時の確認：7.1 の「従来の設定はバイト単位で変わらない」を、Q53 で IP だけの `(主)` が付かなくなる点で限定し、共有 IP のフィクスチャを足した。過去ログの目次に公開の値だけを書き、`moderationShikibetsu` を出さないテストを足した。他サーバーのハンドルの `checked`・`vvv`・`off` を Web と Shift_JIS で確かめるテストを足した。
+
+- 2026-12-28 実装レビュー（サブエージェント）
+  - High：`salt` が未設定だとハンドラが文字列 `"undefined"` を渡し、推測できる鍵で識別子を作っていた。設定の有無をハンドラで判定して `PostingService` に渡し、ハンドラのテストを足した。従来の方式の板の入力は変えない。
+  - Medium：管理画面の `BBS_ID_RESET` の検証が、使えない `BBS_SLIP`（`1` など）を指定済みの板も `BBS_SLIP` の板と数えていた。有効な方式かで判定し、テストを足した。
+  - Low：[トリップ・ID廃止とスレ主表示.md](../トリップ・ID廃止とスレ主表示.md) の冒頭の要約が旧いスレ主の条件のままだった。直した。
+  - テストの不足：`checked`・`vvvvv`・ニックネームの一覧・`W`・キャップのテストを足した。固定の Hasher での固定値、HMAC の失敗、Web と dat（Shift_JIS）の一致のテストは未追加。

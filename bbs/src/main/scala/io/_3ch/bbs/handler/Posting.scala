@@ -53,7 +53,9 @@ object Posting {
       edge = EdgeRuleRepository.store(env),
       phoebe = PhoebeRuleRepository.store(env)
     )
-    new PostingService(ports, String.valueOf(env.salt)).post(PostingRequest.from(request)).map(outcome =>
+    // 従来の識別子は未設定の salt を "undefined" として読むので、設定の有無は別に渡す
+    val saltConfigured = env.salt.asInstanceOf[js.UndefOr[String]].toOption.flatMap(Option(_)).exists(_.trim.nonEmpty)
+    new PostingService(ports, String.valueOf(env.salt), saltConfigured).post(PostingRequest.from(request)).map(outcome =>
       respond(outcome, settings.isDefined)
     ).toJSPromise
   }
