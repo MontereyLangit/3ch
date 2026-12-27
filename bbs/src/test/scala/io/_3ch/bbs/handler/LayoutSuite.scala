@@ -7,15 +7,15 @@ import scala.scalajs.js.annotation.JSImport
 
 @js.native
 @JSImport("react-dom/server", "renderToStaticMarkup")
-private object RenderShellMarkup extends js.Function1[React.Element, String] {
+private object RenderLayoutMarkup extends js.Function1[React.Element, String] {
   def apply(element: React.Element): String = js.native
 }
 
 class LayoutSuite extends munit.FunSuite {
 
-  test("renderShellは子要素を描画し、省略可能なタイトルをエスケープする") {
+  test("renderLayoutは子要素を描画し、省略可能なタイトルをエスケープする") {
     val child = React.createElement("main", new js.Object(), "本文 <test>")
-    val html = RenderShellMarkup(Main.renderShell(child, "題名 <&>", "/static/client.js"))
+    val html = RenderLayoutMarkup(Main.renderLayout(child, "題名 <&>", "/static/client.js"))
     assert(html.startsWith("<html lang=\"ja\">"))
     assert(html.contains("<meta charSet=\"UTF-8\"/>"))
     assert(html.contains("content=\"width=device-width, initial-scale=1.0\""))
@@ -25,16 +25,16 @@ class LayoutSuite extends munit.FunSuite {
     assert(!html.contains("auth-modal"))
   }
 
-  test("renderShellは認証を有効にした画面にだけ認証モーダルを置く") {
-    val html = RenderShellMarkup(Main.renderShell("本文", js.undefined, "/static/client.js", true))
+  test("renderLayoutは認証を有効にした画面にだけ認証モーダルを置く") {
+    val html = RenderLayoutMarkup(Main.renderLayout("本文", js.undefined, "/static/client.js", true))
     assert(html.contains("<body>本文<honox-island"))
     assert(html.contains("component-name=\"/app/islands/auth-modal.tsx\""))
     assert(html.contains("<dialog"))
     assert(!html.contains("<iframe"))
   }
 
-  test("renderShellはタイトル省略と開発用スクリプトを受け付ける") {
-    val html = RenderShellMarkup(Main.renderShell("本文", js.undefined, "/app/client.ts"))
+  test("renderLayoutはタイトル省略と開発用スクリプトを受け付ける") {
+    val html = RenderLayoutMarkup(Main.renderLayout("本文", js.undefined, "/app/client.ts"))
     assert(!html.contains("<title>"))
     assert(html.contains("src=\"/app/client.ts\""))
     assert(html.contains("<body>本文</body>"))

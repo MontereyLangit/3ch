@@ -81,7 +81,7 @@ class HonoRenderSuite extends munit.FunSuite {
 
   test("Scalaハンドラは導入済みReactレンダラミドルウェア経由でUTF-8レイアウトを描画する") {
     val app = new RenderApp()
-    app.use("*", ReactRendererMiddleware(props => Main.renderShell(props.children, props.title, "/static/client.js")))
+    app.use("*", ReactRendererMiddleware(props => Main.renderLayout(props.children, props.title, "/static/client.js")))
     app.get(
       "/",
       context => {

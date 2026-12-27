@@ -22,8 +22,8 @@ object Main {
    * @param authModal 認証モーダルを置くかどうか（未指定なら置かない）
    * @return html 要素
    */
-  @JSExportTopLevel("renderShell", "server")
-  def renderShell(
+  @JSExportTopLevel("renderLayout", "server")
+  def renderLayout(
       children: js.Any,
       title: js.UndefOr[String],
       clientScriptSrc: String,
