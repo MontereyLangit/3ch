@@ -2,6 +2,8 @@
 
 ## hx4s（Scala.js × HonoX の基盤）
 
+開発とテストには Node.js 22.12 以上を使う。HonoX 0.1.64 の開発サーバーが要求する `@hono/node-server` 1.x は Hono 4 専用のため、hx4s に合わせて `@hono/vite-dev-server` 配下だけ 2.2.0 に固定している。開発サーバーが 2.x に対応したら、この override を外して `npm ls hono` と起動テストで確認する。
+
 `@route` / `@islands` の配線生成、island の境界と props の検証、Vite の設定は別リポジトリの hx4s が持つ（`docs/codegen.md`、`docs/islands-ssr.md`）。
 hx4s はまだ Maven Central / npm に公開していないので、hx4s の checkout からローカルに公開したものを使う。
 

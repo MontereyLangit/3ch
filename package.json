@@ -2,6 +2,7 @@
   "name": "3ch",
   "license": "AGPL-3.0-only",
   "type": "module",
+  "engines": { "node": ">=22.12" },
   "scripts": {
     "hx4s:setup": "node scripts/setup-hx4s.mjs",
     "postinstall": "node scripts/sync-skills.mjs",
@@ -22,7 +23,7 @@
     "v6:typecheck": "npm run v6:generate && npm run v6:tsc"
   },
   "devDependencies": {
-    "@hono/vite-build": "1.11.1",
+    "@hono/vite-build": "1.13.0",
     "@scala-js/vite-plugin-scalajs": "1.1.0",
     "@tailwindcss/vite": "4.3.3",
     "@types/node": "^22",
@@ -37,12 +38,13 @@
   },
   "dependencies": {
     "@hono/react-renderer": "1.0.1",
-    "hono": "4.13.18",
-    "honox": "^0.1.62",
+    "hono": "5.0.6",
+    "honox": "0.1.64",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
   "overrides": {
+    "@hono/vite-dev-server": { "@hono/node-server": "2.2.0" },
     "@scala-js/vite-plugin-scalajs": {
       "vite": "$vite"
     }
