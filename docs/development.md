@@ -102,6 +102,10 @@ CI は `sbt scalafmtCheckAll scalafmtSbtCheck` で整形漏れを落とす。
 
 整形だけのコミットは `.git-blame-ignore-revs` に載せる。`git config blame.ignoreRevsFile .git-blame-ignore-revs` を設定すると `git blame` がそれを飛ばす（GitHub の blame は設定なしで読む）。
 
+## Scaladoc
+
+公開 API の Scaladoc の対象、書式、例、レビューの観点は [scaladoc.md](scaladoc.md) にまとめている。
+
 ## WartRemover
 
 `sbt-wartremover` で、部分関数や型推論の落とし穴をコンパイルエラーにする。規則の一覧は `build.sbt` の `wartsForMain`（本番コード）と `wartsForTest`（テスト）。

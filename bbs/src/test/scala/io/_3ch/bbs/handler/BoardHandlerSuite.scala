@@ -27,10 +27,10 @@ class BoardHandlerSuite extends munit.FunSuite {
     _ => Future.successful(settings),
     id => Future.successful(id.value),
     _ => Future.successful(subjects),
-    session = () => Future.successful(None),
+    getSession = () => Future.successful(None),
     authEnabled = true,
     imgurClientId = "client",
-    nowMillis = () => 12345.0
+    getNowMillis = () => 12345.0
   )
   private val load = BoardHandler.load(testBoard, "query", "speed")
 
@@ -39,10 +39,10 @@ class BoardHandlerSuite extends munit.FunSuite {
     val requested = Promise[BoardId]()
     val session = Promise[Option[SessionView]]()
     val first = load.run(loadEnv.copy(
-      session = () => session.future,
-      settings = _ => pending.future,
-      headText = id => Future.successful(s"first-${id.value}"),
-      mergedSubjects = id => {
+      getSession = () => session.future,
+      getSettings = _ => pending.future,
+      getHeadText = id => Future.successful(s"first-${id.value}"),
+      getMergedSubjects = id => {
         requested.success(id)
         Future.successful(subjects)
       }
@@ -76,15 +76,15 @@ class BoardHandlerSuite extends munit.FunSuite {
 
   test("load: 合成した処理は同じ環境を使い、失敗時は後続を実行しない") {
     val failure = new RuntimeException("head")
-    val read = Kleisli[Future, BoardIndexEnv, String](_.headText(testBoard))
+    val read = Kleisli[Future, BoardIndexEnv, String](_.getHeadText(testBoard))
     val composed = for {
       index <- load
       head <- read
     } yield (index.headText, head)
     val failed = load.flatMap(_ => fail("unexpected continuation"))
     for {
-      pair <- composed.run(loadEnv.copy(headText = _ => Future.successful("fake")))
-      error <- failed.run(loadEnv.copy(headText = _ => Future.failed(failure))).failed
+      pair <- composed.run(loadEnv.copy(getHeadText = _ => Future.successful("fake")))
+      error <- failed.run(loadEnv.copy(getHeadText = _ => Future.failed(failure))).failed
     } yield {
       assertEquals(pair, ("fake", "fake"))
       assertEquals(error, failure)

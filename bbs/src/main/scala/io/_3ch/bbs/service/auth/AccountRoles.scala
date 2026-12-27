@@ -6,16 +6,36 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.util.control.NonFatal
 
-/** 役割の付け外しと、初回の管理者の確保をする。admin を持つアカウントは role:admin 索引に載せる */
+/**
+  * アカウントの役割管理サービス
+  *
+  * adminを持つアカウントをadmin索引に登録し、役割と索引の整合を維持
+  *
+  * @param accounts アカウント役割ストア
+  * @param keys 索引キーの生成ポート
+  */
 final class AccountRoles(accounts: AccountRoleStore, keys: AuthenticationKeys) {
+
+  /** admin索引の種別コード */
   private val kind = AccountIndexKind.Admin.code
 
   private def hash(aid: String): Future[String] =
     keys.index(kind, aid).map(_.getOrElse(throw AuthServiceException(AuthServiceFailure.Unavailable)))
 
   /**
-    * actor の今の役割で target の役割を置き換え、admin の付け外しを索引に反映する。権限の判定は Account DO がする。
-    * admin を足すときは索引を先に、外すときは役割を先に更新する（索引に載らない admin を作らない）。最後の admin は外せない
+    * アカウントの役割を置き換え、adminの有無を索引に反映します
+    *
+    * 操作の可否はAccount DOが操作者の現在の役割に基づいて判定
+    * adminの付与時は、先に索引へ登録してから役割を更新
+    * adminの解除時は、先に索引の確保を外してから役割を更新し、更新に失敗した場合は確保を復元
+    * 最後のadminの解除は拒否
+    * 拒否や障害はFutureの失敗
+    *
+    * @param actor 操作者のアカウント
+    * @param target 対象のアカウントID
+    * @param next 置き換え後の役割
+    * @param now 現在時刻（秒）
+    * @return 更新処理の完了
     */
   def assign(actor: AccountDescription, target: String, next: Roles, now: Double): Future[Unit] = hash(target).flatMap { key =>
     if (next.admin) grant(key, actor, target, next, now) else strip(key, actor, target, next, now)
@@ -44,13 +64,26 @@ final class AccountRoles(accounts: AccountRoleStore, keys: AuthenticationKeys) {
         }
     }
 
-  /** 索引を確定済みの状態で載せる。同じ所有者の予約か確定がすでにあれば、確定し直すだけにする */
+  /**
+    * 索引に確定済みの状態で登録します
+    *
+    * 同じ所有者の予約か確定がすでにある場合は確定だけを行う
+    */
   private def listed(key: String, aid: String, now: Double): Future[Unit] =
     accounts.reserve(kind, key, aid, now).flatMap(_ => accounts.confirm(kind, key, aid, now))
 
   /**
-    * 有効な admin が居ない間か非常用期間だけ、aid を初回の管理者にする。途中で止まったときは admin の有無を読み直し、
-    * admin なら確保を確定し、admin でなければ確保を外す。読み直せなければ確保をそのまま残す
+    * アカウントを初回の管理者に設定します
+    *
+    * 有効なadminがいない場合か、非常用期間中に限り設定可能
+    * 途中で失敗した場合はadminの有無を再確認し、adminなら索引の予約を確定、adminでなければ予約を削除
+    * 再確認にも失敗した場合は予約を維持
+    * 拒否や障害はFutureの失敗
+    *
+    * @param aid 対象のアカウントID
+    * @param now 現在時刻（秒）
+    * @param breakGlass 非常用期間かどうか
+    * @return 設定処理の完了
     */
   def claimFirstAdmin(aid: String, now: Double, breakGlass: Boolean): Future[Unit] = hash(aid).flatMap { key =>
     accounts.claimFirstAdmin(key, aid, now, breakGlass).flatMap { _ =>
