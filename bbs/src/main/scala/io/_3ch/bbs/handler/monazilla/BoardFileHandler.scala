@@ -16,31 +16,31 @@ import scala.concurrent.Future
 private[bbs] object BoardFileHandler {
 
   /**
-    * 板の案内文
+    * head.txt
     *
-    * 板の案内文（/板ID/head.txt）をShift_JISで返します
+    * head.txt(板概要・ローカルルール)をSJISで返します。
     * ファイルがない場合は空の本文を返す
     * 板IDが不正 -> 404
     * 取得失敗 -> 500
     *
     * @param c リクエストコンテキスト
-    * @return Promise(成功 -> 案内文 | 失敗 -> エラー)
+    * @return Promise(成功 -> head.txt | 失敗 -> エラー)
     */
   @route("[bbs]/head.txt")
   @JSExportTopLevel("boardHeadHandler", "server")
   def head(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveHead)
 
   /**
-    * 板設定
+    * SETTING.TXT
     *
-    * 板設定（/板ID/SETTING.TXT）をShift_JISで返します
+    * SETTING.TXT(板設定)をSJISで返します。
     * ファイルがない場合は既定の設定を返す
     * 本文中の`<DIR_NAME>`は板IDに置換
     * 板IDが不正 -> 404
     * 取得失敗 -> 500
     *
     * @param c リクエストコンテキスト
-    * @return Promise(成功 -> 板設定 | 失敗 -> エラー)
+    * @return Promise(成功 -> SETTING.TXT | 失敗 -> エラー)
     */
   @route("[bbs]/SETTING.TXT")
   @JSExportTopLevel("boardSettingsHandler", "server")
