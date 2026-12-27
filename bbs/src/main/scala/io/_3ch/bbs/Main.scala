@@ -17,9 +17,9 @@ object Main {
    * HonoX の renderer 向けに HTML ドキュメント全体を組み立てます
    *
    * @param children body に置く子要素
-   * @param title ページタイトル（未指定なら title 要素なし）
+   * @param title ページタイトル
    * @param clientScriptSrc クライアント JS の URL
-   * @param authModal 認証モーダルを置くかどうか（未指定なら置かない）
+   * @param authModal 認証モーダルを置くかどうか
    * @return html 要素
    */
   @JSExportTopLevel("renderLayout", "server")

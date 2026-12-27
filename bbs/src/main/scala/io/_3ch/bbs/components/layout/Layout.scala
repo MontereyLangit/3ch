@@ -22,7 +22,7 @@ object Layout {
    * 認証モーダルの配置は認証を有効にした画面のみ
    *
    * @param children body に置く子要素
-   * @param title ページタイトル（未指定なら title 要素なし）
+   * @param title ページタイトル
    * @param clientScriptSrc クライアント JS の URL
    * @param authModal 認証モーダルを置くかどうか
    * @return html 要素
