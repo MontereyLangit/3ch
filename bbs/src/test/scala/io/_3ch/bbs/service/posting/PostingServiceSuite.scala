@@ -51,7 +51,8 @@ class PostingServiceSuite extends FunSuite {
       agents: UserAgentTableStore = UserAgentTableStore.empty,
       edge: EdgeRuleStore = EdgeRuleStore.empty,
       phoebe: String = "",
-      salt: String = "salt"
+      salt: String = "salt",
+      hmacFails: Boolean = false
   ) {
     val hmacInputs: mutable.Buffer[String] = mutable.Buffer.empty
     val calls: mutable.Buffer[String] = mutable.Buffer.empty
@@ -114,7 +115,8 @@ class PostingServiceSuite extends FunSuite {
         def sha256Hex(value: String): Future[String] = { sha256Inputs += value; Future.successful(s"s2($value)") }
         def hmacSha256Hex(key: String, message: String): Future[String] = {
           hmacInputs += message
-          Future.successful(f"${message.hashCode}%08x" * 8)
+          if (hmacFails) Future.failed(new IllegalStateException("hmac failed"))
+          else Future.successful(f"${message.hashCode}%08x" * 8)
         }
       },
       clock = new Clock {
@@ -1164,6 +1166,15 @@ class PostingServiceSuite extends FunSuite {
       assert(name.endsWith("</b>(★)<b>"), name)
       assert(date.matches("""date\(\d+\)"""), date)
       assertEquals(fake.hmacInputs.size, 0)
+    }
+  }
+
+  test("HMAC に失敗したら、連投規制の記録も書き込みもせずに失敗する") {
+    val fake = Fake(boardSettings = SlipBoard, hmacFails = true)
+    fake.post()().failed.map { error =>
+      assertEquals(error.getMessage, "hmac failed")
+      assertEquals(fake.postings.size, 0)
+      assertEquals(fake.observations.size, 0)
     }
   }
 }

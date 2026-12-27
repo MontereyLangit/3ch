@@ -261,4 +261,8 @@ class SjisEncodingSuite extends FunSuite {
     "Aｱ①㈱髙﨑€".foreach(c => assert(!SjisEncoding.isJisX0208(c.toInt), c.toString))
   }
 
+  test("公開識別子の表示名・印・ニックネームは Shift_JIS で数値文字参照にならない") {
+    val text = "(ﾜｯﾁｮｲWW 船見W H5-ab+/*) ID:???AR"
+    assertEquals(SjisEncoding.decode(SjisEncoding.encode(text)), text)
+  }
 }

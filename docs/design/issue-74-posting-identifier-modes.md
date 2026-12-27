@@ -651,4 +651,4 @@ val id     = if (!policy.idVisible && suffix.isEmpty) None else Some(PublicIdent
   - High：`salt` が未設定だとハンドラが文字列 `"undefined"` を渡し、推測できる鍵で識別子を作っていた。設定の有無をハンドラで判定して `PostingService` に渡し、ハンドラのテストを足した。従来の方式の板の入力は変えない。
   - Medium：管理画面の `BBS_ID_RESET` の検証が、使えない `BBS_SLIP`（`1` など）を指定済みの板も `BBS_SLIP` の板と数えていた。有効な方式かで判定し、テストを足した。
   - Low：[トリップ・ID廃止とスレ主表示.md](../トリップ・ID廃止とスレ主表示.md) の冒頭の要約が旧いスレ主の条件のままだった。直した。
-  - テストの不足：`checked`・`vvvvv`・ニックネームの一覧・`W`・キャップのテストを足した。固定の Hasher での固定値、HMAC の失敗、Web と dat（Shift_JIS）の一致のテストは未追加。
+  - テストの不足：`checked`・`vvvvv`・ニックネームの一覧・`W`・キャップのテストを足した。HMAC の失敗と Shift_JIS で表示が変わらないテストも足した。固定の Hasher に対する固定値のテストは未追加（派生のメッセージの形はテストしている）。
