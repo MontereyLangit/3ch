@@ -18,16 +18,16 @@ import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.JSRichFutureNonThenable
 
 /**
- * 依存関係
- *
- * @param settings 板設定の取得処理
- * @param headText head.txtの取得処理
- * @param mergedSubjects 全板共通スレを含むスレッド一覧の取得処理
- * @param session ログイン中のセッションの取得処理
- * @param authEnabled 認証機能が有効かどうか
- * @param imgurClientId ImgurのクライアントID（設定時のみ）
- * @param nowMillis 現在時刻（ミリ秒）の取得処理
- */
+  * 依存関係
+  *
+  * @param settings 板設定の取得処理
+  * @param headText head.txtの取得処理
+  * @param mergedSubjects 全板共通スレを含むスレッド一覧の取得処理
+  * @param session ログイン中のセッションの取得処理
+  * @param authEnabled 認証機能が有効かどうか
+  * @param imgurClientId ImgurのクライアントID（設定時のみ）
+  * @param nowMillis 現在時刻（ミリ秒）の取得処理
+  */
 private[handler] final case class BoardIndexEnv(
     settings: BoardId => Future[BbsSettings],
     headText: BoardId => Future[String],
@@ -44,14 +44,14 @@ private[handler] final case class BoardIndexEnv(
 object BoardHandler {
 
   /**
-   * 板top
-   *
-   * 板トップのスレッド一覧（subback）画面を描画します
-   * 板名が不正 -> 404
-   *
-   * @param c リクエストコンテキスト
-   * @return Promise(成功 -> スレッド一覧画面 | 失敗 -> エラー)
-   */
+    * 板top
+    *
+    * 板トップのスレッド一覧（subback）画面を描画します
+    * 不正な板名の場合は404
+    *
+    * @param c リクエストコンテキスト
+    * @return Promise(成功 -> スレッド一覧画面 | 失敗 -> エラー)
+    */
   @route("[bbs]/index")
   @JSExportTopLevel("boardIndexHandler", "server")
   def index(c: HonoContextFacade): js.Promise[Response] = {
@@ -91,13 +91,13 @@ object BoardHandler {
   }
 
   /**
-   * 不正な板名に対する404レスポンスを生成します
-   *
-   * 404画面に板名をそのまま出力するため、HTMLエスケープを行う
-   *
-   * @param path リクエストされたパス
-   * @return 404レスポンス
-   */
+    * 不正な板名に対する404レスポンスを生成します
+    *
+    * 404画面に板名をそのまま出力するため、HTMLエスケープを行う
+    *
+    * @param path リクエストされたパス
+    * @return 404レスポンス
+    */
   private def notFound(path: String): Response = Responses.response(
     PublicText.respond404(path.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")),
     404,
@@ -105,16 +105,16 @@ object BoardHandler {
   )
 
   /**
-   * 板トップの表示に必要なデータを取得し、画面のpropsを生成します
-   *
-   * 板設定、案内文、スレッド一覧、セッションを並行して取得
-   * いずれかの取得に失敗した場合はFutureの失敗
-   *
-   * @param board 板ID
-   * @param query スレッドの検索語
-   * @param sort 並び順（new、speed、res）
-   * @return 依存から板トップpropsへのKleisli射
-   */
+    * 板トップの表示に必要なデータを取得し、画面のpropsを生成します
+    *
+    * 板設定、案内文、スレッド一覧、セッションを並行して取得
+    * いずれかの取得に失敗した場合はFutureの失敗
+    *
+    * @param board 板ID
+    * @param query スレッドの検索語
+    * @param sort 並び順（new、speed、res）
+    * @return 依存から板トップpropsへのKleisli射
+    */
   private[handler] def load(board: BoardId, query: String, sort: String): Kleisli[Future, BoardIndexEnv, BoardIndexProps] =
     Kleisli { env =>
       val settingsF = env.settings(board)

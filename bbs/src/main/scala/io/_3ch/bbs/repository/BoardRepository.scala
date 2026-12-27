@@ -8,16 +8,18 @@ import io._3ch.common.domain.{BbsSettings, BbsSubjects, BoardId}
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
-/** 板情報リポジトリ */
+/**
+  * 板情報リポジトリ
+  */
 object BoardRepository {
 
   /**
-   * 板のスレッド一覧を取得します
-   *
-   * @param board 板ID
-   * @param e Workersの実行環境
-   * @return スレッド一覧
-   */
+    * 板のDurable Objectから該当板のスレッド一覧を取得する
+    *
+    * @param board 板ID
+    * @param e WorkerEnv
+    * @return スレ一覧
+    */
   def getSubjects(board: BoardId, e: WorkerEnv): Future[BbsSubjects] = {
     val stub = e.BOARD_DO.get(e.BOARD_DO.idFromName(board.value))
 
@@ -27,12 +29,12 @@ object BoardRepository {
   }
 
   /**
-   * 全板共通スレを含む板のスレッド一覧を取得します
-   *
-   * @param board 板ID
-   * @param e Workersの実行環境
-   * @return 結合後のスレッド一覧
-   */
+    * 板のDurable Objectから全板共通スレ(924板)と該当板のスレ一覧を取得し結合して返す
+    *
+    * @param board 板ID
+    * @param e WorkerEnv
+    * @return スレ一覧
+    */
   def getMergedSubjects(board: BoardId, e: WorkerEnv): Future[BbsSubjects] = {
     val ownF = getSubjects(board, e)
     val globalF = BoardId.create(GlobalThread.board).fold(
@@ -47,14 +49,13 @@ object BoardRepository {
   }
 
   /**
-   * 板設定を取得します
-   *
-   * R2にSETTING.TXTがない場合は[[BbsSettings.defaultText]]を使用
-   *
-   * @param board 板ID
-   * @param e Workersの実行環境
-   * @return 板設定
-   */
+    * R2から該当板のSETTING.TXTを取得する
+    * 無い場合は[[BbsSettings.defaultText]]を使う
+    *
+    * @param board 板ID
+    * @param e WorkerEnv
+    * @return SETTING.TXT
+    */
   def getBoardSettings(board: BoardId, e: WorkerEnv): Future[BbsSettings] = {
     e.ch3www.get(board.value + "/SETTING.TXT")
       .toFuture
@@ -66,13 +67,12 @@ object BoardRepository {
   }
 
   /**
-   * 板の案内文（head.txt）を取得します
-   *
-   * head.txtがない場合は空文字列を使用
+   * R2から該当板のhead.txtを取得する
+   * 無い場合は空文字列
    *
    * @param board 板ID
-   * @param e Workersの実行環境
-   * @return 案内文
+   * @param e WorkerEnv
+   * @return head.txt
    */
   def getHeadText(board: BoardId, e: WorkerEnv): Future[String] = {
     e.ch3www.get(board.value + "/head.txt")
@@ -84,10 +84,10 @@ object BoardRepository {
   }
 
   /**
-   * 投稿処理で使う板設定ストアを生成します
-   *
-   * @param e Workersの実行環境
-   * @return 板設定ストア
-   */
+    * 投稿処理で使う板設定ストアを生成します
+    *
+    * @param e Workersの実行環境
+    * @return 板設定ストア
+    */
   def settingsStore(e: WorkerEnv): SettingsStore = board => getBoardSettings(board, e)
 }

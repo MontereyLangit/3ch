@@ -10,36 +10,38 @@ import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
-/** 板の設定ファイルハンドラ */
+/**
+  * 板の設定ファイルハンドラ
+  */
 private[bbs] object BoardFileHandler {
 
   /**
-   * 板の案内文
-   *
-   * 板の案内文（/板ID/head.txt）をShift_JISで返します
-   * ファイルがない場合は空の本文を返す
-   * 板IDが不正 -> 404
-   * 取得失敗 -> 500
-   *
-   * @param c リクエストコンテキスト
-   * @return Promise(成功 -> 案内文 | 失敗 -> エラー)
-   */
+    * 板の案内文
+    *
+    * 板の案内文（/板ID/head.txt）をShift_JISで返します
+    * ファイルがない場合は空の本文を返す
+    * 板IDが不正 -> 404
+    * 取得失敗 -> 500
+    *
+    * @param c リクエストコンテキスト
+    * @return Promise(成功 -> 案内文 | 失敗 -> エラー)
+    */
   @route("[bbs]/head.txt")
   @JSExportTopLevel("boardHeadHandler", "server")
   def head(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveHead)
 
   /**
-   * 板設定
-   *
-   * 板設定（/板ID/SETTING.TXT）をShift_JISで返します
-   * ファイルがない場合は既定の設定を返す
-   * 本文中の`<DIR_NAME>`は板IDに置換
-   * 板IDが不正 -> 404
-   * 取得失敗 -> 500
-   *
-   * @param c リクエストコンテキスト
-   * @return Promise(成功 -> 板設定 | 失敗 -> エラー)
-   */
+    * 板設定
+    *
+    * 板設定（/板ID/SETTING.TXT）をShift_JISで返します
+    * ファイルがない場合は既定の設定を返す
+    * 本文中の`<DIR_NAME>`は板IDに置換
+    * 板IDが不正 -> 404
+    * 取得失敗 -> 500
+    *
+    * @param c リクエストコンテキスト
+    * @return Promise(成功 -> 板設定 | 失敗 -> エラー)
+    */
   @route("[bbs]/SETTING.TXT")
   @JSExportTopLevel("boardSettingsHandler", "server")
   def settings(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveSettings)

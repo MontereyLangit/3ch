@@ -13,17 +13,19 @@ import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 
-/** 板一覧（BBSMENU）ハンドラ */
+/**
+  * 板一覧（BBSMENU）ハンドラ
+  */
 private[bbs] object BbsMenuHandler {
 
   /**
-   * 板一覧（BBSMENU）
-   *
-   * Webと専用ブラウザで共有する板一覧（/bbsmenu.html）を描画します
-   *
-   * @param c リクエストコンテキスト
-   * @return Promise(成功 -> 板一覧 | 失敗 -> エラー)
-   */
+    * 板一覧（BBSMENU）
+    *
+    * Webと専ブラで共有する板一覧（/bbsmenu.html）を描画します
+    *
+    * @param c リクエストコンテキスト
+    * @return Promise(成功 -> 板一覧 | 失敗 -> エラー)
+    */
   @route("bbsmenu.html")
   @JSExportTopLevel("bbsMenuHandler", "server")
   def handle(c: HonoContextFacade): js.Promise[Response] = serve(PublicRequest.from(c)).toJSPromise

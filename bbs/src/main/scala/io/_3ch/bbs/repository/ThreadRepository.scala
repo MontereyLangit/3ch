@@ -13,44 +13,46 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
-/** スレッドリポジトリ */
+/**
+  * スレッドリポジトリ
+  */
 object ThreadRepository {
 
   /**
-   * スレッドに対応するThread DOのスタブを取得します
-   *
-   * @param board 板ID
-   * @param key スレッドキー
-   * @param e Workersの実行環境
-   * @return Thread DOのスタブ
-   */
+    * スレッドに対応するThread DOのスタブを取得します
+    *
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param e Workersの実行環境
+    * @return Thread DOのスタブ
+    */
   def stub(board: BoardId, key: String, e: WorkerEnv): ThreadDoStub = e.THREAD_DO.get(e.THREAD_DO.idFromName(s"${board.value}/$key"))
 
   /**
-   * スレッド設定を取得します
-   *
-   * @param board 板ID
-   * @param key スレッドキー
-   * @param e Workersの実行環境
-   * @return スレッド設定
-   */
+    * スレッド設定を取得します
+    *
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param e Workersの実行環境
+    * @return スレッド設定
+    */
   def getSettings(board: BoardId, key: String, e: WorkerEnv): Future[BbsSettings] =
     stub(board, key, e).getSettings().toFuture.map(BbsSettings.parse(_, "<>"))
 
   /**
-   * datと投稿ログに1レス分を追記します
-   *
-   * スレッドの状態、必要Lv、スレ立て規制、連投規制による拒否は戻り値で表現
-   * それ以外の障害はFutureの失敗
-   *
-   * @param board 板ID
-   * @param key スレッドキー
-   * @param datLine 追記するdatの行
-   * @param logLine 追記する投稿ログの行
-   * @param posting 書き込み時の判定に使う投稿情報
-   * @param e Workersの実行環境
-   * @return 追記の結果（書き込めた場合は確定したレス番号を含む）
-   */
+    * datと投稿ログに1レス分を追記します
+    *
+    * スレッドの状態、必要Lv、スレ立て規制、連投規制による拒否は戻り値で表現
+    * それ以外の障害はFutureの失敗
+    *
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param datLine 追記するdatの行
+    * @param logLine 追記する投稿ログの行
+    * @param posting 書き込み時の判定に使う投稿情報
+    * @param e Workersの実行環境
+    * @return 追記の結果（書き込めた場合は確定したレス番号を含む）
+    */
   def addRes(
       board: BoardId,
       key: String,
@@ -67,11 +69,11 @@ object ThreadRepository {
       .recover { case Refusal(result) => result }
 
   /**
-   * 投稿処理で使うスレッドストアを生成します
-   *
-   * @param e Workersの実行環境
-   * @return スレッドストア
-   */
+    * 投稿処理で使うスレッドストアを生成します
+    *
+    * @param e Workersの実行環境
+    * @return スレッドストア
+    */
   def store(e: WorkerEnv): ThreadStore = new ThreadStore {
     def datBeforeCreation(board: BoardId, key: String): Future[String] = stub(board, key, e).getDat().toFuture
 
@@ -95,7 +97,9 @@ object ThreadRepository {
       ThreadRepository.addRes(board, key, datLine, logLine, posting, e)
   }
 
-  /** Thread DOのエラーから拒否結果を抽出するオブジェクト */
+  /**
+    * Thread DOのエラーから拒否結果を抽出するオブジェクト
+    */
   private object Refusal {
     def unapply(error: Throwable): Option[ThreadWriteResult] = {
       val text = error match {

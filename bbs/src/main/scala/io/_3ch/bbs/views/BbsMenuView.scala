@@ -7,31 +7,31 @@ import japgolly.scalajs.react.vdom.html_<^.*
 import scala.scalajs.js
 
 /**
- * 板一覧（BBSMENU）画面
- *
- * Webと専用ブラウザで共有
- * 専用ブラウザが読み取るため、カテゴリ見出しと板リンクの並びや改行は変更しないこと
- * Webブラウザでは、body先頭のislandが一覧を読み取ってTailwindの画面に置換
- * スクリプトが無効な環境でも一覧を利用可能
- */
+  * 板一覧（BBSMENU）画面
+  *
+  * Webと専ブラで共有
+  * 専ブラが読み取るため、カテゴリ見出しと板リンクの並びや改行は変更しないこと
+  * Webブラウザでは、body先頭のislandが一覧を読み取ってTailwindの画面に置換
+  * スクリプトが無効な環境でも一覧を利用可能
+  */
 object BbsMenuView {
   import LegacyHtml.*
 
   /**
-   * islandをhydrateするクライアントスクリプトのパス
-   *
-   * Viteが出力する固定名
-   * スタイルシートはislandが読み込む
-   */
+    * islandをhydrateするクライアントスクリプトのパス
+    *
+    * Viteが出力する固定名
+    * スタイルシートはislandが読み込む
+    */
   val ScriptSrc = "/static/client.js"
 
   /**
-   * 板一覧のHTMLを生成します
-   *
-   * @param boards 板IDと表示名の一覧
-   * @param updated 表示用に整形済みの更新日時
-   * @return 板一覧のHTML要素
-   */
+    * 板一覧のHTMLを生成します
+    *
+    * @param boards 板IDと表示名の一覧
+    * @param updated 表示用に整形済みの更新日時
+    * @return 板一覧のHTML要素
+    */
   def apply(boards: Seq[(String, String)], updated: String): VdomElement = {
     val entries = boards.map { case (board, title) =>
       TagMod(<.a(^.href := s"https://www.3ch.io/$board/", title), <.br, "\n")
