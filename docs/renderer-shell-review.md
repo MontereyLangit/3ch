@@ -1,5 +1,7 @@
 # RendererShell 移植レビュー
 
+> 本文の `RendererShell`・`RendererShellSuite` は、現在の `components/layout/Layout.scala` の `Layout` と `LayoutSuite`（#115）。
+
 2026-10-05。`../ch3s-migration` の `_renderer.tsx`、`RendererShell`、`Main.renderShell` を移植。
 
 ## セルフレビュー

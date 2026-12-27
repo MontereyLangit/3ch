@@ -1,5 +1,7 @@
 # 認証・PHOEBE 実装のレビュー記録
 
+> 本文の `RendererShellSuite` は、現在の `LayoutSuite`（#115）。
+
 ## 段 B の前提となる実装の確認（2026-11-06）
 
 対象は 2137a44 から 9d2eee8 までの DDD 化の段 5〜9 と連投規制の段 A

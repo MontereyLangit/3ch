@@ -11,7 +11,7 @@ private object RenderShellMarkup extends js.Function1[React.Element, String] {
   def apply(element: React.Element): String = js.native
 }
 
-class RendererShellSuite extends munit.FunSuite {
+class LayoutSuite extends munit.FunSuite {
 
   test("renderShellは子要素を描画し、省略可能なタイトルをエスケープする") {
     val child = React.createElement("main", new js.Object(), "本文 <test>")

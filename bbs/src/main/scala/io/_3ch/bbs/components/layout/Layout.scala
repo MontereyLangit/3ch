@@ -6,7 +6,7 @@ import japgolly.scalajs.react.facade.React
 import scala.scalajs.js
 
 /** UTF-8 の通常画面の React シェル。専ブラ向けの画面は rendering.MonazillaRenderer が扱う */
-object RendererShell {
+object Layout {
   private def clientScript(src: String): React.Element = {
     React.createElement("script", js.Dictionary("type" -> "module", "src" -> src).asInstanceOf[js.Object])
   }
