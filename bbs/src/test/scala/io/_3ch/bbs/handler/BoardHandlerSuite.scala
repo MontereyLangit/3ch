@@ -93,7 +93,7 @@ class BoardHandlerSuite extends munit.FunSuite {
 
   private def render(env: DurableTestKit.Env, path: String) = {
     val app = new RenderApp()
-    app.use("*", ReactRendererMiddleware(props => Main.renderShell(props.children, props.title, "/static/client.js")))
+    app.use("*", ReactRendererMiddleware(props => Main.renderLayout(props.children, props.title, "/static/client.js")))
     app.get("/:bbs/", context => BoardHandler.index(context))
     app.request(path, js.Dynamic.literal().asInstanceOf[js.Object], env.worker.asInstanceOf[js.Object]).toFuture.flatMap(res =>
       text(res.asInstanceOf[js.Dynamic])
@@ -103,7 +103,7 @@ class BoardHandlerSuite extends munit.FunSuite {
   test("板top: 板名が[a-zA-Z0-9]{1,16}でなければ404を返し、板名はエスケープして本文へ出す") {
     val env = DurableTestKit.newEnv()
     val app = new RenderApp()
-    app.use("*", ReactRendererMiddleware(props => Main.renderShell(props.children, props.title, "/static/client.js")))
+    app.use("*", ReactRendererMiddleware(props => Main.renderLayout(props.children, props.title, "/static/client.js")))
     app.get("/:bbs/", context => BoardHandler.index(context))
     def get(path: String) = app.request(path, js.Dynamic.literal().asInstanceOf[js.Object], env.worker.asInstanceOf[js.Object]).toFuture
     for {

@@ -5,7 +5,7 @@ import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{Request, Response, ResponseInit}
-import io._3ch.bbs.components.layout.RendererShell
+import io._3ch.bbs.components.layout.Layout
 import japgolly.scalajs.react.facade.React
 
 import scala.scalajs.js
@@ -13,15 +13,23 @@ import scala.scalajs.js.annotation.JSExportTopLevel
 
 object Main {
 
-  /** HonoX の renderer から HTML ドキュメント全体を組み立てる */
-  @JSExportTopLevel("renderShell", "server")
-  def renderShell(
+  /**
+    * HonoX の renderer 向けに HTML ドキュメント全体を組み立てます
+    *
+    * @param children body に置く子要素
+    * @param title ページタイトル
+    * @param clientScriptSrc クライアント JS の URL
+    * @param authModal 認証モーダルを置くかどうか
+    * @return html 要素
+    */
+  @JSExportTopLevel("renderLayout", "server")
+  def renderLayout(
       children: js.Any,
       title: js.UndefOr[String],
       clientScriptSrc: String,
       authModal: js.UndefOr[Boolean] = js.undefined
   ): React.Element =
-    RendererShell.render(children, title, clientScriptSrc, authModal.getOrElse(false))
+    Layout.render(children, title, clientScriptSrc, authModal.getOrElse(false))
 
   @JSExportTopLevel("admin", "server")
   def admin(request: Request, env: WorkerEnv): js.Promise[Response] = handler.AdminHandler.handle(request, env)

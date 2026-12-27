@@ -40,7 +40,7 @@ def pageHandler(c: HonoContextFacade): js.Promise[Response] = {
 ```
 
 `@route` は `hx4s.annotation.route`。`props` は省略可能。`RenderProps` は `app/renderer.d.ts` の Props と対応させる。
-通常画面は既存の `_renderer.tsx` と `RendererShell` により UTF-8 のレイアウト付き応答になる。
+通常画面は既存の `_renderer.tsx` と `Layout` により UTF-8 のレイアウト付き応答になる。
 Hono の API は [render / setRenderer](https://hono.dev/docs/api/context#render-setrenderer) を参照。
 
 ## Shift_JIS の応答

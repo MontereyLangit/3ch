@@ -1,5 +1,7 @@
 # bbs.cgi 投稿処理 DDD 化リファクタリング 作業記録
 
+> 本文の `RendererShell` は、現在の `components/layout/Layout.scala` の `Layout`（#115）。
+
 [計画書](bbs-cgi-ddd-refactoring-plan.md) の段ごとの実施記録。何をしたか、計画との差分、未解決事項を残す。
 
 ## 段 0a: 入出力スナップショット
