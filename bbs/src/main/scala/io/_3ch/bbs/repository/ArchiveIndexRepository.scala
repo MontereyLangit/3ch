@@ -16,16 +16,16 @@ object ArchiveIndexRepository {
   val HeadlineFile = "headline.txt"
 
   /**
-   * スレ帯別の過去ログ目次のオブジェクトキーを生成します
+   * unixtime上位4桁別の過去ログ目次のオブジェクトキーを生成します
    *
    * @param board 板ID
-   * @param key スレッドキー（先頭4桁をスレ帯として使用）
+   * @param key スレッドキー
    * @return R2のオブジェクトキー
    */
   def subjectFile(board: String, key: String): String = s"$board/thread/${key.take(4)}/subject.txt"
 
   /**
-   * 板のスレ帯一覧のオブジェクトキーを生成します
+   * 板のunixtime上位4桁一覧のオブジェクトキーを生成します
    *
    * @param board 板ID
    * @return R2のオブジェクトキー
@@ -37,7 +37,7 @@ object ArchiveIndexRepository {
    *
    * @param file R2のオブジェクトキー
    * @param e Workersの実行環境
-   * @return 本文とETag（存在しない場合はNone）
+   * @return 本文とETag
    */
   def read(file: String, e: WorkerEnv): Future[Option[StoredIndex]] =
     e.ch3www.get(file).toFuture.flatMap { obj =>
@@ -69,10 +69,11 @@ object ArchiveIndexRepository {
    * headline.txtを条件付きで書き込みます
    *
    * ETagがある場合は、保存済みのETagと一致するときだけ書き込む
+   * ETagがない場合は条件なしで書き込む
    * 条件に合わず書き込めなかった場合も正常終了
    *
    * @param value 書き込む本文
-   * @param etag 読み込み時のETag（ない場合は条件なし）
+   * @param etag 読み込み時のETag
    * @param e Workersの実行環境
    * @return 書き込み処理の完了
    */
@@ -83,10 +84,10 @@ object ArchiveIndexRepository {
     e.ch3www.asInstanceOf[js.Dynamic].put(file, value, js.Dynamic.literal(onlyIf = condition)).asInstanceOf[js.Promise[js.Dynamic]].toFuture
 
   /**
-   * 投稿処理で使う過去ログ目次の読み書きポートを生成します
+   * 投稿処理で使う過去ログ目次ストアを生成します
    *
    * @param e Workersの実行環境
-   * @return 過去ログ目次の読み書きポート
+   * @return 過去ログ目次ストア
    */
   def store(e: WorkerEnv): ArchiveIndexStore = new ArchiveIndexStore {
     private def path(file: ArchiveIndexFile): String = file match {

@@ -11,7 +11,7 @@ import scala.util.control.NonFatal
  *
  * adminを持つアカウントをadmin索引に登録し、役割と索引の整合を維持
  *
- * @param accounts アカウントの役割とadmin索引の操作ポート
+ * @param accounts アカウント役割ストア
  * @param keys 索引キーの生成ポート
  */
 final class AccountRoles(accounts: AccountRoleStore, keys: AuthenticationKeys) {
@@ -67,7 +67,7 @@ final class AccountRoles(accounts: AccountRoleStore, keys: AuthenticationKeys) {
   /**
    * 索引に確定済みの状態で登録します
    *
-   * 同じ所有者の予約か確定がすでにある場合は確定だけを実施
+   * 同じ所有者の予約か確定がすでにある場合は確定だけを行う
    */
   private def listed(key: String, aid: String, now: Double): Future[Unit] =
     accounts.reserve(kind, key, aid, now).flatMap(_ => accounts.confirm(kind, key, aid, now))

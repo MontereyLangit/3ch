@@ -18,14 +18,14 @@ import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.JSRichFutureNonThenable
 
 /**
- * 板トップの描画に必要な依存
+ * 依存関係
  *
  * @param settings 板設定の取得処理
- * @param headText 板の案内文（head.txt）の取得処理
+ * @param headText head.txtの取得処理
  * @param mergedSubjects 全板共通スレを含むスレッド一覧の取得処理
  * @param session ログイン中のセッションの取得処理
  * @param authEnabled 認証機能が有効かどうか
- * @param imgurClientId ImgurのクライアントID（未設定時は空文字列）
+ * @param imgurClientId ImgurのクライアントID（設定時のみ）
  * @param nowMillis 現在時刻（ミリ秒）の取得処理
  */
 private[handler] final case class BoardIndexEnv(
@@ -38,17 +38,19 @@ private[handler] final case class BoardIndexEnv(
     nowMillis: () => Double
 )
 
-/** 板topハンドラ */
+/**
+  * 板topハンドラ
+  */
 object BoardHandler {
 
   /**
-   * 板トップ
+   * 板top
    *
    * 板トップのスレッド一覧（subback）画面を描画します
-   * 不正な板名が指定された場合は404を返す
+   * 板名が不正 -> 404
    *
    * @param c リクエストコンテキスト
-   * @return スレッド一覧画面または404レスポンスを返すPromise
+   * @return Promise(成功 -> スレッド一覧画面 | 失敗 -> エラー)
    */
   @route("[bbs]/index")
   @JSExportTopLevel("boardIndexHandler", "server")
@@ -91,7 +93,7 @@ object BoardHandler {
   /**
    * 不正な板名に対する404レスポンスを生成します
    *
-   * 404画面に板名をそのまま出力するため、HTMLエスケープを実施
+   * 404画面に板名をそのまま出力するため、HTMLエスケープを行う
    *
    * @param path リクエストされたパス
    * @return 404レスポンス
@@ -111,7 +113,7 @@ object BoardHandler {
    * @param board 板ID
    * @param query スレッドの検索語
    * @param sort 並び順（new、speed、res）
-   * @return 依存を受け取って板トップのpropsを返す処理
+   * @return 依存から板トップpropsへのKleisli射
    */
   private[handler] def load(board: BoardId, query: String, sort: String): Kleisli[Future, BoardIndexEnv, BoardIndexProps] =
     Kleisli { env =>

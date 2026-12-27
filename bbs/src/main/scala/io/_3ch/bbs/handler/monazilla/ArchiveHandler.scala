@@ -15,16 +15,16 @@ import scala.concurrent.Future
 private[bbs] object ArchiveHandler {
 
   /**
-   * スレ帯別の過去ログ一覧
+   * unixtime上位4桁別の過去ログ一覧
    *
-   * 指定したスレ帯（スレッドキーの先頭4桁）の過去ログ一覧（/板ID/kako/スレ帯/subject.txt）を返します
+   * スレッドキーのunixtime上位4桁に対応する過去ログ一覧（/板ID/kako/上位4桁/subject.txt）を返します
    * 削除済みのスレッドと形式の不正な行は除外
-   * 板IDかスレ帯の形式が不正な場合と、一覧がない場合は404を返す
-   * 取得に失敗した場合は500を返す
-   * エッジキャッシュは不使用
+   * 板ID or 上位4桁が不正 -> 404
+   * 一覧が存在しない -> 404
+   * 取得失敗 -> 500
    *
    * @param c リクエストコンテキスト
-   * @return 過去ログ一覧またはエラーレスポンスを返すPromise
+   * @return Promise(成功 -> 過去ログ一覧 | 失敗 -> エラー)
    */
   @route("[bbs]/kako/[year]/subject.txt")
   @JSExportTopLevel("archiveYearHandler", "server")
@@ -50,16 +50,16 @@ private[bbs] object ArchiveHandler {
   }
 
   /**
-   * 過去ログのスレ帯一覧
+   * 過去ログのunixtime上位4桁一覧
    *
-   * 過去ログがあるスレ帯の一覧（/板ID/kako/subject.txt）を返します
+   * 過去ログのunixtime上位4桁の一覧（/板ID/kako/subject.txt）を返します
    * 形式の不正な行は除外
-   * 板IDの形式が不正な場合と、一覧がない場合は404を返す
-   * 取得に失敗した場合は500を返す
-   * 200のレスポンスはエッジキャッシュに保存
+   * 板IDが不正 -> 404
+   * 一覧が存在しない -> 404
+   * 取得失敗 -> 500
    *
    * @param c リクエストコンテキスト
-   * @return スレ帯の一覧またはエラーレスポンスを返すPromise
+   * @return Promise(成功 -> unixtime上位4桁の一覧 | 失敗 -> エラー)
    */
   @route("[bbs]/kako/subject.txt")
   @JSExportTopLevel("archiveYearsHandler", "server")

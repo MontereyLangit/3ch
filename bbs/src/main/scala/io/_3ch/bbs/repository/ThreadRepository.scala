@@ -32,7 +32,7 @@ object ThreadRepository {
    * @param board 板ID
    * @param key スレッドキー
    * @param e Workersの実行環境
-   * @return スレッド設定（未設定の場合は空）
+   * @return スレッド設定
    */
   def getSettings(board: BoardId, key: String, e: WorkerEnv): Future[BbsSettings] =
     stub(board, key, e).getSettings().toFuture.map(BbsSettings.parse(_, "<>"))
@@ -67,10 +67,10 @@ object ThreadRepository {
       .recover { case Refusal(result) => result }
 
   /**
-   * 投稿処理で使うスレッドの読み書きポートを生成します
+   * 投稿処理で使うスレッドストアを生成します
    *
    * @param e Workersの実行環境
-   * @return スレッドの読み書きポート
+   * @return スレッドストア
    */
   def store(e: WorkerEnv): ThreadStore = new ThreadStore {
     def datBeforeCreation(board: BoardId, key: String): Future[String] = stub(board, key, e).getDat().toFuture
@@ -95,7 +95,7 @@ object ThreadRepository {
       ThreadRepository.addRes(board, key, datLine, logLine, posting, e)
   }
 
-  /** Thread DOのエラーから拒否結果を取り出す抽出子 */
+  /** Thread DOのエラーから拒否結果を抽出するオブジェクト */
   private object Refusal {
     def unapply(error: Throwable): Option[ThreadWriteResult] = {
       val text = error match {

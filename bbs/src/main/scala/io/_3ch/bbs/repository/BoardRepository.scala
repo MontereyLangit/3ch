@@ -14,8 +14,6 @@ object BoardRepository {
   /**
    * 板のスレッド一覧を取得します
    *
-   * 全板共通スレは含まない
-   *
    * @param board 板ID
    * @param e Workersの実行環境
    * @return スレッド一覧
@@ -30,8 +28,6 @@ object BoardRepository {
 
   /**
    * 全板共通スレを含む板のスレッド一覧を取得します
-   *
-   * 全板共通スレを先頭に配置し、板固有のスレッドを後続に配置
    *
    * @param board 板ID
    * @param e Workersの実行環境
@@ -72,9 +68,11 @@ object BoardRepository {
   /**
    * 板の案内文（head.txt）を取得します
    *
+   * head.txtがない場合は空文字列を使用
+   *
    * @param board 板ID
    * @param e Workersの実行環境
-   * @return 案内文（存在しない場合は空文字列）
+   * @return 案内文
    */
   def getHeadText(board: BoardId, e: WorkerEnv): Future[String] = {
     e.ch3www.get(board.value + "/head.txt")
@@ -86,10 +84,10 @@ object BoardRepository {
   }
 
   /**
-   * 投稿処理で使う板設定の取得ポートを生成します
+   * 投稿処理で使う板設定ストアを生成します
    *
    * @param e Workersの実行環境
-   * @return 板設定の取得ポート
+   * @return 板設定ストア
    */
   def settingsStore(e: WorkerEnv): SettingsStore = board => getBoardSettings(board, e)
 }

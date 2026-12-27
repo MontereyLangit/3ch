@@ -16,17 +16,17 @@ import scala.scalajs.js.URIUtils
  * 板top画面のprops
  *
  * @param title 板の表示名
- * @param headText 板の案内文（head.txt）
+ * @param headText head.txt
  * @param bbs 板ID
  * @param subjects スレッド一覧
  * @param settings 板設定
  * @param query スレッドの検索語
  * @param sort 並び順（new、speed、res）
  * @param time 投稿フォームに埋め込む現在時刻（秒）
- * @param imgurClientId ImgurのクライアントID（未設定時は空文字列）
+ * @param imgurClientId ImgurのクライアントID（設定時のみ）
  * @param now スレッド一覧の表示に使う現在時刻（ミリ秒）
  * @param authEnabled 認証機能が有効かどうか
- * @param session ログイン中のセッション（未ログインの場合はNone）
+ * @param session ログイン中のセッション
  * @param returnPath 認証後の戻り先パス
  */
 final case class BoardIndexProps(

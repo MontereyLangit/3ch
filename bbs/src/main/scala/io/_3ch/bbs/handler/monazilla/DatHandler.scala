@@ -16,17 +16,18 @@ import scala.concurrent.Future
 private[bbs] object DatHandler {
 
   /**
-   * dat
+   * dat出力
    *
    * スレッドのdat（/板ID/dat/スレッドキー.dat）をShift_JISで返します
    * 全板共通スレは、どの板のURLでも共通スレ用の板から取得
    * 旧ドメイン宛てのリクエストには、datに移行案内を付加
    * 編集済みのdatと移行案内を付加したdatでは、RangeとIf-Modified-Sinceを無視
-   * 板IDかファイル名の形式が不正な場合と、datがない場合は404を返す
-   * 取得に失敗した場合は500を返す
+   * 板ID or ファイル名が不正 -> 404
+   * datが存在しない -> 404
+   * 取得失敗 -> 500
    *
    * @param c リクエストコンテキスト
-   * @return datまたはエラーレスポンスを返すPromise
+   * @return Promise(成功 -> dat | 失敗 -> エラー)
    */
   @route("[bbs]/dat/[file]")
   @JSExportTopLevel("datHandler", "server")

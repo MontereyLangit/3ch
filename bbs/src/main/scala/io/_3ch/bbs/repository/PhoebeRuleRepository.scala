@@ -8,17 +8,17 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.util.control.NonFatal
 
-/** Lvの上限ルールリポジトリ */
+/** PHOEBEのLv上限ルールリポジトリ */
 object PhoebeRuleRepository {
 
   /**
-   * R2のphoebe.cgiからLvの上限ルールを読み込みます
+   * R2のphoebe.cgiからLv上限ルールを読み込みます
    *
    * 投稿を止めないため、ファイルがない場合と読み込めない場合は規則なしとして処理
    * 書式が不正な場合は警告ログを出力し、規則なしとして処理
    *
    * @param env Workersの実行環境
-   * @return 上限ルール
+   * @return Lv上限ルール
    */
   def load(env: WorkerEnv): Future[PhoebeCapRules] =
     Future.unit.flatMap(_ => env.ch3www.get("phoebe.cgi").toFuture).flatMap { value =>
@@ -35,10 +35,10 @@ object PhoebeRuleRepository {
     }.recover { case NonFatal(_) => PhoebeCapRules.empty }
 
   /**
-   * 投稿処理で使うLvの上限ルールの取得ポートを生成します
+   * 投稿処理で使うPHOEBEのLv上限ルールストアを生成します
    *
    * @param env Workersの実行環境
-   * @return Lvの上限ルールの取得ポート
+   * @return PHOEBEのLv上限ルールストア
    */
   def store(env: WorkerEnv): PhoebeRuleStore = () => load(env)
 }

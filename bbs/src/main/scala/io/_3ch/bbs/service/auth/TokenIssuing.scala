@@ -9,7 +9,7 @@ import scala.util.control.NonFatal
 /**
  * 発行直後の専ブラキー
  *
- * 平文のキーは発行時に一度だけ返し、永続化とログ出力は禁止
+ * 平文のキーは発行時に一度だけ返し、永続化やログ出力をしないこと
  *
  * @param tokenId 専ブラキーのID
  * @param token 平文の専ブラキー

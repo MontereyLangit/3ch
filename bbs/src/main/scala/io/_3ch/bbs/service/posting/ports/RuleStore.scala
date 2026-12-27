@@ -4,7 +4,7 @@ import io._3ch.bbs.domain.posting.moderation.{ModerationRuleFile, ModerationRule
 
 import scala.concurrent.Future
 
-/** 規制ルールの取得ポート */
+/** 規制ルールストア */
 trait RuleStore {
 
   /**

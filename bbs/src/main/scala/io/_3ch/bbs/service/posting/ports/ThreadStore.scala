@@ -6,28 +6,29 @@ import io._3ch.common.domain.{BbsSettings, BoardId}
 
 import scala.concurrent.Future
 
-/** スレッドの読み書きポート */
+/** スレッドストア */
 trait ThreadStore {
 
   /**
    * スレッド作成前に、同じスレッドキーのdatを取得します
    *
    * 旧形式のログは取り込まない
+   * datがない場合は空文字列を返す
    *
    * @param board 板ID
    * @param key スレッドキー
-   * @return dat（存在しない場合は空文字列）
+   * @return dat
    */
   def datBeforeCreation(board: BoardId, key: String): Future[String]
 
   /**
    * 返信先のスレッドを取得します
    *
-   * 旧形式のログがある場合は取り込みを実施
+   * 旧形式のログがある場合は取り込みを行う
    *
    * @param board 板ID
    * @param key スレッドキー
-   * @return 返信先のdat、スレッド設定、スレ主
+   * @return 該当スレのスナップショット(返信先dat、スレ設定、スレ主)
    */
   def readForReply(board: BoardId, key: String): Future[ThreadSnapshot]
 

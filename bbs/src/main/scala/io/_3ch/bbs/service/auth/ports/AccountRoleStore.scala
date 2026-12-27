@@ -5,7 +5,7 @@ import io._3ch.common.domain.account.Roles
 import scala.concurrent.Future
 
 /**
- * アカウントの役割とadmin索引の操作ポート
+ * アカウント役割ストア
  *
  * 拒否はAccountStoreExceptionによるFutureの失敗で表現
  */

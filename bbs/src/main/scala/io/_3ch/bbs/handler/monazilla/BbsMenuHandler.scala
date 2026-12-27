@@ -20,12 +20,9 @@ private[bbs] object BbsMenuHandler {
    * 板一覧（BBSMENU）
    *
    * Webと専用ブラウザで共有する板一覧（/bbsmenu.html）を描画します
-   * 文字コードはShift_JIS
-   * headline.txtがない場合は404、取得に失敗した場合は500を返す
-   * 200のレスポンスはエッジキャッシュに保存
    *
    * @param c リクエストコンテキスト
-   * @return 板一覧またはエラーレスポンスを返すPromise
+   * @return Promise(成功 -> 板一覧 | 失敗 -> エラー)
    */
   @route("bbsmenu.html")
   @JSExportTopLevel("bbsMenuHandler", "server")

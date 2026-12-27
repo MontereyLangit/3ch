@@ -18,10 +18,11 @@ private[bbs] object BoardFileHandler {
    *
    * 板の案内文（/板ID/head.txt）をShift_JISで返します
    * ファイルがない場合は空の本文を返す
-   * 板IDの形式が不正な場合は404、取得に失敗した場合は500を返す
+   * 板IDが不正 -> 404
+   * 取得失敗 -> 500
    *
    * @param c リクエストコンテキスト
-   * @return 案内文またはエラーレスポンスを返すPromise
+   * @return Promise(成功 -> 案内文 | 失敗 -> エラー)
    */
   @route("[bbs]/head.txt")
   @JSExportTopLevel("boardHeadHandler", "server")
@@ -33,10 +34,11 @@ private[bbs] object BoardFileHandler {
    * 板設定（/板ID/SETTING.TXT）をShift_JISで返します
    * ファイルがない場合は既定の設定を返す
    * 本文中の`<DIR_NAME>`は板IDに置換
-   * 板IDの形式が不正な場合は404、取得に失敗した場合は500を返す
+   * 板IDが不正 -> 404
+   * 取得失敗 -> 500
    *
    * @param c リクエストコンテキスト
-   * @return 板設定またはエラーレスポンスを返すPromise
+   * @return Promise(成功 -> 板設定 | 失敗 -> エラー)
    */
   @route("[bbs]/SETTING.TXT")
   @JSExportTopLevel("boardSettingsHandler", "server")

@@ -4,14 +4,14 @@ import io._3ch.common.domain.posting.CapHandle
 
 import scala.concurrent.Future
 
-/** キャップの照合ポート */
+/** キャップストア */
 trait CapStore {
 
   /**
    * 照合キーに対応するキャップを取得します
    *
    * @param key キャップの照合キー
-   * @return キャップ（未登録の場合はNone）
+   * @return キャップ
    */
   def find(key: String): Future[Option[CapHandle]]
 }

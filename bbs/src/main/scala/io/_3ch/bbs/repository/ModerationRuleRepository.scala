@@ -29,10 +29,10 @@ object ModerationRuleRepository {
     }
 
   /**
-   * 投稿処理で使う規制ルールの取得ポートを生成します
+   * 投稿処理で使う規制ルールストアを生成します
    *
    * @param e Workersの実行環境
-   * @return 規制ルールの取得ポート
+   * @return 規制ルールストア
    */
   def store(e: WorkerEnv): RuleStore = file => load(file, e)
 }

@@ -21,10 +21,11 @@ private[bbs] object SubjectHandler {
    *
    * 全板共通スレを含む板のスレッド一覧（/板ID/subject.txt）をShift_JISで返します
    * 旧ドメイン宛てのリクエストには移行案内のスレッドを追加
-   * 板IDの形式が不正な場合は404、取得に失敗した場合は500を返す
+   * 板IDが不正 -> 404
+   * 取得失敗 -> 500
    *
    * @param c リクエストコンテキスト
-   * @return スレッド一覧またはエラーレスポンスを返すPromise
+   * @return Promise(成功 -> スレッド一覧 | 失敗 -> エラー)
    */
   @route("[bbs]/subject.txt")
   @JSExportTopLevel("boardSubjectHandler", "server")
@@ -52,10 +53,11 @@ private[bbs] object SubjectHandler {
    *
    * 全板のヘッドライン（/headline/subject.txt）をUTF-8で返します
    * 削除済みのスレッドと形式の不正な行は除外
-   * headline.txtがない場合は404、取得に失敗した場合は500を返す
+   * headline.txtが存在しない -> 404
+   * 取得失敗 -> 500
    *
    * @param c リクエストコンテキスト
-   * @return ヘッドラインまたはエラーレスポンスを返すPromise
+   * @return Promise(成功 -> ヘッドライン | 失敗 -> エラー)
    */
   @route("headline/subject.txt")
   @JSExportTopLevel("headlineSubjectHandler", "server")
