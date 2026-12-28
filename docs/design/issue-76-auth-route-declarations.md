@@ -14,7 +14,7 @@
 - 入出力：URL、メソッド、要求の形式（`application/x-www-form-urlencoded`）、応答の JSON・状態・ヘッダー・Cookie は変えない。
 - 業務ルール：変更しない。`service/`・`domain/`・`repository/`・`durable/` は触らない。
 - 制約事項：新しいルーティング DSL を作らない。依存を追加しない。hx4s は変えない。
-- 対象範囲：`handler/auth/`、`Main.scala` の `authApi` export、`app/server.ts`、`PublicRoutes`（末尾スラッシュの互換のみ）、認証 API を呼ぶ island の URL、関連テストと文書。
+- 対象範囲：`handler/auth/`、`Main.scala` の `authApi` export、`app/server.ts`、`PublicRoutes`（末尾スラッシュの互換と、一致しない認証 POST の受け皿）、認証 API を呼ぶ island の URL、関連テストと文書。
 
 1.2 既存実装
 
@@ -87,6 +87,18 @@ API は GET 2 件と POST 17 件の計 19 件。`AuthHandler` は分割後に残
 
 `secure` は `PublicRoutes`（`handler` パッケージ）も使うので `private[handler]` にする。
 
+#112 との対応（暫定。作り直し後の API がまだ無いので、実装の承認前に更新する）：
+
+| API（件数） | 扱い | 根拠 |
+| --- | --- | --- |
+| `cap/issue`・`cap/revoke`・`cap/reissue`（3） | 廃止予定。#112 の後に作り直す対象へ含めない | [#112 の廃止方針](https://github.com/MontereyLangit/3ch/pull/112#issuecomment-8006934981)（キャップは公開投稿機能で代替し、★表示にする） |
+| `token/issue`・`token/revoke`（2） | 置き換え予定。形は未定 | #77（使い捨てトークンとセッション）、回数制限は #78 |
+| `session`、`logout`、`agree`、`account`、`verify`、`register`、`login`（7） | 未定 | #112 はハンドラと登録を削除する。作り直しの API は未定義 |
+| `email`、`email/verify`、`password`、`reset/request`、`reset`（5） | 未定 | 同上 |
+| `google/start`、`google/callback`（2） | 未定 | 同上 |
+
+本書の 3.1 の表は現在の `develop` の 19 件の一覧で、作り直し後の対象を確定するものではない。
+
 API ごとの前提条件（現状のまま移す）：
 
 | API | セッション | 同意の版の確認 | その他 |
@@ -149,25 +161,55 @@ object RegistrationHandler {
 }
 ```
 
-末尾スラッシュの互換（`PublicRoutes`）：
+一致しない認証 POST の受け皿と、末尾スラッシュの互換（`PublicRoutes`）。生成ルートに一致しなかった要求だけがここに届く。
 
 ```scala
-/** スラッシュの無い認証 API への POST を、本文を保つ 308 でスラッシュ付きへ送る先を返す */
-private[handler] def authSlashLocation(method: String, path: String, search: String): Option[String]
+/** 生成ルートに一致しなかった要求の扱い */
+private[handler] enum UnmatchedAuth {
+  case Redirect(location: String)
+  case Validate
+  case NotAuth
+}
+
+/** スラッシュ無しで受け付けている認証 POST のパス。認証 API の `@route` の POST と一致させる（テストで照合） */
+private[handler] val AuthPostAliases: Set[String]
+
+private[handler] def unmatchedAuth(method: String, path: String, search: String, enabled: Boolean): UnmatchedAuth
 ```
 
-条件は `method == "POST"`、`path` が `/auth/` で始まり `/` で終わらないこと。戻り値は `path + "/" + search`（相対）。`PublicRoutes.fetch` は認証が有効なときだけ使い、308 にする。応答には認証 API と同じヘッダー（`secure`）を付ける。
+| 条件（上から順） | 結果 |
+| --- | --- |
+| POST でない、または `path` が `/auth` でも `/auth/` 始まりでもない | `NotAuth`（現状の振り分けを続ける） |
+| 認証が有効で、`path` が `AuthPostAliases` にある | `Redirect(path + "/" + search)`（相対、308） |
+| それ以外 | `Validate`：`AuthHttp.post` の前処理を通し、すべて通れば 404 JSON `auth:not-found` |
+
+`AuthPostAliases` は 3.1 の POST 17 件の固定の一覧で、エンドポイントの振り分けには使わない。308 には認証 API と同じヘッダー（`secure`）を付ける。`/auth/session`・`/auth/google/callback` への POST は一覧に無いので、スラッシュの有無によらず `Validate` になる。
 
 3.4 関数の組み合わせ
 
+検証の順序（現状の `handle` と同じ）：
+
+1. 認証が無効 → HTML の 404
+2. `Origin` の完全一致 → 不一致は 403
+3. `Content-Type` が `application/x-www-form-urlencoded` を含む → 違えば 400
+4. 本文の解析 → 不正な `%` は 400
+5. `run`（受け皿では 404 JSON）
+
+`PublicRoutes` は `HonoContextFacade` を持たないので、本体は `(Request, WorkerEnv)` を受け、`post(c)` はそれを呼ぶ。
+
 ```scala
-def post(c)(run) = AuthEnv.settings(c.env) match {
-  case None         => js.Promise.resolve(notFound(c.request))
+def post(c)(run) = postRequest(c.request, c.env)(run)
+
+def postRequest(request, env)(run) = AuthEnv.settings(env) match {
+  case None         => js.Promise.resolve(notFound(request))
   case Some(config) => Future.unit.flatMap { _ =>
-      // Origin 不一致は 403、Content-Type 違いは 400
-      fields(c.request).flatMap(form => run(AuthPost(c.request, c.env, config, new AccountRepository(c.env), form, now)))
+      checkOrigin(request); checkContentType(request)
+      fields(request).flatMap(form => run(AuthPost(request, env, config, new AccountRepository(env), form, now)))
     }.recover { case error => failure(error) }.toJSPromise
 }
+
+// 受け皿
+postRequest(request, env)(_ => Future.failed(Refused(AuthApiError.NotFound)))
 ```
 
 時刻は現状どおり要求ごとに 1 回読む。API ごとの確認は 3.1 の表のとおり各ハンドラに移す。
@@ -178,7 +220,7 @@ def post(c)(run) = AuthEnv.settings(c.env) match {
 - `logout` は失敗しても Cookie を消す処理（自前の `recover`）を保つ。
 - `session` は `Refused` を `null` の JSON にする処理を保つ。
 - island の URL はスラッシュ付きに変える（`/auth/session` は 301 が無くなり、POST は 308 を通らない）。`AccountNavIsland` などの画面へのリンクは対象外。
-- 308 は、配信前に開いたままのタブの island と、スラッシュ無しで呼ぶ既存の利用のためのもの。
+- 308 は、配信前に開いたままのタブの island と、スラッシュ無しで呼ぶ既存の利用のためのもの。リダイレクトに追従できず契約を保てない利用者が見つかった場合は、308 の代わりに直接の別名登録を使う。
 
 # 4. UI・画面項目
 
@@ -202,12 +244,15 @@ def post(c)(run) = AuthEnv.settings(c.env) match {
 
 | ケース | 現状 | 移行後 |
 | --- | --- | --- |
-| 認証が無効で 19 件を呼ぶ | HTML の 404 | 同じ（POST はスラッシュ無しでも 308 にせず 404） |
-| POST の Origin 不一致 / Content-Type 違い / 不正な `%` | 403 / 400 / 400（JSON） | 同じ（スラッシュ無しは 308 の後） |
+| 認証が無効で 19 件・未知のパスを呼ぶ | HTML の 404 | 同じ（POST はスラッシュ無しでも 308 にしない） |
+| POST の Origin 不一致 / Content-Type 違い / 不正な `%` | 403 / 400 / 400（JSON） | 同じ（登録済みのスラッシュ無しは 308 の後） |
+| `/auth/` 配下の未知のパス（`/auth`、`/auth/` を含む）への正しい POST | 404 JSON `auth:not-found` | 同じ。308 にしない |
+| GET 専用の `session`・`callback` への POST | 上の 2 行と同じ順で確認し、404 JSON | 同じ |
 | HEAD で `session`・`callback` | 405 | 同じ。`callback` は HEAD で OAuth の処理を実行しない |
 | POST の API を GET で呼ぶ | 公開側の 404（スラッシュ無しは先に 301） | 同じ |
-| `/auth/` 配下の未知のパス（`/auth`、`/auth/`、`session`・`callback` への POST を含む） | 確認後に 404 JSON `auth:not-found`（Origin 不一致は 403） | **公開側の HTML 404**（7.3 Q3） |
 | Google の設定なしで `google/start` | 404 JSON | 同じ |
+
+唯一の差は、認証が有効な状態で登録済みの POST 17 件をスラッシュ無しで呼ぶと、検証の前に 308 が返ること（手動でリダイレクトを扱う利用者には見える）。
 
 利用者への通知・データへの影響・復旧方法は現状と同じ（状態を書く処理は変えない）。
 
@@ -226,8 +271,10 @@ def post(c)(run) = AuthEnv.settings(c.env) match {
 - 正常系：19 件がスラッシュ付きで現状と同じ応答を返す（workerd 統合テスト）。
 - 配線：19 件すべてについて、生成ルートのファイル → メソッド → export 名の組を 3.1 の表と比べる（`cap/revoke` と `cap/reissue` の取り違えなどは、テスト用の対応表を使う Scala テストでは見つからない）。
 - 前提条件（表駆動）：セッション無しは 401。専ブラ結合のセッションは `managed` の API で拒否し、`logout` では受け付ける。同意の版が古いと `token/issue`・`cap/*` は拒否し、`token/revoke` は通る。
-- 互換：スラッシュ無しの POST が 308 になり、追従すると本文・Cookie・Origin が保たれて成功する。クエリが残る。認証が無効なら 308 にしない。
-- 異常系：5 章の表の各行。特に 17 件の POST すべてで、Origin 不一致が 403（表駆動）。
+- 互換（実 workerd）：登録済みのスラッシュ無しの POST を、手動（現在の統合テストの `redirect: 'manual'`）と追従の両方で確かめる。308 の `Location`、追従後のクエリ・メソッド・本文・Origin・Cookie が保たれること。認証が無効なら 308 にしない。
+- 受け皿（実 workerd）：未知のパスと `session`・`callback` への POST を、スラッシュ有り・無しの両方で呼ぶ。認証無効、Origin 不一致、Content-Type 違い、不正なフォーム、正しい要求のそれぞれで、状態・本文・Content-Type・キャッシュ系ヘッダー・`Set-Cookie` が無いことを確かめる。
+- 一覧の照合：生成ルートの POST export を列挙し、各パスのスラッシュ無しが 308 になること。`AuthPostAliases` が 3.1 の 17 件と一致すること（過不足の両方を検出）。
+- 異常系：5 章の表の各行。特に 17 件の POST すべてで、Origin 不一致が 403（表駆動）。HEAD の `callback` で OAuth の副作用（外部呼び出し、Cookie、アカウント作成）が無いこと。
 - 境界値：`/auth`、`/auth/`、`/auth/login//`、HEAD、PUT。
 - 共存：`auth/account`・`auth/email/verify`・`auth/reset` の GET（画面）と POST（API）。
 - 既存機能への影響：island のテストの URL、`generated-app.test.js`、`bbs` の認証テスト。テストは `req.raw` と `env` を持つ最小の context を作って入口を呼ぶ。
@@ -236,38 +283,27 @@ def post(c)(run) = AuthEnv.settings(c.env) match {
 7.2 設計上の判断
 
 - ファイル名は `index`（スラッシュ付きを正とする）：既存の画面・`appendTrailingSlash`・OAuth のリダイレクト URI・統合テストと揃う。代案は 7.3 Q2。
-- 互換の 308 は `PublicRoutes`（Scala）に置く：手書きの TypeScript に分岐を足さない。19 件の一覧を持たず、規則で扱う。
+- 互換の 308 は `PublicRoutes`（Scala）に置く：手書きの TypeScript に分岐を足さない。対象は登録済みの POST 17 件の固定の一覧に限り、生成ルートとの一致をテストで確かめる。
 - Reader による DI は入れない：経路の移行で、ユースケースの作り直しではない。依存の受け渡しを変えるとレビューの差分が混ざる（AGENTS.md は新規・再設計が対象）。
 - 認証の共通処理は `AuthHttp`（HTTP）と `AuthChecks`（検証・鍵）に分ける：`AuthHandler` に残すと、全ハンドラが画面側のオブジェクトに依存する。
 - ドキュメント：`AGENTS.md` 4 章の「Authentication API dispatch is handled in app/server.ts and AuthHandler (#76)」と、`docs/auth-integration.md` を更新する。
 
 7.3 未決事項・確認事項
 
-**Q1. PR #112 との順序は？**（実装前に必要）
-PR #112 は `handler/auth/` の全ファイルと `tests/integration/auth.test.js` を削除しています。
-- (a) #112 の後、認証 API を作り直した時点で、本設計の経路の方式を当てる
-- (b) #76 を先に入れ、#112 側で取り込む
-- (c) #76 は #112 側の作り直しに含め、本 PR は閉じる
-- 推奨：(a)。(b) は削除されるコードの整理になり、#112 で全ファイルが変更と削除の競合になります。(a) では 3.1 の表を作り直し後の API に合わせて見直します。
+Q1〜Q4 は 2026-12-29 の設計レビュー（[PR #143](https://github.com/MontereyLangit/3ch/pull/143#issuecomment-8162658944)）の暫定判断を反映しています。
 
-**Q2. スラッシュ無しの POST の扱いは？**
-- (a) スラッシュ付きで登録し、無しは 308。island もスラッシュ付きにする
-- (b) スラッシュ無しで登録し（`auth/login.ts`）、付きを 308
-- (c) 両方を直接受ける（hx4s の変更か、手書きの登録を残す必要がある）
-- 推奨：(a)。理由は 7.2。認証 API を呼ぶのは自サイトの画面だけで、`fetch` とフォームは 308 に追従します。
+**Q1. PR #112 との順序**：(a) #112 と認証 API の作り直しを待ち、本書の方式を当てる。実装の承認前に、19 件の「維持・置き換え・廃止」の対応表（3.1）を確定し、承認されたスコープ変更へのリンクを付ける。**現時点では作り直し後の API が無いため、未定の行が残っています。**
 
-**Q3. `/auth/` 配下の未知の POST が、JSON ではなく HTML の 404 になってよいですか？**
-- (a) よい
-- (b) 受け皿を残して 404 JSON を返す
-- 推奨：(a)。画面はこれらを呼びません。(b) は Issue が削除を求めるパス分岐が残ります。Issue の「エラーの意味を保つ」に対する例外になるので確認します。
+**Q2. スラッシュ無しの POST**：(a) スラッシュ付きで登録し、island もスラッシュ付きにする。308 は登録済みの POST の別名に限る（3.3）。
 
-**Q4. ハンドラの分け方は 3.1 でよいですか？**
-- 推奨：このまま。Issue の挙げる区分（登録・ログイン、セッション、専ブラ、アカウント、キャップ）に沿います。同意と退会は対象が少ないので `SessionHandler` に置きます。
+**Q3. 一致しない認証 POST**：(b) 生成ルートの後ろに受け皿を 1 つ残し、`AuthHttp` の同じ検証と失敗応答を通す。エンドポイントの振り分け表は持たない。
+
+**Q4. ハンドラの分け方**：3.1 の案のまま。`AuthHttp`・`AuthChecks` を共有して、Cookie・キャッシュ・セッション・エラーの挙動を揃える。
 
 7.4 特記事項
 
 - #77・#78 は専ブラ認証と回数制限を作り直す予定で、`token/*` の経路は変わる可能性があります。本設計は現行の API だけを扱います。
-- 実装は `design-approved` と Q1 の回答が揃ってから始めます。
+- 実装は、#112 の後に 3.1 の対応表を確定し、`design-approved` が付いてから始めます。
 
 # 8. 詳細設計レビュー
 
@@ -295,3 +331,12 @@ AI レビュー（セルフレビューと別エージェント、2026-12-29）�
 | 低 | `app/scalajs-server.d.ts` の `authApi` が削除対象に無い | 1.2 に追加 |
 | 低 | 関数の移動先と、テストが参照する関数が不足 | 3.1 と 1.2 に追記 |
 | 低 | 経路と export の取り違えを検出するテストが無い | 7.1 に配線の観点を追加 |
+
+設計レビュー（2026-12-29、`04292b20a3`、保留）。
+
+| 指摘 | 対応 |
+| --- | --- |
+| 未知の POST を HTML の 404 にすると、現状の契約（403・400・404 JSON）が変わる | 受け皿を追加（3.3、3.4、5、7.3 Q3） |
+| `/auth/` 全体の 308 は未知の POST も検証前に転送する | 登録済みの POST の別名に限定（3.3、7.3 Q2） |
+| 19 件の維持・置き換え・廃止の対応が必要 | 暫定の対応表を追加（3.1）。未定の行は #112 の後に確定 |
+| workerd テストの観点 | 7.1 に追加 |
