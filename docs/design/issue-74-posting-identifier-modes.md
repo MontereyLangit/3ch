@@ -652,3 +652,7 @@ val id     = if (!policy.idVisible && suffix.isEmpty) None else Some(PublicIdent
   - Medium：管理画面の `BBS_ID_RESET` の検証が、使えない `BBS_SLIP`（`1` など）を指定済みの板も `BBS_SLIP` の板と数えていた。有効な方式かで判定し、テストを足した。
   - Low：[トリップ・ID廃止とスレ主表示.md](../トリップ・ID廃止とスレ主表示.md) の冒頭の要約が旧いスレ主の条件のままだった。直した。
   - テストの不足：`checked`・`vvvvv`・ニックネームの一覧・`W`・キャップのテストを足した。HMAC の失敗と Shift_JIS で表示が変わらないテストも足した。固定の Hasher に対する固定値のテストは未追加（派生のメッセージの形はテストしている）。
+
+- 2026-12-28 Codex レビュー（対象 `f8cd0114`。IntelliJ inspect は IDE の起動ロックのエラーで実行できず省略。次回再度レビューする）
+  - P2：`bbs/src/main/scala/io/_3ch/bbs/util/SjisEncoding.scala` の `jisX0208`（83〜84 行付近）が、デコーダーの結果の `U+FFFD`（未割り当ての Shift_JIS のバイト対。例：`0x81 0xAD`）も JIS X 0208 の文字として集めてしまう。`isJisX0208(0xfffd)` が true になり、管理者が `U+FFFD` を含むニックネームを保存でき、投稿の Shift_JIS 出力が不正になるおそれがある（AGENTS.md の文字制限に反する）。`U+FFFD` を集合から除き、`isJisX0208(0xfffd)` が false になる負のテストを `SjisEncodingSuite` に足すこと。
+  - Scala の全テスト・結合テストは Codex 側では未実行。
