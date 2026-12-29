@@ -208,9 +208,12 @@ def postRequest(request, env)(run) = AuthEnv.settings(env) match {
     }.recover { case error => failure(error) }.toJSPromise
 }
 
-// 受け皿
-postRequest(request, env)(_ => Future.failed(Refused(AuthApiError.NotFound)))
+// 受け皿。PublicRoutes（auth の外）にはこの入口だけを公開し、拒否はここで作る
+private[handler] def unmatchedPost(request: Request, env: WorkerEnv): js.Promise[Response] =
+  postRequest(request, env)(_ => Future.failed(Refused(AuthApiError.NotFound)))
 ```
+
+`postRequest`・`AuthPost`・`Refused`・`AuthApiError` は `private[auth]` のままにする。
 
 時刻は現状どおり要求ごとに 1 回読む。API ごとの確認は 3.1 の表のとおり各ハンドラに移す。
 
@@ -274,6 +277,7 @@ postRequest(request, env)(_ => Future.failed(Refused(AuthApiError.NotFound)))
 - 互換（実 workerd）：登録済みのスラッシュ無しの POST を、手動（現在の統合テストの `redirect: 'manual'`）と追従の両方で確かめる。308 の `Location`、追従後のクエリ・メソッド・本文・Origin・Cookie が保たれること。認証が無効なら 308 にしない。
 - 受け皿（実 workerd）：未知のパスと `session`・`callback` への POST を、スラッシュ有り・無しの両方で呼ぶ。認証無効、Origin 不一致、Content-Type 違い、不正なフォーム、正しい要求のそれぞれで、状態・本文・Content-Type・キャッシュ系ヘッダー・`Set-Cookie` が無いことを確かめる。
 - 一覧の照合：生成ルートの POST export を列挙し、各パスのスラッシュ無しが 308 になること。`AuthPostAliases` が 3.1 の 17 件と一致すること（過不足の両方を検出）。
+- 互換（メール未設定）：作り直し後も残るメール関連の経路は、送信先が無ければ 503 のまま（`docs/auth-integration.md`。現状の対象は `email`・`email/verify`・`reset/request`・`reset`。`password` はメール無しで使える）。
 - 異常系：5 章の表の各行。特に 17 件の POST すべてで、Origin 不一致が 403（表駆動）。HEAD の `callback` で OAuth の副作用（外部呼び出し、Cookie、アカウント作成）が無いこと。
 - 境界値：`/auth`、`/auth/`、`/auth/login//`、HEAD、PUT。
 - 共存：`auth/account`・`auth/email/verify`・`auth/reset` の GET（画面）と POST（API）。
@@ -340,3 +344,11 @@ AI レビュー（セルフレビューと別エージェント、2026-12-29）�
 | `/auth/` 全体の 308 は未知の POST も検証前に転送する | 登録済みの POST の別名に限定（3.3、7.3 Q2） |
 | 19 件の維持・置き換え・廃止の対応が必要 | 暫定の対応表を追加（3.1）。未定の行は #112 の後に確定 |
 | workerd テストの観点 | 7.1 に追加 |
+
+設計再レビュー（2026-12-30、`ad061a81a8`、API の作り直し待ちで保留）。
+
+| 指摘 | 対応 |
+| --- | --- |
+| `PublicRoutes` に `private[auth]` の型を触らせない | `AuthHttp.unmatchedPost` だけを `private[handler]` で公開（3.4） |
+| メール未設定の 503 を互換テストに含める | 7.1 に追加 |
+| 置き換え後の API が決まったら、元のメソッド・パスごとに後継か廃止、要求項目・認可・失敗応答を対応付け、別名と export の一覧を作り直す | 作り直し後に対応（Q1 の残り） |
