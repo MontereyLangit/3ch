@@ -656,3 +656,8 @@ val id     = if (!policy.idVisible && suffix.isEmpty) None else Some(PublicIdent
 - 2026-12-28 Codex レビュー（対象 `f8cd0114`。IntelliJ inspect は IDE の起動ロックのエラーで実行できず省略。次回再度レビューする）
   - P2：`bbs/src/main/scala/io/_3ch/bbs/util/SjisEncoding.scala` の `jisX0208`（83〜84 行付近）が、デコーダーの結果の `U+FFFD`（未割り当ての Shift_JIS のバイト対。例：`0x81 0xAD`）も JIS X 0208 の文字として集めてしまう。`isJisX0208(0xfffd)` が true になり、管理者が `U+FFFD` を含むニックネームを保存でき、投稿の Shift_JIS 出力が不正になるおそれがある（AGENTS.md の文字制限に反する）。`U+FFFD` を集合から除き、`isJisX0208(0xfffd)` が false になる負のテストを `SjisEncodingSuite` に足すこと。
   - Scala の全テスト・結合テストは Codex 側では未実行。
+
+- 2026-12-29 Codex レビュー（対象 `d30333a`。コードは `f8cd0114` から変更なし。IntelliJ inspect は起動後に結果を出力せず終了したため省略。次回再度レビューする）
+  - P2（前回から継続・未対応）：`bbs/src/main/scala/io/_3ch/bbs/util/SjisEncoding.scala` の `jisX0208`（83 行付近）が、デコーダーの結果の `U+FFFD`（例：`0x81 0xAD`）も JIS X 0208 の文字として集める。`BBS_ASN_NICKNAMES` に `U+FFFD` を含めて管理画面の検証を通せてしまう。`U+FFFD` を除き、`isJisX0208(0xfffd)` が false になる負のテストを `SjisEncodingSuite` に足すこと。
+  - P3（新規）：`bbs/src/main/scala/io/_3ch/bbs/service/posting/PublicIdentifierRenderer.scala` 77 行付近。`PostingRequest.from` は空の `cf.region` を `Some("")` のまま保つため、`PostingService.initial` の `catv?` への代替が働かない。`vvv` 方式で `token` が空の欠損値を返し、設計の `RR-` ではなく `-` で始まる識別子になる。空の地域情報を設計どおりの代替値に正規化してから派生し、地域情報が無い場合とは別にテストを足すこと。
+  - Scala の全テスト・結合テストは Codex 側では未実行。
