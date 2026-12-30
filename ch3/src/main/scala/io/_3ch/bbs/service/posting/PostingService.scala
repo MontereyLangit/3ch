@@ -74,7 +74,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       decided = marked.copy(sage =
         SageRule.sage(marked.number, marked.form.mail, marked.form.key, marked.unixtime, marked.settings, ports.random.next())
       )
-      rateLimit = postRateCheck(decided, board.settings, user, bypass, request)
+      rateLimit <- accountInterval(decided, postRateCheck(decided, board.settings, user, bypass, request))
       (written, swallowed) <- updateThread(decided, board, creationLimit, rateLimit, request, user)
       outcome <- if (swallowed) Future.successful(PostingOutcome.Swallowed(written, headers(written)))
       else for {
@@ -282,6 +282,17 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     }
 
   /** 連投規制の判定に渡す値を作る。判定しない投稿（off、BBS_LIVE、回避レベルで免除したもの）は None を返す。aid には認証した投稿者の accountKey を入れ（未認証なら空）、キャップの識別子（★）は空にして照合に使わない */
+  private def accountInterval(ctx: PostingContext, limit: Option[PostRateCheck]): Future[Option[PostRateCheck]] =
+    (for {
+      check <- limit if check.board.smb48 > 0
+      auth <- ctx.auth
+      sink <- activity
+    } yield sink.lastPosted(auth.accountId).map(last => Option(check.copy(board = check.board.copy(accountLastPosted = last))))
+      .recover {
+        case NonFatal(_) if !check.enforce => limit
+        case NonFatal(_) => reject(PostingError.Authentication, ctx)
+      }).getOrElse(Future.successful(limit))
+
   private def postRateCheck(
       context: PostingContext,
       boardSettings: BbsSettings,

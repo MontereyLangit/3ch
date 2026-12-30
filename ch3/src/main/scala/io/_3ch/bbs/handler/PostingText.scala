@@ -89,6 +89,7 @@ object PostingText {
     case PostingError.ThreadCreation(ThreadCreationRejection.Broad(_)) => threadCreationBroad
     case PostingError.ThreadCreation(_)                                => threadCreationNarrow
     case PostingError.PostRate(PostRateRejection.Gontakure)            => "連続投稿ですか？？ しばらく待ってから投稿してください。"
+    case PostingError.PostRate(PostRateRejection.SmbWait(seconds)) => s"SMB48: もう少し待ってから書き込んでください。(あと $seconds 秒)"
     case PostingError.PostRate(PostRateRejection.Samba24(seconds))     => s"Samba24 で規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"
     case PostingError.PostRate(PostRateRejection.Fr(seconds))          => s"広域連投規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"
     case PostingError.PostRate(PostRateRejection.ThreadRentou)         => "このスレッドへの連続投稿が多すぎます。しばらく待ってから投稿してください。"

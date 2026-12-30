@@ -23,6 +23,9 @@ final class PostingActivity(
   private def attempt[A](target: String, fallback: A)(f: => Future[A]): Future[A] =
     Future.delegate(f).recover { case NonFatal(_) => failure(target); fallback }
 
+  /** 全板で最後に成功した投稿の時刻 */
+  def lastPosted(id: String): Future[Option[Long]] = read(id).map(_.flatMap(_.lastPosted))
+
   /** 投稿拒否・確認・吸い込みの履歴。投稿者が未確定の場合はIDを記録しない */
   def event(ctx: PostingContext, name: String, now: Long): Future[Unit] =
     attempt("account_logs", ()) {
