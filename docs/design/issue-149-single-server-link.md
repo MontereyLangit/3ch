@@ -1,7 +1,7 @@
 詳細設計書：Worker のサーバーと island の統合リンク
 
 - 設計者：Claude
-- 関連Issue：#149、#59（調査元）、#146（react-dom/server の重複解消。別対応）
+- 関連Issue：#149、#59（調査元）、#146（react-dom/server の重複解消。別対応）、MontereyLangit/hx4s#28（hx4s 側の実装）
 - 関連する機能要件・外部設計：
   - #149 本文の「目的」「方針案」「受け入れ条件」
   - AGENTS.md 2 章「The server and browser Scala.js projects link separately. Do not introduce dependencies from bbsClient to bbs or vice versa, or ship server logic and secrets to browsers.」
@@ -16,6 +16,7 @@
 - 入出力：入力は `bbs`・`bbsClient`・`commonJS` の Scala ソース。出力は `dist/index.js`。HTTP の応答、SSR の HTML、ブラウザ向けの `dist/static/` は変えない。
 - 業務ルール：該当なし（ビルド構成の変更）。
 - 制約事項：
+  - 通常の Scala のコード（`@JSExportTopLevel val` など）を書いても壊れない構造であること。サイズの削減より優先し、満たせなければ別リンクを維持する。
   - `bbs` の main から island の実装を import できないこと。
   - `bbsClient` から `bbs` へは、これまでどおり依存できないこと。
   - hx4s の既存の利用者は、設定を変えない限り今と同じ結果になること。
@@ -30,9 +31,9 @@
 - `IslandComponents`（生成物）：island を `@JSImport("scalajs:island-*.js")` で参照する。Scala の型としては `bbsClient` を参照しない。
 - hx4s-vite `hx4s()`：Worker のビルドで server と client の sbt リンクを順に実行する。`scalajs:<module>.js` は server の出力を先に探し、無ければ client の出力から読む。
 - 3ch `build.sbt`：`bbsClient` は `SmallModulesFor`、`bbs` は既定の分割でリンクする。`bbs` の `Test / jsEnv` は `HX4S_CLIENT_JS_DIR` に `bbsClient` の `fastLinkJS` の出力を渡す。
-- 再利用する処理：server の出力を先に探す解決順、`IslandComponents` の参照方法、`node-loader`。
-- 変更する処理：依存検査、本番リンクの classpath、Worker のビルドでの client リンク。
-- 既存機能への影響：ブラウザ用のビルド（`--mode client`）とテスト用リンクの読み込み先は変えない。
+- 再利用する処理：island の定義（`bbsClient` の `Main.scala`）、HonoX の境界を作る `hx4s.react.Island`、ブラウザ用のビルド。
+- 変更する処理：`IslandComponents` の参照方法、依存検査、本番リンクの classpath、Worker のビルドでの client リンク。
+- 既存機能への影響：ブラウザ用のビルド（`--mode client`）は変えない。`bbs` のテストは、別にリンクした client を読まなくなる。
 
 # 2. データストレージ層インターフェース
 
@@ -58,9 +59,10 @@
 
 | 対象 | 責務 | 依存先 |
 | --- | --- | --- |
-| `Hx4sPlugin` | 統合リンクの設定、本番リンクの classpath の切り替え | sbt、`DependencyCheck` |
-| `DependencyCheck` | 許可しない依存経路の検出 | sbt の依存グラフ |
-| hx4s-vite | client リンクの省略、island の出力の必須化、循環の検出 | Vite、`@scala-js/vite-plugin-scalajs` |
+| `Hx4sPlugin` | 統合リンクの設定、`IslandComponents` を専用の configuration でコンパイルして server に渡すこと、本番リンクの classpath の切り替え | sbt、`DependencyCheck`、hx4s-codegen |
+| hx4s-codegen | island の定義を直接参照する `IslandComponents` の生成 | scalameta |
+| `DependencyCheck` | 許可しない依存の検出 | sbt の依存グラフ |
+| hx4s-vite | client リンクの省略 | Vite、`@scala-js/vite-plugin-scalajs` |
 | 3ch `build.sbt`・`vite.config.ts` | 統合リンクを選ぶ | hx4s |
 
 3.2 データ型
@@ -68,14 +70,14 @@
 sbt-hx4s の設定（`autoImport`）：
 
 ```scala
-/** Links the client into the server's Compile output through a runtime-only dependency. Defaults to false (separate links). */
-val hx4sLinkClientInServer = settingKey[Boolean]("Links client islands into the server output. Requires a runtime-only dependency on hx4sClientProject")
+/** Links the client into the server's Compile output, defaulting to `false`. `IslandComponents` then refers to the islands from Scala instead of importing a separately linked client. */
+val hx4sLinkClientInServer = settingKey[Boolean]("Links hx4sClientProject into this project's Compile link output. Needs dependsOn(client % \"runtime->compile\"). Defaults to false")
 ```
 
 hx4s-vite の設定（`Hx4sClientOptions`）：
 
 ```ts
-/** Which link output SSR reads islands from. "client" links the client project separately; "server" requires them in the server output. Defaults to "client" */
+/** Link output from which SSR reads the islands. "server" needs hx4sLinkClientInServer := true in sbt. Defaults to "client" */
 ssrLink?: "client" | "server";
 ```
 
@@ -85,9 +87,9 @@ ssrLink?: "client" | "server";
 private[sbt] object DependencyCheck {
 
   /**
-    * Reports forbidden dependency paths between the client and the servers.
+    * Reports forbidden dependencies between the client and the servers.
     *
-    * @param linkClientInServer when true, requires a runtime path from the server to the client and rejects only compile-visible paths
+    * @param linkClientInServer when true, requires a direct dependency from the server to the client and rejects only compile-visible paths
     */
   def problems(
       server: ProjectRef,
@@ -99,23 +101,37 @@ private[sbt] object DependencyCheck {
 }
 ```
 
-```ts
-/** Returns the cycles among the modules under the Scala.js output directory. An empty array means there are none. */
-function scalaModuleCycles(outputDir: string, imports: ReadonlyMap<string, readonly string[]>): string[][];
+hx4s-codegen が生成する `IslandComponents`（統合リンクのとき）：
+
+```scala
+private object IslandComponentsCache {
+  lazy val component0 = (_root_.io._3ch.bbsclient.SiteHeaderEntry.siteHeader(): _root_.hx4s.react.IslandExport[SiteHeaderProps])
+    .asInstanceOf[React.ComponentType[SiteHeaderProps]]
+}
+
+object IslandComponents {
+  def `SiteHeaderJs`(props: SiteHeaderProps): VdomElement =
+    _root_.hx4s.react.Island(IslandComponentsCache.component0, props, "/app/islands/site-header.tsx")
+}
 ```
 
 3.4 関数の組み合わせ
 
-sbt-hx4s（本番リンクの classpath。実際のコードは実装時に scripted テストで確かめる）：
+依存の形：
 
-```scala
-Compile / fullClasspath := Def.taskDyn {
-  if (hx4sLinkClientInServer.value) Def.task((Runtime / fullClasspath).value)
-  else Def.task(separateLinkClasspath.value) // 上書き前の Compile / fullClasspath
-}.value
+```mermaid
+flowchart LR
+    H["Handler（bbs）"] --> A["IslandComponents の型付きメソッド"]
+    subgraph W["configuration hx4s-islands（生成コード）"]
+      A --> G["island の定義への参照"]
+    end
+    G -->|"Scala から直接参照"| C["bbsClient の island"]
+    B["ブラウザ用リンク（bbsClient だけ）"] -->|"@JSExportTopLevel"| C
 ```
 
-`Compile / compile` は `dependencyClasspath` を見るので、この変更でコンパイル時に island が見えるようにはならない。
+- `IslandComponents` は configuration `hx4s-islands` でコンパイルする。client が見えるのはこのコンパイルだけで、`bbs` のコンパイル時の classpath にはできたクラスだけを加える。
+- 本番リンクは `Compile / fullClasspath` を `Runtime / fullClasspath` に差し替え、`bbsClient` を含める。`Compile / compile` は `dependencyClasspath` を見るので、island の実装は `bbs` から見えないままになる。
+- HonoX の境界（`component-name` と props の埋め込み）は `hx4s.react.Island` の引数だけで決まるので、JavaScript のモジュールを経由しなくても変わらない。
 
 3ch `build.sbt`：
 
@@ -127,7 +143,7 @@ lazy val bbs = project
   .settings(
     hx4sClientProject := bbsClient,
     hx4sLinkClientInServer := true
-    // 以降は現行と同じ。Test / jsEnv も bbsClient の出力を渡したままにする
+    // Test / jsEnv から bbsClient のリンクと HX4S_CLIENT_JS_DIR を外す。ほかは現行と同じ
   )
 ```
 
@@ -140,9 +156,8 @@ client: { projectID: "bbsClient", ssrLink: "server" },
 Worker のビルドの流れ：
 
 1. hx4s-vite が `bbs/fullLinkJSOutput` を実行する。`bbsClient` のリンクは実行しない。
-2. `scalajs:server.js` と `scalajs:island-*.js` を、どちらも `bbs` の出力から読む。
-3. モジュールを読み終えたら循環を調べ、あれば失敗させる。
-4. 今と同じく `dist/index.js` に 1 つにまとめる。
+2. `scalajs:server.js` を `bbs` の出力から読む。`IslandComponents` は `scalajs:island-*.js` を import しない。
+3. 今と同じく `dist/index.js` に 1 つにまとめる。
 
 3.5 業務ロジック
 
@@ -152,11 +167,13 @@ Worker のビルドの流れ：
 | --- | --- | --- |
 | client → server（compile・runtime） | 拒否 | 拒否 |
 | server → client（compile で見える） | 拒否 | 拒否 |
-| server → client（runtime だけ） | 拒否 | 許可 |
-| server → client の経路が無い | 許可 | 拒否（island がリンクされないため） |
-| server → client（test だけ） | 許可 | 経路が無いものとして扱う |
+| server → client（runtime だけの直接の依存） | 拒否 | 許可 |
+| server → client の直接の依存が無い、または test だけ | 許可 | 拒否（island がリンクされないため） |
 
 「compile で見える」は、経路のすべての辺が `compile` または空のスコープであることを指す。
+直接の依存を求めるのは、`dependsOn(other)` が `other` の compile だけを取り込み、runtime だけの依存は推移しないためである（scripted テストで確認）。
+
+統合リンクでは、island はパッケージか object の中の `val`、または `IslandExport` を返す引数なしの `def` に限る。3ch の 13 個の island はすべて後者である。
 
 # 4. UI・画面項目
 
@@ -188,31 +205,31 @@ Worker のビルドの流れ：
 - データ・システム状態への影響：なし。`app/` には何も書かない
 - 復旧方法：依存のスコープを直す
 
-［island の出力が無い］
+［直接参照できない island の宣言］
+
+- 発生箇所：hx4s-codegen
+- 発生条件：統合リンクで、props を引数に取る描画関数などに `@islands` を付けた
+- エラー型・例外：ファイルと行番号を含む codegen のエラー
+- 処理継続・中断：生成とビルドを中断する
+- 利用者への通知：sbt のエラー
+- データ・システム状態への影響：なし
+- 復旧方法：`val` か、`IslandExport` を返す引数なしの `def` にする
+
+［Vite だけ統合リンクにした］
 
 - 発生箇所：hx4s-vite の `resolveId`
-- 発生条件：`ssrLink: "server"` で、`bbs` の出力に `island-*.js` が無い
+- 発生条件：`ssrLink: "server"` なのに `hx4sLinkClientInServer` が `false`
 - エラー型・例外：モジュール名と探した場所を含む `Error`
-- 処理継続・中断：ビルドを中断する。client の出力へはフォールバックしない（二重同梱に気づけなくなるため）
+- 処理継続・中断：ビルドを中断する
 - 利用者への通知：Vite のエラー
 - データ・システム状態への影響：なし
 - 復旧方法：`hx4sLinkClientInServer` と依存の設定を直す
 
-［Scala.js 出力の循環］
-
-- 発生箇所：hx4s-vite
-- 発生条件：Scala.js の出力どうしの import が循環する
-- エラー型・例外：循環するモジュール名を含む `Error`
-- 処理継続・中断：ビルドを中断する（放置すると、起動時に未初期化の値を参照して `TypeError` になる）
-- 利用者への通知：Vite のエラー
-- データ・システム状態への影響：なし
-- 復旧方法：`ssrLink: "client"` と別リンクに戻し、分割の設定を見直す
-
 # 6. 非機能要件
 
-性能・スケーラビリティ：試作では `dist/index.js` が 1,768 kB（gzip 468 kB）。#146 だけの場合より 397 kB（gzip 107 kB）小さい。Worker の起動時間への効果は未計測。
+性能・スケーラビリティ：試作では `dist/index.js` が 1,768 kB（gzip 469 kB）。#146 だけの場合より 397 kB（gzip 107 kB）小さい。Worker の起動時間への効果は未計測。
 
-可用性・信頼性：循環と island の欠落は、デプロイ前にビルドで止める。
+可用性・信頼性：Scala.js のリンカーが依存の全体を把握するので、island を経由した import の循環ができない。設定の誤りはビルドで止める。
 
 セキュリティ：ブラウザ用のリンクは `bbsClient` だけを入力にするので、サーバーコードが混ざる経路は増えない。`tests/client-bundle.test.js` で引き続き確かめる。
 
@@ -230,9 +247,10 @@ Worker のビルドの流れ：
 
 7.1 テスト観点
 
-- hx4s（scripted）：3.5 の表の全行。`:= true` のとき、本番リンクに island のモジュールが出ること。server の main から client を参照するとコンパイルに失敗すること。
-- hx4s（Node）：`ssrLink` の既定値で今と同じ解決をすること。`"server"` で client の sbt を起動しないこと、island の欠落と循環で失敗すること、循環が無ければ成功すること。
-- hx4s（`examples/minimal`）：既定の構成のまま、ビルドと E2E が通ること。
+- hx4s（scripted）：3.5 の表の全行。`:= true` のとき、`IslandComponents` を通じて client の island が動くこと、server の main から client を参照するとコンパイルに失敗すること。
+- hx4s（codegen）：直接参照の生成、参照できない宣言の拒否。
+- hx4s（Node）：`ssrLink: "server"` で client の sbt を起動しないこと、既定の解決が変わらないこと。
+- hx4s（`examples/minimal`）：統合リンクで、SSR・hydration・ブラウザの E2E が通ること、Scala のランタイムが 1 組だけであること。
 - 3ch（`tests/worker-bundle.test.js`）：Scala のランタイムが 1 組だけであること。統合前の成果物で失敗することも確かめる。
 - 3ch（既存）：`sbt test`、`npm test`、`npm run v6:typecheck`、開発サーバーの起動確認。
 
@@ -244,35 +262,39 @@ Worker のビルドの流れ：
 - 代替案：(1) compile スコープで依存する (2) `bbsClient` の IR を直接 `scalaJSIR` に足す
 - 採用理由：(1) は `bbs` から island の実装を import できてしまう。(2) は共通ライブラリの IR が重複し、除去の処理が要る。採用案は sbt の依存解決に任せられ、試作で動作も確かめた。
 
-［テスト用リンクを統合しない］
+［SSR で island を JavaScript のモジュール経由で呼ばない］
 
-- 採用案：`bbs` のテストは `bbsClient` の出力を読み続ける
-- 代替案：テスト用リンクに入った island を読む
-- 採用理由：試作では、テスト用リンクの共有モジュールが island を import し、island がその共有モジュールを import する循環ができ、起動時に落ちた。`bbs/test` は採用案で 1,018 件成功した。本番の成果物は workerd 統合テスト（23 件成功）で確かめる。
+- 検討事項：リンクだけを統合し、`IslandComponents` の `@JSImport("scalajs:island-*.js")` を残した最初の試作は、テスト用リンクで起動時に `TypeError: (intermediate value).initClass is not a function` で落ちた。
+- 原因：Scala.js のリンカー（1.22.0 の `ModuleSplitter.publicModuleDependencies`）は、静的初期化子を持つすべてのクラスを、すべての公開モジュールから読み込ませる。munit のスイート（`@EnableReflectiveInstantiation`）と `@JSExportTopLevel val` が静的初期化子を持つ。そこから `IslandComponents` に届くと、island のモジュールも `IslandComponents` を含む共有モジュールを読み込み、共有モジュールは仮想モジュール経由で island を import するので循環する。リンカーは仮想モジュールの指す先を知らないので避けられない。
+- 本番での再現：本番コードに `@JSExportTopLevel val` を 1 つ足すと、本番リンクも同じように起動時に落ちた。`def` では落ちなかった。
+- 採用案：`IslandComponents` が island の定義を Scala から直接参照する
+- 代替案：(1) 仮想モジュールを残し、循環をビルドで検出する (2) 別リンクを維持する (3) client が起動時に実装を登録する (4) `IslandComponents` 用の sbt プロジェクトを利用側に置く
+- 採用理由：(1) は普通の Scala のコードでビルドが壊れるままになる。(2) は採用案で条件を満たせたので不要になった。(3) は初期化のあとでしか使えない。(4) は仕組みは同じだが、利用側の宣言が増える。
+- 確認：採用案では、上の 2 通りとも循環が 0 件になった。`val` の初期化中に island を描画するコードを足した本番リンクも、workerd の結合テスト 23 件と `bbs/test` 1,018 件に通った。
 
 ［設定を明示させる］
 
 - 採用案：sbt と Vite の両方で明示的に選ぶ
 - 代替案：依存の有無から自動で切り替える
-- 採用理由：誤って足した依存で構成が変わるのを防ぐ。片方だけ設定した場合は、5 章のエラーか、従来どおりの解決になる。
+- 採用理由：誤って足した依存で構成が変わるのを防ぐ。Vite だけの設定は 5 章のエラーになり、sbt だけの設定は client を余分にリンクするだけで動く。
+
+［推奨と既定］
+
+- 採用案：hx4s では統合リンクを推奨構成とし、`examples/minimal` も切り替える。既定は別リンクのままにする
+- 代替案：既定も統合リンクにする
+- 採用理由：既存の利用者には runtime の依存が無く、既定を変えるとビルドが失敗する。
+- ブラウザ用のリンクは、どの構成でも `bbsClient` だけを入力にする。
 
 7.3 未決事項・確認事項
 
-- Q1：AGENTS.md の規則を変えてよいか
-  - 選択肢：(a) runtime スコープの `bbs` → `bbsClient` だけを許す (b) 相互依存の禁止を保ち、#149 を見送る
-  - 推奨：(a)。ブラウザへの混入を防ぐ `bbsClient` → `bbs` の禁止と、実装を import できない境界はどちらも残る。
-- Q2：hx4s の設定名は `hx4sLinkClientInServer`・`ssrLink` でよいか
-  - 選択肢：(a) この名前 (b) 別の名前
-  - 推奨：(a)。何をどこにリンクするかが名前から分かる。
-- Q3：hx4s の `examples/minimal` も統合リンクに切り替えるか
-  - 選択肢：(a) 既定のまま残し、統合リンクは scripted と Node のテストで確かめる (b) 切り替える
-  - 推奨：(a)。既定の構成の E2E を残せる。
+- Q1（決定）：AGENTS.md の規則は、runtime スコープの `bbs` → `bbsClient` だけを許す形に変える。`bbsClient` → `bbs` の禁止と、実装を import できない境界は残す。
+- Q2（決定）：hx4s の設定名は `hx4sLinkClientInServer`・`ssrLink` とする。
+- Q3（決定）：`examples/minimal` は統合リンクに切り替える。既定の構成は、`tests/islands-bridge.test.js` と scripted テストで確かめる。
 
 7.4 特記事項
 
-- 試作は 3ch の 2c33c0f と hx4s の 61dfd73 で行い、`hx4sCheckDependencies` を無効にした。3.5 の検査と hx4s-vite の変更は、まだ実装も検証もしていない。
+- 動作の確認は、3ch の 2c33c0f のコピーに MontereyLangit/hx4s#28 のコードをローカル公開して行った。3ch 本体の切り替えはまだ行っていない。
 - Test は Runtime を継承するため、`bbs` のテストコードからは `bbsClient` の実装が見える。main の境界には影響しない。
-- テスト用リンクで循環ができる理由（Scala.js のモジュール分割の詳細）は特定していない。本番リンクの循環は 0 件だったが、将来も起きない保証は無いため、3.4 の検査を入れる。
 - 実装の順序は、hx4s のマージ、3ch の `hx4s.lock` 更新、3ch の切り替えとする。
 
 # 8. 詳細設計レビュー
@@ -291,4 +313,7 @@ Worker のビルドの流れ：
 
 レビュー指摘・対応記録
 
-（未レビュー）
+- 指摘（リポジトリの所有者）：統合リンクなら、同じリンク内の Scala を JavaScript のモジュール境界経由で呼ぶ必要は無い。接続コードから直接参照すべき。
+  - 対応：3.4 と 7.2 を直接参照に変え、循環が消えることを確かめた。
+- 指摘（リポジトリの所有者）：サイズの削減より、通常の Scala のコードを書いても壊れない構造を優先する。解決できなければ別リンクを維持する。
+  - 対応：1.1 の制約に加えた。循環をビルドで検出するだけの案は採らない。
