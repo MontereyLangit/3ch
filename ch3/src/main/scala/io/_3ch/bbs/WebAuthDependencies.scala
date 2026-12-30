@@ -1,0 +1,121 @@
+package io._3ch.bbs
+
+import hx4s.hono.ExecutionContext
+import io._3ch.bbs.external.cloudflare.{MailMessage, MailSenderBinding, WorkerEnv}
+import io._3ch.bbs.repository.ExternalIdentityProvider
+import io._3ch.bbs.repository.impl.*
+import io._3ch.bbs.service.auth.*
+import io._3ch.bbs.util.AuthCrypto
+import io._3ch.common.model.BoardId
+
+import scala.concurrent.Future
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.scalajs.js
+import scala.scalajs.js.JSConverters.*
+import scala.util.control.NonFatal
+
+/**
+  * 認証画面のAPIで使うApplication Serviceの依存の組み立て
+  *
+  * @param env Workersの実行環境
+  * @param ctx Workersの実行コンテキスト
+  * @param hostname 要求のホスト名
+  * @param base 投稿と共通の依存
+  */
+private[bbs] final class WebAuthDependencies(env: WorkerEnv, ctx: ExecutionContext, hostname: String, base: AuthDependencies) {
+  private val crypto = base.crypto
+
+  /** Client-ID、メール、OAuthに共通する依存関係 */
+  private val signIn: SignInService.Dependencies = SignInService.Dependencies(
+    sessions = base.sessions,
+    verifyTurnstile = env.TURNSTILE_SECRET_KEY.toOption.filter(_.nonEmpty).map(TurnstileRepository.verify(_, hostname)),
+    createAccount = AccountRepository.create(env),
+    updateLv = AccountRepository.updateLv(env),
+    resetExp = PostActivityRepository.resetExp(env),
+    registerDevice = DeviceRepository.register(env),
+    bindDevice = AccountRepository.bindDevice(env),
+    countDeviceAccounts = AccountRepository.listByDevice(env)(_).map(_.length),
+    countFailures = AuditLogRepository.countFailuresByIp(env),
+    countSessionLogs = (keyIp, event, method, since) =>
+      AuditLogRepository.countSessionLogsByIp(env)(keyIp, event.code, method.code, since),
+    addAccountLog = base.clientTokens.addAccountLog,
+    addFailedLog = log => base.keepGoing("auth_failed_logs", AuditLogRepository.add(env)(log))
+  )
+
+  /** Client-ID認証の依存関係 */
+  val clientId: ClientIdService.Dependencies = ClientIdService.Dependencies(signIn, AccountRepository.authenticateClient(env))
+
+  /** メール認証の依存関係 */
+  val email: EmailAuthService.Dependencies = EmailAuthService.Dependencies(
+    signIn = signIn,
+    sendMail = env.MAIL_SENDER.toOption.map(sendMail),
+    isUsernameUsed = isUsernameUsed,
+    findByEmail = AccountRepository.findByVerifiedEmail(env),
+    insertVerification = EmailVerificationRepository.insert(env),
+    confirmVerification = EmailVerificationRepository.confirm(env),
+    invalidateVerifications = EmailVerificationRepository.invalidate(env),
+    deleteExpired = EmailVerificationRepository.deleteExpired(env),
+    register = AccountRepository.register(env),
+    updateEmail = AccountRepository.updateEmail(env),
+    addMailLog = log => base.keepGoing("mail_send_logs", AuditLogRepository.add(env)(log)),
+    seal = crypto.seal,
+    open = crypto.open,
+    mac = crypto.mac,
+    newCode = AuthCrypto.randomDigits,
+    runInBackground = runInBackground
+  )
+
+  /** OAuthの依存関係 */
+  val oauth: OAuthService.Dependencies = OAuthService.Dependencies(
+    signIn = signIn,
+    providers = google.fold(Vector.empty[ExternalIdentityProvider])(Vector(_)) ++
+      MisskeyIdentityProvider.providers(env.MISSKEY_HOSTS.getOrElse("")),
+    findProvider = OAuthRepository.findProvider(env),
+    insertProvider = OAuthRepository.insertProvider(env),
+    findAccount = OAuthRepository.findAccount(env),
+    linkIdentity = OAuthRepository.linkIdentity(env),
+    listIdentities = OAuthRepository.listIdentities(env),
+    deleteIdentity = OAuthRepository.deleteIdentity(env),
+    seal = crypto.seal,
+    open = crypto.open
+  )
+
+  /** アカウント設定の依存関係 */
+  val account: AccountService.Dependencies = AccountService.Dependencies(
+    signIn = signIn,
+    tokens = base.clientTokens,
+    isUsernameUsed = isUsernameUsed,
+    chooseUsername = AccountRepository.chooseUsername(env)
+  )
+
+  private def google: Option[ExternalIdentityProvider] =
+    env.GOOGLE_CLIENT_ID.toOption.zip(env.GOOGLE_CLIENT_SECRET.toOption)
+      .filter { case (id, secret) => id.nonEmpty && secret.nonEmpty }
+      .map { case (id, secret) => GoogleIdentityProvider.provider(id, secret, base.sessions.nowMillis) }
+
+  private def sendMail(sender: MailSenderBinding)(mail: EmailAuthService.Mail): Future[Boolean] = Future.unit.flatMap { _ =>
+    sender.send(new MailMessage {
+      val to: String = mail.to
+      val subject: String = mail.subject
+      val text: String = mail.text
+    }).toFuture.map(_ => true)
+  }.recover { case NonFatal(_) => false }
+
+  /**
+    * ユーザー名が、他のアカウントか板名に使われているか
+    */
+  private def isUsernameUsed(username: String): Future[Boolean] = AccountRepository.existsUsername(env)(username).flatMap { used =>
+    if (used) Future.successful(true)
+    else BoardId.create(username).fold(_ => Future.successful(false), board => BoardRepository.find(env)(board).map(_.isDefined))
+  }
+
+  /**
+    * 応答を返した後も続く処理にします
+    *
+    * 例外の内容には個人情報が入りうるので、失敗したことだけを残す
+    */
+  private def runInBackground(work: Future[Unit]): Unit = ctx.waitUntil(work.recover { case NonFatal(_) =>
+    js.Dynamic.global.console.error("""{"event":"auth_background_failed"}""")
+    ()
+  }.toJSPromise)
+}

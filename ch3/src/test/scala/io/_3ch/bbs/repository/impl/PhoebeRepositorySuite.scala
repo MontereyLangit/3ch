@@ -103,26 +103,35 @@ class PhoebeRepositorySuite extends FunSuite {
     }
   }
 
-  test("メール認証は期限・失敗回数・使用済みを確かめて一度だけ使える") {
+  test("確認コードは期限・試した回数・使用済みを確かめて一度だけ使え、送信回数を制限する") {
     val env = SqliteTestKit.databaseEnv("phoebe")
     val verifications = EmailVerificationRepository
     val verification = EmailVerification("v", "a", "a@example.com", EmailVerificationPurpose.Register, 0, T, T + 100, None)
+    val limits = Vector(50L -> 1, 1000L -> 2)
+    def confirm(id: String, hash: String, now: Long) = verifications.confirm(env)(id, hash, now, 2)
     for {
       _ <- AccountRepository.create(env)("a", None, T)
-      _ <- verifications.insert(env)(verification, "hash")
-      found <- verifications.findByToken(env)("hash")
-      issued <- verifications.countIssued(env)("a", T - 1)
-      _ <- verifications.addFailure(env)("v")
-      limited <- verifications.consume(env)("v", T + 1, 1)
-      late <- verifications.consume(env)("v", T + 100, 5)
-      consumed <- verifications.consume(env)("v", T + 1, 5)
-      twice <- verifications.consume(env)("v", T + 2, 5)
+      _ <- AccountRepository.create(env)("b", None, T)
+      saved <- verifications.insert(env)(verification, "h1", limits)
+      soon <- verifications.insert(env)(verification.copy(id = "v2", createdAt = T + 1), "h2", limits)
+      sameAddress <- verifications.insert(env)(verification.copy(id = "v3", accountsId = "b", createdAt = T + 1), "h3", limits)
+      later <- verifications.insert(env)(verification.copy(id = "v4", createdAt = T + 60), "h4", limits)
+      third <- verifications.insert(env)(verification.copy(id = "v5", createdAt = T + 90, expiresAt = T + 200), "h5", limits)
+      late <- confirm("v", "h1", T + 100)
+      wrong <- confirm("v", "x", T + 1)
+      right <- confirm("v", "h1", T + 1)
+      twice <- confirm("v", "h1", T + 1)
+      _ <- confirm("v4", "x", T + 61)
+      _ <- confirm("v4", "x", T + 61)
+      exhausted <- confirm("v4", "h4", T + 61)
       removed <- verifications.deleteExpired(env)(T + 100, 10)
     } yield {
-      assertEquals((found, issued), (Some(verification), 1))
-      assertEquals((limited, late, twice), (None, None, None))
-      assertEquals(consumed, Some(verification.copy(attempts = 1, consumedAt = Some(T + 1))))
-      assertEquals(removed, 1)
+      assertEquals((saved, soon, sameAddress, later, third), (true, false, false, true, false))
+      assertEquals(late, None)
+      assertEquals(wrong, Some(verification.copy(attempts = 1)))
+      assertEquals(right, Some(verification.copy(attempts = 2, consumedAt = Some(T + 1))))
+      assertEquals((twice, exhausted), (None, None))
+      assertEquals(removed, 2)
     }
   }
 
@@ -137,16 +146,19 @@ class PhoebeRepositorySuite extends FunSuite {
       _ <- oauth.insertProvider(env)(google)
       _ <- oauth.insertProvider(env)(google.copy(id = "off", issuer = "https://off.example", trustLevel = 9, isEnabled = false))
       provider <- oauth.findProvider(env)(google.issuer)
-      _ <- oauth.insertIdentity(env)(identity)
+      linked <- oauth.linkIdentity(env)(identity, create = false)
+      duplicate <- oauth.linkIdentity(env)(identity.copy(id = "i9", accountsId = "z"), create = true)
+      orphan <- accounts.find(env)("z")
       account <- oauth.findAccount(env)("google", "sub")
       last <- oauth.deleteIdentity(env)("i1", "a")
-      _ <- oauth.insertIdentity(env)(identity.copy(id = "i2", oauthProvidersId = "off", createdAt = T + 1))
+      _ <- oauth.linkIdentity(env)(identity.copy(id = "i2", oauthProvidersId = "off", createdAt = T + 1), create = false)
       state <- accounts.findAuthState(env)("a")
       others <- oauth.deleteIdentity(env)("i1", "b")
       deleted <- oauth.deleteIdentity(env)("i1", "a")
       rest <- oauth.listIdentities(env)("a")
     } yield {
       assertEquals(provider, Some(google))
+      assertEquals((linked, duplicate, orphan), (true, false, None))
       assertEquals(account.map(_.id), Some("a"))
       assertEquals(state.map(s => (s.oauthCount, s.oauthTrust)), Some((2, Some(10))))
       assertEquals((last, others, deleted), (false, false, true))

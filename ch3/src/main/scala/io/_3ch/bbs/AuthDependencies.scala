@@ -17,7 +17,7 @@ import scala.util.control.NonFatal
   * @param env Workersの実行環境
   * @param crypto 認証で使う暗号処理
   */
-private[bbs] final class AuthDependencies private (env: WorkerEnv, crypto: AuthCrypto) {
+private[bbs] final class AuthDependencies private (env: WorkerEnv, val crypto: AuthCrypto) {
 
   /** セッションの依存関係 */
   val sessions: SessionService.Dependencies = SessionService.Dependencies(
@@ -67,8 +67,11 @@ private[bbs] final class AuthDependencies private (env: WorkerEnv, crypto: AuthC
     * 記録の失敗で認証を止めないようにします
     *
     * 失敗した表の名前だけをWorkers Logsに残す
+    *
+    * @param table 表の名前
+    * @param saved 記録の保存
     */
-  private def keepGoing(table: String, saved: Future[Unit]): Future[Unit] = saved.recover { case NonFatal(_) =>
+  def keepGoing(table: String, saved: Future[Unit]): Future[Unit] = saved.recover { case NonFatal(_) =>
     js.Dynamic.global.console.error(s"""{"event":"auth_log_failed","table":"$table"}""")
     ()
   }

@@ -1,7 +1,7 @@
 package io._3ch.bbs.external.web
 
 import scala.scalajs.js
-import scala.scalajs.js.annotation.JSGlobal
+import scala.scalajs.js.annotation.{JSGlobal, JSName}
 import scala.scalajs.js.typedarray.{ArrayBuffer, Uint8Array}
 
 /**
@@ -36,6 +36,17 @@ trait SubtleCrypto extends js.Object {
       extractable: Boolean,
       keyUsages: js.Array[String]
   ): js.Promise[CryptoKey] = js.native
+
+  /** JWK形式の鍵を読み込む */
+  @JSName("importKey")
+  def importJwk(
+      format: String,
+      keyData: js.Object,
+      algorithm: js.Object,
+      extractable: Boolean,
+      keyUsages: js.Array[String]
+  ): js.Promise[CryptoKey] = js.native
+  def verify(algorithm: String, key: CryptoKey, signature: Uint8Array, data: Uint8Array): js.Promise[Boolean] = js.native
   def sign(algorithm: String, key: CryptoKey, data: Uint8Array): js.Promise[ArrayBuffer] = js.native
   def encrypt(algorithm: js.Object, key: CryptoKey, data: Uint8Array): js.Promise[ArrayBuffer] = js.native
   def decrypt(algorithm: js.Object, key: CryptoKey, data: Uint8Array): js.Promise[ArrayBuffer] = js.native

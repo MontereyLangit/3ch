@@ -1,0 +1,78 @@
+package io._3ch.bbs.external.web
+
+import scala.concurrent.Future
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.scalajs.js
+import scala.scalajs.js.annotation.JSGlobal
+import scala.util.control.NonFatal
+
+@js.native
+@JSGlobal("fetch")
+private object GlobalFetch extends js.Object {
+  def apply(url: String, init: js.Object): js.Promise[Response] = js.native
+}
+
+/**
+  * 外部サービスへのHTTP要求
+  *
+  * 通信の失敗、時間切れ、2xx以外の応答は、どれもNoneにする
+  */
+object HttpClient {
+
+  /** 応答を待つ時間（ミリ秒） */
+  private val Timeout = 10000
+
+  /**
+    * GETで本文を取得します
+    *
+    * @param url URL
+    * @return 応答の本文
+    */
+  def fetchText(url: String): Future[Option[String]] = send(url, js.Dynamic.literal(method = "GET"))
+
+  /**
+    * フォーム形式で送信し、応答の本文を受け取ります
+    *
+    * @param url URL
+    * @param fields 項目名と値
+    * @return 応答の本文
+    */
+  def submitForm(url: String, fields: Seq[(String, String)]): Future[Option[String]] = send(
+    url,
+    js.Dynamic.literal(
+      method = "POST",
+      headers = js.Dictionary("Content-Type" -> "application/x-www-form-urlencoded"),
+      body = encodeQuery(fields)
+    )
+  )
+
+  /**
+    * 本文の無いJSON形式の要求を送信し、応答の本文を受け取ります
+    *
+    * @param url URL
+    * @return 応答の本文
+    */
+  def submitEmptyJson(url: String): Future[Option[String]] = send(
+    url,
+    js.Dynamic.literal(method = "POST", headers = js.Dictionary("Content-Type" -> "application/json"), body = "{}")
+  )
+
+  /**
+    * クエリ文字列にします
+    *
+    * @param fields 項目名と値
+    * @return クエリ文字列
+    */
+  def encodeQuery(fields: Seq[(String, String)]): String =
+    fields.map { case (name, value) => s"$name=${js.URIUtils.encodeURIComponent(value)}" }.mkString("&")
+
+  private def send(url: String, init: js.Dynamic): Future[Option[String]] = Future.unit.flatMap { _ =>
+    // リダイレクトを追うと、確かめたホスト以外に認証情報を送るおそれがある
+    init.updateDynamic("redirect")("manual")
+    init.updateDynamic("signal")(js.Dynamic.global.AbortSignal.timeout(Timeout))
+    GlobalFetch(url, init.asInstanceOf[js.Object]).toFuture.flatMap { response =>
+      if (response.status >= 200 && response.status < 300) response.text().toFuture.map(Option(_))
+      else Future.successful(None)
+    }
+  }.recover { case NonFatal(_) => None }
+}

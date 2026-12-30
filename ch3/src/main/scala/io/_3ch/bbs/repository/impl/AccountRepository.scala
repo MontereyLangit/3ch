@@ -2,7 +2,7 @@ package io._3ch.bbs.repository.impl
 
 import io._3ch.bbs.model.entity.*
 import io._3ch.bbs.external.cloudflare.WorkerEnv
-import io._3ch.bbs.external.sql.SqlText
+import io._3ch.bbs.external.sql.{SqlParam, SqlText}
 import EntityRows.given
 import io._3ch.common.model.BoardId
 
@@ -186,18 +186,43 @@ WHERE id = ?1 AND username IS NULL AND status = 'active'
   ).map(_ > 0)
 
   /**
-    * 認証済みのメールアドレスを変更します
+    * 確認済みのメールアドレスを変更するか、追加します
+    *
+    * ユーザー名が未定のアカウントと、他のアカウントが使うメールアドレスでは変更しない
     *
     * @param env Workersの実行環境
     * @param id 内部アカウントID
-    * @param email 認証済みのメールアドレス
+    * @param email 正規化した確認済みのメールアドレス
     * @param now 現在時刻（Unixミリ秒）
     * @return 変更したか
     */
   def updateEmail(env: WorkerEnv)(id: String, email: String, now: Long): Future[Boolean] = sql(env).execute(
-    "UPDATE accounts SET email = ?2, email_verified_at = ?3, updated_at = ?3 WHERE id = ?1 AND status = 'active'",
+    """UPDATE accounts SET email = ?2, email_verified_at = ?3, updated_at = ?3
+WHERE id = ?1 AND username IS NOT NULL AND status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM accounts WHERE email = ?2 AND email_verified_at IS NOT NULL AND id <> ?1)""",
     id,
     email,
+    now
+  ).map(_ > 0)
+
+  /**
+    * OAuthだけで登録したアカウントのユーザー名を決めます
+    *
+    * 決定済みのユーザー名は変更しない
+    *
+    * @param env Workersの実行環境
+    * @param id 内部アカウントID
+    * @param username ユーザー名
+    * @param now 現在時刻（Unixミリ秒）
+    * @return 決めたか
+    */
+  def chooseUsername(env: WorkerEnv)(id: String, username: String, now: Long): Future[Boolean] = sql(env).execute(
+    """UPDATE accounts SET username = ?2, updated_at = ?3
+WHERE id = ?1 AND username IS NULL AND client_id IS NULL AND status = 'active'
+  AND EXISTS (SELECT 1 FROM oauth_identities WHERE accounts_id = ?1)
+  AND NOT EXISTS (SELECT 1 FROM accounts WHERE username = ?2)""",
+    id,
+    username,
     now
   ).map(_ > 0)
 
@@ -260,67 +285,73 @@ object EmailVerificationRepository {
   private val columns = SqlText.columns[EmailVerification]()
 
   /**
-    * メール認証を追加します
+    * 送信回数の上限内なら、メール認証を追加します
+    *
+    * 上限は、同じアカウントか同じ宛先への発行数で数える
+    * 判定と追加は1つの文で行うので、同時に要求しても上限を超えない
     *
     * @param env Workersの実行環境
     * @param verification メール認証
-    * @param tokenHash トークンのハッシュ
+    * @param tokenHash 確認コードの鍵付きハッシュ
+    * @param limits 期間（ミリ秒）と、その期間に許す発行数の組
+    * @return 追加したか
     */
-  def insert(env: WorkerEnv)(verification: EmailVerification, tokenHash: String): Future[Unit] =
-    sql(env).insert("email_verifications", verification, extra = Seq("token_hash" -> tokenHash)).map(_ => ())
+  def insert(env: WorkerEnv)(verification: EmailVerification, tokenHash: String, limits: Vector[(Long, Int)]): Future[Boolean] = {
+    val fixed = Vector[SqlParam](
+      verification.id,
+      verification.accountsId,
+      verification.email,
+      verification.purpose.code,
+      tokenHash,
+      verification.createdAt,
+      verification.expiresAt
+    )
+    val conditions = limits.indices.map { index =>
+      val position = fixed.length + index * 2 + 1
+      s"(SELECT count(*) FROM email_verifications WHERE (accounts_id = ?2 OR email = ?3) AND created_at > ?$position) < ?${position + 1}"
+    }
+    val params = limits.flatMap { case (window, limit) => Vector[SqlParam](verification.createdAt - window, limit) }
+    sql(env).execute(
+      s"""INSERT INTO email_verifications(id, accounts_id, email, purpose, token_hash, created_at, expires_at)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE ${conditions.mkString(" AND ")}""",
+      (fixed ++ params)*
+    ).map(_ > 0)
+  }
 
   /**
-    * トークンのハッシュからメール認証を取得します
+    * 確認コードを試し、一致すればメール認証を使用済みにします
     *
-    * @param env Workersの実行環境
-    * @param tokenHash トークンのハッシュ
-    * @return メール認証
-    */
-  def findByToken(env: WorkerEnv)(tokenHash: String): Future[Option[EmailVerification]] =
-    sql(env).first[EmailVerification](s"SELECT $columns FROM email_verifications WHERE token_hash = ?1", tokenHash)
-
-  /**
-    * アカウントの直近の発行数を数えます
-    *
-    * @param env Workersの実行環境
-    * @param accountId 内部アカウントID
-    * @param since この時刻より後を対象にする（Unixミリ秒）
-    * @return 発行数
-    */
-  def countIssued(env: WorkerEnv)(accountId: String, since: Long): Future[Int] = sql(env).values[Int](
-    "SELECT count(*) AS n FROM email_verifications WHERE accounts_id = ?1 AND created_at > ?2",
-    accountId,
-    since
-  ).map(_.headOption.getOrElse(0))
-
-  /**
-    * 失敗回数を1つ加算します
-    *
-    * @param env Workersの実行環境
-    * @param id メール認証ID
-    */
-  def addFailure(env: WorkerEnv)(id: String): Future[Unit] =
-    sql(env).execute("UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ?1 AND consumed_at IS NULL", id).map(_ => ())
-
-  /**
-    * メール認証を使用済みにします
-    *
-    * 使用済み、期限切れ、失敗回数の上限に達したものは使えない
+    * 試した回数を先に数えるので、同時に試しても上限を超えず、使えるのは一度だけ
+    * 使用済み、期限切れ、回数の上限に達したものはNone
     *
     * @param env Workersの実行環境
     * @param id メール認証ID
+    * @param tokenHash 確認コードの鍵付きハッシュ
     * @param now 現在時刻（Unixミリ秒）
-    * @param maxAttempts 失敗回数の上限
-    * @return 使用済みにしたメール認証
+    * @param maxAttempts 試せる回数
+    * @return 試した後のメール認証（一致したときだけconsumedAtを持つ）
     */
-  def consume(env: WorkerEnv)(id: String, now: Long, maxAttempts: Int): Future[Option[EmailVerification]] =
+  def confirm(env: WorkerEnv)(id: String, tokenHash: String, now: Long, maxAttempts: Int): Future[Option[EmailVerification]] =
     sql(env).first[EmailVerification](
-      s"""UPDATE email_verifications SET consumed_at = ?2
-WHERE id = ?1 AND consumed_at IS NULL AND expires_at > ?2 AND attempts < ?3 RETURNING $columns""",
+      s"""UPDATE email_verifications
+SET attempts = attempts + 1, consumed_at = CASE WHEN token_hash = ?2 THEN ?3 ELSE NULL END
+WHERE id = ?1 AND consumed_at IS NULL AND expires_at > ?3 AND attempts < ?4 RETURNING $columns""",
       id,
+      tokenHash,
       now,
       maxAttempts
     )
+
+  /**
+    * アカウントの未使用のメール認証を、すべて使えなくします
+    *
+    * @param env Workersの実行環境
+    * @param accountId 内部アカウントID
+    * @param now 現在時刻（Unixミリ秒）
+    */
+  def invalidate(env: WorkerEnv)(accountId: String, now: Long): Future[Unit] =
+    sql(env).execute("UPDATE email_verifications SET consumed_at = ?2 WHERE accounts_id = ?1 AND consumed_at IS NULL", accountId, now)
+      .map(_ => ())
 
   /**
     * 期限切れのメール認証を削除します
@@ -346,10 +377,16 @@ object OAuthRepository {
   /**
     * プロバイダを追加します
     *
+    * 同じ発行者のプロバイダがあれば変更しない
+    *
     * @param env Workersの実行環境
     * @param provider プロバイダ
     */
-  def insertProvider(env: WorkerEnv)(provider: OAuthProvider): Future[Unit] = sql(env).insert("oauth_providers", provider).map(_ => ())
+  def insertProvider(env: WorkerEnv)(provider: OAuthProvider): Future[Unit] = sql(env).insert(
+    "oauth_providers",
+    provider,
+    suffix = "ON CONFLICT DO NOTHING"
+  ).map(_ => ())
 
   /**
     * 発行者からプロバイダを取得します
@@ -377,12 +414,41 @@ FROM oauth_identities i JOIN accounts a ON a.id = i.accounts_id WHERE i.oauth_pr
   )
 
   /**
-    * 認証情報を追加します
+    * 認証情報をアカウントに連携し、Client-IDを解除します
+    *
+    * 外部アカウントが連携済みか、アカウントを利用できなければ何も変えない
+    * すべてを1つのトランザクションで行う
     *
     * @param env Workersの実行環境
     * @param identity 認証情報
+    * @param create アカウントを新しく作るか
+    * @return 連携したか
     */
-  def insertIdentity(env: WorkerEnv)(identity: OAuthIdentity): Future[Unit] = sql(env).insert("oauth_identities", identity).map(_ => ())
+  def linkIdentity(env: WorkerEnv)(identity: OAuthIdentity, create: Boolean): Future[Boolean] = {
+    val unlinked = "NOT EXISTS (SELECT 1 FROM oauth_identities WHERE oauth_providers_id = ?2 AND subject = ?3)"
+    val account = Option.when(create)((
+      s"INSERT INTO accounts(id, created_at, updated_at) SELECT ?1, ?4, ?4 WHERE $unlinked",
+      Seq[SqlParam](identity.accountsId, identity.oauthProvidersId, identity.subject, identity.createdAt)
+    ))
+    val link = (
+      s"""INSERT INTO oauth_identities(accounts_id, oauth_providers_id, subject, id, preferred_username, created_at)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6
+WHERE $unlinked AND EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND status = 'active')""",
+      Seq[SqlParam](
+        identity.accountsId,
+        identity.oauthProvidersId,
+        identity.subject,
+        identity.id,
+        identity.preferredUsername,
+        identity.createdAt
+      )
+    )
+    val upgrade = (
+      "UPDATE accounts SET client_id = NULL, updated_at = ?3 WHERE id = ?1 AND EXISTS (SELECT 1 FROM oauth_identities WHERE id = ?2)",
+      Seq[SqlParam](identity.accountsId, identity.id, identity.createdAt)
+    )
+    sql(env).batch((account.toList ++ List(link, upgrade))*).map(_.lastOption.exists(_ > 0))
+  }
 
   /**
     * アカウントの認証情報を連携順に取得します

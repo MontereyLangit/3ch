@@ -1,12 +1,15 @@
 package io._3ch.bbs.service.auth
 
-import io._3ch.bbs.AuthDependencies
+import io._3ch.bbs.{AuthDependencies, WebAuthDependencies}
 import io._3ch.bbs.`do`.SqliteTestKit
 import io._3ch.bbs.external.cloudflare.WorkerEnv
-import io._3ch.bbs.model.auth.{AccountProfile, AuthClient, AuthMethod}
+import io._3ch.bbs.handler.HandlerTestKit
+import io._3ch.bbs.model.auth.{AccountProfile, AuthClient, AuthMethod, DeviceObservation}
 import io._3ch.bbs.model.entity.SessionType
 import io._3ch.bbs.repository.impl.AccountRepository
+import io._3ch.common.model.device.{ClientFingerprint, ClientHints}
 
+import scala.collection.mutable
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
@@ -24,6 +27,29 @@ final class AuthTestKit {
   val sessions: SessionService.Dependencies = assembled.sessions.copy(nowMillis = () => now)
   val tokens: ClientTokenService.Dependencies = assembled.clientTokens.copy(sessions = sessions)
   val posting: PostingAuthenticationService.Dependencies = assembled.posting.copy(sessions = sessions, tokens = tokens)
+
+  /** 送信したメール */
+  val mails: mutable.ArrayBuffer[EmailAuthService.Mail] = mutable.ArrayBuffer.empty
+  private val background = mutable.ArrayBuffer.empty[Future[Unit]]
+  private val web = new WebAuthDependencies(env, HandlerTestKit.ctx, "www.3ch.io", assembled)
+
+  /** "ok" だけを正しい Turnstile のトークンとする */
+  val signInDeps: SignInService.Dependencies =
+    web.clientId.signIn.copy(sessions = sessions, verifyTurnstile = Some((token, _) => Future.successful(token == "ok")))
+  val clientId: ClientIdService.Dependencies = web.clientId.copy(signIn = signInDeps)
+  val email: EmailAuthService.Dependencies = web.email.copy(
+    signIn = signInDeps,
+    sendMail = Some { mail => mails += mail; Future.successful(true) },
+    runInBackground = work => background += work
+  )
+  val oauth: OAuthService.Dependencies = web.oauth.copy(signIn = signInDeps)
+  val account: AccountService.Dependencies = web.account.copy(signIn = signInDeps, tokens = tokens)
+
+  /** 応答の後に続く処理が終わるのを待つ */
+  def settle(): Future[Unit] = Future.sequence(background.toVector).map(_ => background.clear())
+
+  /** 最後に送ったメールの確認コード */
+  def lastCode: String = "[0-9]{8}".r.findFirstIn(mails.last.text).get
 
   val client: AuthClient = AuthClient("192.0.2.1", "Mozilla/5.0 Test")
   val browser: AuthClient = AuthClient("192.0.2.2", "Monazilla/1.00 Jane")
@@ -55,6 +81,12 @@ final class AuthTestKit {
 }
 
 object AuthTestKit {
+
+  /** client の User-Agent と矛盾しない端末 */
+  val device: DeviceObservation = DeviceObservation(
+    ClientFingerprint(os = "Mozilla/5.0 Test", cores = 8, screen = "1920x1080", arch = "Win32", webgl = "Intel"),
+    ClientHints(cpuArch = "x86")
+  )
   val Start = 4000000000000L
   val Day = 86400000L
 }

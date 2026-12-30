@@ -145,6 +145,19 @@ object AuthCrypto {
     */
   def randomId(): String = GlobalCrypto.randomUUID()
 
+  /**
+    * 推測できない数字の列を作ります
+    *
+    * @param length 桁数
+    * @return 数字の列
+    */
+  def randomDigits(length: Int): String = {
+    // 10の倍数の250以上を捨てて、どの数字も同じ確率で出るようにする
+    val bytes = GlobalCrypto.getRandomValues(new Uint8Array(length * 2))
+    val digits = (0 until bytes.length).map(bytes(_).toInt).filter(_ < 250).map(value => (value % 10).toString).mkString.take(length)
+    if (digits.length == length) digits else randomDigits(length)
+  }
+
   private def uuidBytes(id: String): Option[Uint8Array] =
     Option.when(id.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
       val hex = id.replace("-", "")

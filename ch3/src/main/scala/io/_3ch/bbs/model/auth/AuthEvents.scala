@@ -15,6 +15,9 @@ enum SessionEvent(val code: String) {
 
   /** 同時セッション数か専ブラトークン数の上限を超えたことによる失効 */
   case LimitExceeded extends SessionEvent("limit_exceeded")
+
+  /** 確認メールの要求。セッションはまだ無い */
+  case EmailRequested extends SessionEvent("email_requested")
 }
 
 /**
@@ -32,4 +35,31 @@ enum AccountEvent(val code: String) {
 
   /** 専ブラトークンの失効 */
   case ClientTokenRevoked extends AccountEvent("client_token_revoked")
+
+  /** Client-ID認証 */
+  case ClientIdVerified extends AccountEvent("client_id_verified")
+
+  /** メールでの正式登録 */
+  case EmailRegistered extends AccountEvent("email_registered")
+
+  /** メールアドレスの変更か追加 */
+  case EmailChanged extends AccountEvent("email_changed")
+
+  /** ユーザー名の決定 */
+  case UsernameChosen extends AccountEvent("username_chosen")
+
+  /** OAuthの連携の追加 */
+  case OAuthLinked extends AccountEvent("oauth_linked")
+
+  /** OAuthの連携の解除 */
+  case OAuthUnlinked extends AccountEvent("oauth_unlinked")
+
+  /** 端末の紐づけ */
+  case DeviceBound extends AccountEvent("device_bound")
+
+  /** 1台の端末に多くのアカウントがある（不正の疑い。拒否はしない） */
+  case DeviceShared extends AccountEvent("device_shared")
+
+  /** Lvの変更 */
+  case LvChanged extends AccountEvent("lv_changed")
 }
