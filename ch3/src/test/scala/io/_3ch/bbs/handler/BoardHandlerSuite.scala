@@ -127,8 +127,8 @@ class BoardHandlerSuite extends munit.FunSuite {
     val env = DurableTestKit.newEnv()
     env.putR2("news/SETTING.TXT", "BBS_TITLE=ニュース\n")
     for {
-      found <- BoardRepository.getBoardSettings(board("news"), env.worker)
-      missing <- BoardRepository.getBoardSettings(board("other"), env.worker)
+      found <- BoardRepository.readBoardSettings(board("news"), env.worker)
+      missing <- BoardRepository.readBoardSettings(board("other"), env.worker)
     } yield {
       assertEquals(found, BbsSettings.create("BBS_TITLE=ニュース\n", board("news")))
       assertEquals(missing, BbsSettings.create(PostingText.settingTxtDefault, board("other")))
@@ -139,8 +139,8 @@ class BoardHandlerSuite extends munit.FunSuite {
     val env = DurableTestKit.newEnv()
     env.putR2("news/head.txt", "<b>ルール</b>")
     for {
-      found <- BoardRepository.getHeadText(board("news"), env.worker)
-      missing <- BoardRepository.getHeadText(board("other"), env.worker)
+      found <- BoardRepository.readHeadText(board("news"), env.worker)
+      missing <- BoardRepository.readHeadText(board("other"), env.worker)
     } yield {
       assertEquals(found, "<b>ルール</b>")
       assertEquals(missing, "")
@@ -194,9 +194,9 @@ class BoardHandlerSuite extends munit.FunSuite {
       _ <- updateThread(env, "924", "9000000001", "open", 2)
       _ <- updateThread(env, "924", "9240000002", "cap-only", 5)
       _ <- updateThread(env, "news", "1800000010", "own", 3)
-      news <- BoardRepository.getMergedSubjects(board("news"), env.worker)
-      empty <- BoardRepository.getMergedSubjects(board("empty"), env.worker)
-      global <- BoardRepository.getMergedSubjects(board("924"), env.worker)
+      news <- BoardRepository.readMergedSubjects(board("news"), env.worker)
+      empty <- BoardRepository.readMergedSubjects(board("empty"), env.worker)
+      global <- BoardRepository.readMergedSubjects(board("924"), env.worker)
     } yield {
       assertEquals(news.toString, "9240000002.dat<>cap-only (5)\n9000000001.dat<>open (2)\n1800000010.dat<>own (3)\n")
       assertEquals(empty.toString, "9240000002.dat<>cap-only (5)\n9000000001.dat<>open (2)\n")

@@ -25,7 +25,15 @@ private[handler] object PublicSupport {
   def guard(path: String)(f: => Future[Response]): Future[Response] = Future.unit.flatMap(_ => f).recover { case e =>
     failed(s"$path Error -> ${error(e)}")
   }
-  def board(e: WorkerEnv, bbs: String): BoardDoStub = e.BOARD_DO.get(e.BOARD_DO.idFromName(bbs))
+
+  /**
+    * 板に対応するBoard DOのスタブを取得します
+    *
+    * @param e Workersの実行環境
+    * @param bbs 板ID
+    * @return Board DOのスタブ
+    */
+  def boardStub(e: WorkerEnv, bbs: String): BoardDoStub = e.BOARD_DO.get(e.BOARD_DO.idFromName(bbs))
 
   /** headline.txt の 1 行として使えるか（5 項目以上で、板 ID の形式と板名の有無を見る） */
   def validHead(f: Array[String]): Boolean = f.length >= 5 && f(0).matches("^[a-zA-Z0-9\\-_]+$") && f(1).nonEmpty
@@ -34,8 +42,16 @@ private[handler] object PublicSupport {
   def read(e: WorkerEnv, file: String): Future[Option[String]] =
     e.ch3www.get(file).toFuture.flatMap(o => if o == null then Future.successful(None) else o.text().toFuture.map(Option(_)))
 
-  /** 秒単位の文字列から日時を作る。parse が真なら parseInt、偽なら Number で数値にする */
-  def date(s: String, parse: Boolean = false): js.Date =
+  /**
+    * 秒単位の文字列を日時に変換します
+    *
+    * 数値として読めない場合は無効な日時（Invalid Date）
+    *
+    * @param s 秒単位のUNIX時刻
+    * @param parse trueならparseInt、falseならNumberで数値に変換
+    * @return 日時
+    */
+  def parseDate(s: String, parse: Boolean = false): js.Date =
     new js.Date((if parse then js.Dynamic.global.parseInt(s).asInstanceOf[Double] else js.Dynamic.global.Number(s).asInstanceOf[Double]) *
       1000)
 }

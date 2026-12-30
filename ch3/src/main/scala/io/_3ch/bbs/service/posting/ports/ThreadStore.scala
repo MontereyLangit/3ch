@@ -21,7 +21,7 @@ trait ThreadStore {
     * @param key スレッドキー
     * @return dat
     */
-  def datBeforeCreation(board: BoardId, key: String): Future[String]
+  def readDatBeforeCreation(board: BoardId, key: String): Future[String]
 
   /**
     * 返信先のスレッドを取得します

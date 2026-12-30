@@ -28,12 +28,12 @@ object PostingModeration {
     * @return 規制の判定結果（名前と本文の加工を反映したフォームを含む）
     */
   def check(input: ModerationInput, store: RuleStore): Future[ModerationDecision] = {
-    def load(file: ModerationRuleFile): Future[ModerationRuleSource] =
-      if (!ModerationService.exemptWithoutRules(input)) store.load(file)
-      else store.load(file).recover { case NonFatal(_) => ModerationRuleSource.Missing }
+    def readRules(file: ModerationRuleFile): Future[ModerationRuleSource] =
+      if (!ModerationService.exemptWithoutRules(input)) store.read(file)
+      else store.read(file).recover { case NonFatal(_) => ModerationRuleSource.Missing }
     def loop(files: List[ModerationRuleFile], form: PostForm): Future[ModerationDecision] = files match {
       case Nil          => Future.successful(ModerationDecision.Pass(form))
-      case file :: rest => load(file).flatMap { source =>
+      case file :: rest => readRules(file).flatMap { source =>
           ModerationService.evaluate(input, form, source) match {
             case ModerationDecision.Pass(next) => loop(rest, next)
             case denied                        => Future.successful(denied)

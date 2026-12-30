@@ -73,7 +73,18 @@ object AdminHandler {
     ).replace(new js.RegExp("&(?:lt|gt|quot|apos|amp);", "g"), replace).asInstanceOf[String]
   }
 
-  def handle(r: Request, e: WorkerEnv): js.Promise[Response] = {
+  /**
+    * 管理画面
+    *
+    * 管理者を認証し、パスとメソッドに応じて画面の表示と操作を振り分けます
+    * 管理者パスワードが未設定 -> 503
+    * 認証失敗 -> 401
+    *
+    * @param r リクエスト
+    * @param e Workersの実行環境
+    * @return Promise(成功 -> 管理画面 | 失敗 -> エラー)
+    */
+  def dispatch(r: Request, e: WorkerEnv): js.Promise[Response] = {
     val env = e.asInstanceOf[js.Dynamic]
     val headers = js.Dictionary(
       "content-type" -> "text/html; charset=utf-8",

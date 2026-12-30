@@ -24,7 +24,7 @@ object CapRepository {
     * @param env Workersの実行環境
     * @return キャップ
     */
-  def get(key: String, env: WorkerEnv): Future[Option[CapHandle]] = env.CAP.get(key).toFuture.map { value =>
+  def find(key: String, env: WorkerEnv): Future[Option[CapHandle]] = env.CAP.get(key).toFuture.map { value =>
     if (value == null || js.isUndefined(value)) None else CapHandle.fromStored(value.asInstanceOf[String])
   }
 
@@ -34,7 +34,7 @@ object CapRepository {
     * @param e Workersの実行環境
     * @return キャップストア
     */
-  def store(e: WorkerEnv): CapStore = key => get(key, e)
+  def store(e: WorkerEnv): CapStore = key => find(key, e)
 
   /**
     * キャップの発行と失効で使うKVの操作ポートを生成します

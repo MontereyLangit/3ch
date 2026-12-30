@@ -24,7 +24,19 @@ import scala.scalajs.js.JSConverters.*
 
 /** bbs.cgi の書き込みを受け付ける。リクエストを PostingRequest にしてサービスに渡し、結果を画面にする */
 object Posting {
-  def entry(
+
+  /**
+    * bbs.cgi
+    *
+    * 投稿を受け付け、結果の画面をフォームの文字コードで返します
+    * 規制などによる拒否も画面で表現
+    *
+    * @param request リクエスト
+    * @param env Workersの実行環境
+    * @param resolveUser 投稿者の解決処理（認証が無効な環境で使用）
+    * @return Promise(成功 -> 投稿結果の画面 | 失敗 -> エラー)
+    */
+  def bbscgi(
       request: Request,
       env: WorkerEnv,
       resolveUser: PostingUserResolver.Resolver = PostingUserResolver.unresolved
@@ -53,7 +65,7 @@ object Posting {
       edge = EdgeRuleRepository.store(env),
       phoebe = PhoebeRuleRepository.store(env)
     )
-    new PostingService(ports, String.valueOf(env.salt)).post(PostingRequest.from(request)).map(outcome =>
+    new PostingService(ports, String.valueOf(env.salt)).createPost(PostingRequest.from(request)).map(outcome =>
       respond(outcome, settings.isDefined)
     ).toJSPromise
   }

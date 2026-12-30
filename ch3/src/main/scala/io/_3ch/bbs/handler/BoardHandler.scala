@@ -63,9 +63,9 @@ object BoardHandler {
       case Right(board) =>
         val bindings = c.env
         val env = BoardIndexEnv(
-          BoardRepository.getBoardSettings(_, bindings),
-          BoardRepository.getHeadText(_, bindings),
-          BoardRepository.getMergedSubjects(_, bindings),
+          BoardRepository.readBoardSettings(_, bindings),
+          BoardRepository.readHeadText(_, bindings),
+          BoardRepository.readMergedSubjects(_, bindings),
           getSession = () => SessionReader.fromRequest(c).map(_.map(_.view)),
           authEnabled = AuthEnv.settings(bindings).isDefined,
           imgurClientId = bindings.IMGUR_CLIENT_ID.getOrElse(""),

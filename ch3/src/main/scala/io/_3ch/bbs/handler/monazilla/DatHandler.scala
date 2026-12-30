@@ -33,11 +33,11 @@ private[bbs] object DatHandler {
     */
   @route("[bbs]/dat/[file]")
   @JSExportTopLevel("datHandler", "server")
-  def handle(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoardAnd(c, "file", "^[0-9]{10}\\.dat$") { (req, bbs, file) =>
-    serve(req, bbs, file.dropRight(4))
+  def dat(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoardAnd(c, "file", "^[0-9]{10}\\.dat$") { (req, bbs, file) =>
+    serveDat(req, bbs, file.dropRight(4))
   }
 
-  private def serve(req: PublicRequest, bbs: String, key: String): Future[Response] = {
+  private def serveDat(req: PublicRequest, bbs: String, key: String): Future[Response] = {
     val canonical = s"/$bbs/dat/$key.dat"
     // 全板共通スレ(924/900始まり)はどの板のURLからでも板924のThread DOを読む。
     val owner = if GlobalThread.kindOf(key).isDefined then GlobalThread.board else bbs

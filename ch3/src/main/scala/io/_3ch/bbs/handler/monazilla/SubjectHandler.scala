@@ -37,7 +37,7 @@ private[bbs] object SubjectHandler {
     BoardId.create(bbs).fold(
       _ => Future.successful(notFound(req.path)),
       boardId =>
-        BoardRepository.getMergedSubjects(boardId, req.env).map { subjects =>
+        BoardRepository.readMergedSubjects(boardId, req.env).map { subjects =>
           val body = if subjects.value.isEmpty then "" else subjects.toString
           Responses.plain(
             if req.oldDomain then DomainMigration.subject(body) else body,
@@ -70,11 +70,11 @@ private[bbs] object SubjectHandler {
       case None       => Future.successful(notFound("headline.txt"))
       case Some(text) =>
         val rows = text.split("\n", -1)
-        val modified = if rows.length > 1 then date(rows(0), true) else new js.Date()
+        val modified = if rows.length > 1 then parseDate(rows(0), true) else new js.Date()
         val lines = rows.drop(1).map(row => trim(row).split("<>", -1)).filter(validHead)
         lines.foldLeft(Future.successful("")) { (acc, f) =>
           acc.flatMap(s =>
-            PublicSupport.board(req.env, f(0)).getRemoved().toFuture.map(removed =>
+            PublicSupport.boardStub(req.env, f(0)).getRemoved().toFuture.map(removed =>
               s"$s${if removed.contains(f(3)) then "" else s"${f.take(5).mkString("<>")}\n"}"
             )
           )

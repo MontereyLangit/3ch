@@ -44,7 +44,7 @@ class PostingOwnerCompatibilitySuite extends munit.FunSuite {
       method = "POST",
       body = body
     )
-    Posting.entry(req, env.worker).toFuture.map(_.asInstanceOf[js.Dynamic])
+    Posting.bbscgi(req, env.worker).toFuture.map(_.asInstanceOf[js.Dynamic])
   }
 
   test("キャップの返信は壊れた owner をデコードせず書き込む") {

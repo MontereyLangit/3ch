@@ -17,5 +17,5 @@ trait SettingsStore {
     * @param board 板ID
     * @return 板設定
     */
-  def boardSettings(board: BoardId): Future[BbsSettings]
+  def readBoardSettings(board: BoardId): Future[BbsSettings]
 }

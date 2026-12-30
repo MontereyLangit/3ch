@@ -12,17 +12,29 @@ import scala.concurrent.Future
 
 /** ファイルルートに一致しなかった公開リクエストの振り分け（管理画面、3chiko.html、投稿、auth.js）。専ブラ向けエンドポイントは handler/monazilla の route が受ける */
 object PublicRoutes {
-  def fetch(r: Request, e: WorkerEnv, ctx: ExecutionContext): js.Promise[Response] = {
+
+  /**
+    * 公開リクエストの振り分け
+    *
+    * パスに対応するハンドラを呼び出します
+    * 対応するハンドラがない -> 404
+    *
+    * @param r リクエスト
+    * @param e Workersの実行環境
+    * @param ctx Workersの実行コンテキスト
+    * @return Promise(成功 -> 各ハンドラのレスポンス | 失敗 -> エラー)
+    */
+  def dispatch(r: Request, e: WorkerEnv, ctx: ExecutionContext): js.Promise[Response] = {
     val req = PublicRequest.from(r, e, ctx)
     val path = req.path
-    val result: Future[Response] = if path == "/admin" || path.startsWith("/admin/") then AdminHandler.handle(r, e).toFuture
+    val result: Future[Response] = if path == "/admin" || path.startsWith("/admin/") then AdminHandler.dispatch(r, e).toFuture
     // トップページ (3chiko.html)
-    else if path == "/" then LegacyFrontend.view(req)
+    else if path == "/" then LegacyFrontend.serve(req)
     // read.cgi スレ表示 (3chiko.html)
-    else if new js.RegExp("^/test/read\\.cgi/[a-zA-Z0-9\\-_]+/[0-9]{10}/$").test(path) then LegacyFrontend.view(req)
+    else if new js.RegExp("^/test/read\\.cgi/[a-zA-Z0-9\\-_]+/[0-9]{10}/$").test(path) then LegacyFrontend.serve(req)
     // 過去ログ倉庫 (3chiko.html)。kako の subject.txt は専用の route が先に受ける
-    else if new js.RegExp("^/[a-zA-Z0-9\\-_]+/kako(/.*)?$").test(path) && !path.endsWith("/subject.txt") then LegacyFrontend.view(req)
-    else if new js.RegExp("^/test/(sub)?bbs.cgi").test(path) then Posting.entry(r, e).toFuture
+    else if new js.RegExp("^/[a-zA-Z0-9\\-_]+/kako(/.*)?$").test(path) && !path.endsWith("/subject.txt") then LegacyFrontend.serve(req)
+    else if new js.RegExp("^/test/(sub)?bbs.cgi").test(path) then Posting.bbscgi(r, e).toFuture
     else if path == "/auth.js" then
       Future.successful(Responses.response("/* test */", headers = js.Dictionary("content-type" -> "application/javascript;charset=UTF-8")))
     else Future.successful(PublicSupport.notFound(path))

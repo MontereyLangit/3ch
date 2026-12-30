@@ -61,7 +61,8 @@ class PostingServiceSuite extends FunSuite {
 
     val ports: PostingPorts = PostingPorts(
       threads = new ThreadStore {
-        def datBeforeCreation(board: BoardId, key: String): Future[String] = called(s"threads.datBeforeCreation ${board.value}/$key")("")
+        def readDatBeforeCreation(board: BoardId, key: String): Future[String] =
+          called(s"threads.readDatBeforeCreation ${board.value}/$key")("")
         def readForReply(board: BoardId, key: String): Future[ThreadSnapshot] =
           called(s"threads.readForReply ${board.value}/$key")(ThreadSnapshot(
             threadDat,
@@ -75,11 +76,11 @@ class PostingServiceSuite extends FunSuite {
         }
       },
       settings = new SettingsStore {
-        def boardSettings(board: BoardId): Future[BbsSettings] =
+        def readBoardSettings(board: BoardId): Future[BbsSettings] =
           called(s"settings ${board.value}")(BbsSettings.create(Fake.this.boardSettings, board))
       },
       rules = new RuleStore {
-        def load(file: ModerationRuleFile): Future[ModerationRuleSource] = called(s"rules ${file.path}") {
+        def read(file: ModerationRuleFile): Future[ModerationRuleSource] = called(s"rules ${file.path}") {
           rules.get(file).fold(ModerationRuleSource.Missing)(text =>
             ModerationRuleSource.Loaded(ModerationRuleSet.parse(text).toOption.get)
           )
@@ -101,7 +102,7 @@ class PostingServiceSuite extends FunSuite {
         }
       },
       users = new PostingUserSource {
-        def current(): Future[Option[PostingUser]] = called("users")(user)
+        def findCurrentUser(): Future[Option[PostingUser]] = called("users")(user)
       },
       accounts = authSource,
       agents = agents,
@@ -153,7 +154,7 @@ class PostingServiceSuite extends FunSuite {
         city = Some("Chiyoda"),
         body = () => { calls += "body"; Future.successful(new TextEncoder().encode(text)) }
       )
-      new PostingService(ports, "salt").post(headers(request))
+      new PostingService(ports, "salt").createPost(headers(request))
     }
   }
 
@@ -313,7 +314,7 @@ class PostingServiceSuite extends FunSuite {
         List(
           "body",
           "settings sample",
-          "threads.datBeforeCreation sample/1700000000",
+          "threads.readDatBeforeCreation sample/1700000000",
           "users",
           "rules deny.cgi",
           "rules ngwords.cgi",
