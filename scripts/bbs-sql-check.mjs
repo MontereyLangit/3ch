@@ -63,8 +63,9 @@ WHERE board_id = ?1 AND status <> 'deleted' ORDER BY last_posted_at DESC LIMIT ?
   ["news", 300], all(rows(2), first({ thread_key: KEY, resnum: 3 })));
 q("B-09", "bbs", "全板の更新順（新フィード）",
   `SELECT board_id, thread_key, subject, creater_id, resnum, pv, ccu, status, last_posted_at FROM threads
-WHERE status <> 'deleted' AND last_posted_at < ?1 ORDER BY last_posted_at DESC LIMIT ?2`,
-  [T + D, 20], all(rows(3), first({ thread_key: KEY, board_id: "news" })));
+WHERE status <> 'deleted' AND (last_posted_at, board_id, thread_key) < (?1, ?2, ?3)
+ORDER BY last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?4`,
+  [T + D, "", 0, 20], all(rows(3), first({ thread_key: KEY, board_id: "news" })));
 q("B-10", "bbs", "総合フィード・トレンド（直近に書き込みのあったスレを勢い順）",
   `SELECT board_id, thread_key, subject, creater_id, resnum, pv, ccu, status, last_posted_at FROM threads
 WHERE status <> 'deleted' AND last_posted_at > ?1
@@ -73,8 +74,9 @@ ORDER BY resnum * 86400.0 / max(?2 / 1000 - thread_key, 1) DESC, pv DESC LIMIT ?
 q("B-11", "bbs", "カテゴリ配下の板のフィード",
   `SELECT t.board_id, t.thread_key, t.subject, t.creater_id, t.resnum, t.pv, t.ccu, t.status, t.last_posted_at
 FROM threads t JOIN boards b ON b.board_id = t.board_id
-WHERE b.categories_id = ?1 AND t.status <> 'deleted' AND t.last_posted_at < ?2 ORDER BY t.last_posted_at DESC LIMIT ?3`,
-  [1, T + D, 20], all(rows(2), first({ board_id: "news" })));
+WHERE b.categories_id = ?1 AND t.status <> 'deleted' AND (t.last_posted_at, t.board_id, t.thread_key) < (?2, ?3, ?4)
+ORDER BY t.last_posted_at DESC, t.board_id DESC, t.thread_key DESC LIMIT ?5`,
+  [1, T + D, "", 0, 20], all(rows(2), first({ board_id: "news" })));
 q("B-12", "bbs", "書き込み・表示時の設定取得（板設定とスレ設定）",
   `SELECT b.setting_txt AS board_setting_txt, t.setting_txt AS thread_setting_txt, t.subject, t.status
 FROM threads t JOIN boards b ON b.board_id = t.board_id WHERE t.board_id = ?1 AND t.thread_key = ?2`,
@@ -93,8 +95,9 @@ q("B-16", "bbs", "FlyRibbon のスレ立て制限（同じ作成者IDと板全�
   ["news", T / S - 3600, "ID:abcdefghAR"], first({ total: 1, own: 1 }));
 q("B-17", "bbs", "スレタイ検索・タグの仮実装（部分一致、更新順）",
   `SELECT board_id, thread_key, subject, creater_id, resnum, pv, ccu, status, last_posted_at FROM threads
-WHERE instr(subject, ?1) > 0 AND status <> 'deleted' AND +last_posted_at < ?2 ORDER BY +last_posted_at DESC LIMIT ?3`,
-  ["#3ch", T + D, 50], all(rows(1), first({ board_id: "livegalileo" })));
+WHERE instr(subject, ?1) > 0 AND status <> 'deleted' AND (+last_posted_at, board_id, thread_key) < (?2, ?3, ?4)
+ORDER BY +last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?5`,
+  ["#3ch", T + D, "", 0, 50], all(rows(1), first({ board_id: "livegalileo" })));
 q("B-18", "bbs", "スレッドの停止・削除",
   `UPDATE threads SET status = ?3 WHERE board_id = ?1 AND thread_key = ?2`,
   ["news", T / S - 90000, "deleted"], changes(1));
@@ -150,7 +153,8 @@ ON CONFLICT(board_id, thread_key, res_no) DO UPDATE SET name = excluded.name, ma
 for (let i = 2; i <= 6; i++) again("F-01", ["news", KEY, i, "774", "", "", "ID:a", `本文${i}`, null, null, null, T + i * S], changes(1));
 again("F-01", ["livegalileo", KEY, 1, "774", "", "", "ID:b", "実況", "実況スレ", 0, 0, T + 3 * S], changes(1));
 q("F-02", "board", "スレ内の古いレスを削る（>>1 と最新M件を残す）",
-  `DELETE FROM recent_feed_posts WHERE board_id = ?1 AND thread_key = ?2 AND res_no > 1 AND res_no <= ?3 - ?4`, ["news", KEY, 6, 3], changes(2));
+  `DELETE FROM recent_feed_posts WHERE board_id = ?1 AND thread_key = ?2 AND res_no > 1
+  AND res_no <= (SELECT max(res_no) FROM recent_feed_posts WHERE board_id = ?1 AND thread_key = ?2) - ?3`, ["news", KEY, 3], changes(2));
 q("F-03", "board", ">>1 の PV・同時接続数の更新",
   `UPDATE recent_feed_posts SET pv = ?3, ccu = ?4 WHERE board_id = ?1 AND thread_key = ?2 AND res_no = 1`, ["news", KEY, 120, 4], changes(1));
 q("F-04", "board", "スレッドフィードの取得（更新順にNスレ分）",
@@ -218,7 +222,7 @@ FROM (SELECT account_id, ip FROM logs WHERE created_at > ?1 ORDER BY res_no DESC
 q("T-11", "thread", "スレ内の同一Account・同一IPの投稿（管理・調査）",
   `SELECT res_no, account_id, ip, created_at FROM logs WHERE account_id = ?1 OR ip = ?2 ORDER BY res_no`, ["acc_a", "192.0.2.99"], rows(3));
 q("T-12", "thread", "保存期限切れの投稿者情報の削除（アラーム）", `DELETE FROM logs WHERE expires_at <= ?1`, [T + 2 * H], changes(1));
-q("T-13", "thread", "次回期限（アラーム再設定）", `SELECT expires_at FROM logs ORDER BY res_no LIMIT 1`, [], first({ expires_at: T + 90 * D }));
+q("T-13", "thread", "次回期限（アラーム再設定）", `SELECT min(expires_at) AS expires_at FROM logs`, [], first({ expires_at: T + 90 * D }));
 q("T-14", "thread", "PV の加算", `UPDATE meta SET pv_count = pv_count + ?1 WHERE id = 1 RETURNING pv_count`, [5], first({ pv_count: 5 }));
 q("T-15", "thread", "PV・状態の取得", `SELECT pv_count, status FROM meta WHERE id = 1`, [], first({ pv_count: 5, status: "active" }));
 q("T-16", "thread", "停止・削除の設定", `UPDATE meta SET status = ?1 WHERE id = 1`, ["stopped"], changes(1));
@@ -269,13 +273,13 @@ const benchQueries = {
     ["B-07", (i) => ["b0", undefined, 5000 + i, 1, 1, NOW + i]],
     ["B-08", () => ["b0", 300]],
     ["B-08", () => ["b150", 300]],
-    ["B-09", () => [NOW + D, 20]],
+    ["B-09", () => [NOW + D, "", 0, 20]],
     ["B-10", () => [T - D, T, 20]],
-    ["B-11", () => [1, NOW + D, 20]],
+    ["B-11", () => [1, NOW + D, "", 0, 20]],
     ["B-14", () => ["b0", T / S - 86400, "該当なし"]],
     ["B-15", () => ["b0"]],
     ["B-16", () => ["b0", T / S - 3600, "ID:1"]],
-    ["B-17", () => ["スレッドタイトル 9999", NOW + D, 50]],
+    ["B-17", () => ["スレッドタイトル 9999", NOW + D, "", 0, 50]],
   ],
   logging: [
     ["R-01", (i) => recentPost(i + 2)],

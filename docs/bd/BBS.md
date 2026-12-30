@@ -383,7 +383,7 @@ D1・DO とも読み書きした行数で課金され、インデックス1つ�
 | インデックス | 対象 | 判断 |
 | --- | --- | --- |
 | `threads(board_id, last_posted_at)` | B-08、B-11 | subject.txt・subback・フィードの基本。無いと板の全スレを毎回読む（約14,000行 → 300行） |
-| `threads(last_posted_at)` | B-09、B-10 | 全板のフィード。無いと全板の全スレを読む（600,000行 → 20行） |
+| `threads(last_posted_at)` | B-09、B-10 | 全板のフィード。無いと全板の全スレを読む（600,000行 → 約600行）。ページの境目で漏れないように、同じ時刻の中は板ID・スレッドキーの順に並べるため、同時刻のスレはまとめて読む。約600行になるのは、ダミーデータで約300スレが同じ時刻になるため |
 | `recent_posts(created_at)` | R-02～R-05 | 書き込みごとの連投・CoPiPe 判定と古い行の削除。無いと書き込みのたびに表全体を読む |
 | `recent_feed_posts(created_at)` | F-05 | 新着レス。更新のたびに全件を並べ替えない（6,039行 → 63行） |
 
@@ -393,7 +393,7 @@ D1・DO とも読み書きした行数で課金され、インデックス1つ�
 
 - スレ立て関係（B-14～B-16）: 主キー `(board_id, thread_key)` の範囲で足りる。
 - `recent_posts(copipe_hash)`: 対象は直近3600秒か最新500件なので `created_at` で絞れる。1時間の書き込みが2,000件を超える状態が続くまでは、書き込みの増分の方が大きい。
-- `expires_at`（R-06、T-12）: 定期実行・アラームでしか使わない。Thread DO の次回期限（T-13）は、保存期間が一定なら先頭の行が最も早い。
+- `expires_at`（R-06、T-12、T-13）: 期限切れの削除は定期実行・アラームでしか使わない。Thread DO の次回期限（T-13）は書き込みのたびに `logs` を全件読むが、1スレッド分に収まる。投稿が作成順と違う順で届くことがあるため、先頭の行の期限では代用しない。
 - `boards(categories_id)`: 板数は数百で、BBSMENU は全件を読む。
 - Thread DO の `logs(account_id)`・`logs(ip)`（T-10、T-11）: 連投判定は新しい順に LIMIT で止まり、全件を読むのは管理・調査だけ。
 - フィードの取得（F-04、F-06）: 表が N スレ×M 件に収まるため、全件を読んでも小さい。
@@ -417,33 +417,33 @@ BBS は300板・30万スレ（板ごとに偏りあり）、LOGGING は直近1�
 
 | ID | 用途 | 読んだ行数 | 書いた行数 | 時間(ms) |
 | --- | --- | --- | --- | --- |
-| B-03 | BBSMENU（カテゴリ・板の掲載順） | 900 | 0 | 4.7 → 4.6 |
-| B-07 | 書き込みの反映（遅れて届いた古い更新は無視） | 1 | 1 → 3 | 4.2 → 4.2 |
-| B-08 | 板の最新N件（subject.txt・subback・Board DO のキャッシュ） | 13885 → 300 | 0 | 14.6 → 7.0 |
-| B-08 | 板の最新N件（subject.txt・subback・Board DO のキャッシュ） | 1413 → 300 | 0 | 7.6 → 6.7 |
-| B-09 | 全板の更新順（新フィード） | 600000 → 20 | 0 | 34.4 → 3.8 |
-| B-10 | 総合フィード・トレンド（直近に書き込みのあったスレを勢い順） | 303438 → 6728 | 0 | 26.1 → 7.3 |
-| B-11 | カテゴリ配下の板のフィード | 612811 → 770 | 0 | 101.2 → 4.5 |
-| B-14 | 重複スレ立ての判定（BBS_THREAD_COPIPE_INTERVAL 秒以内の同名スレ） | 14 → 18 | 0 | 3.6 → 3.5 |
-| B-15 | 直近に立ったスレのキー（のんびり規制） | 1 | 0 | 3.5 → 3.4 |
-| B-16 | FlyRibbon のスレ立て制限（同じ作成者IDと板全体の直近スレ数） | 1 | 0 | 3.7 → 3.7 |
-| B-17 | スレタイ検索・タグの仮実装（部分一致、更新順） | 300033 | 0 | 22.3 → 23.3 |
-| R-01 | 直近書き込みの記録（再送は無視） | 0 | 2 → 3 | 3.9 → 3.8 |
-| R-02 | 最新N件（トップの新着ヘッドライン・管理画面の最新書込一覧） | 20030 → 30 | 0 | 5.5 → 4.2 |
-| R-03 | CoPiPe（直近3600秒または最新500件、かつ1日以内の同じ畳み込みハッシュ） | 10015 → 9381 | 0 | 4.6 → 5.3 |
-| R-04 | 広域の連投判定（直近 timecount 件に占める自分・同IP・同文の件数） | 20030 → 200 | 0 | 5.0 → 3.5 |
-| R-05 | 保持対象から外れた書き込みの削除（直近3600秒と最新N件の外） | 10012 → 1 | 0 | 4.8 → 3.4 |
-| R-06 | 保存期限切れの書き込みの削除（定期実行） | 10012 | 0 | 4.6 → 4.6 |
-| F-01 | フィードへレスを追加（再送は上書き） | 0 | 2 → 3 | 3.9 → 4.1 |
-| F-04 | スレッドフィードの取得（更新順にNスレ分） | 2724 | 0 | 5.8 → 5.6 |
-| F-05 | 新着レス（最新スレッドたれ流し中。。。） | 6039 → 63 | 0 | 5.1 → 4.1 |
-| F-06 | 最新Nスレから外れたスレを削る | 2515 | 0 | 4.5 → 4.5 |
-| T-04 | 投稿者情報の保存（レスと同じトランザクション） | 2 | 1 | 4.4 → 4.1 |
-| T-07 | 最新N件（l50・フィード） | 50 | 0 | 4.3 → 4.4 |
-| T-10 | スレ内の連投判定（直近 timecount 件に占める自分・同IPの件数） | 200 | 0 | 3.9 → 4.0 |
-| T-11 | スレ内の同一Account・同一IPの投稿（管理・調査） | 5015 | 0 | 4.3 → 4.2 |
-| T-12 | 保存期限切れの投稿者情報の削除（アラーム） | 5015 | 0 | 3.8 → 4.0 |
-| T-13 | 次回期限（アラーム再設定） | 1 | 0 | 3.6 → 3.9 |
+| B-03 | BBSMENU（カテゴリ・板の掲載順） | 900 | 0 | 5.6 → 5.4 |
+| B-07 | 書き込みの反映（遅れて届いた古い更新は無視） | 1 | 1 → 3 | 4.1 → 4.6 |
+| B-08 | 板の最新N件（subject.txt・subback・Board DO のキャッシュ） | 13933 → 300 | 0 | 16.6 → 7.1 |
+| B-08 | 板の最新N件（subject.txt・subback・Board DO のキャッシュ） | 1307 → 300 | 0 | 9.6 → 7.3 |
+| B-09 | 全板の更新順（新フィード） | 600000 → 585 | 0 | 43.5 → 4.4 |
+| B-10 | 総合フィード・トレンド（直近に書き込みのあったスレを勢い順） | 303359 → 6616 | 0 | 28.0 → 7.7 |
+| B-11 | カテゴリ配下の板のフィード | 612780 → 1088 | 0 | 345.5 → 5.0 |
+| B-14 | 重複スレ立ての判定（BBS_THREAD_COPIPE_INTERVAL 秒以内の同名スレ） | 12 → 9 | 0 | 4.0 → 3.7 |
+| B-15 | 直近に立ったスレのキー（のんびり規制） | 1 | 0 | 3.9 → 4.0 |
+| B-16 | FlyRibbon のスレ立て制限（同じ作成者IDと板全体の直近スレ数） | 2 | 0 | 3.7 → 3.8 |
+| B-17 | スレタイ検索・タグの仮実装（部分一致、更新順） | 300033 | 0 | 23.9 → 25.5 |
+| R-01 | 直近書き込みの記録（再送は無視） | 0 | 2 → 3 | 4.4 → 4.1 |
+| R-02 | 最新N件（トップの新着ヘッドライン・管理画面の最新書込一覧） | 20030 → 30 | 0 | 5.9 → 4.3 |
+| R-03 | CoPiPe（直近3600秒または最新500件、かつ1日以内の同じ畳み込みハッシュ） | 10015 → 8224 | 0 | 5.4 → 5.8 |
+| R-04 | 広域の連投判定（直近 timecount 件に占める自分・同IP・同文の件数） | 20030 → 200 | 0 | 5.4 → 4.1 |
+| R-05 | 保持対象から外れた書き込みの削除（直近3600秒と最新N件の外） | 10012 → 1 | 0 | 5.1 → 4.0 |
+| R-06 | 保存期限切れの書き込みの削除（定期実行） | 10012 | 0 | 5.0 → 5.1 |
+| F-01 | フィードへレスを追加（再送は上書き） | 0 | 2 → 3 | 4.3 → 4.4 |
+| F-04 | スレッドフィードの取得（更新順にNスレ分） | 2724 | 0 | 6.2 → 6.0 |
+| F-05 | 新着レス（最新スレッドたれ流し中。。。） | 6039 → 63 | 0 | 5.1 → 4.5 |
+| F-06 | 最新Nスレから外れたスレを削る | 2515 | 0 | 4.6 → 4.5 |
+| T-04 | 投稿者情報の保存（レスと同じトランザクション） | 2 | 1 | 4.9 → 4.2 |
+| T-07 | 最新N件（l50・フィード） | 50 | 0 | 4.6 → 4.5 |
+| T-10 | スレ内の連投判定（直近 timecount 件に占める自分・同IPの件数） | 200 | 0 | 4.2 → 4.3 |
+| T-11 | スレ内の同一Account・同一IPの投稿（管理・調査） | 5015 | 0 | 4.5 → 4.6 |
+| T-12 | 保存期限切れの投稿者情報の削除（アラーム） | 5015 | 0 | 4.4 → 4.2 |
+| T-13 | 次回期限（アラーム再設定） | 5015 | 0 | 4.2 → 4.2 |
 
 #### BBS D1
 
@@ -457,9 +457,9 @@ BBS は300板・30万スレ（板ごとに偏りあり）、LOGGING は直近1�
 | B-06 | スレッド登録（スレ立て。同じ秒のキーは拒否） | OK | — |
 | B-07 | 書き込みの反映（遅れて届いた古い更新は無視） | OK | INDEX/PK |
 | B-08 | 板の最新N件（subject.txt・subback・Board DO のキャッシュ） | OK | INDEX/PK |
-| B-09 | 全板の更新順（新フィード） | OK | INDEX/PK |
+| B-09 | 全板の更新順（新フィード） | OK | INDEX/PK / TEMP B-TREE |
 | B-10 | 総合フィード・トレンド（直近に書き込みのあったスレを勢い順） | OK | INDEX/PK / TEMP B-TREE |
-| B-11 | カテゴリ配下の板のフィード | OK | INDEX/PK |
+| B-11 | カテゴリ配下の板のフィード | OK | INDEX/PK / TEMP B-TREE |
 | B-12 | 書き込み・表示時の設定取得（板設定とスレ設定） | OK | INDEX/PK |
 | B-13 | 設定コマンドによるスレ設定の更新 | OK | INDEX/PK |
 | B-14 | 重複スレ立ての判定（BBS_THREAD_COPIPE_INTERVAL 秒以内の同名スレ） | OK | INDEX/PK |
@@ -560,11 +560,13 @@ SEARCH threads USING INDEX idx_threads_board_last_posted (board_id=?)
 
 ```sql
 SELECT board_id, thread_key, subject, creater_id, resnum, pv, ccu, status, last_posted_at FROM threads
-WHERE status <> 'deleted' AND last_posted_at < ?1 ORDER BY last_posted_at DESC LIMIT ?2;
+WHERE status <> 'deleted' AND (last_posted_at, board_id, thread_key) < (?1, ?2, ?3)
+ORDER BY last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?4;
 ```
 
 ```text
 SEARCH threads USING INDEX idx_threads_last_posted (last_posted_at<?)
+USE TEMP B-TREE FOR LAST 2 TERMS OF ORDER BY
 ```
 
 ##### B-10 総合フィード・トレンド（直近に書き込みのあったスレを勢い順）
@@ -585,12 +587,14 @@ USE TEMP B-TREE FOR ORDER BY
 ```sql
 SELECT t.board_id, t.thread_key, t.subject, t.creater_id, t.resnum, t.pv, t.ccu, t.status, t.last_posted_at
 FROM threads t JOIN boards b ON b.board_id = t.board_id
-WHERE b.categories_id = ?1 AND t.status <> 'deleted' AND t.last_posted_at < ?2 ORDER BY t.last_posted_at DESC LIMIT ?3;
+WHERE b.categories_id = ?1 AND t.status <> 'deleted' AND (t.last_posted_at, t.board_id, t.thread_key) < (?2, ?3, ?4)
+ORDER BY t.last_posted_at DESC, t.board_id DESC, t.thread_key DESC LIMIT ?5;
 ```
 
 ```text
 SEARCH t USING INDEX idx_threads_last_posted (last_posted_at<?)
 SEARCH b USING INDEX sqlite_autoindex_boards_1 (board_id=?)
+USE TEMP B-TREE FOR LAST 2 TERMS OF ORDER BY
 ```
 
 ##### B-12 書き込み・表示時の設定取得（板設定とスレ設定）
@@ -649,7 +653,8 @@ SEARCH threads USING INDEX sqlite_autoindex_threads_1 (board_id=? AND thread_key
 
 ```sql
 SELECT board_id, thread_key, subject, creater_id, resnum, pv, ccu, status, last_posted_at FROM threads
-WHERE instr(subject, ?1) > 0 AND status <> 'deleted' AND +last_posted_at < ?2 ORDER BY +last_posted_at DESC LIMIT ?3;
+WHERE instr(subject, ?1) > 0 AND status <> 'deleted' AND (+last_posted_at, board_id, thread_key) < (?2, ?3, ?4)
+ORDER BY +last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?5;
 ```
 
 ```text
@@ -793,11 +798,14 @@ ON CONFLICT(board_id, thread_key, res_no) DO UPDATE SET name = excluded.name, ma
 ##### F-02 スレ内の古いレスを削る（>>1 と最新M件を残す）
 
 ```sql
-DELETE FROM recent_feed_posts WHERE board_id = ?1 AND thread_key = ?2 AND res_no > 1 AND res_no <= ?3 - ?4;
+DELETE FROM recent_feed_posts WHERE board_id = ?1 AND thread_key = ?2 AND res_no > 1
+  AND res_no <= (SELECT max(res_no) FROM recent_feed_posts WHERE board_id = ?1 AND thread_key = ?2) - ?3;
 ```
 
 ```text
-SEARCH recent_feed_posts USING INDEX sqlite_autoindex_recent_feed_posts_1 (board_id=? AND thread_key=? AND res_no>? AND res_no<?)
+SEARCH recent_feed_posts USING COVERING INDEX sqlite_autoindex_recent_feed_posts_1 (board_id=? AND thread_key=? AND res_no>? AND res_no<?)
+SCALAR SUBQUERY 1
+  `-- SEARCH recent_feed_posts USING COVERING INDEX sqlite_autoindex_recent_feed_posts_1 (board_id=? AND thread_key=?)
 ```
 
 ##### F-03 >>1 の PV・同時接続数の更新
@@ -1051,11 +1059,11 @@ SCAN logs
 ##### T-13 次回期限（アラーム再設定）
 
 ```sql
-SELECT expires_at FROM logs ORDER BY res_no LIMIT 1;
+SELECT min(expires_at) AS expires_at FROM logs;
 ```
 
 ```text
-SCAN logs
+SEARCH logs
 ```
 
 ##### T-14 PV の加算
