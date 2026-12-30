@@ -82,6 +82,44 @@ object SessionPolicy {
 }
 
 /**
+  * 本人に見せる専ブラトークンの状態
+  *
+  * @param code APIの応答に使う値
+  */
+enum ClientTokenState(val code: String) {
+
+  /** まだどの専ブラでも使っていない */
+  case Unused extends ClientTokenState("unused")
+
+  /** 専ブラに連携している */
+  case Linked extends ClientTokenState("linked")
+
+  /** 期限切れ */
+  case Expired extends ClientTokenState("expired")
+
+  /** 失効済み */
+  case Revoked extends ClientTokenState("revoked")
+}
+
+object ClientTokenState {
+
+  /**
+    * トークンの状態を求めます
+    *
+    * 失効と期限切れの両方に当たるときは失効を優先する
+    *
+    * @param token 専ブラトークン
+    * @param now 現在時刻（Unixミリ秒）
+    * @return 状態
+    */
+  def of(token: ClientToken, now: Long): ClientTokenState =
+    if (token.revokedAt.nonEmpty) Revoked
+    else if (now >= token.expiresAt) Expired
+    else if (token.boundAt.nonEmpty) Linked
+    else Unused
+}
+
+/**
   * セッションを利用できない理由
   *
   * @param code ログに保存する値

@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.auth
 
-import io._3ch.bbs.model.auth.{AuthClient, SessionRejection}
+import io._3ch.bbs.model.auth.{AuthClient, ClientTokenState, SessionRejection}
 import io._3ch.bbs.model.entity.{AccountRole, AccountStatus, Role}
 import io._3ch.bbs.repository.impl.{AccountRepository, RoleRepository}
 import io._3ch.bbs.service.auth.SessionService.{Resolution, RevokeAllInput, RevokeInput}
@@ -160,7 +160,7 @@ class SessionServiceSuite extends FunSuite {
     } yield {
       assertEquals(count, 1)
       assertEquals(active.map(_.id), Vector(first.context.session.id))
-      assertEquals(tokens, Vector.empty)
+      assertEquals(tokens.map { case (_, state) => state }, Vector(ClientTokenState.Revoked))
       assertEquals(reason(old), Some(SessionRejection.Revoked))
     }
   }

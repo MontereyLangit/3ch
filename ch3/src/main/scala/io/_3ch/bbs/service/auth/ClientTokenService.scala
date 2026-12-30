@@ -184,14 +184,16 @@ object ClientTokenService {
   }
 
   /**
-    * 有効なトークンを発行の新しい順に取得します
+    * トークンと状態を発行の新しい順に取得します
+    *
+    * 失効済みと期限切れのトークンも、保存されている間は含める
     *
     * @param deps 依存関係
-    * @return 内部アカウントIDからトークンへのKleisli射
+    * @return 内部アカウントIDからトークンと状態へのKleisli射
     */
-  def list(deps: Dependencies): Kleisli[Future, String, Vector[ClientToken]] = Kleisli { accountId =>
+  def list(deps: Dependencies): Kleisli[Future, String, Vector[(ClientToken, ClientTokenState)]] = Kleisli { accountId =>
     val now = deps.sessions.nowMillis()
-    deps.listTokens(accountId).map(_.filter(token => token.revokedAt.isEmpty && now < token.expiresAt))
+    deps.listTokens(accountId).map(_.map(token => token -> ClientTokenState.of(token, now)))
   }
 
   /**

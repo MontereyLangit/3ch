@@ -1,6 +1,6 @@
 package io._3ch.bbs.model.auth
 
-import io._3ch.bbs.model.entity.{AccountAuthState, AccountStatus, Session, SessionType}
+import io._3ch.bbs.model.entity.{AccountAuthState, AccountStatus, ClientToken, Session, SessionType}
 import munit.FunSuite
 
 class AuthModelSuite extends FunSuite {
@@ -13,6 +13,16 @@ class AuthModelSuite extends FunSuite {
     assertEquals(AuthTrust.strongest(none.copy(oauthCount = 1, oauthTrust = None)), (AuthMethod.OAuth, 0))
     val lv = Seq(none, none.copy(hasClientId = true), none.copy(hasEmail = true), none.copy(oauthCount = 1, oauthTrust = Some(10)))
     assertEquals(lv.map(AuthTrust.guaranteedLv), Seq(0, 3, 3, 10))
+  }
+
+  test("専ブラトークンは、未使用・連携済み・期限切れ・失効を区別する") {
+    val token = ClientToken("t", "a", None, "post", 0, 100, None, None)
+    val states = Seq(token, token.copy(boundAt = Some(1)), token.copy(expiresAt = 50), token.copy(boundAt = Some(1), revokedAt = Some(2)))
+    assertEquals(
+      states.map(ClientTokenState.of(_, 50)),
+      Seq(ClientTokenState.Unused, ClientTokenState.Linked, ClientTokenState.Expired, ClientTokenState.Revoked)
+    )
+    assertEquals(ClientTokenState.of(token.copy(revokedAt = Some(2)), 200), ClientTokenState.Revoked)
   }
 
   test("ユーザー名は小文字の英数字とアンダースコアの3～16文字") {

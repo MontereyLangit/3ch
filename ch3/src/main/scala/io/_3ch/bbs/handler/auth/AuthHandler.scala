@@ -199,7 +199,7 @@ object AuthHandler {
   /**
     * セッション一覧
     *
-    * 有効なセッションを新しい順に返します
+    * 有効なセッションを新しい順に、同時セッション数の上限と一緒に返します
     *
     * @param c リクエストコンテキスト
     * @return Promise(成功 -> セッションの一覧 | 失敗 -> エラー)
@@ -208,17 +208,20 @@ object AuthHandler {
   @JSExportTopLevel("authSessionsHandler", "server")
   def listSessions(c: HonoContextFacade): js.Promise[Response] = signedInView(c) { (request, context) =>
     SessionService.list(request.base.sessions).run(context.accountId).map { sessions =>
-      json(js.Dynamic.literal(sessions = sessions.map { session =>
-        js.Dynamic.literal(
-          id = session.id,
-          kind = session.`type`.code,
-          userAgent = session.userAgent.getOrElse(""),
-          createdAt = session.createdAt.toDouble,
-          expiresAt = session.expiresAt.toDouble,
-          lastPosted = session.lastPosted.map(_.toDouble).orUndefined,
-          current = session.id == context.session.id
-        )
-      }.toJSArray))
+      json(js.Dynamic.literal(
+        sessions = sessions.map { session =>
+          js.Dynamic.literal(
+            id = session.id,
+            kind = session.`type`.code,
+            userAgent = session.userAgent.getOrElse(""),
+            createdAt = session.createdAt.toDouble,
+            expiresAt = session.expiresAt.toDouble,
+            lastPosted = session.lastPosted.map(_.toDouble).orUndefined,
+            current = session.id == context.session.id
+          )
+        }.toJSArray,
+        limit = context.profile.account.sessionLimit
+      ))
     }
   }
 
@@ -243,7 +246,8 @@ object AuthHandler {
   /**
     * 専ブラトークン一覧
     *
-    * 有効なトークンを新しい順に返します
+    * トークンを状態と一緒に新しい順に返します
+    * 失効済みと期限切れのトークンも、保存されている間は含める
     * 平文は含めない
     *
     * @param c リクエストコンテキスト
@@ -253,15 +257,21 @@ object AuthHandler {
   @JSExportTopLevel("authClientTokensHandler", "server")
   def listClientTokens(c: HonoContextFacade): js.Promise[Response] = signedInView(c) { (request, context) =>
     ClientTokenService.list(request.base.clientTokens).run(context.accountId).map { tokens =>
-      json(js.Dynamic.literal(tokens = tokens.map { token =>
-        js.Dynamic.literal(
-          id = token.id,
-          createdAt = token.createdAt.toDouble,
-          expiresAt = token.expiresAt.toDouble,
-          usedAt = token.boundAt.map(_.toDouble).orUndefined,
-          userAgent = token.userAgent.getOrElse("")
-        )
-      }.toJSArray))
+      val account = context.profile.account
+      json(js.Dynamic.literal(
+        tokens = tokens.map { (token, state) =>
+          js.Dynamic.literal(
+            id = token.id,
+            state = state.code,
+            createdAt = token.createdAt.toDouble,
+            expiresAt = token.expiresAt.toDouble,
+            usedAt = token.boundAt.map(_.toDouble).orUndefined,
+            userAgent = token.userAgent.getOrElse("")
+          )
+        }.toJSArray,
+        limit = account.clientTokenLimit,
+        perUserAgentLimit = account.clientTokenPerUaLimit
+      ))
     }
   }
 
@@ -485,7 +495,8 @@ object AuthHandler {
       needsUsername = context.isRegistered && account.username.isEmpty,
       hasEmail = context.profile.state.hasEmail,
       method = AuthTrust.strongest(context.profile.state) match { case (method, _) => method.code },
-      lv = context.lv
+      lv = context.lv,
+      staff = Option.when(context.profile.isActive && context.profile.roles.nonEmpty)(true).orUndefined
     )
   }
 }

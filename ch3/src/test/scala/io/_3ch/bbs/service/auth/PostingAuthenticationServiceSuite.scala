@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.auth
 
-import io._3ch.bbs.model.auth.{AuthClient, AuthRejection, ClientTokenRejection, SessionRejection}
+import io._3ch.bbs.model.auth.{AuthClient, AuthRejection, ClientTokenRejection, ClientTokenState, SessionRejection}
 import io._3ch.bbs.model.entity.{AccountStatus, SessionType}
 import io._3ch.bbs.repository.impl.AccountRepository
 import io._3ch.bbs.service.auth.PostingAuthenticationService.{Attempt, Outcome}
@@ -84,7 +84,7 @@ class PostingAuthenticationServiceSuite extends FunSuite {
     } yield {
       assert(active.isInstanceOf[Outcome.Active])
       assertEquals(renewed, Some(kit.now + 90 * Day))
-      assertEquals(tokens.find(_.id == token.token.id).map(_.expiresAt), renewed)
+      assertEquals(tokens.collectFirst { case (item, _) if item.id == token.token.id => item.expiresAt }, renewed)
     }
   }
 
@@ -105,7 +105,7 @@ class PostingAuthenticationServiceSuite extends FunSuite {
     } yield {
       assert(revoked)
       assertEquals(byToken, Outcome.Anonymous(Some(SessionRejection.Revoked)))
-      assertEquals(bySession, Vector.empty)
+      assertEquals(bySession.map { case (_, state) => state }, Vector(ClientTokenState.Revoked))
     }
   }
 
@@ -167,7 +167,8 @@ class PostingAuthenticationServiceSuite extends FunSuite {
     } yield {
       assertEquals(refused, Some(ClientTokenRejection.AccountUnavailable))
       assertEquals(results, Vector.fill(10)(None) :+ Some(ClientTokenRejection.RateLimited))
-      assertEquals(tokens.length, 5)
+      assertEquals(tokens.count { case (_, state) => state == ClientTokenState.Unused }, 5)
+      assertEquals(tokens.count { case (_, state) => state == ClientTokenState.Revoked }, 5)
     }
   }
 
