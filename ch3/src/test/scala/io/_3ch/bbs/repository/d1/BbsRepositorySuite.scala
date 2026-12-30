@@ -170,40 +170,4 @@ class BbsRepositorySuite extends FunSuite {
       assertEquals(purged, 2)
     }
   }
-
-  test("規制ログは別リストの期限内の件数と、拒否した回数を数えられる") {
-    val logs = new RegulationLogRepository(SqliteTestKit.migratedD1("logging"))
-    val log = RegulationLog(
-      "r1",
-      "continuous",
-      isEnforced = true,
-      news,
-      Some(now),
-      Some("a"),
-      None,
-      Some(1L),
-      Some("13"),
-      None,
-      Some(T + 100),
-      T,
-      T + 1000
-    )
-    for {
-      _ <- logs.insert(log)
-      _ <- logs.insert(log)
-      _ <- logs.insert(log.copy(id = "r2", region = Some("27")))
-      _ <- logs.insert(log.copy(id = "r3", isEnforced = false, countedUntil = None))
-      latest <- logs.findLatest(1, 1)
-      counts <- logs.countActive(T, Some(1L), Some("13"), None)
-      over <- logs.countActive(T + 100, Some(1L), Some("13"), None)
-      rules <- logs.countByRule("a", T - 1)
-      removed <- logs.deleteExpired(T + 1000, 2)
-    } yield {
-      assertEquals(latest, Vector(log.copy(id = "r2", region = Some("27"))))
-      assertEquals(counts, RegulationCount(1, 2, 1, 0))
-      assertEquals(over, RegulationCount(0, 0, 0, 0))
-      assertEquals(rules, Vector(RegulationRuleCount("continuous", 2)))
-      assertEquals(removed, 2)
-    }
-  }
 }

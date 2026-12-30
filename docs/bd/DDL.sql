@@ -307,24 +307,6 @@ CREATE TABLE recent_posts (
 );
 CREATE INDEX idx_recent_posts_created ON recent_posts(created_at);
 
--- 規制に掛かった記録。規制ログ、We hate Continuous の別リスト（補助規制）、焼規制の回数判定に使う。
-CREATE TABLE regulation_logs (
-    id TEXT PRIMARY KEY NOT NULL,
-    rule TEXT NOT NULL, -- continuous, copipe, multi_post, thread_tatesugi など
-    is_enforced INTEGER NOT NULL CHECK (is_enforced IN (0,1)), -- 0 = BBS_REGULATION_LOG_ONLY による記録のみ
-    board_id TEXT NOT NULL,
-    thread_key INTEGER, -- スレ立ての規制では NULL
-    account_id TEXT,
-    ip TEXT,
-    asn INTEGER CHECK (asn >= 0),
-    region TEXT,
-    devices_id TEXT,
-    counted_until INTEGER, -- 別リストに数える期限（timecount 時間後）。NULL = 数えない
-    created_at INTEGER NOT NULL,
-    expires_at INTEGER NOT NULL CHECK (expires_at > created_at)
-);
-CREATE INDEX idx_regulation_logs_account ON regulation_logs(account_id, created_at);
-CREATE INDEX idx_regulation_logs_counted ON regulation_logs(counted_until) WHERE counted_until IS NOT NULL;
 
 
 /* =========================================================================

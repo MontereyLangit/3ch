@@ -359,7 +359,6 @@ D1 には `migrations/<DB>/`、DO には `do/schema/` の同じ内容を適用�
 | threads | 主キーは `(board_id, thread_key)`。`status`・`last_posted_at` を追加 | キーは板ごとに一意。停止・削除の状態と、更新順の並び替えに使う |
 | recent_posts・recent_feed_posts | 主キーに `board_id` を追加 | 全板（総合フィード）の書き込みを1つの表に持つため、`thread_key` だけでは衝突する |
 | recent_posts | `copipe_level`・`copipe_hash` を追加 | CoPiPe の「畳み込みmd5ハッシュ値も記録しておく」。畳み込みレベルが違う値同士は比べない |
-| regulation_logs（LOGGING D1） | 表を追加 | 規制ログ（BBS_REGULATION_LOG_ONLY を含む）、We hate Continuous の別リスト、焼規制の回数判定の記録先が無かったため。**要確認** |
 | recent_feed_posts・posts | `created_at` を追加 | `date` は表示用の文字列で、並び替え・期間の判定に使えない |
 | thread_tatesugi_count | `isp_range` を持たず `asn` と `region` の組で判定する。`id`・`created_at` を追加 | 同じ値の重複保存をやめる。`id` は「直近N件」の順序 |
 | logs（Thread DO） | PHOEBE 側の `poster_logs` を置き換える。PHOEBE 側にあった `sessions_id` は残す | 板・スレ系は BBS の設計を優先 |
@@ -368,7 +367,7 @@ D1 には `migrations/<DB>/`、DO には `do/schema/` の同じ内容を適用�
 
 時刻は Unix ミリ秒（UTC）。`thread_key` だけは Unix 秒の整数で持つ。文字列にすると、9桁の旧スレ（2001年以前）のキーが10桁のキーより大きいと判定され、スレ立て規制（B-14～B-16）が誤る。
 
-焼規制・アクセス規制のリストは仕様どおり KV に置くため、DDL には無い。
+焼規制・アクセス規制のリストは仕様どおり KV に置くため、DDL には無い。規制に掛かった記録（規制ログ、We hate Continuous の別リスト、焼規制の回数）を残す表も持たない。
 
 ## 想定SQL一覧と実行計画
 
@@ -385,8 +384,6 @@ D1・DO とも読み書きした行数で課金され、インデックス1つ�
 | `threads(board_id, last_posted_at)` | B-08、B-11 | subject.txt・subback・フィードの基本。無いと板の全スレを毎回読む（約14,000行 → 300行） |
 | `threads(last_posted_at)` | B-09、B-10 | 全板のフィード。無いと全板の全スレを読む（600,000行 → 20行） |
 | `recent_posts(created_at)` | R-02～R-05 | 書き込みごとの連投・CoPiPe 判定と古い行の削除。無いと書き込みのたびに表全体を読む |
-| `regulation_logs(counted_until)`（NULL 以外） | R-07 | 書き込みごとの補助規制の判定。期限内の行だけを読む |
-| `regulation_logs(account_id, created_at)` | R-08 | 焼規制の判定 |
 | `recent_feed_posts(created_at)` | F-05 | 新着レス。更新のたびに全件を並べ替えない（6,039行 → 63行） |
 
 `threads` の2つは、書き込みの反映（B-07）を1行から3行に増やす。読む側の削減が大きいため許容する。
@@ -395,8 +392,7 @@ D1・DO とも読み書きした行数で課金され、インデックス1つ�
 
 - スレ立て関係（B-14～B-16）: 主キー `(board_id, thread_key)` の範囲で足りる。
 - `recent_posts(copipe_hash)`: 対象は直近3600秒か最新500件なので `created_at` で絞れる。1時間の書き込みが2,000件を超える状態が続くまでは、書き込みの増分の方が大きい。
-- `regulation_logs(created_at)`: 一覧（R-09）は rowid の逆順で読む。
-- `expires_at`（R-10、R-11、T-12）: 定期実行・アラームでしか使わない。Thread DO の次回期限（T-13）は、保存期間が一定なら先頭の行が最も早い。
+- `expires_at`（R-06、T-12）: 定期実行・アラームでしか使わない。Thread DO の次回期限（T-13）は、保存期間が一定なら先頭の行が最も早い。
 - `boards(categories_id)`: 板数は数百で、BBSMENU は全件を読む。
 - Thread DO の `logs(account_id)`・`logs(ip)`（T-10、T-11）: 連投判定は新しい順に LIMIT で止まり、全件を読むのは管理・調査だけ。
 - フィードの取得（F-04、F-06）: 表が N スレ×M 件に収まるため、全件を読んでも小さい。
@@ -412,46 +408,41 @@ D1・DO とも読み書きした行数で課金され、インデックス1つ�
 
 検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×2（BBS / LOGGING）、SQLite-backed Durable Object ×2（Board / Thread）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/DDL.sql をセクションごとに各ストレージへ適用した。ANALYZE は実行していない。
 
-結果: 想定クエリ 56 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 95 ステップ中 95 件が期待どおり。
+結果: 想定クエリ 51 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 88 ステップ中 88 件が期待どおり。
 
 #### ダミーデータでの比較（インデックスなし → DDL のインデックスあり）
 
-BBS は300板・30万スレ（板ごとに偏りあり）、LOGGING は直近1時間1万件の書き込みと規制ログ3万件、Board DO は500スレ×4件、Thread DO は約5,000レス。各クエリを15回実行した中央値で、時間は HTTP の往復（約1〜2ms）を含むローカルの参考値。行数は D1 の meta と DO の cursor の値（課金の単位）。B-08 は1件目がスレ数の多い板、2件目が少なめの板。
+BBS は300板・30万スレ（板ごとに偏りあり）、LOGGING は直近1時間1万件の書き込み、Board DO は500スレ×4件、Thread DO は約5,000レス。各クエリを15回実行した中央値で、時間は HTTP の往復（約1〜2ms）を含むローカルの参考値。行数は D1 の meta と DO の cursor の値（課金の単位）。B-08 は1件目がスレ数の多い板、2件目が少なめの板。
 
 | ID | 用途 | 読んだ行数 | 書いた行数 | 時間(ms) |
 | --- | --- | --- | --- | --- |
-| B-03 | BBSMENU（カテゴリ・板の掲載順） | 900 | 0 | 5.1 → 5.0 |
-| B-07 | 書き込みの反映（遅れて届いた古い更新は無視） | 1 | 1 → 3 | 4.0 → 3.8 |
-| B-08 | 板の最新N件（subject.txt・subback・Board DO のキャッシュ） | 13999 → 300 | 0 | 16.2 → 6.8 |
-| B-08 | 板の最新N件（subject.txt・subback・Board DO のキャッシュ） | 1495 → 300 | 0 | 8.2 → 6.5 |
-| B-09 | 全板の更新順（新フィード） | 600000 → 20 | 0 | 36.5 → 3.6 |
-| B-10 | 総合フィード・トレンド（直近に書き込みのあったスレを勢い順） | 303381 → 6796 | 0 | 28.2 → 7.1 |
-| B-11 | カテゴリ配下の板のフィード | 612836 → 1076 | 0 | 104.9 → 4.5 |
-| B-14 | 重複スレ立ての判定（BBS_THREAD_COPIPE_INTERVAL 秒以内の同名スレ） | 7 → 14 | 0 | 3.7 → 3.6 |
-| B-15 | 直近に立ったスレのキー（のんびり規制） | 1 | 0 | 3.5 → 3.5 |
-| B-16 | FlyRibbon のスレ立て制限（同じ作成者IDと板全体の直近スレ数） | 2 | 0 | 3.7 → 3.6 |
-| B-17 | スレタイ検索・タグの仮実装（部分一致、更新順） | 300033 | 0 | 24.9 → 23.9 |
+| B-03 | BBSMENU（カテゴリ・板の掲載順） | 900 | 0 | 4.7 → 4.6 |
+| B-07 | 書き込みの反映（遅れて届いた古い更新は無視） | 1 | 1 → 3 | 4.2 → 4.2 |
+| B-08 | 板の最新N件（subject.txt・subback・Board DO のキャッシュ） | 13885 → 300 | 0 | 14.6 → 7.0 |
+| B-08 | 板の最新N件（subject.txt・subback・Board DO のキャッシュ） | 1413 → 300 | 0 | 7.6 → 6.7 |
+| B-09 | 全板の更新順（新フィード） | 600000 → 20 | 0 | 34.4 → 3.8 |
+| B-10 | 総合フィード・トレンド（直近に書き込みのあったスレを勢い順） | 303438 → 6728 | 0 | 26.1 → 7.3 |
+| B-11 | カテゴリ配下の板のフィード | 612811 → 770 | 0 | 101.2 → 4.5 |
+| B-14 | 重複スレ立ての判定（BBS_THREAD_COPIPE_INTERVAL 秒以内の同名スレ） | 14 → 18 | 0 | 3.6 → 3.5 |
+| B-15 | 直近に立ったスレのキー（のんびり規制） | 1 | 0 | 3.5 → 3.4 |
+| B-16 | FlyRibbon のスレ立て制限（同じ作成者IDと板全体の直近スレ数） | 1 | 0 | 3.7 → 3.7 |
+| B-17 | スレタイ検索・タグの仮実装（部分一致、更新順） | 300033 | 0 | 22.3 → 23.3 |
 | R-01 | 直近書き込みの記録（再送は無視） | 0 | 2 → 3 | 3.9 → 3.8 |
-| R-02 | 最新N件（トップの新着ヘッドライン・管理画面の最新書込一覧） | 20030 → 30 | 0 | 6.0 → 4.1 |
-| R-03 | CoPiPe（直近3600秒または最新500件、かつ1日以内の同じ畳み込みハッシュ） | 10015 → 10515 | 0 | 5.0 → 5.7 |
-| R-04 | 広域の連投判定（直近 timecount 件に占める自分・同IP・同文の件数） | 20030 → 200 | 0 | 5.5 → 3.5 |
-| R-05 | 保持対象から外れた書き込みの削除（直近3600秒と最新N件の外） | 10012 → 1 | 0 | 4.8 → 3.6 |
-| R-06 | 規制に掛かった記録 | 0 | 2 → 4 | 3.8 → 3.7 |
-| R-07 | 補助規制の別リスト件数（asn×region・asn・region・端末） | 30015 → 2794 | 0 | 5.6 → 4.3 |
-| R-08 | 焼規制の判定（PHOEBE単位・規則別の直近件数） | 30030 → 31 | 0 | 5.5 → 3.6 |
-| R-09 | 規制ログ一覧（記録の新しい順） | 50 | 0 | 4.1 → 3.8 |
-| R-10 | 保存期限切れの規制ログの削除（バッチ） | 30016 | 0 | 5.2 → 5.1 |
-| R-11 | 保存期限切れの書き込みの削除（定期実行） | 10012 | 0 | 4.8 → 4.8 |
-| F-01 | フィードへレスを追加（再送は上書き） | 0 | 2 → 3 | 4.2 → 4.4 |
-| F-04 | スレッドフィードの取得（更新順にNスレ分） | 2724 | 0 | 5.6 → 5.7 |
-| F-05 | 新着レス（最新スレッドたれ流し中。。。） | 6039 → 63 | 0 | 5.0 → 4.2 |
-| F-06 | 最新Nスレから外れたスレを削る | 2515 | 0 | 4.7 → 4.7 |
-| T-04 | 投稿者情報の保存（レスと同じトランザクション） | 2 | 1 | 4.3 → 4.0 |
-| T-07 | 最新N件（l50・フィード） | 50 | 0 | 4.6 → 4.3 |
-| T-10 | スレ内の連投判定（直近 timecount 件に占める自分・同IPの件数） | 200 | 0 | 4.0 → 3.7 |
-| T-11 | スレ内の同一Account・同一IPの投稿（管理・調査） | 5015 | 0 | 4.4 → 4.2 |
-| T-12 | 保存期限切れの投稿者情報の削除（アラーム） | 5015 | 0 | 4.2 → 3.7 |
-| T-13 | 次回期限（アラーム再設定） | 1 | 0 | 4.3 → 3.6 |
+| R-02 | 最新N件（トップの新着ヘッドライン・管理画面の最新書込一覧） | 20030 → 30 | 0 | 5.5 → 4.2 |
+| R-03 | CoPiPe（直近3600秒または最新500件、かつ1日以内の同じ畳み込みハッシュ） | 10015 → 9381 | 0 | 4.6 → 5.3 |
+| R-04 | 広域の連投判定（直近 timecount 件に占める自分・同IP・同文の件数） | 20030 → 200 | 0 | 5.0 → 3.5 |
+| R-05 | 保持対象から外れた書き込みの削除（直近3600秒と最新N件の外） | 10012 → 1 | 0 | 4.8 → 3.4 |
+| R-06 | 保存期限切れの書き込みの削除（定期実行） | 10012 | 0 | 4.6 → 4.6 |
+| F-01 | フィードへレスを追加（再送は上書き） | 0 | 2 → 3 | 3.9 → 4.1 |
+| F-04 | スレッドフィードの取得（更新順にNスレ分） | 2724 | 0 | 5.8 → 5.6 |
+| F-05 | 新着レス（最新スレッドたれ流し中。。。） | 6039 → 63 | 0 | 5.1 → 4.1 |
+| F-06 | 最新Nスレから外れたスレを削る | 2515 | 0 | 4.5 → 4.5 |
+| T-04 | 投稿者情報の保存（レスと同じトランザクション） | 2 | 1 | 4.4 → 4.1 |
+| T-07 | 最新N件（l50・フィード） | 50 | 0 | 4.3 → 4.4 |
+| T-10 | スレ内の連投判定（直近 timecount 件に占める自分・同IPの件数） | 200 | 0 | 3.9 → 4.0 |
+| T-11 | スレ内の同一Account・同一IPの投稿（管理・調査） | 5015 | 0 | 4.3 → 4.2 |
+| T-12 | 保存期限切れの投稿者情報の削除（アラーム） | 5015 | 0 | 3.8 → 4.0 |
+| T-13 | 次回期限（アラーム再設定） | 1 | 0 | 3.6 → 3.9 |
 
 #### BBS D1
 
@@ -694,12 +685,7 @@ SEARCH threads USING INDEX sqlite_autoindex_threads_1 (board_id=? AND thread_key
 | R-03 | CoPiPe（直近3600秒または最新500件、かつ1日以内の同じ畳み込みハッシュ） | OK | SCAN recent_posts USING COVERING INDEX idx_recent_posts_created |
 | R-04 | 広域の連投判定（直近 timecount 件に占める自分・同IP・同文の件数） | OK | SCAN (subquery-1) |
 | R-05 | 保持対象から外れた書き込みの削除（直近3600秒と最新N件の外） | OK | SCAN recent_posts USING COVERING INDEX idx_recent_posts_created |
-| R-11 | 保存期限切れの書き込みの削除（定期実行） | OK | SCAN recent_posts |
-| R-06 | 規制に掛かった記録 | OK | — |
-| R-07 | 補助規制の別リスト件数（asn×region・asn・region・端末） | OK | INDEX/PK |
-| R-08 | 焼規制の判定（PHOEBE単位・規則別の直近件数） | OK | INDEX/PK / TEMP B-TREE |
-| R-09 | 規制ログ一覧（記録の新しい順） | OK | SCAN regulation_logs |
-| R-10 | 保存期限切れの規制ログの削除（バッチ） | OK | SCAN regulation_logs |
+| R-06 | 保存期限切れの書き込みの削除（定期実行） | OK | SCAN recent_posts |
 
 ##### R-01 直近書き込みの記録（再送は無視）
 
@@ -765,7 +751,7 @@ SCALAR SUBQUERY 1
   `-- SCAN recent_posts USING COVERING INDEX idx_recent_posts_created
 ```
 
-##### R-11 保存期限切れの書き込みの削除（定期実行）
+##### R-06 保存期限切れの書き込みの削除（定期実行）
 
 ```sql
 DELETE FROM recent_posts WHERE expires_at <= ?1;
@@ -773,62 +759,6 @@ DELETE FROM recent_posts WHERE expires_at <= ?1;
 
 ```text
 SCAN recent_posts
-```
-
-##### R-06 規制に掛かった記録
-
-```sql
-INSERT INTO regulation_logs(id, rule, is_enforced, board_id, thread_key, account_id, ip, asn, region, devices_id, counted_until, created_at, expires_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) ON CONFLICT(id) DO NOTHING;
-```
-
-```text
-(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
-```
-
-##### R-07 補助規制の別リスト件数（asn×region・asn・region・端末）
-
-```sql
-SELECT coalesce(sum(asn = ?2 AND region = ?3), 0) AS by_isp_range, coalesce(sum(asn = ?2), 0) AS by_asn,
-       coalesce(sum(region = ?3), 0) AS by_region, coalesce(sum(devices_id = ?4), 0) AS by_device
-FROM regulation_logs WHERE counted_until > ?1;
-```
-
-```text
-SEARCH regulation_logs USING INDEX idx_regulation_logs_counted (counted_until>?)
-```
-
-##### R-08 焼規制の判定（PHOEBE単位・規則別の直近件数）
-
-```sql
-SELECT rule, count(*) AS n FROM regulation_logs WHERE account_id = ?1 AND created_at > ?2 AND is_enforced = 1 GROUP BY rule;
-```
-
-```text
-SEARCH regulation_logs USING INDEX idx_regulation_logs_account (account_id=? AND created_at>?)
-USE TEMP B-TREE FOR GROUP BY
-```
-
-##### R-09 規制ログ一覧（記録の新しい順）
-
-```sql
-SELECT * FROM regulation_logs ORDER BY rowid DESC LIMIT ?1 OFFSET ?2;
-```
-
-```text
-SCAN regulation_logs
-```
-
-##### R-10 保存期限切れの規制ログの削除（バッチ）
-
-```sql
-DELETE FROM regulation_logs WHERE id IN (SELECT id FROM regulation_logs WHERE expires_at <= ?1 LIMIT ?2);
-```
-
-```text
-SEARCH regulation_logs USING COVERING INDEX sqlite_autoindex_regulation_logs_1 (id=?)
-LIST SUBQUERY 1
-  `-- SCAN regulation_logs
 ```
 
 #### Board DO（SQLite）

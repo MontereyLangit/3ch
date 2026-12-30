@@ -1,4 +1,4 @@
-// BBS・LOGGING（recent_posts / regulation_logs）・Board DO・Thread DO の DDL（docs/bd/DDL.sql）をローカルの D1 /
+// BBS・LOGGING（recent_posts）・Board DO・Thread DO の DDL（docs/bd/DDL.sql）をローカルの D1 /
 // SQLite-backed Durable Object に適用し、想定クエリの実行結果と EXPLAIN QUERY PLAN、ダミーデータでのインデックス有無の比較を
 // Markdown で出力する検証スクリプト
 //
@@ -136,25 +136,7 @@ q("R-05", "logging", "保持対象から外れた書き込みの削除（直近3
   `DELETE FROM recent_posts WHERE created_at <= ?1 - 3600000
   AND created_at < (SELECT created_at FROM recent_posts ORDER BY created_at DESC LIMIT 1 OFFSET ?2 - 1)`,
   [T + 2 * H, 4], changes(2));
-q("R-11", "logging", "保存期限切れの書き込みの削除（定期実行）", `DELETE FROM recent_posts WHERE expires_at <= ?1`, [T + D], changes(0));
-const RL = `INSERT INTO regulation_logs(id, rule, is_enforced, board_id, thread_key, account_id, ip, asn, region, devices_id, counted_until, created_at, expires_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) ON CONFLICT(id) DO NOTHING`;
-q("R-06", "logging", "規制に掛かった記録", RL,
-  ["rl_1", "continuous", 1, "news", KEY, "acc_a", "203.0.113.1", 64500, "13", "dev_1", T + 200 * H, T, T + 90 * D], changes(1));
-again("R-06", ["rl_2", "continuous", 1, "news", KEY, "acc_b", "198.51.100.7", 64500, "27", null, T + 200 * H, T, T + 90 * D], changes(1));
-again("R-06", ["rl_3", "copipe", 0, "news", KEY, "acc_a", "203.0.113.1", 64500, "13", "dev_1", null, T, T + 90 * D], changes(1));
-q("R-07", "logging", "補助規制の別リスト件数（asn×region・asn・region・端末）",
-  `SELECT coalesce(sum(asn = ?2 AND region = ?3), 0) AS by_isp_range, coalesce(sum(asn = ?2), 0) AS by_asn,
-       coalesce(sum(region = ?3), 0) AS by_region, coalesce(sum(devices_id = ?4), 0) AS by_device
-FROM regulation_logs WHERE counted_until > ?1`,
-  [T + H, 64500, "13", "dev_1"], first({ by_isp_range: 1, by_asn: 2, by_region: 1, by_device: 1 }));
-q("R-08", "logging", "焼規制の判定（PHOEBE単位・規則別の直近件数）",
-  `SELECT rule, count(*) AS n FROM regulation_logs WHERE account_id = ?1 AND created_at > ?2 AND is_enforced = 1 GROUP BY rule`,
-  ["acc_a", T - H], all(rows(1), first({ rule: "continuous", n: 1 })));
-q("R-09", "logging", "規制ログ一覧（記録の新しい順）",
-  `SELECT * FROM regulation_logs ORDER BY rowid DESC LIMIT ?1 OFFSET ?2`, [50, 0], all(rows(3), first({ id: "rl_3" })));
-q("R-10", "logging", "保存期限切れの規制ログの削除（バッチ）",
-  `DELETE FROM regulation_logs WHERE id IN (SELECT id FROM regulation_logs WHERE expires_at <= ?1 LIMIT ?2)`, [T, 500], changes(0));
+q("R-06", "logging", "保存期限切れの書き込みの削除（定期実行）", `DELETE FROM recent_posts WHERE expires_at <= ?1`, [T + D], changes(0));
 
 // ===== Board DO ===============================================================
 
@@ -257,12 +239,10 @@ const benchSeeds = {
 SELECT 'b' || (${skewed("i", 300)}), ${T / S} - (i * 3 + ${part}) * 200, 'スレッドタイトル ' || i, 'ID:' || (i % 5000), i % 900 + 2, i % 3000,
   ${T} - CAST((i * 3 + ${part}) * 200000.0 * ((abs(random()) % 1000) / 1000.0) AS INTEGER) FROM s`),
   ],
-  // 実況で埋まった時間帯を想定し、1時間に1万件。規制ログは3か月分3万件、うち別リストに数える期間内は約3千件
+  // 実況で埋まった時間帯を想定し、1時間に1万件
   logging: [
     `${series(10000)} INSERT INTO recent_posts(board_id, thread_key, res_no, name, mail, date, id, message, copipe_level, copipe_hash, account_id, ip, asn, region, created_at, expires_at)
 SELECT 'b' || (i % 50), i % 400, i + 1, '774', '', '', '', ${body}, 1, 'h' || (abs(random()) % 9000), 'a' || (abs(random()) % 800), 'ip' || (abs(random()) % 800), 64500, '13', ${T} - i * 360, ${T + 90 * D} FROM s`,
-    `${series(30000)} INSERT INTO regulation_logs(id, rule, is_enforced, board_id, account_id, ip, asn, region, devices_id, counted_until, created_at, expires_at)
-SELECT 'r' || i, 'continuous', 1, 'b1', 'a' || (abs(random()) % 5000), 'ip', 64500 + i % 40, i % 47, 'd' || (i % 900), ${T} - i * 259000 + ${200 * H}, ${T} - i * 259000, ${T} - i * 259000 + ${90 * D} FROM s`,
   ],
   // 総合フィードと同じ 500 スレ × 4 件
   board: [
@@ -303,12 +283,7 @@ const benchQueries = {
     ["R-03", () => ["h1", 1, NOW]],
     ["R-04", () => [T - D, 200, "a1", "ip1", "h1"]],
     ["R-05", (i) => [NOW + i, 500]],
-    ["R-06", (i) => ["bench" + i, "continuous", 1, "b1", null, "a1", "ip1", 64500, "13", "d1", NOW + H, NOW + i, NOW + 90 * D]],
-    ["R-07", () => [NOW, 64500, "13", "d1"]],
-    ["R-08", () => ["a1", T - D]],
-    ["R-09", () => [50, 0]],
-    ["R-10", () => [T - D, 500]],
-    ["R-11", () => [T]],
+    ["R-06", () => [T]],
   ],
   board: [
     ["F-01", feedPost],
@@ -395,7 +370,7 @@ writeSection(outPath, "bbs-sql-check", [
   "",
   "#### ダミーデータでの比較（インデックスなし → DDL のインデックスあり）",
   "",
-  `BBS は300板・30万スレ（板ごとに偏りあり）、LOGGING は直近1時間1万件の書き込みと規制ログ3万件、Board DO は500スレ×4件、Thread DO は約5,000レス。` +
+  `BBS は300板・30万スレ（板ごとに偏りあり）、LOGGING は直近1時間1万件の書き込み、Board DO は500スレ×4件、Thread DO は約5,000レス。` +
     `各クエリを${REPEAT}回実行した中央値で、時間は HTTP の往復（約1〜2ms）を含むローカルの参考値。行数は D1 の meta と DO の cursor の値（課金の単位）。` +
     `B-08 は1件目がスレ数の多い板、2件目が少なめの板。`,
   "",

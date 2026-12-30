@@ -409,7 +409,7 @@ erDiagram
 `actors.accounts_id` はPHOEBE D1の `accounts.id`、`actors.board_id` は板IDを論理参照する。DBをまたぐ外部キーやJOINは使わない。公開Actorを引く場合はAccount IDをACTIVITYPUB D1のAP-06に渡す。正式登録・板登録時のActor作成（AP-01）は別DBへの書き込みとなるため、再試行時は既存ActorをAP-06・AP-05で確認し、不足分だけを作成する。
 
 ## DDL
-[DDL.sql](DDL.sql) の PHOEBE D1・ACTIVITYPUB D1・LOGGING D1・Account DO の節。掲示板側（BBS D1・Board DO・Thread DO と、LOGGING D1 の `recent_posts`・`regulation_logs`）は [BBS.md](BBS.md) を参照。
+[DDL.sql](DDL.sql) の PHOEBE D1・ACTIVITYPUB D1・LOGGING D1・Account DO の節。掲示板側（BBS D1・Board DO・Thread DO と、LOGGING D1 の `recent_posts`）は [BBS.md](BBS.md) を参照。
 
 ## 想定SQL一覧と実行計画
 
