@@ -255,4 +255,14 @@ class SjisEncodingSuite extends FunSuite {
       (referenceEncode('A'.toInt) ++ referenceEncode(0xdfff)).toList
     )
   }
+
+  test("JIS X 0208 の文字だけを認め、ASCII・半角カナ・CP932 の拡張文字は含めない") {
+    "あア亜熙　±".foreach(c => assert(SjisEncoding.isJisX0208(c.toInt), c.toString))
+    "Aｱ①㈱髙﨑€".foreach(c => assert(!SjisEncoding.isJisX0208(c.toInt), c.toString))
+  }
+
+  test("公開識別子の表示名・印・ニックネームは Shift_JIS で数値文字参照にならない") {
+    val text = "(ﾜｯﾁｮｲWW 船見W H5-ab+/*) ID:???AR"
+    assertEquals(SjisEncoding.decode(SjisEncoding.encode(text)), text)
+  }
 }

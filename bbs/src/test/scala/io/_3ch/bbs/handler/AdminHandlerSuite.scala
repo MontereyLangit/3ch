@@ -268,4 +268,32 @@ class AdminHandlerSuite extends FunSuite {
       _ = assertEquals(kit.r2Text("deny.cgi"), Some(""))
     } yield ()
   }
+
+  test("板設定の保存は書き換えた識別子の設定に誤りがあれば、head.txt も書き換えずに拒否する") {
+    val env = io._3ch.bbs.durable.DurableTestKit.newEnv()
+    val raw = env.worker.asInstanceOf[js.Dynamic]
+    raw.ADMIN_PASSWORD = "test"
+    val stored = "BBS_TITLE=残す板名\nBBS_SLIP=1\n"
+    env.putR2("sample/SETTING.TXT", stored)
+    env.putR2("sample/head.txt", "残す案内")
+    def save(settings: String): Future[js.Dynamic] = {
+      val body = Seq("action" -> "save", "head" -> "書換後の案内", "settings" -> settings)
+        .map((name, value) => s"$name=${js.URIUtils.encodeURIComponent(value)}").mkString("&")
+      admin(
+        request("https://example.test/admin/board?bbs=sample", Seq("authorization" -> basic("admin:test")), method = "POST", body = body),
+        raw
+      )
+    }
+    for {
+      rejected <- save(stored + "BBS_ID=yes\n")
+      _ = assertEquals(status(rejected), 400)
+      _ = assertEquals(env.r2Text("sample/SETTING.TXT"), Some(stored))
+      _ = assertEquals(env.r2Text("sample/head.txt"), Some("残す案内"))
+      saved <- save(stored + "BBS_ASN_NICKNAMES=船見,なもり\n")
+    } yield {
+      assertEquals(status(saved), 303)
+      assertEquals(env.r2Text("sample/head.txt"), Some("書換後の案内"))
+    }
+  }
+
 }

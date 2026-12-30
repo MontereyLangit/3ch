@@ -558,12 +558,12 @@ class PostingSuite extends FunSuite {
         _ = assertEquals(header(p2.res, "x-resnum"), Some("2"))
         d <- dat(env, "sample", key)
       } yield {
-        // 実測値。同じIPからの返信なので名前欄の末尾に (主) が付く。1行目・2行目とも末尾に改行が1つずつ入り、2行目のメール欄(fields[1])とタイトル欄
+        // 実測値。未認証の返信には、同じIPでも (主) が付かない。1行目・2行目とも末尾に改行が1つずつ入り、2行目のメール欄(fields[1])とタイトル欄
         // (fields[4])はどちらも空文字になる。
         assertEquals(
           d,
           "名無しさん＠３ちゃんねる </b>(JP.Tw.oT wA-4bf50373e5a55843)<b> </b>(主)<b><><>2023/11/15(水) 07:13:20<> テスト本文 <>たておき2\n" +
-            "名無しさん＠３ちゃんねる </b>(JP.Tw.oT wA-4bf50373e5a55843)<b> </b>(主)<b><><>2023/11/15(水) 07:13:20<> 2番目の返信 <>\n"
+            "名無しさん＠３ちゃんねる </b>(JP.Tw.oT wA-4bf50373e5a55843)<b><><>2023/11/15(水) 07:13:20<> 2番目の返信 <>\n"
         )
         val lines = d.stripSuffix("\n").split("\n", -1)
         assertEquals(lines.length, 2)
@@ -1002,19 +1002,13 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("主: 同じIP・同じ識別子の返信には (主) が付く") {
+  test("主: 同じIP・同じ識別子でも未認証の返信には付かない") {
     fixed(replyName(DurableTestKit.newEnv())).map { name =>
-      assertEquals(name, s"名無しさん＠３ちゃんねる </b>$Shiki<b> </b>(主)<b>")
+      assertEquals(name, s"名無しさん＠３ちゃんねる </b>$Shiki<b>")
     }
   }
 
-  test("主: IPが違っても識別子が同じなら (主) が付く") {
-    fixed(replyName(DurableTestKit.newEnv(), replyHeaders = Seq("CF-Connecting-IP" -> "192.0.2.2"))).map { name =>
-      assertEquals(name, s"名無しさん＠３ちゃんねる </b>$Shiki<b> </b>(主)<b>")
-    }
-  }
-
-  test("主: IPも識別子も違うがユーザーIDが同じなら (主) が付く") {
+  test("主: IPも識別子も違ってもアカウントが同じなら (主) が付く") {
     fixed(replyName(DurableTestKit.newEnv(), createUser = Alice, replyUser = Alice, replyHeaders = OtherHeaders, replyCf = OtherCf)).map {
       name =>
         assert(name.endsWith("<b> </b>(主)<b>"), name)
@@ -1022,38 +1016,14 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("主: 識別子もユーザーIDも違うが同じIPなら (主) が付く") {
-    fixed(replyName(DurableTestKit.newEnv(), replyHeaders = Seq("user-agent" -> "Mozilla/5.0 Other"), replyCf = OtherCf)).map { name =>
-      assert(name.endsWith("<b> </b>(主)<b>"), name)
-      assert(!name.contains(Shiki), name)
-    }
-  }
-
-  test("主: 何も一致しなければ付かない") {
-    fixed(replyName(
-      DurableTestKit.newEnv(),
-      createUser = Alice,
-      replyUser = Some(PostingUser("aid9", "bob")),
-      replyHeaders = OtherHeaders,
-      replyCf = OtherCf
-    )).map { name =>
+  test("主: 同じIP・同じ識別子でも別のアカウントには付かない") {
+    fixed(replyName(DurableTestKit.newEnv(), createUser = Alice, replyUser = Some(PostingUser("aid9", "bob")))).map { name =>
       assert(!name.contains("(主)"), name)
     }
   }
 
-  test("主: IPv6は先頭4ブロック(/64)が同じなら (主) が付く") {
-    fixed(replyName(
-      DurableTestKit.newEnv(),
-      createHeaders = Seq("CF-Connecting-IP" -> "2001:db8:85a3:0:1111:2222:3333:4444", "user-agent" -> "Mozilla/5.0 First"),
-      replyHeaders = Seq("CF-Connecting-IP" -> "2001:DB8:85A3::9", "user-agent" -> "Mozilla/5.0 Other"),
-      replyCf = OtherCf
-    )).map { name =>
-      assert(name.endsWith("<b> </b>(主)<b>"), name)
-    }
-  }
-
   test("主: !no があれば付かず、!no も dat に残らない") {
-    fixed(replyName(DurableTestKit.newEnv(), reply = Seq("FROM" -> "名前!no"))).map { name =>
+    fixed(replyName(DurableTestKit.newEnv(), createUser = Alice, replyUser = Alice, reply = Seq("FROM" -> "名前!no"))).map { name =>
       assertEquals(name, s"名前 </b>$Shiki<b>")
     }
   }
@@ -1074,14 +1044,24 @@ class PostingSuite extends FunSuite {
 
   test("主: 板のBBS_DISABLE_NUSI=checkedなら付かない（スレ設定が空でも板設定を見る）") {
     val env = DurableTestKit.newEnv()
-    fixed(replyName(env, before = _ => Future.successful(withoutPostRate(env, settings = "BBS_DISABLE_NUSI=checked\n")))).map { name =>
+    fixed(replyName(
+      env,
+      createUser = Alice,
+      replyUser = Alice,
+      before = _ => Future.successful(withoutPostRate(env, settings = "BBS_DISABLE_NUSI=checked\n"))
+    )).map { name =>
       assert(!name.contains("(主)"), name)
     }
   }
 
   test("主: スレ設定のBBS_DISABLE_NUSI=checkedなら付かない") {
     val env = DurableTestKit.newEnv()
-    fixed(replyName(env, before = key => env.thread(s"sample/$key").setSettings("BBS_DISABLE_NUSI=checked").toFuture)).map { name =>
+    fixed(replyName(
+      env,
+      createUser = Alice,
+      replyUser = Alice,
+      before = key => env.thread(s"sample/$key").setSettings("BBS_DISABLE_NUSI=checked").toFuture
+    )).map { name =>
       assert(!name.contains("(主)"), name)
     }
   }
@@ -1134,9 +1114,26 @@ class PostingSuite extends FunSuite {
 
   test("主: ownerが無い既存スレには付かない") {
     val env = DurableTestKit.newEnv()
-    fixed(replyName(env, before = key => env.threadInstance(s"sample/$key").state.storage.delete("owner").toFuture.map(_ => ()))).map {
-      name =>
-        assert(!name.contains("(主)"), name)
+    fixed(replyName(
+      env,
+      createUser = Alice,
+      replyUser = Alice,
+      before = key => env.threadInstance(s"sample/$key").state.storage.delete("owner").toFuture.map(_ => ())
+    )).map { name =>
+      assert(!name.contains("(主)"), name)
+    }
+  }
+
+  test("BBS_SLIP の板で salt が未設定なら、書き込まずに失敗する") {
+    val env = DurableTestKit.newEnv()
+    env.putR2("sample/SETTING.TXT", "BBS_SLIP=vvv\n")
+    env.worker.asInstanceOf[js.Dynamic].salt = js.undefined
+    for {
+      error <- post(env, Seq("subject" -> "nosalt")).failed
+      subject <- env.board("sample").getSubject().toFuture
+    } yield {
+      assert(error.getMessage.contains("salt is not configured"), error.toString)
+      assertEquals(subject, "")
     }
   }
 

@@ -4,6 +4,9 @@ import io._3ch.bbs.external.cloudflare.*
 import io._3ch.bbs.external.web.{Request, Response, TextEncoder}
 import io._3ch.bbs.hash.WebHash
 import io._3ch.bbs.domain.posting.moderation.{ModerationRuleSet, ThreadCreationSettings}
+import io._3ch.bbs.util.SjisEncoding
+import io._3ch.common.domain.BbsSettings
+import io._3ch.common.domain.identity.IdentifierSettingsCheck
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -46,6 +49,9 @@ object AdminHandler {
   )
   private def validateCreationSettings(value: String): ThreadCreationSettings.Parsed =
     ThreadCreationSettings.parseText(value).fold(reason => fail(PostingText.creationSettingsMessage(reason)), identity)
+  private def validateIdentifierSettings(previous: String, next: String): Unit =
+    IdentifierSettingsCheck.checkBoard(BbsSettings.parse(previous, "\n"), BbsSettings.parse(next, "\n"), SjisEncoding.isJisX0208)
+      .left.foreach(error => fail(PostingText.identifierSettingsMessage(error)))
   private def creationForm(settings: String): String = {
     val parsed = ThreadCreationSettings.parseText(settings)
     val values = parsed.toOption.map { p =>
@@ -117,9 +123,12 @@ object AdminHandler {
                     case "save" =>
                       val settings = blank(data.settings)
                       validateCreationSettings(settings)
-                      e.ch3www.put(s"$bbs/head.txt", blank(data.head)).toFuture.flatMap(_ =>
-                        e.ch3www.put(s"$bbs/SETTING.TXT", settings).toFuture
-                      ).map(_ => ())
+                      for {
+                        previous <- text(e, s"$bbs/SETTING.TXT")
+                        _ = validateIdentifierSettings(previous, settings)
+                        _ <- e.ch3www.put(s"$bbs/head.txt", blank(data.head)).toFuture
+                        _ <- e.ch3www.put(s"$bbs/SETTING.TXT", settings).toFuture
+                      } yield ()
                     case "saveCreationLimit" =>
                       val fields = creationSettingFields.map { (name, _) =>
                         val value = blank(data.selectDynamic(name))
