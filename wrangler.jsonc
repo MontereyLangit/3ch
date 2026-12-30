@@ -24,11 +24,11 @@
   // Durable Object bindings.
   "durable_objects": {
     "bindings": [
-      { "name": "THREAD_DO", "class_name": "Thread" },
-      { "name": "BOARD_DO", "class_name": "Board" },
-      { "name": "ACCOUNT_DO", "class_name": "Account" },
-      { "name": "ACCOUNT_INDEX_DO", "class_name": "AccountIndex" },
-      { "name": "AUTH_RATE_DO", "class_name": "AuthRate" },
+      { "name": "THREAD_DO", "class_name": "ThreadDurableObject" },
+      { "name": "BOARD_DO", "class_name": "BoardDurableObject" },
+      { "name": "ACCOUNT_DO", "class_name": "AccountDurableObject" },
+      { "name": "ACCOUNT_INDEX_DO", "class_name": "AccountIndexDurableObject" },
+      { "name": "AUTH_RATE_DO", "class_name": "AuthRateDurableObject" },
     ],
   },
   // R2 Bucket bindings.
@@ -57,6 +57,16 @@
     {
       "tag": "v2",
       "new_sqlite_classes": ["Account", "AccountIndex", "AuthRate"],
+    },
+    {
+      "tag": "v3",
+      "renamed_classes": [
+        { "from": "Thread", "to": "ThreadDurableObject" },
+        { "from": "Board", "to": "BoardDurableObject" },
+        { "from": "Account", "to": "AccountDurableObject" },
+        { "from": "AccountIndex", "to": "AccountIndexDurableObject" },
+        { "from": "AuthRate", "to": "AuthRateDurableObject" },
+      ],
     },
   ],
   // Limits for your Worker.

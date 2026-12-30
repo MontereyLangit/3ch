@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 // 板topのIslandを、リンク済みの実モジュールのままjsdom上で動かす
 // npm pretest が bbsClient/fastLinkJS を実行する
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-const clientOutput = path.join(root, 'bbs-client/target/scala-3.3.8/bbsclient-fastopt');
+const clientOutput = path.join(root, 'ch3-client/target/scala-3.3.8/bbsclient-fastopt');
 
 // react-dom は読み込み時に window の有無を見るため、import より前にグローバルを用意する
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', { url: 'https://board.example/sample/' });

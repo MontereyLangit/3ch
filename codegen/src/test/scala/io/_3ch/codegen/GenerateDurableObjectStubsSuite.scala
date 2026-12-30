@@ -197,7 +197,7 @@ class GenerateDurableObjectStubsSuite extends munit.FunSuite {
   }
 
   test("the real Durable Object sources generate the stubs used by the handlers") {
-    val root = java.nio.file.Paths.get("bbs/src/main/scala/io/_3ch/bbs/durable")
+    val root = java.nio.file.Paths.get("ch3/src/main/scala/io/_3ch/bbs/do")
     assume(java.nio.file.Files.isDirectory(root), "run from the repository root")
     val result = GenerateDurableObjectStubs.render(DurableObjectSources.read(root))
     assert(result.contains("trait BoardDoStub"))

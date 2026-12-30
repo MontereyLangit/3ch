@@ -30,6 +30,9 @@ metals.sbt
 !/app/scalajs-server.d.ts
 !/app/server.ts
 !/app/style.css
+!/app/islands/
+/app/islands/*
+!/app/islands/.gitkeep
 !/app/routes/
 /app/routes/*
 !/app/routes/_renderer.tsx

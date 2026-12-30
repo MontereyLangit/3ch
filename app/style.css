@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 /* Scala.js (scalajs-react) 側のクラス名もユーティリティ生成の対象にする。 */
-@source "../bbs/src/main/scala";
-@source "../bbs-client/src/main/scala";
-@source "../common/src/main/scala";
+@source "../ch3/src/main/scala";
+@source "../ch3-client/src/main/scala";
+@source "../ch3-common/src/main/scala";
 
 /* HonoX の island 境界はレイアウトに影響させない。 */
 honox-island {

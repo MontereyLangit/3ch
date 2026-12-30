@@ -2,11 +2,11 @@ import { createApp } from "honox/server";
 import { appendTrailingSlash } from "hono/trailing-slash";
 // Scala.js が公開する DurableObject を Workers のエントリポイントとして再 export する。
 import {
-  Board,
-  Thread,
-  Account,
-  AccountIndex,
-  AuthRate,
+  BoardDurableObject,
+  ThreadDurableObject,
+  AccountDurableObject,
+  AccountIndexDurableObject,
+  AuthRateDurableObject,
   authApi,
   acceptClientHints,
   // @ts-expect-error scalajs:server.js is resolved by the Scala.js Vite plugin.
@@ -37,4 +37,4 @@ app.all("*", (c) => publicHandler(c));
 export default app;
 
 // Workers に Durable Object を公開する。
-export { Board, Thread, Account, AccountIndex, AuthRate };
+export { BoardDurableObject, ThreadDurableObject, AccountDurableObject, AccountIndexDurableObject, AuthRateDurableObject };
