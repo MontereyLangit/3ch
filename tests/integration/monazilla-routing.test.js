@@ -15,7 +15,6 @@ describe('Wrangler: 専ブラ向けエンドポイントが生成された route
   test('データが無いとき、8 本の URL がそれぞれの handler に届く', async () => {
     // 404 の本文は handler が渡したパスを含む。3chiko.html（フォールバック）や別の route なら含まない
     const missing = {
-      '/bbsmenu.html': '/bbsmenu.html',
       '/headline/subject.txt': 'headline.txt',
       '/board1/dat/1234567890.dat': '/board1/dat/1234567890.dat',
       '/board1/kako/subject.txt': '/board1/kako/subject.txt',
@@ -29,6 +28,9 @@ describe('Wrangler: 専ブラ向けエンドポイントが生成された route
       assert.ok(body.includes(`&quot;${shown}&quot;`), `${path}: ${body}`);
       assert.ok(!body.includes(legacy), path);
     }
+    const menu = await get('/bbsmenu.html');
+    assert.equal(menu.status, 200);
+    assert.match(await sjis(menu), /<title>BBS MENU for 3ch<\/title>/);
     const subject = await get('/board1/subject.txt');
     assert.equal(subject.status, 200);
     assert.equal(subject.headers.get('content-type'), 'text/plain;charset=Shift_JIS');
