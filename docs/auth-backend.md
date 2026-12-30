@@ -1,7 +1,7 @@
 # 認証・アカウントのバックエンド
 
 `service/auth/` の使い方と、実装時の仮決定をまとめる。ストレージの設計は [bd/PHOEBE.md](bd/PHOEBE.md)、依存の渡し方は [reader-di.md](reader-di.md)。
-[auth-integration.md](auth-integration.md) は削除済みの旧実装の文書で、ここの内容が優先する。
+画面は [account-ui.md](account-ui.md)。[auth-integration.md](auth-integration.md) は削除済みの旧実装の文書で、ここの内容が優先する。
 
 ## 設定
 
@@ -116,15 +116,15 @@ AuthDependencies.from(env).map { auth =>
 | POST `username/`（要ログイン） | `{username}` | `{username}` |
 | POST `oauth/start/` | `{provider, returnPath, link?}` | `{url}`。画面をこの URL に移動させる。連携の追加では `link: true` |
 | POST `logout/` | `{all?}` | `{}`。`all: true` で全端末 |
-| GET `sessions/`（要ログイン） | — | `{sessions: [{id, kind, userAgent, createdAt, expiresAt, lastPosted, current}]}` |
+| GET `sessions/`（要ログイン） | — | `{sessions: [{id, kind, userAgent, createdAt, expiresAt, lastPosted, current}], limit}`。`limit` は同時セッション数の上限 |
 | POST `sessions/revoke/`（要ログイン） | `{id}` | `{revoked}` |
-| GET `client-tokens/`（要ログイン） | — | `{tokens: [{id, createdAt, expiresAt, usedAt, userAgent}]}` |
+| GET `client-tokens/`（要ログイン） | — | `{tokens: [{id, state, createdAt, expiresAt, usedAt, userAgent}], limit, perUserAgentLimit}`。`state` は `unused`・`linked`・`expired`・`revoked`。使えなくなったトークンも、期限から7日間は返す |
 | POST `client-tokens/`（要ログイン） | `{turnstileToken}` | `{id, token, expiresAt}`。`token` は一度だけ返す。専ブラのメール欄には `!#` を付けて入れる |
 | POST `client-tokens/revoke/`（要ログイン） | `{id}` | `{revoked}` |
 | GET `identities/`（要ログイン） | — | `{identities: [{id, provider, username, createdAt}]}` |
 | POST `identities/unlink/`（要ログイン） | `{id}` | `{}` |
 
-`account` は `{authenticated, registered, username?, needsUsername, hasEmail, method, lv}`。`needsUsername` が `true` なら `username/` で決めてもらう。
+`account` は `{authenticated, registered, username?, needsUsername, hasEmail, method, lv, staff?}`。`staff` は管理の権限を1つでも持つときだけ `true`（表示用で、認可には使わない）。`needsUsername` が `true` なら `username/` で決めてもらう。
 
 `device` は `{os, cores, ram, screen, dpr, colorDepth, webgl, fonts, touch, arch}`。`os` は `navigator.userAgent`、`screen` は `1920x1080` の形、`arch` は `navigator.platform`。取得できない項目は省く。
 **OAuth を選んだ利用者からは端末情報を取得しない。** 取得の処理は、Client-ID かメールの登録を選んだ後に動かす。
@@ -139,7 +139,7 @@ OAuth は `/auth/oauth/<provider>/callback/` に戻り、`returnPath` へリダ�
 
 管理操作の前に `AdminAuditService.authorize(deps).run(Input(context, role, board, operation, targetType, targetId, details))` を呼ぶ。
 対象の板でその権限を持つときだけ `true` を返し、行使した権限の写しと一緒に `admin_audits` に記録する。`false` か `Future` の失敗なら操作を行わない。
-`deps` は `AuditLogRepository.add(env)`、ID の生成、現在時刻で組み立てる。呼び出し元（管理画面）はまだ無い。
+`deps` は `AuditLogRepository.add(env)`、ID の生成、現在時刻で組み立てる。管理画面は `handler/AdminAccess` から呼ぶ。操作と権限の対応は `AdminOperation`、使い方は [admin.md](admin.md)。
 
 ## 記録
 
@@ -173,6 +173,7 @@ OAuth は `/auth/oauth/<provider>/callback/` に戻り、`returnPath` へリダ�
 | ユーザー名 | 小文字の英数字と `_` の3～16文字。予約語と板名は使えない |
 | メールアドレスの変更 | 変更前のアドレスに知らせる。変更前のアドレスの承認は求めない |
 | 停止中のアカウント | セッションは残し、ログアウト以外の操作を拒否する |
+| 使えなくなった専ブラトークンの保存 | 本人が状態を確かめられるように、期限から7日間 Account DO に残す（`AccountV2DurableObject.tokenRetention`）。[bd/PHOEBE.md](bd/PHOEBE.md) の A-32 は期限切れをすぐ消す想定だった |
 
 ## 残っている課題
 

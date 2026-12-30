@@ -1,8 +1,31 @@
 # 管理画面
 
-`/admin/` にアクセスします。HTTP Basic 認証を使用します。本番は HTTPS で使用してください。
-ユーザー名は `admin`（`ADMIN_USER` で変更可能）、パスワードは `ADMIN_PASSWORD` です。
-パスワード未設定時は管理画面を公開せず 503 を返します。
+`/admin/` にアクセスします。本番は HTTPS で使用してください。次のどちらかで認証します。
+
+| 認証 | 操作できる範囲 | 記録 |
+| --- | --- | --- |
+| 権限を付与されたアカウントの Web のセッション | 付与された権限と板だけ | `LOGGING_DB` の `admin_audits`。操作の前に記録し、記録できなければ操作しない |
+| サーバーの管理者の HTTP Basic 認証（ユーザー名は `admin`。`ADMIN_USER` で変更可能。パスワードは `ADMIN_PASSWORD`） | すべて | Workers Logs の `admin_operation`（`admin_audits` はアカウントが必須のため） |
+
+- `ADMIN_PASSWORD` を設定しなければ、アカウントの権限だけで操作する運用になります。`ADMIN_PASSWORD` も `AUTH_SECRET` も無ければ 503 を返します。
+- 両方を満たすときはアカウントの権限を優先し、権限が及ばない操作だけをサーバーの管理者の操作として扱います。
+- アカウントのセッションでの変更は、`Origin` が自サイトのときだけ受け付けます。専ブラのセッションと停止中のアカウントは使えません。
+- 権限が無いか、対象外の板なら 403 を返します。
+
+## 権限
+
+| 権限（`roles.id`） | できること |
+| --- | --- |
+| `REGULATER` | 板設定・head.txt・スレ立て規制の保存。全板の権限なら、アクセス規制と NG ワードの閲覧と保存 |
+| `DELETER` | スレッドの停止・停止解除・削除・移動、レスの編集・あぼーん。移動には、移動先の板の権限も要る |
+| `INSPECTOR` | 投稿者情報の閲覧（閲覧も記録する） |
+
+どれか1つの権限が板に及べば、その板のスレ一覧とスレッドの本文を開けます。
+権限を付与する画面はまだ無いので、D1 に直接書きます。`target_boards` は板 ID のコンマ区切りで、`NULL` なら全板です。ローカルでは次のように付与します。
+
+```bash
+npx wrangler d1 execute ch3-phoebe --local --command "INSERT INTO account_roles(id, accounts_id, roles_id, target_boards, created_at) SELECT lower(hex(randomblob(16))), id, 'DELETER', 'news', unixepoch() * 1000 FROM accounts WHERE username = 'alice'"
+```
 
 ローカル起動:
 

@@ -203,6 +203,7 @@ Read only the task-relevant documents, then verify against source, tests and new
 | docs/トリップ・ID廃止とスレ主表示.md | Tripcode/date-field ID removal, !id and thread-owner display. |
 | docs/bd/BBS.md, docs/bd/PHOEBE.md, docs/bd/DDL.sql | Current storage design for boards/threads and accounts/ActivityPub: tables, expected queries, index decisions and the combined DDL. |
 | docs/auth-backend.md | Current authentication/account backend: services for bbs.cgi, HTTP API, configuration and provisional decisions. |
+| docs/account-ui.md | Account and client-link modals: screens, API usage and manual checks. |
 | docs/auth-phoebe-rate-limit-design.md | Authentication, PHOEBE levels, posting restrictions and UI design. |
 | docs/claude-handoff.md | Historical authentication implementation handoff and remaining work; newer issues may supersede plans. |
 | docs/auth-integration.md | Auth configuration and integration checks for the removed PHOEBE implementation (historical; reference for the redesign). |
