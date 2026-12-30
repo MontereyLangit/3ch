@@ -28,4 +28,11 @@ class CapHandleSuite extends munit.FunSuite {
     assertEquals(CapHandle.password("sage#"), None)
     assertEquals(CapHandle.password("sage"), None)
   }
+
+  test("パスワードを除いたメールは、最初の # から次の # の手前までを含まない") {
+    assertEquals(CapHandle.withoutPassword("sage#pass"), "sage")
+    assertEquals(CapHandle.withoutPassword("#!legacy"), "")
+    assertEquals(CapHandle.withoutPassword("sage#pa ss#ignored"), "sage#ignored")
+    assertEquals(CapHandle.withoutPassword("sage"), "sage")
+  }
 }

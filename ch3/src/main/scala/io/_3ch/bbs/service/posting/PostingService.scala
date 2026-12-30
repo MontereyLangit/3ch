@@ -96,7 +96,8 @@ final class PostingService(ports: PostingPorts, salt: String) {
 
   private def readForm(context: PostingContext, request: PostingRequest): Future[PostingContext] = request.body().map { bytes =>
     PostingFormDecoder.decode(bytes, request.isMonazilla).flatMap(PostRouting.route(_, context.unixtime)) match {
-      case Left((error, form)) => reject(error, context.copy(form = form))
+      // 拒否画面にメール欄が出るので、キャップのパスワードを除く
+      case Left((error, form)) => reject(error, context.copy(form = form.copy(mail = CapHandle.withoutPassword(form.mail))))
       case Right(form)         => context.copy(form = form)
     }
   }
