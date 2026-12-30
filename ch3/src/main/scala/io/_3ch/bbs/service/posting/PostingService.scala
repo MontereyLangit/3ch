@@ -1,6 +1,8 @@
 package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.service.posting.ports.Admission
+import io._3ch.bbs.model.posting.PhoebeLevel
+import io._3ch.common.model.posting.PhoebeCommand
 import io._3ch.bbs.model.entity.{Post, PosterLog}
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, ClientIdentity, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
@@ -335,12 +337,21 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       val key = threadKey(spaced)
       val title = ThreadTitle.create(spaced.title).fold(message => throw new IllegalStateException(message), identity)
       val now = ports.clock.nowMillis().toLong
+      val original = spaced.thread.fold(PostRateSettings.copiedToThread(spaced.settings))(_.settings)
+      val changed = for {
+        auth <- spaced.auth if spaced.cap.isEmpty && board.settings.orElse("BBS_THREAD_SETTINGS", "on") == "on"
+        command <- PhoebeCommand.parse(context.form.message)
+        owner = spaced.thread.forall(t => t.creatorLog.exists(log => log.resNo == 1 && log.expiresAt > now) &&
+          t.owner.exists(_.matches(ThreadOwner("", "", auth.accountId))))
+        change <- command.request(owner, staff = false, PhoebeLevel.minimum(board.settings), auth.lv)
+        level <- change.next(original.get("BBS_PHOEBE")) if level > PhoebeLevel.minimum(board.settings)
+      } yield original.updated("BBS_PHOEBE", level.toString)
       val posting = ThreadPosting(
         boardId = board.id,
         threadKey = key,
         title = title,
         sage = spaced.sage,
-        kind = spaced.thread.fold(ThreadPostingKind.Create(PostRateSettings.copiedToThread(spaced.settings), creationLimit))(
+        kind = spaced.thread.fold(ThreadPostingKind.Create(changed.getOrElse(original), creationLimit))(
           ThreadPostingKind.Reply(_)
         ),
         post = Post(
@@ -377,6 +388,13 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         case ThreadWriteResult.Written(number, observed) =>
           val written = spaced.copy(number = number)
           for {
+            _ <- changed.filter(_ => spaced.thread.nonEmpty).fold(Future.unit) { next =>
+              Future.delegate(ports.changeSettings(board.id, key, original, next)).recover { case NonFatal(_) => false }
+                .flatMap { applied =>
+                  if (applied) Future.unit
+                  else activity.fold(Future.unit)(_.event(written, "post_setting_conflict", now))
+                }
+            }
             saved <- activity.fold(Future.successful(written))(_.written(written, posting))
             _ <- rateLimit.filter(_ => observed.nonEmpty).fold(Future.unit)(recordRate(saved, observed, _))
           } yield (saved, false)

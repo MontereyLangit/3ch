@@ -77,6 +77,7 @@ class PostingServiceSuite extends FunSuite {
         called(s"thread ${board.value}/${key.value}")(Option.when(key.value == 1699990000L)(
           ThreadSnapshot(ExistingTitle, existing, BbsSettings.parse(threadSettings, "<>"), creator)
         )),
+      changeSettings = (_, _, _, next) => called("setting " + next.orElse("BBS_PHOEBE", ""))(true),
       writeThread = posting => {
         calls += s"write ${posting.boardId.value}/${posting.threadKey.value}"
         postings += posting
@@ -637,6 +638,32 @@ class PostingServiceSuite extends FunSuite {
       assert(saved.isInstanceOf[PostingOutcome.Posted])
       assert(refused.isInstanceOf[PostingOutcome.Confirmation])
       assertEquals(failures.toList, List("post_activity", "account_logs"))
+    }
+  }
+
+  test("本人の別セッションでだけスレ設定を上げ、拒否と期限切れでは変更しない") {
+    val kit = new AuthTestKit
+    for {
+      profile <- kit.clientAccount()
+      owner = profile.copy(account = profile.account.copy(lv = 3))
+      first <- kit.signIn(owner)
+      second <- kit.signIn(owner)
+      poster = Some(PostingUser(owner.account.id, ""))
+      creation = Fake(auth = Some(first.context), user = poster)
+      _ <- creation.post("MESSAGE" -> "!バルサン")()
+      log = creation.postings.head.log
+      replyByOwner = Fake(auth = Some(second.context), user = poster, creator = Some(log))
+      _ <- replyByOwner.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE:9")*)()
+      denied = Fake(auth = Some(second.context), user = poster, creator = Some(log), write = _ => Future.successful(ThreadWriteResult.Full))
+      _ <- denied.post(reply("MESSAGE" -> "!バルサン")*)()
+      _ <- Future.traverse(List(log.copy(accountId = None), log.copy(accountId = Some("other")), log.copy(expiresAt = Now.toLong))) { old =>
+        val stranger = Fake(auth = Some(second.context), user = poster, creator = Some(old))
+        stranger.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE=2")*)().map(_ => assert(!stranger.calls.exists(_.startsWith("setting "))))
+      }
+    } yield {
+      assert(initialSettings(creation.postings.head).exists(_.contains("BBS_PHOEBE=3")))
+      assert(replyByOwner.calls.contains("setting 3"))
+      assert(!denied.calls.exists(_.startsWith("setting ")))
     }
   }
 }

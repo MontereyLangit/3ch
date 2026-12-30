@@ -79,10 +79,13 @@ class BbsRepositorySuite extends FunSuite {
       initial <- ThreadRepository.findSettings(env)(news, now)
       _ <- ThreadRepository.updateSettings(env)(news, now, settings("BBS_ID=2"))
       changed <- ThreadRepository.findSettings(env)(news, now)
+      conflict <- ThreadRepository.compareSettings(env)(news, now, settings("BBS_ID=1"), settings("BBS_ID=3"))
+      applied <- ThreadRepository.compareSettings(env)(news, now, settings("BBS_ID=2"), settings("BBS_ID=4"))
     } yield {
       assertEquals((inserted, duplicated, updated, stale), (true, false, true, false))
       assertEquals(found, Some(thread(news, now, "題名", T + 5).copy(resnum = 3, pv = 10, ccu = 2)))
       assertEquals(initial, Some(ThreadSettings(settings("BBS_TITLE=ニュース速報"), settings("BBS_ID=1"), title("題名"), ThreadStatus.Active)))
+      assertEquals((conflict, applied), (false, true))
       assertEquals(changed.map(_.threadSettingTxt), Some(settings("BBS_ID=2")))
     }
   }

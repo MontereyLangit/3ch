@@ -43,6 +43,14 @@ object ThreadRepository {
     suffix = "ON CONFLICT(board_id, thread_key) DO NOTHING"
   ).map(_ > 0)
 
+  /** 投稿時に読んだ設定のままの有効なスレだけを変更する */
+  def compareSettings(env: WorkerEnv)(board: BoardId, key: ThreadKey, previous: BbsSettings, next: BbsSettings): Future[Boolean] =
+    sql(env).execute(
+      """UPDATE threads SET setting_txt = ?4 WHERE board_id = ?1 AND thread_key = ?2 AND status = 'active'
+        AND (setting_txt = ?3 OR (setting_txt = '' AND ?3 = char(10)))""",
+      board.value, key.value, previous.toString, next.toString
+    ).map(_ > 0)
+
   /**
     * スレッドを取得します
     *

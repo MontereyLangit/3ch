@@ -41,6 +41,7 @@ object Posting {
     val ports = PostingPorts(
       boardSettings = BoardService.board(ServiceDependencies.board(env)).map(_.settingTxt).run,
       findThread = (board, key) => replyThread.run((board, key)),
+      changeSettings = io._3ch.bbs.repository.impl.ThreadRepository.compareSettings(env),
       writeThread = ThreadWriteService.write(ServiceDependencies.threadWrite(env)).run,
       rules = ModerationRuleRepository.read(env)(_),
       caps = CapRepository.find(env)(_),

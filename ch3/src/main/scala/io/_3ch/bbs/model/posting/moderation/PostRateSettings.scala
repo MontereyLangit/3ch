@@ -150,6 +150,7 @@ object PostRateSettings {
   /** スレ立て時にスレ設定へ書き写さないキー */
   val NotCopiedToThread: Set[String] =
     Set(
+      "BBS_PHOEBE",
       "BBS_SMB48",
       "BBS_SAMBA24",
       "BBS_FR_SECOND",
