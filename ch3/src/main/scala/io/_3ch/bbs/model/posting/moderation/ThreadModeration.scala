@@ -7,17 +7,25 @@ import io._3ch.common.model.{BoardId, ThreadKey}
   */
 enum ThreadModeration {
 
-  /** 本文と投稿者情報を残して、一覧とdatから外す */
+  /**
+    * スレッドの削除
+    *
+    * 本文と投稿者情報を残して、一覧とdatから外す
+    */
   case Delete
 
-  /** 書き込みを止める */
+  /**
+    * 書き込みの停止
+    */
   case Stop
 
-  /** 停止を解除する */
+  /**
+    * 停止の解除
+    */
   case Resume
 
   /**
-    * レスを書き換える
+    * レスの書き換え
     *
     * @param number レス番号
     * @param name エスケープ済みの名前欄
@@ -27,14 +35,14 @@ enum ThreadModeration {
   case EditPost(number: Int, name: String, mail: String, message: String)
 
   /**
-    * レスをあぼーんする
+    * レスの削除
     *
     * @param number レス番号
     */
   case DeletePost(number: Int)
 
   /**
-    * 別の板またはスレッドキーへ移す
+    * 別の板またはスレッドキーへの移動
     *
     * @param board 移動先の板ID
     * @param key 移動先のスレッドキー
@@ -47,18 +55,28 @@ enum ThreadModeration {
   */
 enum ThreadModerationError {
 
-  /** スレッドが無い */
+  /**
+    * スレッドが無い
+    */
   case ThreadMissing
 
-  /** レス番号のレスが無い */
+  /**
+    * レス番号のレスが無い
+    */
   case PostMissing
 
-  /** 移動元と移動先が同じ */
+  /**
+    * 移動元と移動先が同じ
+    */
   case SameThread
 
-  /** 移動先のスレッドキーが使用済み */
+  /**
+    * 移動先のスレッドキーが使用済み
+    */
   case TargetUsed
 
-  /** 削除または移動済みのスレッドは移動できない */
+  /**
+    * 削除または移動済みのスレッドは移動できない
+    */
   case AlreadyRemoved
 }

@@ -18,9 +18,9 @@ object ReplyThreadService {
   /**
     * 依存関係
     *
-    * @param findSettings 板設定とスレッド設定の取得処理
-    * @param findPosts レス番号順のレスの取得処理
-    * @param findPosterLog レスの投稿者情報の取得処理
+    * @param findSettings 板設定とスレッド設定の取得
+    * @param findPosts レス番号順のレスの取得
+    * @param findPosterLog レスの投稿者情報の取得
     */
   final case class Dependencies(
       findSettings: (BoardId, ThreadKey) => Future[Option[ThreadSettings]],
@@ -32,9 +32,10 @@ object ReplyThreadService {
     * 返信先のスレッドを取得します
     *
     * 停止中のスレッドには BBS_HEISA=checked を加える
+    * スレッドが無いか削除済みならNone
     *
     * @param deps 依存関係
-    * @return 板IDとスレッドキーから返信先のスレッドへのKleisli射（スレッドが無いか削除済みならNone）
+    * @return 板IDとスレッドキーから返信先のスレッドへのKleisli射
     */
   def find(deps: Dependencies): Kleisli[Future, (BoardId, ThreadKey), Option[ThreadSnapshot]] = Kleisli { (board, key) =>
     deps.findSettings(board, key).flatMap {

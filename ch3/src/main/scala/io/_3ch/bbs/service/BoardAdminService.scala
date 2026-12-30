@@ -17,11 +17,11 @@ object BoardAdminService {
   /**
     * 依存関係
     *
-    * @param findBoard 板の取得処理
-    * @param insertBoard 板の追加処理（既にあれば何もしない）
-    * @param updateSettings 板名、設定、head.txtの更新処理
-    * @param replaceSettings 読み込んだ後に更新されていない場合だけの、板名と設定の更新処理
-    * @param nowMillis 現在時刻（Unixミリ秒）の取得処理
+    * @param findBoard 板の取得
+    * @param insertBoard 板の追加（既にあれば何もしない）
+    * @param updateSettings 板名、設定、head.txtの更新
+    * @param replaceSettings 板名と設定の更新（読み込んだ後に更新されていない場合だけ）
+    * @param nowMillis 現在時刻（Unixミリ秒）の取得
     */
   final case class Dependencies(
       findBoard: BoardId => Future[Option[Board]],
@@ -31,13 +31,21 @@ object BoardAdminService {
       nowMillis: () => Double
   )
 
-  /** 板設定を保存しない理由 */
+  /**
+    * 板設定を保存しない理由
+    */
   enum Rejection {
 
-    /** スレ立て規制の設定が不正 */
+    /**
+      * スレ立て規制の設定が不正
+      *
+      * @param error 設定の誤り
+      */
     case InvalidSettings(error: ThreadCreationSettingError)
 
-    /** 読み込んだ後に、他の操作で更新された */
+    /**
+      * 読み込んだ後に、他の操作で更新された
+      */
     case Conflict
   }
 

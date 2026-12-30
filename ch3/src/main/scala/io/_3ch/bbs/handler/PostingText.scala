@@ -4,7 +4,9 @@ import io._3ch.bbs.model.posting.{FailureSite, FormSanitizer, ModerationDenial, 
 import io._3ch.bbs.model.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
 import io._3ch.common.model.posting.ThreadWriteRejection
 
-/** 投稿処理の拒否理由の文言 */
+/**
+  * 投稿の拒否理由の文言
+  */
 object PostingText {
   val threadCreationNarrow: String = "スレッドを立てすぎです。しばらく待ってから投稿してください。"
   val threadCreationBroad: String = "この接続環境ではスレッドを立てすぎです。しばらく待ってから投稿してください。"

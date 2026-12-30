@@ -45,6 +45,7 @@ Scala packages use `io._3ch.*`. Package names match the directory path below the
 Within `ch3/src/main/scala/io/_3ch/bbs/`:
 
 - Main.scala: Scala.js server exports used by handwritten wiring and diagnostics.
+- ServiceDependencies.scala: assembly of the Application Services' `Dependencies` from repository implementations, shared by the handlers.
 - handler/: HTTP/protocol adapters and their @route declarations, including monazilla/. PublicRoutes handles requests that match no file route.
 - views/, views/components/, MonazillaRenderer.scala: page and protocol views, reusable UI and layouts, and the renderer for Shift_JIS/UTF-8 protocol responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in ch3-client).
 - service/: use-case orchestration; each Application Service declares the functions it needs in its own `Dependencies`. The posting pipeline still uses traits in service/posting/ports for hashing, clocks, rules, caps and archives.

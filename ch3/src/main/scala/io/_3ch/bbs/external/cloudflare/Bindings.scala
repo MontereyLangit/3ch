@@ -77,7 +77,11 @@ trait Fetcher extends js.Object {
   def fetch(request: Request): js.Promise[Response] = js.native
 }
 
-/** Workers バインディング一式。`env.THREAD_DO` などへ型付きでアクセスするためのキャスト先 */
+/**
+  * Workersのバインディング一式
+  *
+  * `env.THREAD_DO` などへ型付きでアクセスするためのキャスト先
+  */
 @js.native
 trait WorkerEnv extends js.Object {
 

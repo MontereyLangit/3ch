@@ -37,7 +37,9 @@ final case class Board(
 object Board {
 
   /**
-    * BBSMENUに載せない板を作ります
+    * 板を作ります
+    *
+    * ※BBSMENUはBBS_D1.boardsを元に生成するため、ここで作っても板一覧には載らない
     *
     * @param id 板ID
     * @param settings 板設定
@@ -49,9 +51,10 @@ object Board {
     Board(id, titleOf(id, settings), settings, headTxt, None, 0, now, now)
 
   /**
-    * 既定の設定の板を作ります
+    * 未登録の板を、既定の板設定で作ります
     *
-    * 登録されていない板も、この内容で表示と書き込みができる
+    * 板名は既定の板設定のBBS_TITLE、head.txtは空
+    * 未登録の板を表示するときと、スレ立てなどで板を登録するときに使う
     *
     * @param id 板ID
     * @param now 現在時刻（Unixミリ秒）

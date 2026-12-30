@@ -51,7 +51,16 @@ object GlobalThread {
     else None
   }
 
-  /** スレッド一覧を結合する。共通スレを 924 → 900 の順に先頭へ置き、板固有のスレを続ける。それぞれの群の中では元の並びを保つ */
+  /**
+    * スレッド一覧を結合します
+    *
+    * 共通スレを924、900の順に先頭へ置き、板固有のスレを続ける
+    * それぞれの群の中では元の並びを保つ
+    *
+    * @param global 共通スレ用の板のスレッド一覧
+    * @param own 板のスレッド一覧
+    * @return 結合したスレッド一覧
+    */
   def mergeSubject(global: BbsSubjects, own: BbsSubjects): BbsSubjects = {
     def kindOfSubject(subject: BbsSubject): Option[Kind] = kindOf(subject.key.value.toString)
     BbsSubjects(kinds.flatMap(kind => global.value.filter(kindOfSubject(_).contains(kind))) ++ own.value.filter(kindOfSubject(_).isEmpty))

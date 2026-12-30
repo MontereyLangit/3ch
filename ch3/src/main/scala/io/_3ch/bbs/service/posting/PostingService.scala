@@ -217,7 +217,17 @@ final class PostingService(ports: PostingPorts, salt: String) {
     }
   }
 
-  /** >>1 を含めスレ主なら名前欄に (主) を付ける。キャップは対象外（docs/トリップ・ID廃止とスレ主表示.md §2.4） */
+  /**
+    * スレ主の名前欄に (主) を付けます
+    *
+    * >>1にも付ける
+    * キャップは対象外（docs/トリップ・ID廃止とスレ主表示.md §2.4）
+    *
+    * @param context 投稿処理の途中の状態
+    * @param user 認証した投稿者
+    * @param boardSettings 板設定
+    * @return 名前欄を更新した状態
+    */
   private def markNusi(
       context: PostingContext,
       user: Option[PostingUser],
@@ -255,7 +265,17 @@ final class PostingService(ports: PostingPorts, salt: String) {
     }
   }
 
-  /** スレに書き込む。連投規制のコピペ吸い込みで捨てた場合は真を返す */
+  /**
+    * スレに書き込みます
+    *
+    * @param context 投稿処理の途中の状態
+    * @param board 書き込み先の板
+    * @param creationLimit スレ立て規制（判定しない投稿はNone）
+    * @param rateLimit 連投規制（判定しない投稿はNone）
+    * @param request 投稿リクエスト
+    * @param user 認証した投稿者
+    * @return 書き込み後の状態と、コピペ吸い込みで捨てたかどうか
+    */
   private def updateThread(
       context: PostingContext,
       board: PostingBoard,
@@ -321,7 +341,16 @@ final class PostingService(ports: PostingPorts, salt: String) {
     }
   }
 
-  /** 試行モードの判定を記録する。照合値はハッシュにして渡し、記録に失敗しても投稿は成功にする */
+  /**
+    * 試行モードの判定を記録します
+    *
+    * 照合値はハッシュにして渡す
+    * 記録に失敗しても投稿は成功にする
+    *
+    * @param context 投稿処理の途中の状態
+    * @param observed 記録する判定
+    * @param check 連投規制の判定に使う値と設定
+    */
   private def recordRate(context: PostingContext, observed: Seq[PostRateFinding], check: PostRateCheck): Future[Unit] = (for {
     ip <- digest(context, check.identity.ip)
     shiki <- digest(context, check.identity.shiki)
@@ -421,7 +450,14 @@ object PostingService {
   private def ponCookie(pon: String, monazilla: Boolean): String =
     s"PON=$pon; Max-Age=63072000; path=/; ${if (!monazilla) "Secure;" else ""} HttpOnly"
 
-  /** 保存と照合に使う接続元 IP。IPv6 は URL の hostname で正規化する */
+  /**
+    * 保存と照合に使う接続元IPを返します
+    *
+    * IPv6はURLのhostnameで正規化する
+    *
+    * @param request 投稿リクエスト
+    * @return 接続元IP
+    */
   private def canonicalIp(request: PostingRequest): Option[String] = request.connectingIp.filter(_.nonEmpty).map { ip =>
     if (ip.contains(":")) Try(new URL(s"http://[$ip]/").hostname.stripPrefix("[").stripSuffix("]")).getOrElse(ip.toLowerCase) else ip
   }

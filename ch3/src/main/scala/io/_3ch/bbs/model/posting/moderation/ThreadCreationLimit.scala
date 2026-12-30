@@ -14,7 +14,11 @@ import io._3ch.bbs.model.posting.moderation.ThreadCreationRateLimit.{Entry, Reas
   */
 final case class ThreadCreationLimit(settings: ThreadCreationSettings.Parsed, pass: BypassLevel, identity: ClientIdentity, title: String) {
 
-  /** 判定に使う期間（秒） */
+  /**
+    * 判定に使う期間を返します
+    *
+    * @return 狭域と広域のうち長い方の秒数
+    */
   def windowSeconds: Double = math.max(settings.limits.threadTatesugiResetSeconds, settings.limits.threadJunbanResetSeconds)
 
   /**
@@ -22,7 +26,7 @@ final case class ThreadCreationLimit(settings: ThreadCreationSettings.Parsed, pa
     *
     * @param creators 新しい順に並べた、同じ板の直近の>>1の投稿者
     * @param now 現在時刻（UNIX秒）
-    * @return 拒否の理由（立ててよければNone）
+    * @return 拒否理由
     */
   def check(creators: Seq[RecentPoster], now: Double): Option[ThreadCreationRejection] = {
     val history = creators.filterNot(creator => pass.exempts(PosterName.bypass(creator.name))).map { creator =>
@@ -40,16 +44,30 @@ final case class ThreadCreationLimit(settings: ThreadCreationSettings.Parsed, pa
   }
 }
 
-/** スレ立て規制の拒否理由 */
+/**
+  * スレ立て規制の拒否理由
+  */
 enum ThreadCreationRejection {
 
-  /** 同一 IP と同一スレタイによる規制 */
+  /**
+    * 同一IPと同一スレタイによる規制
+    *
+    * @param reason 規制理由
+    */
   case Narrow(reason: Reason)
 
-  /** 同一 UA と同一ネットワークグループによる規制 */
+  /**
+    * 同一UAと同一ネットワークグループによる規制
+    *
+    * @param reason 規制理由
+    */
   case Broad(reason: Reason)
 
-  /** 拒否理由の識別子 */
+  /**
+    * 拒否理由の識別子を返します
+    *
+    * @return 拒否理由の識別子
+    */
   def code: String = this match {
     case Narrow(reason) => s"thread-creation:narrow:${ThreadCreationRejection.reasonCode(reason)}"
     case Broad(reason)  => s"thread-creation:broad:${ThreadCreationRejection.reasonCode(reason)}"

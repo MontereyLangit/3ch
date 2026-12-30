@@ -17,18 +17,18 @@ object ThreadAdminService {
   /**
     * 依存関係
     *
-    * @param findThread スレッドの取得処理
-    * @param findSettings 板設定とスレッド設定の取得処理
-    * @param findPosts レス番号順のレスの取得処理
-    * @param findPosterLogs すべてのレスの投稿者情報の取得処理
-    * @param replacePost レスの表示内容の差し替え処理
-    * @param updateListedStatus 一覧情報の状態の更新処理
-    * @param updateWriteStatus 書き込みの可否を決めるスレッド本体の状態の更新処理
-    * @param insertBoard 板の追加処理（既にあれば何もしない）
-    * @param insertThread スレッドの追加処理
-    * @param importPosts 別のスレッドのレスと投稿者情報の取り込み処理
-    * @param updateList 板のスレッド一覧のキャッシュへの反映処理
-    * @param nowMillis 現在時刻（Unixミリ秒）の取得処理
+    * @param findThread スレッドの取得
+    * @param findSettings 板設定とスレッド設定の取得
+    * @param findPosts レス番号順のレスの取得
+    * @param findPosterLogs 全レスの投稿者情報の取得
+    * @param replacePost レスの表示内容の差し替え
+    * @param updateListedStatus 一覧情報の状態の更新
+    * @param updateWriteStatus スレッド本体の状態の更新（書き込みの可否を決める）
+    * @param insertBoard 板の追加（既にあれば何もしない）
+    * @param insertThread スレッドの追加
+    * @param importPosts 別のスレッドのレスと投稿者情報の取り込み
+    * @param updateList 板のスレッド一覧のキャッシュへの反映
+    * @param nowMillis 現在時刻（Unixミリ秒）の取得
     */
   final case class Dependencies(
       findThread: (BoardId, ThreadKey) => Future[Option[Thread]],
@@ -104,7 +104,15 @@ object ThreadAdminService {
 
   private def rejected(error: ThreadModerationError): Future[Either[ThreadModerationError, Unit]] = Future.successful(Left(error))
 
-  /** 一覧情報を先に更新する。途中で失敗しても、削除したスレッドが一覧に戻らないようにする */
+  /**
+    * スレッドの状態を更新します
+    *
+    * 途中で失敗しても削除したスレッドが一覧に戻らないように、一覧情報を先に更新する
+    *
+    * @param deps 依存関係
+    * @param thread スレッド
+    * @param status 更新後の状態
+    */
   private def updateStatus(deps: Dependencies, thread: Thread, status: ThreadStatus): Future[Unit] = for {
     _ <- deps.updateListedStatus(thread.boardId, thread.threadKey, status)
     _ <- deps.updateWriteStatus(thread.boardId, thread.threadKey, status)
@@ -121,10 +129,16 @@ object ThreadAdminService {
   } yield ()).value
 
   /**
-    * 移動先に内容を写してから移動元を削除済みにする
+    * 移動先に内容を写してから、移動元を削除済みにします
     *
     * 写している間の書き込みを失わないように、先に移動元の書き込みだけを止める
     * 途中で失敗しても、同じ移動先で再実行すれば続きから完了する
+    *
+    * @param deps 依存関係
+    * @param source 移動元のスレッド
+    * @param board 移動先の板ID
+    * @param key 移動先のスレッドキー
+    * @return 操作の結果
     */
   private def move(
       deps: Dependencies,

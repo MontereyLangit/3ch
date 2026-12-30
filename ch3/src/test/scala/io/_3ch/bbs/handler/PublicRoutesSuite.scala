@@ -1,6 +1,7 @@
 package io._3ch.bbs.handler
 
 import munit.FunSuite
+import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.`do`.DurableTestKit.Env
 import io._3ch.bbs.handler.HandlerTestKit.*

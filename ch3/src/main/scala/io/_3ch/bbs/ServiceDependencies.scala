@@ -1,4 +1,4 @@
-package io._3ch.bbs.handler
+package io._3ch.bbs
 
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.repository.impl.{BoardRepository, PostRepository, RecentPostRepository, ThreadRepository}
@@ -8,12 +8,18 @@ import io._3ch.bbs.service.posting.{ReplyThreadService, ThreadWriteService}
 import scala.scalajs.js
 
 /**
-  * Application Service の依存の組み立て
+  * Application Serviceの依存の組み立て
   *
-  * 複数のハンドラで使う組をまとめる
+  * 複数のハンドラで使うものをまとめる
   */
-private[handler] object ServiceDependencies {
+private[bbs] object ServiceDependencies {
 
+  /**
+    * [[BoardService]]の依存関係を組み立てます
+    *
+    * @param env Workersの実行環境
+    * @return 依存関係
+    */
   def board(env: WorkerEnv): BoardService.Dependencies = BoardService.Dependencies(
     findBoard = BoardRepository.find(env),
     findThreads = ThreadRepository.findList(env),
@@ -21,6 +27,12 @@ private[handler] object ServiceDependencies {
     nowMillis = () => js.Date.now()
   )
 
+  /**
+    * [[BoardAdminService]]の依存関係を組み立てます
+    *
+    * @param env Workersの実行環境
+    * @return 依存関係
+    */
   def boardAdmin(env: WorkerEnv): BoardAdminService.Dependencies = BoardAdminService.Dependencies(
     findBoard = BoardRepository.find(env),
     insertBoard = BoardRepository.insert(env),
@@ -29,9 +41,21 @@ private[handler] object ServiceDependencies {
     nowMillis = () => js.Date.now()
   )
 
+  /**
+    * [[DatService]]の依存関係を組み立てます
+    *
+    * @param env Workersの実行環境
+    * @return 依存関係
+    */
   def dat(env: WorkerEnv): DatService.Dependencies =
     DatService.Dependencies(findThread = ThreadRepository.find(env), findPosts = PostRepository.findPosts(env))
 
+  /**
+    * [[ThreadAdminService]]の依存関係を組み立てます
+    *
+    * @param env Workersの実行環境
+    * @return 依存関係
+    */
   def threadAdmin(env: WorkerEnv): ThreadAdminService.Dependencies = ThreadAdminService.Dependencies(
     findThread = ThreadRepository.find(env),
     findSettings = ThreadRepository.findSettings(env),
@@ -47,12 +71,24 @@ private[handler] object ServiceDependencies {
     nowMillis = () => js.Date.now()
   )
 
+  /**
+    * [[ReplyThreadService]]の依存関係を組み立てます
+    *
+    * @param env Workersの実行環境
+    * @return 依存関係
+    */
   def replyThread(env: WorkerEnv): ReplyThreadService.Dependencies = ReplyThreadService.Dependencies(
     findSettings = ThreadRepository.findSettings(env),
     findPosts = PostRepository.findPosts(env),
     findPosterLog = PostRepository.findPosterLog(env)
   )
 
+  /**
+    * [[ThreadWriteService]]の依存関係を組み立てます
+    *
+    * @param env Workersの実行環境
+    * @return 依存関係
+    */
   def threadWrite(env: WorkerEnv): ThreadWriteService.Dependencies = ThreadWriteService.Dependencies(
     findPosters = RecentPostRepository.findPosters(env),
     findThreadCreators = RecentPostRepository.findThreadCreators(env),

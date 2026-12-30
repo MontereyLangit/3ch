@@ -3,7 +3,8 @@ package io._3ch.bbs.handler.monazilla
 import hx4s.annotation.route
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.web.Response
-import io._3ch.bbs.handler.{PublicRequest, Responses, ServiceDependencies}
+import io._3ch.bbs.ServiceDependencies
+import io._3ch.bbs.handler.{PublicRequest, Responses}
 import io._3ch.bbs.handler.PublicSupport.*
 import io._3ch.bbs.model.entity.Board
 import io._3ch.bbs.service.BoardService

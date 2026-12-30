@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler
 
+import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.external.cloudflare.*
 import io._3ch.bbs.external.web.{Request, Response, TextEncoder}
 import io._3ch.bbs.util.WebHash
@@ -52,7 +53,12 @@ object AdminHandler {
     identity
   ))
 
-  /** 入力した文字列を、datに入れる形に変える */
+  /**
+    * 入力した文字列を、datに入れる形に変換します
+    *
+    * @param v 入力した文字列
+    * @return エスケープ済みの文字列
+    */
   private def escapePost(v: js.Any): String = blank(v).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     .replace("\"", "&quot;").replaceAll("\r?\n", " <br> ")
 

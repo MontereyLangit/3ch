@@ -8,7 +8,14 @@ import io._3ch.bbs.model.posting.ClientIdentity
   */
 object ThreadCreationRateLimit {
 
-  /** 狭域（tatesugi）と広域（junban）の、見る件数と秒数 */
+  /**
+    * 狭域（tatesugi）と広域（junban）の設定
+    *
+    * @param threadTatesugi 狭域で見る件数
+    * @param threadTatesugiResetSeconds 狭域で見る期間（秒）
+    * @param threadJunban 広域で見る件数
+    * @param threadJunbanResetSeconds 広域で見る期間（秒）
+    */
   final case class Settings(
       threadTatesugi: Int,
       threadTatesugiResetSeconds: Double,
@@ -16,7 +23,13 @@ object ThreadCreationRateLimit {
       threadJunbanResetSeconds: Double
   )
 
-  /** 判定に使うスレ立て履歴の 1 件 */
+  /**
+    * 判定に使うスレ立て履歴の1件
+    *
+    * @param timestampSeconds スレ立て時刻（UNIX秒）
+    * @param title スレッドタイトル
+    * @param identity 投稿者の識別情報
+    */
   final case class Entry(
       timestampSeconds: Double,
       title: String,

@@ -12,7 +12,7 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.util.control.NonFatal
 
 /**
-  * スレッドへの書き込みサービス
+  * スレッド書込サービス
   *
   * スレ立て規制と連投規制を判定してからレスを追記し、一覧と直近書き込みに反映する
   */
@@ -24,17 +24,17 @@ object ThreadWriteService {
   /**
     * 依存関係
     *
-    * @param findPosters 板の直近の書き込みの投稿者の取得処理
-    * @param findThreadCreators 板の直近のスレ立ての投稿者の取得処理
-    * @param findPosterLogs アカウントまたはIPが同じ投稿者情報の取得処理
-    * @param insertBoard 板の追加処理（既にあれば何もしない）
-    * @param appendPost レスと投稿者情報の追記処理
-    * @param insertThread スレッドの追加処理
-    * @param updatePosted 書き込みの一覧への反映処理
-    * @param findThread スレッドの取得処理
-    * @param updateList 板のスレッド一覧のキャッシュへの反映処理
-    * @param insertRecentPost 直近書き込みの追加処理
-    * @param deleteOldRecentPosts 保持対象から外れた直近書き込みの削除処理
+    * @param findPosters 板の直近の書き込みの投稿者の取得
+    * @param findThreadCreators 板の直近のスレ立ての投稿者の取得
+    * @param findPosterLogs アカウントまたはIPが同じ投稿者情報の取得
+    * @param insertBoard 板の追加（既にあれば何もしない）
+    * @param appendPost レスと投稿者情報の追記
+    * @param insertThread スレッドの追加
+    * @param updatePosted 書き込みの一覧への反映
+    * @param findThread スレッドの取得
+    * @param updateList 板のスレッド一覧のキャッシュへの反映
+    * @param insertRecentPost 直近書き込みの追加
+    * @param deleteOldRecentPosts 保持対象から外れた直近書き込みの削除
     */
   final case class Dependencies(
       findPosters: (BoardId, Long, Int) => Future[Vector[RecentPoster]],
@@ -99,7 +99,15 @@ object ThreadWriteService {
       }
     }
 
-  /** 試行モードでは、履歴を読めなくても書き込みを止めない */
+  /**
+    * 判定に使う履歴を返します
+    *
+    * 試行モードでは、履歴の取得に失敗しても空として扱い、書き込みを止めない
+    *
+    * @param check 連投規制の判定に使う値と設定
+    * @param history 履歴の取得結果
+    * @return 履歴
+    */
   private def readable[A](check: PostRateCheck, history: Future[Vector[A]]): Future[Vector[A]] =
     if (check.enforce) history else history.recover { case NonFatal(_) => Vector.empty }
 

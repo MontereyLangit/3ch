@@ -31,7 +31,7 @@ enum ThreadPostingKind {
   * @param boardId 板ID
   * @param threadKey スレッドキー
   * @param title スレッドタイトル
-  * @param sage スレッドを上げないか
+  * @param sage スレッドを上げないかどうか
   * @param kind 書き込みの種類
   * @param post レス（レス番号は追記の時点で決まる）
   * @param log 投稿者情報

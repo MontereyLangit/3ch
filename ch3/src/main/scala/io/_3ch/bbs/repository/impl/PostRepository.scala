@@ -86,7 +86,7 @@ object PostRepository {
     stub(env, board, key).getLatestPosts(limit).toFuture.map(_.toVector.map(SqlRow[Post].decode))
 
   /**
-    * レスの表示内容を差し替えます（あぼーん）
+    * レスの表示内容を差し替えます
     *
     * @param env Workersの実行環境
     * @param board 板ID
@@ -128,7 +128,7 @@ object PostRepository {
     stub(env, board, key).getPosterLogs(accountId.orUndefined, ip.orUndefined).toFuture.map(_.toVector.map(SqlRow[PosterLog].decode))
 
   /**
-    * すべてのレスの投稿者情報を取得します
+    * 全レスの投稿者情報を取得します
     *
     * @param env Workersの実行環境
     * @param board 板ID

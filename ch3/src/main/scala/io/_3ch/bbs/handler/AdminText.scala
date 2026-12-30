@@ -15,7 +15,12 @@ object AdminText {
       case ModerationRuleProblem.Bypass  => "回避レベルは admin・staff・privileged・l10・login のいずれかにしてください。"
     })
 
-  /** スレッド操作を受け付けない理由の文言 */
+  /**
+    * スレッド操作を受け付けない理由の文言を返します
+    *
+    * @param error スレッド操作を受け付けない理由
+    * @return 文言
+    */
   def moderationError(error: ThreadModerationError): String = error match {
     case ThreadModerationError.ThreadMissing  => "スレッドがありません。"
     case ThreadModerationError.PostMissing    => "レス番号が不正です。"
@@ -24,7 +29,14 @@ object AdminText {
     case ThreadModerationError.AlreadyRemoved => "削除・移動済みスレッドは移動できません。"
   }
 
-  /** 投稿者情報を log 行の書式にする。保存していない市区町村と端末情報は空になる */
+  /**
+    * 投稿者情報を1行で返します
+    *
+    * 保存していない市区町村と端末情報は空
+    *
+    * @param log 投稿者情報
+    * @return 投稿者情報1行分（改行は含まない）
+    */
   def posterLog(log: PosterLog): String = DatLineFormatter.logLine(
     log.resNo,
     UserInfo(

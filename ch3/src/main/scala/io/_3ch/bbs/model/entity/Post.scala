@@ -27,11 +27,11 @@ final case class Post(
 ) {
 
   /**
-    * datの1行にします
+    * datの1行で返します
     *
-    * あぼーんしたレスは、専用ブラウザが判別できるように本文の前後に空白を付けない
+    * 削除済のレスは本文の前後に空白を付けない（専ブラが判別できるように）
     *
-    * @return 改行を含まないdatの行
+    * @return dat1行分（改行は含まない）
     */
   def datLine: String = {
     val title = subject.fold("")(_.value)
@@ -40,25 +40,25 @@ final case class Post(
   }
 
   /**
-    * あぼーんしたレスを返します
+    * 削除したレスを返します
     *
     * スレッドタイトルと書き込み時刻は残す
     *
-    * @return あぼーんしたレス
+    * @return 該当レス
     */
   def aboned: Post = copy(name = Post.Abone, mail = Post.Abone, date = Post.Abone, id = "", message = Post.Abone)
 
   /**
-    * あぼーんしたレスかを判定します
+    * 削除済のレスかを判定します
     *
-    * @return あぼーんしたレスか
+    * @return 判定結果
     */
   def isAboned: Boolean = this == aboned
 }
 
 object Post {
 
-  /** あぼーんしたレスの各欄に入れる文字列 */
+  /** 削除レス挿入用文言 */
   private val Abone = "あぼーん"
 }
 
@@ -164,7 +164,9 @@ final case class RecentPost(
 )
 
 /**
-  * 連投規制とスレ立て規制で照合する、直近の書き込みの投稿者
+  * 直近書込の投稿者
+  *
+  * 連投規制とスレ立て規制で照合する
   *
   * @param name 名前欄
   * @param subject スレッドタイトル（>>1のみ）

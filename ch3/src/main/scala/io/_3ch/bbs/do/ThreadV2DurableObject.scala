@@ -103,7 +103,7 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
   )
 
   /**
-    * レスの表示内容を差し替えます（あぼーん）
+    * レスの表示内容を差し替えます
     *
     * スレッドタイトルと書き込み時刻は変えない
     *
@@ -153,7 +153,7 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
   )
 
   /**
-    * すべてのレスの投稿者情報をレス番号順に返します
+    * 全レスの投稿者情報をレス番号順に返します
     *
     * @return Promise(投稿者情報の行)
     */
@@ -162,7 +162,9 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
   )
 
   /**
-    * レスが1つも無い場合だけ、別のスレッドのレスと投稿者情報を渡されたレス番号のまま保存します
+    * 別のスレッドのレスと投稿者情報を、レス番号を変えずに保存します
+    *
+    * レスが1つでもあれば保存しない
     *
     * @param posts レスの行
     * @param logs 投稿者情報の行

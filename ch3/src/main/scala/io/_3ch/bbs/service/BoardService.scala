@@ -18,10 +18,10 @@ object BoardService {
   /**
     * 依存関係
     *
-    * @param findBoard 板の取得処理
-    * @param findThreads 削除済みを除く、更新の新しい順のスレッドの取得処理
-    * @param findRemovedKeys 削除済みのスレッドキーの取得処理
-    * @param nowMillis 現在時刻（Unixミリ秒）の取得処理
+    * @param findBoard 板の取得
+    * @param findThreads スレッドの取得（削除済みを除き、更新の新しい順）
+    * @param findRemovedKeys 削除済みのスレッドキーの取得
+    * @param nowMillis 現在時刻（Unixミリ秒）の取得
     */
   final case class Dependencies(
       findBoard: BoardId => Future[Option[Board]],
@@ -80,7 +80,15 @@ object BoardService {
     */
   def removedKeys(deps: Dependencies): Kleisli[Future, BoardId, Vector[ThreadKey]] = Kleisli(deps.findRemovedKeys)
 
-  /** BBS_MAX_MENU_THREAD の件数までに絞る。負数は末尾から除く件数、数値でなければ絞らない */
+  /**
+    * スレッドをBBS_MAX_MENU_THREADの件数までに絞ります
+    *
+    * 負数は末尾から除く件数として扱い、数値でなければ絞らない
+    *
+    * @param threads スレッド
+    * @param settings 板設定
+    * @return 絞ったスレッド
+    */
   private def listed(threads: Vector[Thread], settings: BbsSettings): Vector[Thread] = {
     val limit = settings.int("BBS_MAX_MENU_THREAD", "700")
     if (threads.length > limit) {

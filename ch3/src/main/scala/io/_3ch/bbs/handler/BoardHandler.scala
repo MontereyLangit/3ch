@@ -5,6 +5,7 @@ import cats.instances.future.*
 import cats.syntax.apply.*
 import hx4s.annotation.route
 import io._3ch.bbs.views.{BoardIndexProps, BoardIndexView}
+import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.Response
@@ -21,10 +22,10 @@ import scala.scalajs.js.JSConverters.JSRichFutureNonThenable
 /**
   * 依存関係
   *
-  * @param getBoard 板の取得処理
-  * @param getMergedSubjects 全板共通スレを含むスレッド一覧の取得処理
+  * @param getBoard 板の取得
+  * @param getMergedSubjects 全板共通スレを含むスレッド一覧の取得
   * @param imgurClientId ImgurのクライアントID（設定時のみ）
-  * @param getNowMillis 現在時刻（ミリ秒）の取得処理
+  * @param getNowMillis 現在時刻（ミリ秒）の取得
   */
 private[handler] final case class BoardIndexEnv(
     getBoard: BoardId => Future[Board],

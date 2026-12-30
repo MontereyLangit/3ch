@@ -7,11 +7,11 @@ import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey}
 import scala.concurrent.Future
 
 /**
-  * 投稿処理が使う、外部の読み書き、時計、乱数、記録の口
+  * 投稿処理で使う外部の読み書き、時計、乱数、記録先
   *
-  * @param boardSettings 板設定の取得処理（登録されていない板は既定の設定）
-  * @param findThread スレッドの取得処理（スレッドが無いか削除済みならNone）
-  * @param writeThread スレッドへの書き込み処理
+  * @param boardSettings 板設定の取得（登録されていない板は既定の設定）
+  * @param findThread スレッドの取得（スレッドが無いか削除済みならNone）
+  * @param writeThread スレッドへの書き込み
   * @param rules 規制ルールの読み込み先
   * @param caps キャップの照合先
   * @param archive 過去ログ目次の読み書き先

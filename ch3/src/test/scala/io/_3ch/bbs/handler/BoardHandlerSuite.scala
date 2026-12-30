@@ -2,7 +2,7 @@ package io._3ch.bbs.handler
 
 import cats.data.Kleisli
 import cats.instances.future.*
-import io._3ch.bbs.{BuildInfo, Main}
+import io._3ch.bbs.{BuildInfo, Main, ServiceDependencies}
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.model.entity.Board
 import io._3ch.bbs.service.BoardService

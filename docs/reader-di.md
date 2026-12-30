@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 板トップ | `BoardHandler` がリクエストごとに `BoardIndexEnv` を組み立てる | `BoardHandler.load` が板とスレッド一覧を並行取得し、`BoardIndexView` に渡す `BoardIndexProps` を直接組み立てる |
 | 投稿 | `Posting` が必要な依存を `PostingPorts` にまとめて `PostingService` に渡す | 既存のポートを再利用し、機能を再設計するときに必要なものだけを環境に含める |
-| 永続化 | `repository/impl/` の `object` が D1・DO・R2・KV の Promise を Future に変換し、行とドメインモデルを変換する。Service の `Dependencies` は `handler/ServiceDependencies` で組み立てる | バインディングの解決、RPC 変換、トランザクションは引き続き実装側で扱う |
+| 永続化 | `repository/impl/` の `object` が D1・DO・R2・KV の Promise を Future に変換し、行とドメインモデルを変換する。Service の `Dependencies` は `io._3ch.bbs` 直下の `ServiceDependencies` で組み立てる | バインディングの解決、RPC 変換、トランザクションは引き続き実装側で扱う |
 
 ## 型の選択
 

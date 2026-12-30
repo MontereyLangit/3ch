@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler
 
+import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.external.cloudflare.*
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.service.BoardService
@@ -28,7 +29,15 @@ private[handler] object PublicSupport {
     failed(s"$path Error -> ${error(e)}")
   }
 
-  /** 削除済みのスレッドキー。板 ID の形式でない板には無い */
+  /**
+    * 削除済みのスレッドキーを取得します
+    *
+    * 板IDの形式が不正な場合は空
+    *
+    * @param e Workersの実行環境
+    * @param bbs 板ID
+    * @return 削除済みのスレッドキー
+    */
   def removedKeys(e: WorkerEnv, bbs: String): Future[Set[String]] = BoardId.create(bbs).fold(
     _ => Future.successful(Set.empty),
     BoardService.removedKeys(ServiceDependencies.board(e)).run(_).map(_.map(_.value.toString).toSet)

@@ -20,10 +20,10 @@ object PosterName {
   def shikibetsu(name: String): String = NameField.shikibetsu(name.stripSuffix(NusiMark.suffix)).getOrElse("")
 
   /**
-    * 規制の免除を判定するための投稿者を返します
+    * 規制を免除するかの判定に使う投稿者の情報を返します
     *
     * @param name 名前欄
-    * @return 規制の免除を判定される投稿者
+    * @return 免除の判定に使う投稿者の情報
     */
   def bypass(name: String): BypassPoster = BypassPoster(cap = shikibetsu(name) == CapShikibetsu)
 }

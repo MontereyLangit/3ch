@@ -24,8 +24,9 @@ final case class ThreadSnapshot(title: ThreadTitle, posts: Vector[Post], setting
     * スレ主の照合値を返します
     *
     * 投稿者情報の保存期限が切れた後は、識別子だけで照合する
+    * キャップが立てたスレッドではNone
     *
-    * @return スレ主（キャップが立てたスレッドならNone）
+    * @return スレ主の照合値
     */
   def owner: Option[ThreadOwner] = posts.headOption.filterNot(post => PosterName.bypass(post.name).cap).map { post =>
     ThreadOwner(

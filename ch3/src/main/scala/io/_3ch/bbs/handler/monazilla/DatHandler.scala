@@ -4,7 +4,8 @@ import hx4s.annotation.route
 import io._3ch.bbs.model.posting.GlobalThread
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.external.hono.HonoContextFacade
-import io._3ch.bbs.handler.{DomainMigration, PublicRequest, Responses, ServiceDependencies}
+import io._3ch.bbs.ServiceDependencies
+import io._3ch.bbs.handler.{DomainMigration, PublicRequest, Responses}
 import io._3ch.bbs.handler.PublicSupport.*
 import io._3ch.bbs.service.DatService
 import io._3ch.common.model.{BoardId, ThreadKey}
@@ -25,7 +26,7 @@ private[bbs] object DatHandler {
     * スレッドのdat（/板ID/dat/スレッドキー.dat）をShift_JISで返します
     * 全板共通スレは、どの板のURLでも共通スレ用の板から取得
     * 旧ドメイン宛てのリクエストには、datに移行案内を付加
-    * あぼーんしたレスのあるdatと移行案内を付加したdatでは、RangeとIf-Modified-Sinceを無視
+    * 削除済レスのあるdatと移行案内を付加したdatでは、RangeとIf-Modified-Sinceを無視
     * 板ID or ファイル名が不正 -> 404
     * datが存在しない -> 404
     * 取得失敗 -> 500

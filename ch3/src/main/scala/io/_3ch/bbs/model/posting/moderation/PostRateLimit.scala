@@ -3,7 +3,11 @@ package io._3ch.bbs.model.posting.moderation
 import io._3ch.bbs.model.entity.{Post, PosterLog, RecentPoster}
 import io._3ch.bbs.model.posting.PosterName
 
-/** 連投規制の照合キー。name は BBS_RENTOU_KEYS に書く値 */
+/**
+  * 連投規制の照合キー
+  *
+  * @param name BBS_RENTOU_KEYSに書く値
+  */
 enum PostRateKey(val name: String) {
   case Ip extends PostRateKey("ip")
   case Shiki extends PostRateKey("shiki")
@@ -15,47 +19,99 @@ object PostRateKey {
   /** 既定の照合キー（ip,shiki,aid） */
   val defaults: Set[PostRateKey] = values.toSet
 
-  /** Samba24 の照合キー。BBS_RENTOU_KEYS によらず固定 */
+  /**
+    * Samba24の照合キー
+    *
+    * BBS_RENTOU_KEYSによらず固定
+    */
   val samba24: Set[PostRateKey] = Set(Ip, Account)
 
-  /** カンマ区切りの値を読む。知らない値（廃止した id など）は無視し、1 つも残らなければ既定のキーにする */
+  /**
+    * カンマ区切りの設定値から照合キーを読み取ります
+    *
+    * 知らない値（廃止したidなど）は無視し、1つも残らなければ既定の照合キーを返す
+    *
+    * @param text BBS_RENTOU_KEYSの値
+    * @return 照合キー
+    */
   def parse(text: String): Set[PostRateKey] = {
     val keys = text.split(",", -1).map(_.trim).flatMap(name => values.find(_.name == name)).toSet
     if (keys.isEmpty) defaults else keys
   }
 }
 
-/** 投稿者の照合値。ip は正規化した接続元 IP、shiki は識別子、aid は内部アカウント ID で、空の値は照合しない */
+/**
+  * 投稿者の照合値
+  *
+  * 空の値は照合に使わない
+  *
+  * @param ip 正規化した接続元IP
+  * @param shiki 識別子
+  * @param aid 内部アカウントID
+  */
 final case class PostRateIdentity(ip: String = "", shiki: String = "", aid: String = "") {
 
-  /** キーに対応する値 */
+  /**
+    * 照合キーに対応する値を返します
+    *
+    * @param key 照合キー
+    * @return 照合値
+    */
   def value(key: PostRateKey): String = key match {
     case PostRateKey.Ip      => ip
     case PostRateKey.Shiki   => shiki
     case PostRateKey.Account => aid
   }
 
-  /** keys のどれか 1 つでも空でなく一致すれば同一の投稿者とみなす */
+  /**
+    * 同一の投稿者かを判定します
+    *
+    * 照合キーのどれか1つでも、空でない値が一致すれば同一とみなす
+    *
+    * @param other 比べる投稿者の照合値
+    * @param keys 照合キー
+    * @return 判定結果
+    */
   def sameAs(other: PostRateIdentity, keys: Set[PostRateKey]): Boolean =
     keys.exists(key => value(key).nonEmpty && value(key) == other.value(key))
 }
 
-/** 連投規制の拒否理由 */
+/**
+  * 連投規制の拒否理由
+  */
 enum PostRateRejection {
 
-  /** ごんたくれ（timecount / timeclose） */
+  /**
+    * ごんたくれ（timecount / timeclose）
+    */
   case Gontakure
 
-  /** Samba24。remainingSeconds は文言に出す残り秒数 */
+  /**
+    * Samba24
+    *
+    * @param remainingSeconds 文言に出す残り秒数
+    */
   case Samba24(remainingSeconds: Int)
 
-  /** 識別子による広域連投規制（BBS_FR_SECOND）。remainingSeconds は文言に出す残り秒数 */
+  /**
+    * 識別子による広域連投規制（BBS_FR_SECOND）
+    *
+    * @param remainingSeconds 文言に出す残り秒数
+    */
   case Fr(remainingSeconds: Int)
 
-  /** スレ単位の連投（BBS_THREAD_RENTOU） */
+  /**
+    * スレ単位の連投（BBS_THREAD_RENTOU）
+    */
   case ThreadRentou
 
-  /** 拒否理由の識別子。Samba24 と Fr は末尾に残り秒数を付ける */
+  /**
+    * 拒否理由の識別子を返します
+    *
+    * Samba24とFrは末尾に残り秒数を付ける
+    *
+    * @return 拒否理由の識別子
+    */
   def code: String = this match {
     case Gontakure        => "post-rate:board:gontakure"
     case Samba24(seconds) => s"post-rate:board:samba24:$seconds"
@@ -64,47 +120,100 @@ enum PostRateRejection {
   }
 }
 
-/** 試行モード（BBS_FR_LEVEL=log）で拒否せずに記録した判定 */
+/**
+  * 試行モード（BBS_FR_LEVEL=log）で拒否せずに記録した判定
+  */
 enum PostRateFinding {
   case Rejected(rejection: PostRateRejection)
 
-  /** コピペ吸い込みの対象 */
+  /**
+    * コピペ吸い込みの対象
+    */
   case Copipe
 
-  /** ログに使う文字列 */
+  /**
+    * ログに使う文字列を返します
+    *
+    * @return 判定の識別子
+    */
   def code: String = this match {
     case Rejected(rejection) => rejection.code
     case Copipe              => "post-rate:thread:copipe"
   }
 }
 
-/** 連投規制の純粋な判定。仕様は docs/post-rate-limit.md */
+/**
+  * 連投規制の判定
+  *
+  * 仕様は docs/post-rate-limit.md
+  */
 object PostRateLimit {
 
   /** ごんたくれで見る期間（秒） */
   val DaySeconds: Double = 86400
 
-  /** 判定のために読む書き込みの件数の上限。timecount の上限と同じ */
+  /**
+    * 判定のために読む書き込みの件数の上限
+    *
+    * timecountの上限と同じ
+    */
   val HistoryLimit: Int = 1000
 
   /**
-    * 板単位の設定。timecount、timeclose、samba24、fr は 0 のとき無効。keys はごんたくれの照合キー。
-    * checksFr が偽ならこの投稿では広域連投規制を判定しない
+    * 板単位の設定
+    *
+    * timecount、timeclose、samba24、frは0なら無効
+    *
+    * @param timecount ごんたくれで見る直近の書き込みの件数
+    * @param timeclose ごんたくれで拒否する件数
+    * @param samba24 Samba24の間隔（秒）
+    * @param fr 広域連投規制の間隔（秒）
+    * @param keys ごんたくれの照合キー
+    * @param checksFr 広域連投規制を判定するかどうか
     */
   final case class BoardSettings(timecount: Int, timeclose: Int, samba24: Int, fr: Int, keys: Set[PostRateKey], checksFr: Boolean = true)
 
-  /** スレ単位の設定。count は 0 のとき無効 */
+  /**
+    * スレ単位の設定
+    *
+    * @param count 拒否する件数（0なら無効）
+    * @param resetSeconds 件数を数える期間（秒）
+    * @param keys 照合キー
+    */
   final case class ThreadSettings(count: Int, resetSeconds: Double, keys: Set[PostRateKey])
 
-  /** 判定に使う投稿の 1 件 */
+  /**
+    * 判定に使う投稿の1件
+    *
+    * @param timestampSeconds 書き込み時刻（UNIX秒）
+    * @param identity 投稿者の照合値
+    */
   final case class Entry(timestampSeconds: Double, identity: PostRateIdentity)
 
-  /** 板の直近の書き込みから履歴を作る。pass で免除される投稿者の書き込みは数えない */
+  /**
+    * 板の直近の書き込みから履歴を作ります
+    *
+    * 規制を免除される投稿者の書き込みは除く
+    *
+    * @param posters 直近書込の投稿者
+    * @param pass 規制を免除する投稿者の段階
+    * @return 投稿の履歴
+    */
   def boardHistory(posters: Seq[RecentPoster], pass: BypassLevel): Seq[Entry] =
     posters.filterNot(poster => pass.exempts(PosterName.bypass(poster.name)))
       .map(poster => entry(poster.createdAt, poster.name, poster.ip, poster.accountId))
 
-  /** スレのレスと投稿者情報から履歴を作る。pass で免除される投稿者の書き込みは数えない。logs に無いレスは識別子だけで照合する */
+  /**
+    * スレのレスと投稿者情報から履歴を作ります
+    *
+    * 規制を免除される投稿者の書き込みは除く
+    * 投稿者情報が無いレスは識別子だけで照合する
+    *
+    * @param posts スレのレス
+    * @param logs 投稿者情報
+    * @param pass 規制を免除する投稿者の段階
+    * @return 投稿の履歴
+    */
   def threadHistory(posts: Seq[Post], logs: Seq[PosterLog], pass: BypassLevel): Seq[Entry] = {
     val byNumber = logs.map(log => log.resNo -> log).toMap
     posts.filterNot(post => pass.exempts(PosterName.bypass(post.name))).map { post =>
@@ -117,8 +226,16 @@ object PostRateLimit {
     Entry(createdAt / 1000.0, PostRateIdentity(ip.getOrElse(""), PosterName.shikibetsu(name), accountId.getOrElse("")))
 
   /**
-    * 板単位の判定。history は新しい順。ごんたくれ、Samba24、広域の順に見る。
-    * Samba24 は ip と aid、広域は識別子だけで照合する
+    * 板単位の連投を判定します
+    *
+    * ごんたくれ、Samba24、広域連投規制の順に見る
+    * Samba24はIPと内部アカウントID、広域連投規制は識別子だけで照合する
+    *
+    * @param settings 板単位の設定
+    * @param history 新しい順に並べた板の履歴
+    * @param identity 投稿者の照合値
+    * @param nowSeconds 現在時刻（UNIX秒）
+    * @return 拒否理由
     */
   def checkBoard(
       settings: BoardSettings,
@@ -140,7 +257,17 @@ object PostRateLimit {
       .orElse((if (settings.checksFr) within(settings.fr, Set(PostRateKey.Shiki)) else None).map(PostRateRejection.Fr(_)))
   }
 
-  /** スレ単位の判定。recent はスレの直近の投稿で、RESET 秒以内の同一投稿者が count 件以上なら拒否 */
+  /**
+    * スレ単位の連投を判定します
+    *
+    * 期間内に同一の投稿者の投稿が設定の件数以上あれば拒否する
+    *
+    * @param settings スレ単位の設定
+    * @param recent スレの直近の投稿
+    * @param identity 投稿者の照合値
+    * @param nowSeconds 現在時刻（UNIX秒）
+    * @return 拒否理由
+    */
   def checkThread(
       settings: ThreadSettings,
       recent: Seq[Entry],
@@ -152,7 +279,15 @@ object PostRateLimit {
     Option.when(settings.count > 0 && matched >= settings.count)(PostRateRejection.ThreadRentou)
   }
 
-  /** 最後の 2 レスのうちあぼーんしていないものに、本文が完全に一致するレスがあるか */
+  /**
+    * コピペ吸い込みの対象かを判定します
+    *
+    * 最後の2レスのうち、削除済でないレスと本文が完全に一致すれば対象
+    *
+    * @param posts スレのレス
+    * @param message 書き込む本文
+    * @return 判定結果
+    */
   def copipe(posts: Seq[Post], message: String): Boolean =
     posts.takeRight(2).exists(post => !post.isAboned && post.message == message)
 }
