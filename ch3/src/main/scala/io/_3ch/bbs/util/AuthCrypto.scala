@@ -158,6 +158,17 @@ object AuthCrypto {
     if (digits.length == length) digits else randomDigits(length)
   }
 
+  /**
+    * PKCEのcode_challenge（S256）を求めます
+    *
+    * @param verifier code_verifier
+    * @return code_challenge
+    */
+  def codeChallenge(verifier: String): Future[String] =
+    GlobalCrypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)).toFuture.map(digest =>
+      Base64Url.encode(new Uint8Array(digest))
+    )
+
   private def uuidBytes(id: String): Option[Uint8Array] =
     Option.when(id.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
       val hex = id.replace("-", "")

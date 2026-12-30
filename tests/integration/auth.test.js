@@ -108,9 +108,13 @@ describe('Wrangler: 認証の API', () => {
     const signIn = async returnPath => {
       const { url } = await page.post('/auth/api/oauth/start/', { provider: 'misskey.example', returnPath });
       const target = new URL(url);
-      assert.equal(target.searchParams.get('callback'), `${worker().origin}/auth/oauth/misskey.example/callback/`);
-      return page.request(`/auth/oauth/misskey.example/callback/?session=${target.pathname.split('/').pop()}`);
+      assert.equal(target.searchParams.get('redirect_uri'), `${worker().origin}/auth/oauth/misskey.example/callback/`);
+      return page.request(`/auth/oauth/misskey.example/callback/?code=code&state=${target.searchParams.get('state')}`);
     };
+    const client = await page.request('/auth/oauth/client/');
+    assert.equal(client.headers.get('link'), `<${worker().origin}/auth/oauth/misskey.example/callback/>; rel="redirect_uri"`);
+    assert.match(await client.text(), /class="u-url p-name"/);
+
     const refused = await signIn('/news/');
     assert.deepEqual([refused.status, refused.headers.get('location')], [302, '/news/#auth_error=device_verification_required']);
 
@@ -125,7 +129,7 @@ describe('Wrangler: 認証の API', () => {
     assert.deepEqual(identities.map(item => [item.provider, item.username]), [['misskey.example', 'nick']]);
     const last = await page.post('/auth/api/identities/unlink/', { id: identities[0].id });
     assert.deepEqual([last.http, last.error], [409, 'not_removable']);
-    const replayed = await page.request('/auth/oauth/misskey.example/callback/?session=x');
+    const replayed = await page.request('/auth/oauth/misskey.example/callback/?code=code&state=x');
     assert.equal(replayed.headers.get('location'), '/#auth_error=oauth_failed');
   });
 });

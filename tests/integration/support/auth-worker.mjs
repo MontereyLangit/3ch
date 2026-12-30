@@ -15,9 +15,8 @@ globalThis.fetch = async (input, init) => {
     const success = new URLSearchParams(init.body).get('response') === 'ok';
     return Response.json({ success, hostname: '127.0.0.1' });
   }
-  if (url.hostname === 'misskey.example' && url.pathname.endsWith('/check')) {
-    return Response.json({ ok: true, token: 'unused', user: { id: 'user1', username: 'nick' } });
-  }
+  if (url.href === 'https://misskey.example/oauth/token') return Response.json({ access_token: 'unused' });
+  if (url.href === 'https://misskey.example/api/i') return Response.json({ id: 'user1', username: 'nick' });
   return original(input, init);
 };
 

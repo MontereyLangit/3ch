@@ -5,6 +5,7 @@ import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{JsonObject, Request, Response, URL}
 import io._3ch.bbs.handler.Responses
 import io._3ch.bbs.model.auth.{AuthClient, AuthContext, AuthRejection}
+import io._3ch.bbs.model.entity.SessionType
 import io._3ch.bbs.service.auth.SessionService
 import io._3ch.bbs.service.auth.SessionService.Resolution
 import io._3ch.bbs.{AuthDependencies, WebAuthDependencies}
@@ -36,10 +37,14 @@ private[auth] final case class AuthRequest(
     web: WebAuthDependencies
 ) {
 
-  /** 利用できるセッション */
+  /**
+    * 利用できるWebのセッション
+    *
+    * 専ブラのCookieが漏れてもアカウントを操作できないように、専ブラのセッションは含めない
+    */
   def current: Option[AuthContext] = resolution match {
-    case Resolution.Active(context) => Some(context)
-    case _                          => None
+    case Resolution.Active(context) if context.sessionType == SessionType.Web => Some(context)
+    case _                                                                    => None
   }
 
   /**

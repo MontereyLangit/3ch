@@ -2,7 +2,7 @@ package io._3ch.bbs.service.auth
 
 import io._3ch.bbs.model.auth.{AuthContext, AuthRejection, ExternalIdentity, OAuthAttempt, OAuthPurpose}
 import io._3ch.bbs.repository.ExternalIdentityProvider
-import io._3ch.bbs.repository.impl.AccountRepository
+import io._3ch.bbs.repository.impl.{AccountRepository, OAuthRepository}
 import io._3ch.bbs.service.auth.OAuthService.{CallbackInput, Completed, Failed, StartInput, UnlinkInput}
 import munit.FunSuite
 
@@ -25,7 +25,10 @@ class OAuthServiceSuite extends FunSuite {
       )
   )
 
-  private def deps(kit: AuthTestKit) = kit.oauth.copy(providers = Vector(provider("trusted", 10), provider("other", 3)))
+  private def deps(kit: AuthTestKit) = {
+    val providers = Vector(provider("trusted", 10), provider("other", 3))
+    kit.oauth.copy(providers = providers, deleteIdentity = OAuthRepository.deleteIdentity(kit.env)(_, _, providers.map(_.issuer)))
+  }
 
   private def run(
       kit: AuthTestKit,

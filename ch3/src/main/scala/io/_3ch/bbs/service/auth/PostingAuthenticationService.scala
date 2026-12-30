@@ -143,7 +143,7 @@ object PostingAuthenticationService {
           found <- SessionService.findProfile(deps.sessions).run(id)
           profile <- found.fold(Future.failed(new IllegalStateException("created account is missing")))(Future.successful)
           issued <- SessionService.issue(deps.sessions).run(
-            SessionService.IssueInput(profile, SessionType.Client, AuthMethod.Anonymous, client)
+            SessionService.IssueInput(profile, SessionType.Client, AuthMethod.Anonymous, client, None)
           )
         } yield Right(issued)
       }

@@ -169,14 +169,11 @@ object EmailAuthService {
       _ <- require(!used && !Username.isReserved(username), AuthRejection.UsernameTaken)
       verificationId = signIn.sessions.newId()
       handle <- run(seal(deps, Handle(verificationId, Action.Register(username.value))))
-      _ = deps.runInBackground(deps.findByEmail(email.value).flatMap {
-        case Some(owner) => logFailure(signIn, input.client, AuthMethod.Email, "email_already_registered", Some(owner.id))
-        case None        => for {
-            accountId <- takeOver(signIn, input.current)
-            _ <- bindDevice(signIn, accountId, device, input.device.exists(_.isPersonal))
-            _ <- send(deps, verificationId, accountId, email, EmailVerificationPurpose.Register)
-          } yield ()
-      })
+      _ = deps.runInBackground(for {
+        accountId <- takeOver(signIn, input.current)
+        _ <- bindDevice(signIn, accountId, device, input.device.exists(_.isPersonal))
+        _ <- sendIfFree(deps, verificationId, accountId, email, EmailVerificationPurpose.Register, input.client)
+      } yield ())
     } yield handle).value
   }
 
@@ -203,7 +200,7 @@ object EmailAuthService {
         case Some(account) if account.username.exists(_.equalsIgnoreCase(username.value)) && account.status == AccountStatus.Active =>
           // メール認証の用途に「ログイン」は無いので、登録済みのアカウントの register をログインとして扱う
           send(deps, verificationId, account.id, email, EmailVerificationPurpose.Register)
-        case account => logFailure(signIn, input.client, AuthMethod.Email, "login_mismatch", account.map(_.id))
+        case account => logFailure(signIn, input.client, AuthMethod.Email, AuthRatePolicy.LoginMismatch, account.map(_.id))
       })
     } yield handle).value
   }
@@ -228,10 +225,9 @@ object EmailAuthService {
       _ <- run(logEmailRequest(signIn, input.client))
       verificationId = signIn.sessions.newId()
       handle <- run(seal(deps, Handle(verificationId, Action.Change(context.accountId))))
-      _ = deps.runInBackground(deps.findByEmail(email.value).flatMap {
-        case Some(owner) => logFailure(signIn, input.client, AuthMethod.Email, "email_already_registered", Some(owner.id))
-        case None        => send(deps, verificationId, context.accountId, email, EmailVerificationPurpose.Change)
-      })
+      _ = deps.runInBackground(
+        sendIfFree(deps, verificationId, context.accountId, email, EmailVerificationPurpose.Change, input.client)
+      )
     } yield handle).value
   }
 
@@ -274,11 +270,52 @@ object EmailAuthService {
             changed <- run(deps.updateEmail(accountId, verification.email, now))
             _ <- if (changed) run(Future.unit) else invalid[Unit](Some(accountId))
             _ <- run(logAccount(signIn, accountId, AccountEvent.EmailChanged, Map.empty))
+            _ = input.current.flatMap(_.profile.account.email).foreach(notifyChange(deps, _))
           } yield ()
       }
       _ <- run(deps.invalidateVerifications(accountId, now))
       issued <- complete(signIn, accountId, AuthMethod.Email, input.client, input.current)
     } yield issued).value
+  }
+
+  /**
+    * 他のアカウントのものでなければ、確認コードを送ります
+    *
+    * 登録済みのメールアドレスでも、アカウントの送信回数は同じように使う
+    * 使わないと、続けて自分宛てに要求したメールが届くかどうかで、登録済みかどうかが分かってしまう
+    * 持ち主の送信回数を減らさないように、宛先の代わりにメール認証IDを保存する
+    */
+  private def sendIfFree(
+      deps: Dependencies,
+      verificationId: String,
+      accountId: String,
+      email: EmailAddress,
+      purpose: EmailVerificationPurpose,
+      client: AuthClient
+  ): Future[Unit] = deps.findByEmail(email.value).flatMap {
+    case None        => send(deps, verificationId, accountId, email, purpose)
+    case Some(owner) =>
+      val now = deps.signIn.sessions.nowMillis()
+      val unused = EmailVerification(verificationId, accountId, verificationId, purpose, 0, now, now + OneTimeCode.Lifetime, None)
+      for {
+        hash <- codeHash(deps, verificationId, deps.signIn.sessions.newId())
+        _ <- deps.insertVerification(unused, hash, OneTimeCode.SendLimits)
+        _ <- logFailure(deps.signIn, client, AuthMethod.Email, AuthRatePolicy.EmailAlreadyRegistered, Some(owner.id))
+      } yield ()
+  }
+
+  /**
+    * それまでのメールアドレスに、変更されたことを知らせます
+    */
+  private def notifyChange(deps: Dependencies, previous: String): Unit = deps.sendMail.foreach { sendMail =>
+    deps.runInBackground(sendMail(Mail(
+      previous,
+      "【３ちゃんねる】メールアドレスの変更",
+      """アカウントのメールアドレスが変更されました。
+        |
+        |心当たりがない場合は、第三者がログインしている可能性があります。運営に連絡してください。
+        |""".stripMargin
+    )).map(_ => ()))
   }
 
   /**

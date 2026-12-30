@@ -137,10 +137,18 @@ object AuditLogRepository {
     * @param env Workersの実行環境
     * @param keyIp 接続元のIPキー（[[io._3ch.bbs.model.posting.KeyIp.of]]）
     * @param since この時刻より後を対象にする（Unixミリ秒）
+    * @param excluded 数えない理由のコード
     * @return 失敗数
     */
-  def countFailuresByIp(env: WorkerEnv)(keyIp: String, since: Long): Future[Int] =
-    count(env, "auth_failed_logs", s"$sameNetwork AND created_at > ?2", keyIp, since)
+  def countFailuresByIp(env: WorkerEnv)(keyIp: String, since: Long, excluded: Vector[String]): Future[Int] = {
+    val reasons = excluded.indices.map(index => s"?${index + 3}").mkString(", ")
+    count(
+      env,
+      "auth_failed_logs",
+      s"$sameNetwork AND created_at > ?2 AND reason NOT IN ($reasons)",
+      Seq[SqlParam](keyIp, since) ++ excluded*
+    )
+  }
 
   /**
     * アカウントの直近の認証失敗を数えます

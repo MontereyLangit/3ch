@@ -47,14 +47,15 @@ object HttpClient {
   )
 
   /**
-    * 本文の無いJSON形式の要求を送信し、応答の本文を受け取ります
+    * JSONを送信し、応答の本文を受け取ります
     *
     * @param url URL
+    * @param fields 項目名と値
     * @return 応答の本文
     */
-  def submitEmptyJson(url: String): Future[Option[String]] = send(
+  def submitJson(url: String, fields: js.Dictionary[String]): Future[Option[String]] = send(
     url,
-    js.Dynamic.literal(method = "POST", headers = js.Dictionary("Content-Type" -> "application/json"), body = "{}")
+    js.Dynamic.literal(method = "POST", headers = js.Dictionary("Content-Type" -> "application/json"), body = js.JSON.stringify(fields))
   )
 
   /**

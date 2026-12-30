@@ -120,22 +120,29 @@ class IdentityProviderSuite extends FunSuite {
     }
   }
 
-  test("Misskeyは設定したホストだけを使い、MiAuthの結果から利用者を特定する") {
+  test("Misskeyは設定したホストだけを使い、認可コードとPKCEで利用者を特定する") {
     val providers = MisskeyIdentityProvider.providers("misskey.io, Misskey.IO,evil.example/path,localhost,127.0.0.1,")
     val misskey = providers.head
-    val done = "https://misskey.io/api/miauth/state-1/check"
+    val token = "https://misskey.io/oauth/token" -> """{"access_token":"t"}"""
+    val account = "https://misskey.io/api/i" -> """{"id":"abc","username":"nick"}"""
     for {
       url <- misskey.authorizeUrl(attempt, callback)
-      _ = respond(done -> """{"ok":true,"token":"t","user":{"id":"abc","username":"nick"}}""")
-      valid <- misskey.identify(Map("session" -> "state-1"), attempt, callback)
-      session <- misskey.identify(Map("session" -> "other"), attempt, callback)
-      _ = respond(done -> """{"ok":false}""")
-      refused <- misskey.identify(Map("session" -> "state-1"), attempt, callback)
+      _ = respond(token, account)
+      valid <- misskey.identify(params, attempt, callback)
+      requests = sent.toVector
+      _ = respond(token, account)
+      state <- misskey.identify(params.updated("state", "other"), attempt, callback)
+      stateRequests = sent.length
+      _ = respond(account)
+      refused <- misskey.identify(params, attempt, callback)
     } yield {
       assertEquals(providers.map(_.key), Vector("misskey.io"))
-      assert(url.startsWith("https://misskey.io/miauth/state-1?"))
+      assert(url.startsWith("https://misskey.io/oauth/authorize?client_id=https%3A%2F%2Fwww.3ch.io%2Fauth%2Foauth%2Fclient%2F&"))
+      assert(url.contains("code_challenge_method=S256") && !url.contains("verifier-1"))
       assertEquals(valid, Some(ExternalIdentity("https://misskey.io", "abc", Some("nick"))))
-      assertEquals((session, refused), (None, None))
+      assert(requests.head._2.contains("code=code-1") && requests.head._2.contains("code_verifier=verifier-1"))
+      assertEquals(requests.last._2, """{"i":"t"}""")
+      assertEquals((state, stateRequests, refused), (None, 0, None))
     }
   }
 

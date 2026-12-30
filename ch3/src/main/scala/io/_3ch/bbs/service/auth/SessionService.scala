@@ -25,7 +25,7 @@ object SessionService {
     * @param findAuthState アカウントが持つ認証手段の取得
     * @param listRoles アカウントの権限の取得
     * @param findSession 照合用のハッシュによるセッションの取得
-    * @param insertSession セッションの保存（ハッシュ、全体の上限、同じUser-Agentの上限を渡し、失効したセッションのIDを受け取る）
+    * @param insertSession セッションの保存（ハッシュ、全体の上限、同じUser-Agentの上限、置き換え元のセッションのIDを渡し、失効したセッションのIDを受け取る）
     * @param renewSession セッションの期限の延長（セッションID、現在時刻、新しい期限）
     * @param revokeSession セッションの失効（セッションID、現在時刻）
     * @param revokeSessions 全セッションと全専ブラトークンの失効（現在時刻、残すセッションのID）
@@ -41,7 +41,7 @@ object SessionService {
       findAuthState: String => Future[Option[AccountAuthState]],
       listRoles: String => Future[Vector[AccountRole]],
       findSession: (String, String) => Future[Option[Session]],
-      insertSession: (String, Session, String, Int, Int) => Future[Vector[String]],
+      insertSession: (String, Session, String, Int, Int, Option[String]) => Future[Vector[String]],
       renewSession: (String, String, Long, Long) => Future[Boolean],
       revokeSession: (String, String, Long) => Future[Boolean],
       revokeSessions: (String, Long, Option[String]) => Future[Vector[String]],
@@ -93,8 +93,15 @@ object SessionService {
     * @param kind 種類
     * @param method 使った認証手段
     * @param client 要求元
+    * @param replaced 発行と同時に失効させる、同じアカウントのセッションのID
     */
-  final case class IssueInput(profile: AccountProfile, kind: SessionType, method: AuthMethod, client: AuthClient)
+  final case class IssueInput(
+      profile: AccountProfile,
+      kind: SessionType,
+      method: AuthMethod,
+      client: AuthClient,
+      replaced: Option[String]
+  )
 
   /**
     * 発行したセッション
@@ -158,8 +165,10 @@ object SessionService {
     val session = create(deps, account.id, input.kind, input.client, None)
     for {
       credential <- deps.issueCredential(account.id)
-      revoked <- deps.insertSession(account.id, session, credential.hash, account.sessionLimit, account.clientTokenPerUaLimit)
+      revoked <-
+        deps.insertSession(account.id, session, credential.hash, account.sessionLimit, account.clientTokenPerUaLimit, input.replaced)
       _ <- recordIssued(deps, session, input.method, input.client, revoked)
+      _ <- input.replaced.fold(Future.unit)(record(deps, account.id, _, SessionEvent.Revoked, None, input.client))
     } yield Issued(AuthContext(input.profile, session), credential)
   }
 

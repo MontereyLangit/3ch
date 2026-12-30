@@ -59,11 +59,21 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     * @param hash 照合用のハッシュ
     * @param limit 同時セッション数の上限
     * @param userAgentLimit 種類とUser-Agentが同じセッション数の上限
-    * @return Promise(上限を超えて失効させたセッションのID)
+    * @param replacedId 上限を数える前に失効させる、置き換え元のセッションのID（省略時は無し）
+    * @return Promise(上限を超えて失効させたセッションのID。置き換え元は含めない)
     */
-  def issueSession(session: js.Dictionary[js.Any], hash: String, limit: Int, userAgentLimit: Int): js.Promise[js.Array[String]] = {
+  def issueSession(
+      session: js.Dictionary[js.Any],
+      hash: String,
+      limit: Int,
+      userAgentLimit: Int,
+      replacedId: js.UndefOr[String]
+  ): js.Promise[js.Array[String]] = {
     val decoded = SqlRow[SessionRow].decode(session)
     val revoked = sql.transaction {
+      replacedId.foreach { id =>
+        sql.execute("UPDATE sessions SET is_disabled = 1, revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL", id, decoded.createdAt)
+      }
       insertSession(decoded, hash)
       val excess = revokeExcessSessions(decoded, limit, userAgentLimit)
       revokeTokensOfRevokedSessions(decoded.createdAt)

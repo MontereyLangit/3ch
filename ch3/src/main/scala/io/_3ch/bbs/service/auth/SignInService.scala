@@ -209,8 +209,11 @@ private[bbs] object SignInService {
       fail[AccountProfile](deps, client, method, AuthRejection.AccountUnavailable, Some(accountId))
     )(value => run(Future.successful(value)))
     raised <- run(raiseLv(deps, profile))
-    issued <- run(SessionService.issue(deps.sessions).run(SessionService.IssueInput(raised, SessionType.Web, method, client)))
-    _ <- run(current.fold(Future.successful(false)) { context =>
+    (own, others) = current.toList.partition(_.accountId == accountId)
+    issued <- run(SessionService.issue(deps.sessions).run(
+      SessionService.IssueInput(raised, SessionType.Web, method, client, own.headOption.map(_.session.id))
+    ))
+    _ <- run(others.headOption.fold(Future.successful(false)) { context =>
       SessionService.revoke(deps.sessions).run(SessionService.RevokeInput(context.accountId, context.session.id, client))
     })
   } yield issued
@@ -298,13 +301,13 @@ private[bbs] object SignInService {
     val target = AuthTrust.guaranteedLv(profile.state)
     val now = deps.sessions.nowMillis()
     if (target <= account.lv) Future.successful(profile)
-    else deps.updateLv(account.id, account.lv, target, now).flatMap { updated =>
-      if (!updated) Future.successful(profile)
-      else for {
-        _ <- deps.resetExp(account.id, now)
-        _ <- addAccountLog(deps, account.id, AccountEvent.LvChanged, Some(account.lv), Some(target), Map.empty)
-      } yield profile.copy(account = account.copy(lv = target))
-    }
+    else for {
+      // Lvを先に変えると、経験値の初期化に失敗したときに次の認証でやり直せない
+      _ <- deps.resetExp(account.id, now)
+      updated <- deps.updateLv(account.id, account.lv, target, now)
+      _ <- if (updated) addAccountLog(deps, account.id, AccountEvent.LvChanged, Some(account.lv), Some(target), Map.empty)
+      else Future.unit
+    } yield if (updated) profile.copy(account = account.copy(lv = target)) else profile
   }
 
   private def addAccountLog(

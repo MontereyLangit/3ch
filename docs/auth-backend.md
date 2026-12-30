@@ -12,7 +12,7 @@
 | `TURNSTILE_SECRET_KEY` | secret | Turnstile のサーバー検証 | Client-ID 認証、メールの登録とログイン、専ブラトークンの発行を拒否する |
 | `MAIL_SENDER` | Service binding | メールを送る Worker。`send({to, subject, text})` を RPC で受ける | メール認証を拒否する |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | vars / secret | Google の OAuth クライアント。承認済みのリダイレクト URI は `https://<ホスト>/auth/oauth/google/callback/` | Google を候補に出さない |
-| `MISSKEY_HOSTS` | vars | ログインを受け付ける Misskey のホスト名（コンマ区切り）。事前登録は要らない | Misskey を候補に出さない |
+| `MISSKEY_HOSTS` | vars | ログインを受け付ける Misskey のホスト名（コンマ区切り）。事前登録は要らないが、Misskey が `https://<ホスト>/auth/oauth/client/` を読めること | Misskey を候補に出さない |
 
 `AUTH_SECRET` を変えると、発行済みの Cookie、専ブラトークン、送信済みの確認コードがすべて無効になる。
 D1 は `PHOEBE_DB` と `LOGGING_DB` を使う。ローカルの secret は Git 管理外の `.dev.vars` に書く。本番の設定とメールの提供元はまだ決まっていない。
@@ -102,7 +102,8 @@ AuthDependencies.from(env).map { auth =>
 - POST は `Content-Type: application/json` のオブジェクトで送る。`Origin` が自サイトと違えば403（`origin_mismatch`）、本文が壊れていれば400（`invalid_body`）。
 - 拒否は `{"error": "<コード>"}` で返る。コードは `AuthRejection` の `code`、HTTP ステータスとの対応は `AuthRequest.status`。
 - 認証に成功すると `Set-Cookie: WrtAgreementKey=...` を付け、それまでのセッションを失効させる。
-- 「要ログイン」の API は、認証済みの Web のセッションだけを受け付ける。無ければ401（`sign_in_required`）。専ブラの Cookie では使えない。
+- 専ブラの Cookie は、どの API でもログイン中とみなさない（ログアウトと状態の取得を除く）。
+- 「要ログイン」の API は、認証済みの Web のセッションだけを受け付ける。無ければ401（`sign_in_required`）。
 
 | メソッドとパス | 本文 | 応答 |
 | --- | --- | --- |
@@ -128,6 +129,8 @@ AuthDependencies.from(env).map { auth =>
 `device` は `{os, cores, ram, screen, dpr, colorDepth, webgl, fonts, touch, arch}`。`os` は `navigator.userAgent`、`screen` は `1920x1080` の形、`arch` は `navigator.platform`。取得できない項目は省く。
 **OAuth を選んだ利用者からは端末情報を取得しない。** 取得の処理は、Client-ID かメールの登録を選んだ後に動かす。
 
+Misskey は OAuth 2.0（認可コードと PKCE）を使う。MiAuth は、攻撃者が始めた認証を他人に承認させ、その結果を攻撃者が受け取れるので使わない。
+
 OAuth は `/auth/oauth/<provider>/callback/` に戻り、`returnPath` へリダイレクトする。URL の `#` の後に、成功なら `auth=ok`（候補があれば `&username=...`）、失敗なら `auth_error=<コード>` を付ける。
 
 メールの登録とログインは、メールアドレスが登録済みかどうかや、ID との組み合わせが正しいかどうかによらず `{handle}` を返す。画面には「入力が正しければメールが届く」と出す。
@@ -148,7 +151,7 @@ OAuth は `/auth/oauth/<provider>/callback/` に戻り、`returnPath` へリダ�
 | `auth_failed_logs` | 認証の失敗。アカウントを特定できなくても記録する |
 | `mail_send_logs` | メール送信の成否。宛先は鍵付きハッシュ |
 
-確認コード、トークン、Cookie の平文は残さない。試行制限による拒否は、記録が制限を延ばさないように記録しない。期限切れは `issued` の時刻から分かるので、記録しない。
+確認コード、トークン、Cookie の平文は残さない。登録済みのメールアドレスでの要求と、一致しないログインは記録するが、応答の違いから登録の有無が分からないように、失敗の制限には数えない。試行制限による拒否は、記録が制限を延ばさないように記録しない。期限切れは `issued` の時刻から分かるので、記録しない。
 
 ## 仮決定
 
@@ -168,9 +171,13 @@ OAuth は `/auth/oauth/<provider>/callback/` に戻り、`returnPath` へリダ�
 | ログインの確認コード | `email_verifications.purpose` に「ログイン」が無いので、`register` として保存する。スキーマは変えていない |
 | 登録中のユーザー名 | 保存する列が無いので、暗号化した `handle` に入れて利用者に預ける。先に確認を終えた人のものになる |
 | ユーザー名 | 小文字の英数字と `_` の3～16文字。予約語と板名は使えない |
+| メールアドレスの変更 | 変更前のアドレスに知らせる。変更前のアドレスの承認は求めない |
 | 停止中のアカウント | セッションは残し、ログアウト以外の操作を拒否する |
 
 ## 残っている課題
+
+- **判断が必要:** 同じ Google アカウントを、連携、解除、別のアカウントへの連携と使い回すと、Lv10 のアカウントをいくつも作れる。「解除で Lv を下げない」と「信頼済み OAuth は Lv10」の両方を満たした結果なので、解除した外部アカウントの再利用を制限するかを決める。
+- **判断が必要:** ユーザー名とメールアドレスを知る人が、ログインの確認コードを繰り返し要求すると、送信回数の上限に達し、本人が最長24時間ログインできなくなる（毎回 Turnstile が要る）。上限を緩めると、迷惑メールに使われやすくなる。
 
 - `auth_failed_logs`・`session_logs`・`client_token_logs` の `(ip, created_at)` と、`accounts(devices_id)`・`oauth_identities(accounts_id)`・`email_verifications` にインデックスが無く、認証のたびに表を走査する。本番の前に、[bd/PHOEBE.md](bd/PHOEBE.md) の所見に沿って追加する。
 - 接続元ごとの回数は記録を数える方式なので、同時に届いた要求はわずかに上限を超える（#78 が求める原子的な計数ではない）。確認コードの試行回数、送信回数、トークンの引換は原子的に制限する。

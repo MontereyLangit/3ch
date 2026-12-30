@@ -3,7 +3,7 @@ package io._3ch.bbs.repository.impl
 import io._3ch.bbs.external.web.{GlobalCrypto, HttpClient, JsonObject, TextDecoder, TextEncoder}
 import io._3ch.bbs.model.auth.{AuthTrust, ExternalIdentity, GoogleIdToken, OAuthAttempt}
 import io._3ch.bbs.repository.ExternalIdentityProvider
-import io._3ch.bbs.util.Base64Url
+import io._3ch.bbs.util.{AuthCrypto, Base64Url}
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -49,7 +49,7 @@ object GoogleIdentityProvider {
   )
 
   private def authorizeUrl(clientId: String)(attempt: OAuthAttempt, callbackUrl: String): Future[String] =
-    GlobalCrypto.subtle.digest("SHA-256", new TextEncoder().encode(attempt.verifier)).toFuture.map { digest =>
+    AuthCrypto.codeChallenge(attempt.verifier).map { challenge =>
       AuthorizeUrl + "?" + HttpClient.encodeQuery(Seq(
         "client_id" -> clientId,
         "redirect_uri" -> callbackUrl,
@@ -57,7 +57,7 @@ object GoogleIdentityProvider {
         "scope" -> "openid",
         "state" -> attempt.state,
         "nonce" -> attempt.nonce,
-        "code_challenge" -> Base64Url.encode(new Uint8Array(digest)),
+        "code_challenge" -> challenge,
         "code_challenge_method" -> "S256",
         "prompt" -> "select_account"
       ))

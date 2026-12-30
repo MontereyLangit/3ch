@@ -1,16 +1,19 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.external.web.{HttpClient, JsonObject}
+import io._3ch.bbs.external.web.{HttpClient, JsonObject, URL}
 import io._3ch.bbs.model.auth.{ExternalIdentity, OAuthAttempt}
 import io._3ch.bbs.repository.ExternalIdentityProvider
+import io._3ch.bbs.util.AuthCrypto
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.scalajs.js
 
 /**
-  * MisskeyのMiAuth
+  * MisskeyのOAuth 2.0（認可コードとPKCE）
   *
-  * アプリの事前登録が要らず、要求ごとのセッションIDで結果を受け取る
+  * 事前登録の代わりに、クライアント情報のページのURLをclient_idにする
+  * MiAuthは、他人に承認させた結果を横取りできるので使わないこと
   * 許可したホストだけを使い、受け取ったアクセストークンは保存しない
   */
 object MisskeyIdentityProvider {
@@ -20,6 +23,9 @@ object MisskeyIdentityProvider {
 
   /** ホスト名の形式 */
   private val HostPattern = "(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]*[a-z0-9]"
+
+  /** クライアント情報のページのパス */
+  private val ClientPath = "/auth/oauth/client/"
 
   /**
     * 設定したホストのプロバイダを組み立てます
@@ -41,22 +47,48 @@ object MisskeyIdentityProvider {
       )
     }
 
-  private def authorizeUrl(host: String)(attempt: OAuthAttempt, callbackUrl: String): Future[String] = Future.successful(
-    s"https://$host/miauth/${attempt.state}?" +
-      HttpClient.encodeQuery(Seq("name" -> "３ちゃんねる", "callback" -> callbackUrl, "permission" -> "read:account"))
-  )
+  private def clientId(callbackUrl: String): String = new URL(callbackUrl).origin + ClientPath
+
+  private def authorizeUrl(host: String)(attempt: OAuthAttempt, callbackUrl: String): Future[String] =
+    AuthCrypto.codeChallenge(attempt.verifier).map { challenge =>
+      s"https://$host/oauth/authorize?" + HttpClient.encodeQuery(Seq(
+        "client_id" -> clientId(callbackUrl),
+        "redirect_uri" -> callbackUrl,
+        "response_type" -> "code",
+        "scope" -> "read:account",
+        "state" -> attempt.state,
+        "code_challenge" -> challenge,
+        "code_challenge_method" -> "S256"
+      ))
+    }
 
   private def identify(host: String)(
       params: Map[String, String],
       attempt: OAuthAttempt,
       callbackUrl: String
-  ): Future[Option[ExternalIdentity]] =
-    if (!params.get("session").contains(attempt.state)) Future.successful(None)
-    else HttpClient.submitEmptyJson(s"https://$host/api/miauth/${attempt.state}/check").map { body =>
+  ): Future[Option[ExternalIdentity]] = {
+    val code = params.get("code").filter(value => value.nonEmpty && params.get("state").contains(attempt.state))
+    code.fold(Future.successful(Option.empty[ExternalIdentity])) { code =>
       for {
-        result <- body.flatMap(JsonObject.parse).filter(_.boolean("ok").contains(true))
-        user <- result.child("user")
-        id <- user.text("id").filter(_.matches("[0-9A-Za-z_-]{1,255}"))
-      } yield ExternalIdentity(s"https://$host", id, user.text("username").filter(_.matches("[0-9A-Za-z_]{1,64}")))
+        body <- HttpClient.submitForm(
+          s"https://$host/oauth/token",
+          Seq(
+            "grant_type" -> "authorization_code",
+            "code" -> code,
+            "client_id" -> clientId(callbackUrl),
+            "redirect_uri" -> callbackUrl,
+            "code_verifier" -> attempt.verifier
+          )
+        )
+        token = body.flatMap(JsonObject.parse).flatMap(_.text("access_token"))
+        account <- token.fold(Future.successful(Option.empty[String])) { token =>
+          HttpClient.submitJson(s"https://$host/api/i", js.Dictionary("i" -> token))
+        }
+      } yield
+        for {
+          user <- account.flatMap(JsonObject.parse)
+          id <- user.text("id").filter(_.matches("[0-9A-Za-z_-]{1,255}"))
+        } yield ExternalIdentity(s"https://$host", id, user.text("username").filter(_.matches("[0-9A-Za-z_]{1,64}")))
     }
+  }
 }

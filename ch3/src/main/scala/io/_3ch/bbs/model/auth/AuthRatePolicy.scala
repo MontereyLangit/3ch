@@ -38,4 +38,18 @@ object AuthRatePolicy {
 
   /** 数える期間（ミリ秒） */
   val Window = 3600000L
+
+  /** 登録済みのメールアドレスでの、登録か変更の要求 */
+  val EmailAlreadyRegistered = "email_already_registered"
+
+  /** 一致しないユーザー名とメールアドレスでのログインの要求 */
+  val LoginMismatch = "login_mismatch"
+
+  /**
+    * 失敗として数えない理由
+    *
+    * 数えると、制限に達するまでの回数から、メールアドレスが登録済みかどうかが分かってしまう
+    * これらの要求は、確認メールの要求の回数で制限する
+    */
+  val UncountedReasons: Vector[String] = Vector(EmailAlreadyRegistered, LoginMismatch)
 }

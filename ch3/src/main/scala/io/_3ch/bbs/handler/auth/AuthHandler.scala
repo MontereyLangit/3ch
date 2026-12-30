@@ -6,7 +6,6 @@ import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{Response, URL}
 import io._3ch.bbs.handler.Responses
 import io._3ch.bbs.model.auth.{AuthContext, AuthRejection, AuthTrust, DeviceObservation, OAuthPurpose}
-import io._3ch.bbs.model.entity.SessionType
 import io._3ch.bbs.service.auth.*
 import io._3ch.bbs.service.auth.SessionService.Resolution
 
@@ -377,7 +376,7 @@ object AuthHandler {
   @JSExportTopLevel("authOAuthCallbackHandler", "server")
   def completeOAuth(c: HonoContextFacade): js.Promise[Response] = view(c) { request =>
     val provider = c.req.param("provider").getOrElse("")
-    val params = Seq("code", "state", "session").flatMap(name => c.req.query(name).toOption.map(name -> _).toList).toMap
+    val params = Seq("code", "state").flatMap(name => c.req.query(name).toOption.map(name -> _).toList).toMap
     val result = request.resolution match {
       case Resolution.Restricted(_) => Future.successful(Left(OAuthService.Failed(AuthRejection.AccountUnavailable, "/")))
       case _                        => OAuthService.complete(request.web.oauth).run(OAuthService.CallbackInput(
@@ -398,6 +397,30 @@ object AuthHandler {
     }
   }
 
+  /**
+    * OAuthのクライアント情報
+    *
+    * Misskeyが同意画面を出す前に読む、名前と戻り先の一覧のページを返します
+    *
+    * @param c リクエストコンテキスト
+    * @return Promise(成功 -> クライアント情報のページ | 失敗 -> エラー)
+    */
+  @route("auth/oauth/client/index")
+  @JSExportTopLevel("authOAuthClientHandler", "server")
+  def oauthClient(c: HonoContextFacade): js.Promise[Response] = view(c) { request =>
+    val url = s"${request.url.origin}/auth/oauth/client/"
+    val response = Responses.response(
+      s"""<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>３ちゃんねる</title></head>
+         |<body><div class="h-app"><a class="u-url p-name" href="$url">３ちゃんねる</a></div></body></html>""".stripMargin,
+      200,
+      js.Dictionary("Content-Type" -> "text/html; charset=UTF-8")
+    )
+    request.web.oauth.providers.foreach { provider =>
+      response.headers.append("Link", s"""<${callbackUrl(request.url, provider.key)}>; rel="redirect_uri"""")
+    }
+    Future.successful(response)
+  }
+
   private def signedInOnly(c: HonoContextFacade)(f: (AuthRequest, AuthContext) => Future[Response]): js.Promise[Response] =
     submit(c)(requireAuthenticated(f))
 
@@ -406,11 +429,9 @@ object AuthHandler {
 
   /**
     * 認証済みのWebのセッションだけを通します
-    *
-    * 専ブラのCookieが漏れても、アカウントを操作できないようにする
     */
   private def requireAuthenticated(f: (AuthRequest, AuthContext) => Future[Response])(request: AuthRequest): Future[Response] =
-    request.current.filter(context => context.isAuthenticated && context.sessionType == SessionType.Web)
+    request.current.filter(_.isAuthenticated)
       .fold(Future.successful(rejected(AuthRejection.SignInRequired)))(f(request, _))
 
   private def device(request: AuthRequest): Option[DeviceObservation] =

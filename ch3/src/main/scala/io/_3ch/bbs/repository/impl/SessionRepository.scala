@@ -27,6 +27,7 @@ object SessionRepository {
     * @param hash 照合用のハッシュ
     * @param limit 同時セッション数の上限
     * @param userAgentLimit 種類とUser-Agentが同じセッション数の上限
+    * @param replacedId 上限を数える前に失効させる、置き換え元のセッションのID
     * @return 上限を超えて失効させたセッションのID
     */
   def issueSession(env: WorkerEnv)(
@@ -34,9 +35,13 @@ object SessionRepository {
       session: Session,
       hash: String,
       limit: Int,
-      userAgentLimit: Int
+      userAgentLimit: Int,
+      replacedId: Option[String]
   ): Future[Vector[String]] =
-    stub(env, accountId).issueSession(SqlRow[Session].encode(session), hash, limit, userAgentLimit).toFuture.map(_.toVector)
+    stub(
+      env,
+      accountId
+    ).issueSession(SqlRow[Session].encode(session), hash, limit, userAgentLimit, replacedId.orUndefined).toFuture.map(_.toVector)
 
   /**
     * 専ブラトークンを発行します

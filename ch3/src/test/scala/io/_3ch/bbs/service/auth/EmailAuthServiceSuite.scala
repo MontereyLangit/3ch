@@ -200,16 +200,39 @@ class EmailAuthServiceSuite extends FunSuite {
       anonymous <- change("new@example.com", None)
       used <- change("b@example.com", Some(alice.context))
       sent = kit.mails.length
+      _ = kit.now += 60001
       handle <- change("new@example.com", Some(alice.context)).map(_.toOption.get)
       code = kit.lastCode
       stranger <- verify(kit, handle, code)
       changed <- verify(kit, handle, code, Some(alice.context))
+      _ <- kit.settle()
     } yield {
       assertEquals(anonymous.left.toOption, Some(AuthRejection.SignInRequired))
       assert(used.isRight)
       assertEquals(sent, 2)
       assertEquals(stranger.left.toOption, Some(AuthRejection.SignInRequired))
       assertEquals(changed.map(_.context.profile.account.email), Right(Some("new@example.com")))
+      assertEquals(kit.mails.last.to, "a@example.com", "変更前のメールアドレスに知らせる")
+    }
+  }
+
+  test("登録済みのメールアドレスかどうかは、失敗の制限からも、続けて送れるかどうかからも分からない") {
+    val kit = new AuthTestKit
+    def change(email: String, context: AuthContext) =
+      EmailAuthService.requestChange(kit.email).run(ChangeInput(email, kit.client, Some(context))).flatMap(_ => kit.settle())
+    for {
+      alice <- registered(kit, "alice", "a@example.com")
+      bobby <- registered(kit, "bobby", "b@example.com")
+      _ = kit.now += 60001
+      _ <- change("b@example.com", alice.context)
+      afterUsed <- change("own@example.com", alice.context).map(_ => kit.mails.length)
+      owner <- login(kit, "bobby", "b@example.com").map(_ => kit.mails.length)
+      failures <- kit.signInDeps.countFailures(kit.client.ip, 0)
+    } yield {
+      assertEquals(afterUsed, 2, "使われているメールアドレスでも、自分の送信回数を使う")
+      assertEquals(owner, 3, "持ち主の送信回数は使わない")
+      assertEquals(failures, 0)
+      assert(bobby.context.isRegistered)
     }
   }
 

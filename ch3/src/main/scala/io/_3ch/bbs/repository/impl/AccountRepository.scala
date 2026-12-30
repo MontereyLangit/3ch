@@ -466,20 +466,25 @@ WHERE $unlinked AND EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND status = 'a
     * 認証情報を解除します
     *
     * 最後の認証手段は解除しない
+    * 無効にしたプロバイダと、設定から外したプロバイダの連携は、残る認証手段に数えない
     *
     * @param env Workersの実行環境
     * @param id 認証情報ID
     * @param accountId 内部アカウントID
+    * @param issuers 設定済みのプロバイダの発行者
     * @return 解除したか
     */
-  def deleteIdentity(env: WorkerEnv)(id: String, accountId: String): Future[Boolean] = sql(env).execute(
-    """DELETE FROM oauth_identities
+  def deleteIdentity(env: WorkerEnv)(id: String, accountId: String, issuers: Vector[String]): Future[Boolean] = {
+    val usable = issuers.indices.map(index => s"?${index + 3}").mkString(", ")
+    sql(env).execute(
+      s"""DELETE FROM oauth_identities
 WHERE id = ?1 AND accounts_id = ?2
   AND (EXISTS (SELECT 1 FROM accounts WHERE id = ?2 AND username IS NOT NULL AND email_verified_at IS NOT NULL)
-       OR (SELECT count(*) FROM oauth_identities WHERE accounts_id = ?2) > 1)""",
-    id,
-    accountId
-  ).map(_ > 0)
+       OR EXISTS (SELECT 1 FROM oauth_identities i JOIN oauth_providers p ON p.id = i.oauth_providers_id
+                  WHERE i.accounts_id = ?2 AND i.id <> ?1 AND p.is_enabled = 1 AND p.issuer IN ($usable)))""",
+      Seq[SqlParam](id, accountId) ++ issuers*
+    ).map(_ > 0)
+  }
 }
 
 /**

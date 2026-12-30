@@ -89,6 +89,35 @@ class ClientIdServiceSuite extends FunSuite {
     }
   }
 
+  test("再認証は、同じUser-Agentの別の端末のセッションを失効させない") {
+    val kit = new AuthTestKit
+    for {
+      other <- authenticate(kit).map(_.toOption.get)
+      current <- kit.signIn(other.context.profile)
+      _ <- authenticate(kit, current = Some(current.context))
+      kept <- kit.resolve(other.credential.value)
+      replaced <- kit.resolve(current.credential.value)
+    } yield {
+      assert(kept.isInstanceOf[SessionService.Resolution.Active])
+      assert(replaced.isInstanceOf[SessionService.Resolution.Anonymous])
+    }
+  }
+
+  test("Lvを変えられなかった認証は、次の認証でやり直す") {
+    val kit = new AuthTestKit
+    val failing = kit.clientId.copy(signIn = kit.signInDeps.copy(resetExp = (_, _) => Future.failed(new RuntimeException("down"))))
+    for {
+      profile <- kit.clientAccount()
+      web <- kit.signIn(profile)
+      input = ClientIdService.Input("ok", Some(AuthTestKit.device), kit.client, Some(web.context))
+      _ <- ClientIdService.authenticate(failing).run(input).failed
+      retried <- ClientIdService.authenticate(kit.clientId).run(input)
+    } yield {
+      assertEquals(retried.map(_.context.lv), Right(3))
+      assertEquals(kit.column("account_logs", "event").count(_ == "lv_changed"), 1)
+    }
+  }
+
   test("接続元ごとに、1時間の認証回数と失敗回数を制限する") {
     val kit = new AuthTestKit
     val from = AuthClient("2001:db8:0:1:0:0:0:1", kit.client.userAgent)

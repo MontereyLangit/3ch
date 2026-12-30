@@ -2,6 +2,7 @@ package io._3ch.bbs
 
 import hx4s.hono.ExecutionContext
 import io._3ch.bbs.external.cloudflare.{MailMessage, MailSenderBinding, WorkerEnv}
+import io._3ch.bbs.model.auth.AuthRatePolicy
 import io._3ch.bbs.repository.ExternalIdentityProvider
 import io._3ch.bbs.repository.impl.*
 import io._3ch.bbs.service.auth.*
@@ -35,7 +36,7 @@ private[bbs] final class WebAuthDependencies(env: WorkerEnv, ctx: ExecutionConte
     registerDevice = DeviceRepository.register(env),
     bindDevice = AccountRepository.bindDevice(env),
     countDeviceAccounts = AccountRepository.listByDevice(env)(_).map(_.length),
-    countFailures = AuditLogRepository.countFailuresByIp(env),
+    countFailures = AuditLogRepository.countFailuresByIp(env)(_, _, AuthRatePolicy.UncountedReasons),
     countSessionLogs = (keyIp, event, method, since) =>
       AuditLogRepository.countSessionLogsByIp(env)(keyIp, event.code, method.code, since),
     addAccountLog = base.clientTokens.addAccountLog,
@@ -65,17 +66,20 @@ private[bbs] final class WebAuthDependencies(env: WorkerEnv, ctx: ExecutionConte
     runInBackground = runInBackground
   )
 
+  /** 設定済みのOAuthプロバイダ */
+  private val providers: Vector[ExternalIdentityProvider] =
+    google.fold(Vector.empty[ExternalIdentityProvider])(Vector(_)) ++ MisskeyIdentityProvider.providers(env.MISSKEY_HOSTS.getOrElse(""))
+
   /** OAuthの依存関係 */
   val oauth: OAuthService.Dependencies = OAuthService.Dependencies(
     signIn = signIn,
-    providers = google.fold(Vector.empty[ExternalIdentityProvider])(Vector(_)) ++
-      MisskeyIdentityProvider.providers(env.MISSKEY_HOSTS.getOrElse("")),
+    providers = providers,
     findProvider = OAuthRepository.findProvider(env),
     insertProvider = OAuthRepository.insertProvider(env),
     findAccount = OAuthRepository.findAccount(env),
     linkIdentity = OAuthRepository.linkIdentity(env),
     listIdentities = OAuthRepository.listIdentities(env),
-    deleteIdentity = OAuthRepository.deleteIdentity(env),
+    deleteIdentity = OAuthRepository.deleteIdentity(env)(_, _, providers.map(_.issuer)),
     seal = crypto.seal,
     open = crypto.open
   )

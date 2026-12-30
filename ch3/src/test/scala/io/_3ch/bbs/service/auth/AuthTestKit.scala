@@ -66,7 +66,7 @@ final class AuthTestKit {
 
   /** Web のセッションを発行する */
   def signIn(profile: AccountProfile, from: AuthClient = client): Future[SessionService.Issued] =
-    SessionService.issue(sessions).run(SessionService.IssueInput(profile, SessionType.Web, AuthMethod.ClientId, from))
+    SessionService.issue(sessions).run(SessionService.IssueInput(profile, SessionType.Web, AuthMethod.ClientId, from, None))
 
   /** Cookie を検証する */
   def resolve(cookie: String, from: AuthClient = client): Future[SessionService.Resolution] =

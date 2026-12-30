@@ -106,8 +106,10 @@ describe('Wrangler: SQLite 形式の DO', () => {
     const web = id => ({ ...session, id, client_tokens_id: null, type: 'web', user_agent: 'UA', created_at: now + 3 });
     assert.deepEqual(await account('issueSession', web('w1'), 'web-hash-1', 5, 1), []);
     assert.deepEqual(await account('issueSession', web('w2'), 'web-hash-2', 5, 1), ['w1']);
+    // 置き換え元は上限に数えず、上限を超えたものとしても返さない
+    assert.deepEqual(await account('issueSession', web('w3'), 'web-hash-3', 5, 1, 'w2'), []);
     assert.equal(await account('renewSession', 'w1', now + 4, now + 2e9), false);
-    assert.equal(await account('renewSession', 'w2', now + 4, now + 2e9), true);
-    assert.deepEqual(await account('revokeSessions', now + 5), ['w2']);
+    assert.equal(await account('renewSession', 'w3', now + 4, now + 2e9), true);
+    assert.deepEqual(await account('revokeSessions', now + 5), ['w3']);
   });
 });
