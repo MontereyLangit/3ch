@@ -41,4 +41,21 @@ class ThreadCreationLimitSuite extends FunSuite {
   test("履歴を読む期間は通常と広域の長い方") {
     assertEquals(limit.windowSeconds, 200d)
   }
+
+  test("PHOEBEでは同じアカウントと回線を照合し、UAだけでは規制しない") {
+    val current = limit.copy(account = Some("a"))
+    val mine = other.copy(accountId = Some("a"))
+    assertEquals(current.check(Seq(mine), now), Some(ThreadCreationRejection.Account))
+    assertEquals(current.check(Seq(other.copy(userAgent = Some("ua"))), now), None)
+    assertEquals(current.check(Seq(other.copy(asn = Some(2516), region = Some("Tokyo"))), now),
+      Some(ThreadCreationRejection.Broad(Reason.NetworkGroup)))
+    assertEquals(current.check(Seq(other, other, mine), now), None)
+    assertEquals(current.check(Seq(mine), now + 98.999), Some(ThreadCreationRejection.Account))
+    assertEquals(current.check(Seq(mine), now + 99), None)
+    assertEquals(current.check(Seq(mine), now + 99.001), None)
+    val slow = current.copy(interval = 2)
+    assertEquals(slow.check(Seq(other), now + 0.999), Some(ThreadCreationRejection.Interval))
+    assertEquals(slow.check(Seq(other), now + 1), None)
+    assertEquals(slow.check(Seq(other), now + 1.001), None)
+  }
 }

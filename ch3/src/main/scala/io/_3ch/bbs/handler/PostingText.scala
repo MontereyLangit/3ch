@@ -86,6 +86,7 @@ object PostingText {
     case PostingError.GlobalThreadCreateCapOnly                        => globalThreadCreateCapOnly
     case PostingError.GlobalThreadCapOnly                              => globalThreadCapOnly
     case PostingError.InvalidCreationSettings(reason)                  => creationSettingsMessage(reason)
+    case PostingError.ThreadCreation(ThreadCreationRejection.Interval) => "のんびり行きましょ。この板スレッド立ち杉。"
     case PostingError.ThreadCreation(ThreadCreationRejection.Broad(_)) => threadCreationBroad
     case PostingError.ThreadCreation(_)                                => threadCreationNarrow
     case PostingError.PostRate(PostRateRejection.Gontakure)            => "連続投稿ですか？？ しばらく待ってから投稿してください。"

@@ -212,7 +212,8 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         )
         val network = ThreadCreationNetwork.group(request.country, request.asn, request.region, settings.asOnly)
         val identified = ClientIdentity(canonicalIp(request).getOrElse(""), request.userAgent, network)
-        Some(ThreadCreationLimit(settings, pass, identified, context.form.subject))
+        val interval = boardSettings.get("BBS_THREAD_INTERVAL").flatMap(_.toIntOption).filter(_ > 0).getOrElse(0)
+        Some(ThreadCreationLimit(settings, pass, identified, context.form.subject, context.auth.map(_.accountId), interval))
       }
     }
 
