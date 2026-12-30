@@ -13,7 +13,11 @@ enum PhoebeCommand {
 
   /** スレ立て人か staff なら、スレ設定への書き込み要求にする。どちらでもなければ None を返す。Lv を下げてよいのは staff の !SETTING だけで、staff 以外が求められる Lv は自分の Lv（lv）まで */
   def request(owner: Boolean, staff: Boolean, boardLevel: Int, lv: Int): Option[ThreadPhoebeRequest] =
-    Option.when((owner || staff) && level >= 0 && level <= 10 && lv >= 0 && lv <= 10)(ThreadPhoebeRequest(if (staff) level else math.min(level, lv), lower = staff && this != Balsan, boardLevel))
+    Option.when((owner || staff) && level >= 0 && level <= 10 && lv >= 0 && lv <= 10)(ThreadPhoebeRequest(
+      if (staff) level else math.min(level, lv),
+      lower = staff && this != Balsan,
+      boardLevel
+    ))
 }
 
 object PhoebeCommand {

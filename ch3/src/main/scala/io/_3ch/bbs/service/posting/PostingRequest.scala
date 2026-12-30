@@ -89,7 +89,7 @@ object PostingRequest {
       edgeValue(name).filter(_.matches("[0-9]{1,5}")).flatMap(_.toIntOption).filter(p => p >= 1 && p <= 65535)
     def address(ip: String): Boolean =
       if (ip.contains(":")) ip.matches("[0-9a-fA-F:]{2,39}") &&
-        scala.util.Try(new io._3ch.bbs.external.web.URL(s"http://[$ip]/")).isSuccess
+      scala.util.Try(new io._3ch.bbs.external.web.URL(s"http://[$ip]/")).isSuccess
       else {
         val octets = ip.split("[.]", -1)
         octets.length == 4 && octets.forall(s => s.matches("0|[1-9][0-9]{0,2}") && s.toInt <= 255)

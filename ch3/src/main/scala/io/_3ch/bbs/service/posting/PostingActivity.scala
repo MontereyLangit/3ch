@@ -19,6 +19,7 @@ final class PostingActivity(
     newId: () => String,
     failure: String => Unit
 ) {
+
   /** 送信済みのレスの再投稿を促さない。失敗時に資格情報や例外本文を出さない */
   private def attempt[A](target: String, fallback: A)(f: => Future[A]): Future[A] =
     Future.delegate(f).recover { case NonFatal(_) => failure(target); fallback }
@@ -62,6 +63,7 @@ final class PostingActivity(
 }
 
 object PostingActivity {
+
   /** 一時間の集計窓。スレ立て以外では前回のスレ立て情報を維持する */
   private[posting] def next(previous: Option[AccountPostAudit], posting: ThreadPosting): AccountPostAudit = {
     val post = posting.post

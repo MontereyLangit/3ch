@@ -10,8 +10,11 @@ object PostingConfirmationView {
       <.body(
         LegacyHtml.raw(<.span, "<!-- 2ch_X:cookie -->"),
         <.p("書き込みには専用ブラウザのセッションを発行します。同意する場合は再送してください。"),
-        <.form(^.method := "post", ^.action := "/test/bbs.cgi",
-          <.input(^.`type` := "hidden", ^.name := "_confirm", ^.value := proof))
+        <.form(
+          ^.method := "post",
+          ^.action := "/test/bbs.cgi",
+          <.input(^.`type` := "hidden", ^.name := "_confirm", ^.value := proof)
+        )
       )
     )
 }

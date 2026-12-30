@@ -47,8 +47,10 @@ class ThreadCreationLimitSuite extends FunSuite {
     val mine = other.copy(accountId = Some("a"))
     assertEquals(current.check(Seq(mine), now), Some(ThreadCreationRejection.Account))
     assertEquals(current.check(Seq(other.copy(userAgent = Some("ua"))), now), None)
-    assertEquals(current.check(Seq(other.copy(asn = Some(2516), region = Some("Tokyo"))), now),
-      Some(ThreadCreationRejection.Broad(Reason.NetworkGroup)))
+    assertEquals(
+      current.check(Seq(other.copy(asn = Some(2516), region = Some("Tokyo"))), now),
+      Some(ThreadCreationRejection.Broad(Reason.NetworkGroup))
+    )
     assertEquals(current.check(Seq(other, other, mine), now), None)
     assertEquals(current.check(Seq(mine), now + 98.999), Some(ThreadCreationRejection.Account))
     assertEquals(current.check(Seq(mine), now + 99), None)

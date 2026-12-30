@@ -18,6 +18,7 @@ import scala.util.control.NonFatal
 
 /** 投稿先と通信種別を解決した後でPHOEBEに問い合わせる */
 object PostingUserResolver {
+
   /** Webと専ブラのセッションは相互に流用しない */
   def live(request: Request, env: WorkerEnv): PostingUserSource = new PostingUserSource {
     import PostingAuthenticationService.Outcome
@@ -30,8 +31,10 @@ object PostingUserResolver {
       val denied = Admission.Denied(PostingError.Authentication, ctx)
       def active(auth: AuthContext, issued: Option[String]): Admission = {
         val resolved = ctx.copy(auth = Some(auth), sessionCookie = issued)
-        if (!auth.profile.isActive || (auth.sessionType == SessionType.Client) != form.isMonazilla ||
-            (!auth.isAuthenticated && (!form.isMonazilla || required >= 3)))
+        if (
+          !auth.profile.isActive || (auth.sessionType == SessionType.Client) != form.isMonazilla ||
+          (!auth.isAuthenticated && (!form.isMonazilla || required >= 3))
+        )
           Admission.Denied(PostingError.Authentication, resolved)
         else if (auth.lv < required) Admission.Denied(PostingError.MinimumLevel(required), resolved)
         else {
@@ -47,8 +50,20 @@ object PostingUserResolver {
         val stamp = proof.takeWhile(_ != '.').toLongOption.filter(t => t <= now && t > now - window)
         val at = stamp.getOrElse(now)
         val target = if (ctx.creating) "" else form.key
-        val fields = List(at.toString, client.ip, client.userAgent, token.getOrElse(""), form.bbs, target,
-          form.subject, form.name, form.mail, form.message, form.showId.toString, form.noNusi.toString)
+        val fields = List(
+          at.toString,
+          client.ip,
+          client.userAgent,
+          token.getOrElse(""),
+          form.bbs,
+          target,
+          form.subject,
+          form.name,
+          form.mail,
+          form.message,
+          form.showId.toString,
+          form.noNusi.toString
+        )
         val input = fields.map(s => s"${s.length}:$s").mkString
         deps.crypto.mac("posting-confirm", input).flatMap { mac =>
           val expected = s"$at.$mac"
@@ -56,7 +71,7 @@ object PostingUserResolver {
           else {
             val exchange = token match {
               case Some(value) => ClientTokenService.redeem(deps.clientTokens)
-                .run(ClientTokenService.Attempt(value, client)).map(_.toOption)
+                  .run(ClientTokenService.Attempt(value, client)).map(_.toOption)
               case None => PostingAuthenticationService.issueAnonymous(deps.posting).run(client).map(_.toOption)
             }
             exchange.map(_.fold[Admission](denied) { issued =>
@@ -67,25 +82,27 @@ object PostingUserResolver {
       }
 
       val origin = Option(request.headers.get("Origin"))
-      if (SessionCookie.clear(request.url).isEmpty || origin.exists(_ != new URL(request.url).origin) ||
-          (!form.isMonazilla && (token.nonEmpty || origin.isEmpty))) Future.successful(denied)
+      if (
+        SessionCookie.clear(request.url).isEmpty || origin.exists(_ != new URL(request.url).origin) ||
+        (!form.isMonazilla && (token.nonEmpty || origin.isEmpty))
+      ) Future.successful(denied)
       else AuthDependencies.from(env).fold(Future.successful[Admission](denied)) { deps =>
         PostingAuthenticationService.authenticate(deps.posting)
           .run(PostingAuthenticationService.Attempt(cookie, token, client)).flatMap {
-            case Outcome.Active(auth) => Future.successful(active(auth, None))
+            case Outcome.Active(auth)     => Future.successful(active(auth, None))
             case Outcome.Restricted(auth) => Future.successful(Admission.Denied(PostingError.Authentication, ctx.copy(auth = Some(auth))))
             case Outcome.ConfirmToken(profile) if form.isMonazilla && profile.isActive && profile.account.lv >= required => confirm(deps)
-            case Outcome.Anonymous(None) if cookie.isEmpty && form.isMonazilla && required == 0 => confirm(deps)
+            case Outcome.Anonymous(None) if cookie.isEmpty && form.isMonazilla && required == 0                          => confirm(deps)
             case _ => Future.successful(denied)
           }.flatMap {
             case accepted @ Admission.Allowed(resolved, _) => resolved.auth.fold(Future.successful[Admission](denied)) { auth =>
-              PostingBanRepository.expiries(env, deps.crypto, client.ip, auth).map { expiries =>
-                PostingAccess.check(false, Some(auth.status), expiries, deps.sessions.nowMillis()) match {
-                  case Some(_) => Admission.Denied(PostingError.Burned, resolved)
-                  case None => accepted
-                }
-              }.recover { case NonFatal(_) => Admission.Denied(PostingError.Authentication, resolved) }
-            }
+                PostingBanRepository.expiries(env, deps.crypto, client.ip, auth).map { expiries =>
+                  PostingAccess.check(false, Some(auth.status), expiries, deps.sessions.nowMillis()) match {
+                    case Some(_) => Admission.Denied(PostingError.Burned, resolved)
+                    case None    => accepted
+                  }
+                }.recover { case NonFatal(_) => Admission.Denied(PostingError.Authentication, resolved) }
+              }
             case other => Future.successful(other)
           }.recover { case NonFatal(_) => denied }
       }

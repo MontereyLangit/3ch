@@ -54,9 +54,9 @@ object PostingText {
 
   /** 拒否理由をエラー画面の文言にする */
   def message(error: PostingError): String = error match {
-    case PostingError.Burned => "アクセス規制中です。"
-    case PostingError.Authentication => "認証を確認してください。"
-    case PostingError.MinimumLevel(n) => s"書き込みにはLv$n 以上が必要です。"
+    case PostingError.Burned                  => "アクセス規制中です。"
+    case PostingError.Authentication          => "認証を確認してください。"
+    case PostingError.MinimumLevel(n)         => s"書き込みにはLv$n 以上が必要です。"
     case PostingError.MethodNotPost           => "POST メソッドを使ってください。<br>\nRecieve GET METHOD"
     case PostingError.BrokenBody(contentType) => "送信された内容が破損しています。->" + FormSanitizer.sanitize(contentType) + "<br>\nBroken request body. "
     case PostingError.InvalidReferer(referer) => "ERROR: あなた騙されてますよ？->" + FormSanitizer.sanitize(referer) + "<br>\nReferer is invalid."
@@ -90,7 +90,7 @@ object PostingText {
     case PostingError.ThreadCreation(ThreadCreationRejection.Broad(_)) => threadCreationBroad
     case PostingError.ThreadCreation(_)                                => threadCreationNarrow
     case PostingError.PostRate(PostRateRejection.Gontakure)            => "連続投稿ですか？？ しばらく待ってから投稿してください。"
-    case PostingError.PostRate(PostRateRejection.SmbWait(seconds)) => s"SMB48: もう少し待ってから書き込んでください。(あと $seconds 秒)"
+    case PostingError.PostRate(PostRateRejection.SmbWait(seconds))     => s"SMB48: もう少し待ってから書き込んでください。(あと $seconds 秒)"
     case PostingError.PostRate(PostRateRejection.Samba24(seconds))     => s"Samba24 で規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"
     case PostingError.PostRate(PostRateRejection.Fr(seconds))          => s"広域連投規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"
     case PostingError.PostRate(PostRateRejection.ThreadRentou)         => "このスレッドへの連続投稿が多すぎます。しばらく待ってから投稿してください。"

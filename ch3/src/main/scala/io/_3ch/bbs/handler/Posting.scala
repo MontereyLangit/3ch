@@ -36,7 +36,12 @@ object Posting {
   def bbscgi(request: Request, env: WorkerEnv): js.Promise[Response] =
     handle(request, env, PostingUserResolver.live(request, env), Some(PostingDependencies.activity(request, env)))
 
-  private[handler] def handle(request: Request, env: WorkerEnv, users: PostingUserSource, activity: Option[io._3ch.bbs.service.posting.PostingActivity]): js.Promise[Response] = {
+  private[handler] def handle(
+      request: Request,
+      env: WorkerEnv,
+      users: PostingUserSource,
+      activity: Option[io._3ch.bbs.service.posting.PostingActivity]
+  ): js.Promise[Response] = {
     val replyThread = ReplyThreadService.find(ServiceDependencies.replyThread(env))
     val ports = PostingPorts(
       boardSettings = BoardService.board(ServiceDependencies.board(env)).map(_.settingTxt).run,
@@ -68,7 +73,7 @@ object Posting {
     val charset = if (context.form.isSJIS) "Shift_JIS" else "UTF-8"
     val result = outcome match {
       case PostingOutcome.Rejected(_, _, _) | PostingOutcome.Confirmation(_, _, _) => Nil
-      case _                                => Seq("x-threadkey" -> context.form.key, "x-resnum" -> context.number.toString)
+      case _ => Seq("x-threadkey" -> context.form.key, "x-resnum" -> context.number.toString)
     }
     MonazillaRenderer.respond(view(outcome, charset), encoding = charset, extra = outcome.headers ++ result)
   }

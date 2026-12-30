@@ -12,16 +12,24 @@ import io._3ch.bbs.model.posting.moderation.ThreadCreationRateLimit.{Entry, Reas
   * @param identity 投稿者の識別情報
   * @param title スレッドタイトル
   */
-final case class ThreadCreationLimit(settings: ThreadCreationSettings.Parsed, pass: BypassLevel, identity: ClientIdentity, title: String,
-    account: Option[String] = None, interval: Int = 0) {
+final case class ThreadCreationLimit(
+    settings: ThreadCreationSettings.Parsed,
+    pass: BypassLevel,
+    identity: ClientIdentity,
+    title: String,
+    account: Option[String] = None,
+    interval: Int = 0
+) {
 
   /**
     * 判定に使う期間を返します
     *
     * @return 狭域と広域のうち長い方の秒数
     */
-  def windowSeconds: Double = math.max(interval.toDouble,
-    math.max(settings.limits.threadTatesugiResetSeconds, settings.limits.threadJunbanResetSeconds))
+  def windowSeconds: Double = math.max(
+    interval.toDouble,
+    math.max(settings.limits.threadTatesugiResetSeconds, settings.limits.threadJunbanResetSeconds)
+  )
 
   /**
     * 直近のスレ立てと照合します
@@ -32,7 +40,7 @@ final case class ThreadCreationLimit(settings: ThreadCreationSettings.Parsed, pa
     */
   def check(creators: Seq[RecentPoster], now: Double): Option[ThreadCreationRejection] = {
     account match {
-      case None => legacy(creators, now)
+      case None     => legacy(creators, now)
       case Some(id) =>
         val limits = settings.limits
         val history = creators.filterNot(c => pass.exempts(PosterName.bypass(c.name))).take(limits.threadTatesugi)
@@ -91,8 +99,8 @@ enum ThreadCreationRejection {
     * @return 拒否理由の識別子
     */
   def code: String = this match {
-    case Account => "thread-creation:account"
-    case Interval => "thread-creation:interval"
+    case Account        => "thread-creation:account"
+    case Interval       => "thread-creation:interval"
     case Narrow(reason) => s"thread-creation:narrow:${ThreadCreationRejection.reasonCode(reason)}"
     case Broad(reason)  => s"thread-creation:broad:${ThreadCreationRejection.reasonCode(reason)}"
   }

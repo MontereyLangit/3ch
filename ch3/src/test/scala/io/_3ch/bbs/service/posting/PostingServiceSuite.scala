@@ -106,7 +106,12 @@ class PostingServiceSuite extends FunSuite {
         }
       },
       users = new PostingUserSource {
-        def admit(ctx: io._3ch.bbs.model.posting.PostingContext, board: BbsSettings, token: Option[String], proof: String): Future[Admission] =
+        def admit(
+            ctx: io._3ch.bbs.model.posting.PostingContext,
+            board: BbsSettings,
+            token: Option[String],
+            proof: String
+        ): Future[Admission] =
           called("users")(if (confirmation) Admission.Confirm("proof") else Admission.Allowed(ctx.copy(auth = auth), user))
       },
       hasher = new Hasher {
@@ -597,9 +602,15 @@ class PostingServiceSuite extends FunSuite {
     val env = kit.env
     val failures = mutable.Buffer.empty[String]
     val sink = new PostingActivity(
-      PostActivityRepository.findPostAudit(env), PostActivityRepository.recordPost(env),
-      PostActivityRepository.findExp(env), AccountRepository.updateLv(env), PostActivityRepository.resetExp(env),
-      log => AuditLogRepository.add(env)(log), _ => Future.successful(None), kit.sessions.newId, target => { failures += target; () }
+      PostActivityRepository.findPostAudit(env),
+      PostActivityRepository.recordPost(env),
+      PostActivityRepository.findExp(env),
+      AccountRepository.updateLv(env),
+      PostActivityRepository.resetExp(env),
+      log => AuditLogRepository.add(env)(log),
+      _ => Future.successful(None),
+      kit.sessions.newId,
+      target => { failures += target; () }
     )
     for {
       profile <- kit.clientAccount()
@@ -610,8 +621,12 @@ class PostingServiceSuite extends FunSuite {
       _ <- PostActivityRepository.findExp(env)(id, Now.toLong - 23 * 3600000L)
       _ = kit.sqlite.state(id).db.exec("UPDATE account_exps SET post_count = 22")
       prompt <- Fake(activity = Some(sink), confirmation = true).post("mail" -> "sage!#private")()
-      denied <- Fake(activity = Some(sink), auth = Some(issued.context), user = source,
-        write = _ => Future.successful(ThreadWriteResult.Full)).post()()
+      denied <- Fake(
+        activity = Some(sink),
+        auth = Some(issued.context),
+        user = source,
+        write = _ => Future.successful(ThreadWriteResult.Full)
+      ).post()()
       before <- PostActivityRepository.findExp(env)(id, Now.toLong)
       accepted = Fake(activity = Some(sink), auth = Some(issued.context), user = source)
       result <- accepted.post()()

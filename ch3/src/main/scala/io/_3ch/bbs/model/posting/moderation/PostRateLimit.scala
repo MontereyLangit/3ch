@@ -173,8 +173,16 @@ object PostRateLimit {
     * @param keys ごんたくれの照合キー
     * @param checksFr 広域連投規制を判定するかどうか
     */
-  final case class BoardSettings(timecount: Int, timeclose: Int, samba24: Int, fr: Int, keys: Set[PostRateKey], checksFr: Boolean = true,
-      smb48: Int = 0, accountLastPosted: Option[Long] = None)
+  final case class BoardSettings(
+      timecount: Int,
+      timeclose: Int,
+      samba24: Int,
+      fr: Int,
+      keys: Set[PostRateKey],
+      checksFr: Boolean = true,
+      smb48: Int = 0,
+      accountLastPosted: Option[Long] = None
+  )
 
   /**
     * スレ単位の設定

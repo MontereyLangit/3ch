@@ -288,7 +288,9 @@ WHERE revoked_at IS NULL AND id NOT IN (SELECT client_tokens_id FROM sessions WH
       // 同じレスの再配送では経験値・規制状態・セッションを一切変更しない
       val recorded = sql.values[Int](
         "SELECT 1 FROM latest_posts WHERE board_id = ?1 AND thread_key = ?2 AND res_no = ?3",
-        decodedPost.boardId, decodedPost.threadKey, decodedPost.resNo
+        decodedPost.boardId,
+        decodedPost.threadKey,
+        decodedPost.resNo
       ).nonEmpty
       if (!recorded) {
         savePostAudit(decodedAudit)

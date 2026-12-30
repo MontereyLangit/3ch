@@ -14,8 +14,13 @@ object TestPosting {
   val unresolved: Resolver = (_, _) => Future.successful(None)
 
   def bbscgi(request: Request, env: WorkerEnv, resolveUser: Resolver): js.Promise[Response] =
-    Posting.handle(request, env, new PostingUserSource {
-      def admit(ctx: PostingContext, board: BbsSettings, token: Option[String], proof: String): Future[Admission] =
-        resolveUser(request, env).map(Admission.Allowed(ctx, _))
-    }, None)
+    Posting.handle(
+      request,
+      env,
+      new PostingUserSource {
+        def admit(ctx: PostingContext, board: BbsSettings, token: Option[String], proof: String): Future[Admission] =
+          resolveUser(request, env).map(Admission.Allowed(ctx, _))
+      },
+      None
+    )
 }

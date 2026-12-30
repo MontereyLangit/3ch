@@ -53,8 +53,8 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       admission <- ports.users.admit(prepared, board.settings, token, proof)
       (identified, user) = admission match {
         case Admission.Allowed(ctx, poster) => (ctx, poster)
-        case Admission.Denied(error, ctx) => reject(error, ctx)
-        case Admission.Confirm(signature) => throw Confirm(signature, prepared)
+        case Admission.Denied(error, ctx)   => reject(error, ctx)
+        case Admission.Confirm(signature)   => throw Confirm(signature, prepared)
       }
       userInfo = UserInfo(
         "",
@@ -85,13 +85,13 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       } yield PostingOutcome.Posted(written, headers(written))
     } yield outcome).recover {
       case Confirm(signature, context) => PostingOutcome.Confirmation(signature, context, Seq("Cache-Control" -> "no-store"))
-      case Rejected(error, context) => PostingOutcome.Rejected(error, context, headers(context))
+      case Rejected(error, context)    => PostingOutcome.Rejected(error, context, headers(context))
     }.flatMap { result =>
       val event = result match {
         case PostingOutcome.Confirmation(_, _, _) => Some("post_confirmation")
-        case PostingOutcome.Swallowed(_, _) => Some("post_swallowed")
+        case PostingOutcome.Swallowed(_, _)       => Some("post_swallowed")
         case PostingOutcome.Rejected(error, _, _) => Some("post_rejected:" + error.code)
-        case PostingOutcome.Posted(_, _) => None
+        case PostingOutcome.Posted(_, _)          => None
       }
       (for {
         name <- event
@@ -116,7 +116,8 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     PostingContext(PostForm(), identity, time = now.toString, unixtime = math.floor(now / 1000).toString)
   }
 
-  private def headers(context: PostingContext): Seq[(String, String)] = (context.ponCookie.toList ++ context.sessionCookie.toList).map("Set-Cookie" -> _)
+  private def headers(context: PostingContext)
+      : Seq[(String, String)] = (context.ponCookie.toList ++ context.sessionCookie.toList).map("Set-Cookie" -> _)
 
   private def checkRequest(context: PostingContext, request: PostingRequest): Future[PostingContext] = Future {
     request.validate.foreach(reject(_, context))
@@ -125,19 +126,21 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     )
   }
 
-  private def readForm(context: PostingContext, request: PostingRequest): Future[(PostingContext, Option[String], String)] = request.body().map { bytes =>
-    PostingFormDecoder.decodeSubmission(bytes, request.isMonazilla).flatMap { (raw, proof) =>
-      PostRouting.route(raw, context.unixtime).map(_ -> proof)
-    } match {
-      // 拒否画面にメール欄が出るので、キャップのパスワードを除く
-      case Left((error, form)) => reject(error, context.copy(form = form.copy(mail = CapHandle.withoutPassword(form.mail.split("!#", 2).headOption.getOrElse("")))))
-      case Right((form, proof)) =>
-        val marker = form.mail.indexOf("!#")
-        val token = Option.when(marker >= 0)(form.mail.drop(marker + 2).trim)
-        val clean = if (marker < 0) form else form.copy(mail = form.mail.take(marker))
-        (context.copy(form = clean), token, proof)
+  private def readForm(context: PostingContext, request: PostingRequest): Future[(PostingContext, Option[String], String)] =
+    request.body().map { bytes =>
+      PostingFormDecoder.decodeSubmission(bytes, request.isMonazilla).flatMap { (raw, proof) =>
+        PostRouting.route(raw, context.unixtime).map(_ -> proof)
+      } match {
+        // 拒否画面にメール欄が出るので、キャップのパスワードを除く
+        case Left((error, form)) =>
+          reject(error, context.copy(form = form.copy(mail = CapHandle.withoutPassword(form.mail.split("!#", 2).headOption.getOrElse("")))))
+        case Right((form, proof)) =>
+          val marker = form.mail.indexOf("!#")
+          val token = Option.when(marker >= 0)(form.mail.drop(marker + 2).trim)
+          val clean = if (marker < 0) form else form.copy(mail = form.mail.take(marker))
+          (context.copy(form = clean), token, proof)
+      }
     }
-  }
 
   private def processCap(context: PostingContext): Future[PostingContext] =
     CapHandle.password(context.form.mail) match {
@@ -293,7 +296,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     } yield sink.lastPosted(auth.accountId).map(last => Option(check.copy(board = check.board.copy(accountLastPosted = last))))
       .recover {
         case NonFatal(_) if !check.enforce => limit
-        case NonFatal(_) => reject(PostingError.Authentication, ctx)
+        case NonFatal(_)                   => reject(PostingError.Authentication, ctx)
       }).getOrElse(Future.successful(limit))
 
   private def postRateCheck(
@@ -341,8 +344,10 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       val changed = for {
         auth <- spaced.auth if spaced.cap.isEmpty && board.settings.orElse("BBS_THREAD_SETTINGS", "on") == "on"
         command <- PhoebeCommand.parse(context.form.message)
-        owner = spaced.thread.forall(t => t.creatorLog.exists(log => log.resNo == 1 && log.expiresAt > now) &&
-          t.owner.exists(_.matches(ThreadOwner("", "", auth.accountId))))
+        owner = spaced.thread.forall(t =>
+          t.creatorLog.exists(log => log.resNo == 1 && log.expiresAt > now) &&
+            t.owner.exists(_.matches(ThreadOwner("", "", auth.accountId)))
+        )
         change <- command.request(owner, staff = false, PhoebeLevel.minimum(board.settings), auth.lv)
         level <- change.next(original.get("BBS_PHOEBE")) if level > PhoebeLevel.minimum(board.settings)
       } yield original.updated("BBS_PHOEBE", level.toString)

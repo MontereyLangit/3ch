@@ -48,7 +48,10 @@ object ThreadRepository {
     sql(env).execute(
       """UPDATE threads SET setting_txt = ?4 WHERE board_id = ?1 AND thread_key = ?2 AND status = 'active'
         AND (setting_txt = ?3 OR (setting_txt = '' AND ?3 = char(10)))""",
-      board.value, key.value, previous.toString, next.toString
+      board.value,
+      key.value,
+      previous.toString,
+      next.toString
     ).map(_ > 0)
 
   /**
