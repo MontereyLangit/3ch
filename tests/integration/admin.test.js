@@ -122,6 +122,21 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.ok(listHtml.includes(`/test/read.cgi/sandbox/${key}/`));
     assert.match(listHtml, /https:\/\/github.com\/MontereyLangit\/3ch/);
     assert.match(await (await fetch(origin + '/sandbox/')).text(), /thread title/, '既定はスレ一覧');
+    const threadPath = origin + '/test/read.cgi/sandbox/' + key + '/';
+    for (const selection of ['', '1', '1-1', '1-', 'l50']) {
+      const page = await fetch(threadPath + selection);
+      assert.equal(page.status, 200, selection);
+      assert.match(page.headers.get('content-type'), /text\/html/i);
+      const html = await page.text();
+      assert.match(html, /thread title/);
+      assert.match(html, /original message/);
+      assert.match(html, /<dt id="1">/);
+      assert.match(html, /id="reply"/);
+      assert.doesNotMatch(html, /<!-- 3chiko\.html -->/);
+    }
+    for (const selection of ['0', '2-1', '2', 'l0']) {
+      assert.equal((await fetch(threadPath + selection)).status, 404, selection);
+    }
     const menuResponse = await fetch(origin + '/bbsmenu.html');
     assert.equal(menuResponse.status, 200);
     assert.equal(menuResponse.headers.get('content-type'), 'text/html;charset=Shift_JIS');
