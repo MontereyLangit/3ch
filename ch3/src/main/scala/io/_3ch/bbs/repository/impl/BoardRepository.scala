@@ -40,8 +40,10 @@ object BoardRepository {
     *
     * @param env Workersの実行環境
     * @param board 板
+    * @return 追加したか（同じ板IDの板があればfalse）
     */
-  def insert(env: WorkerEnv)(board: Board): Future[Unit] = sql(env).insert("boards", board).map(_ => ())
+  def insert(env: WorkerEnv)(board: Board): Future[Boolean] =
+    sql(env).insert("boards", board, suffix = "ON CONFLICT(board_id) DO NOTHING").map(_ > 0)
 
   /**
     * 板を取得します
@@ -66,12 +68,34 @@ object BoardRepository {
     */
   def updateSettings(env: WorkerEnv)(id: BoardId, title: String, settingTxt: BbsSettings, headTxt: String, now: Long): Future[Boolean] =
     sql(env).execute(
-      "UPDATE boards SET title = ?2, setting_txt = ?3, head_txt = ?4, updated_at = ?5 WHERE board_id = ?1",
+      "UPDATE boards SET title = ?2, setting_txt = ?3, head_txt = ?4, updated_at = max(?5, updated_at + 1) WHERE board_id = ?1",
       id.value,
       title,
       settingTxt.toString,
       headTxt,
       now
+    ).map(_ > 0)
+
+  /**
+    * 読み込んだ後に更新されていない場合だけ、板名と設定を更新します
+    *
+    * 更新時刻は更新のたびに必ず進むので、読み込み時の更新時刻と比べて判定する
+    *
+    * @param env Workersの実行環境
+    * @param loaded 読み込んだ板
+    * @param title 板名
+    * @param settingTxt 板設定
+    * @param now 現在時刻（Unixミリ秒）
+    * @return 更新したか
+    */
+  def replaceSettings(env: WorkerEnv)(loaded: Board, title: String, settingTxt: BbsSettings, now: Long): Future[Boolean] =
+    sql(env).execute(
+      "UPDATE boards SET title = ?2, setting_txt = ?3, updated_at = max(?4, updated_at + 1) WHERE board_id = ?1 AND updated_at = ?5",
+      loaded.boardId.value,
+      title,
+      settingTxt.toString,
+      now,
+      loaded.updatedAt
     ).map(_ > 0)
 
   /**

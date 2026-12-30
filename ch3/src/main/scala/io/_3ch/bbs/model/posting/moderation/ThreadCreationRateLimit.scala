@@ -8,7 +8,14 @@ import io._3ch.bbs.model.posting.ClientIdentity
   */
 object ThreadCreationRateLimit {
 
-  /** 狭域（tatesugi）と広域（junban）の、見る件数と秒数 */
+  /**
+    * 狭域（tatesugi）と広域（junban）の設定
+    *
+    * @param threadTatesugi 狭域で見る件数
+    * @param threadTatesugiResetSeconds 狭域で見る期間（秒）
+    * @param threadJunban 広域で見る件数
+    * @param threadJunbanResetSeconds 広域で見る期間（秒）
+    */
   final case class Settings(
       threadTatesugi: Int,
       threadTatesugiResetSeconds: Double,
@@ -16,7 +23,13 @@ object ThreadCreationRateLimit {
       threadJunbanResetSeconds: Double
   )
 
-  /** 判定に使うスレ立て履歴の 1 件。識別情報とスレタイはハッシュ済み */
+  /**
+    * 判定に使うスレ立て履歴の1件
+    *
+    * @param timestampSeconds スレ立て時刻（UNIX秒）
+    * @param title スレッドタイトル
+    * @param identity 投稿者の識別情報
+    */
   final case class Entry(
       timestampSeconds: Double,
       title: String,
@@ -55,21 +68,5 @@ object ThreadCreationRateLimit {
     }
     // 履歴の新旧によらず Reason の宣言順で最優先の理由を返す
     Reason.values.find(matched.contains)
-  }
-
-  /**
-    * 確定済み履歴は件数窓ごとにまとめて判定し、有効な予約は1件ずつ個別に判定して、最優先の規制理由を返す。
-    * 優先順は [[Reason]] の宣言順
-    */
-  def checkWithReservations(
-      settings: Settings,
-      records: Seq[ThreadCreationRecord],
-      request: ThreadCreationRequest,
-      nowSeconds: Double
-  ): Option[Reason] = {
-    val (pending, completed) = records.partition(_.isActivePending(nowSeconds))
-    def check(entries: Seq[Entry]): Option[Reason] = this.check(settings, entries, request.identity, request.title, nowSeconds)
-    val reasons = check(completed.map(_.toEntry)).toList ++ pending.flatMap(record => check(Seq(record.toEntry)))
-    Reason.values.find(reasons.contains)
   }
 }

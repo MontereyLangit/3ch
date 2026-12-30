@@ -200,17 +200,10 @@ class GenerateDurableObjectStubsSuite extends munit.FunSuite {
     val root = java.nio.file.Paths.get("ch3/src/main/scala/io/_3ch/bbs/do")
     assume(java.nio.file.Files.isDirectory(root), "run from the repository root")
     val result = GenerateDurableObjectStubs.render(DurableObjectSources.read(root))
-    assert(result.contains("trait BoardDoStub"))
-    assert(result.contains("trait ThreadDoStub"))
-    assert(!result.contains("V6PlaceholderDoStub"), "削除済みの DO のスタブは生成されない")
-    assert(result.contains(
-      "def getDat(bbs: js.UndefOr[String] = js.native, key: js.UndefOr[String] = js.native): js.Promise[String] = js.native"
-    ))
-    assert(result.contains(
-      "def inspect(bbs: js.UndefOr[String] = js.native, key: js.UndefOr[String] = js.native): js.Promise[io._3ch.bbs.external.cloudflare.ThreadInspectResult] = js.native"
-    ))
-    assert(result.contains(
-      "def updateThread(data: js.Dynamic, sage: js.UndefOr[Boolean] = js.native, maxThreads: js.UndefOr[Double] = js.native): js.Promise[Unit] = js.native"
-    ))
+    assert(result.contains("trait BoardV2DoStub"))
+    assert(result.contains("trait ThreadV2DoStub"))
+    assert(result.contains("trait AccountV2DoStub"))
+    assert(!result.contains("trait BoardDoStub") && !result.contains("trait ThreadDoStub"), "削除済みの DO のスタブは生成されない")
+    assert(result.contains("def getAllPosterLogs(): js.Promise[js.Array[js.Dictionary[js.Any]]] = js.native"))
   }
 }

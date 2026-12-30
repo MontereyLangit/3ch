@@ -1,9 +1,13 @@
 package io._3ch.bbs.handler
 
 import munit.FunSuite
+import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.`do`.DurableTestKit.Env
 import io._3ch.bbs.handler.HandlerTestKit.*
+import io._3ch.bbs.model.entity.ThreadStatus
+import io._3ch.bbs.model.posting.moderation.ThreadModeration
+import io._3ch.bbs.service.ThreadAdminService
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
@@ -14,13 +18,13 @@ class PublicRoutesSuite extends FunSuite {
   override def beforeEach(context: BeforeEach): Unit = installCaches()
   override def afterEach(context: AfterEach): Unit = restoreCaches()
 
-  // 'name<><>2026/09/22(火) 12:00:00<>hello<>title\n' のShift_JISバイト列。
+  // 'name<><>2026/09/22(火) 12:00:00<> hello <>title\n' のShift_JISバイト列。
   // sjisBytes()ヘルパー(=検証対象のエンコーダ自身)で期待値を作ると、エンコーダにバグが
   // 入っても両辺が一緒にずれて常に一致してしまうため、ここでは実測して得た値をハードコードする。
   private val DatBoard1SjisBytes: List[Int] = List(
     110, 97, 109, 101, 60, 62, 60, 62, 50, 48, 50, 54, 47, 48, 57, 47, 50, 50,
-    40, 137, 206, 41, 32, 49, 50, 58, 48, 48, 58, 48, 48, 60, 62, 104, 101, 108,
-    108, 111, 60, 62, 116, 105, 116, 108, 101, 10
+    40, 137, 206, 41, 32, 49, 50, 58, 48, 48, 58, 48, 48, 60, 62, 32, 104, 101,
+    108, 108, 111, 32, 60, 62, 116, 105, 116, 108, 101, 10
   )
 
   private def get(env: Env, path: String, headers: (String, String)*): Future[js.Dynamic] =
@@ -32,25 +36,24 @@ class PublicRoutesSuite extends FunSuite {
       key: String,
       title: String = "title",
       message: String = "hello",
-      date: String = "2026/09/22(火) 12:00:00"
+      date: String = "2026/09/22(火) 12:00:00",
+      at: Option[Long] = None
   ): Future[Unit] =
-    env.thread(s"$bbs/$key").addRes(
-      s"name<><>$date<>$message<>$title",
-      "1<>log",
-      js.Dynamic.literal(bbs = bbs, key = key, title = title, resNum = 1, sage = false, maxThreads = 700, create = true)
-    ).toFuture.map(_ => ())
+    env.putThread(bbs, key, title, s"name<><>$date<>$message<>$title\n", at = at)
 
-  private def updateThread(env: Env, bbs: String, key: String, title: String, resNum: Int): Future[Unit] =
-    env.board(bbs).updateThread(js.Dynamic.literal(key = key, title = title, resNum = resNum), false, 700).toFuture
+  private def listThread(env: Env, bbs: String, key: String, title: String, resNum: Int): Future[Unit] =
+    env.putThread(bbs, key, title, resnum = Some(resNum))
 
-  private def putModifiedAt(env: Env, bbs: String, key: String, ms: Double): Future[Unit] =
-    env.threadInstance(s"$bbs/$key").state.storage.put("modifiedAt", ms).toFuture
+  private def moderate(env: Env, bbs: String, key: String, action: ThreadModeration): Future[Unit] =
+    ThreadAdminService.moderate(ServiceDependencies.threadAdmin(env.worker))
+      .run(ThreadAdminService.ModerationInput(DurableTestKit.boardId(bbs), DurableTestKit.threadKey(key), action))
+      .map(result => assertEquals(result, Right(())))
 
   test("旧ドメインの告知datはRange/304を使わず全文を返し、保存datと新ドメインは変えない") {
     val env = DurableTestKit.newEnv()
     for {
       _ <- createThread(env, "board1", "1800000200", message = " hello ")
-      original <- env.thread("board1/1800000200").getDat().toFuture
+      original <- env.dat("board1", "1800000200")
       old <- fetchPublic(
         request(
           "https://www.3chbbs.com/board1/dat/1800000200.dat",
@@ -61,7 +64,7 @@ class PublicRoutesSuite extends FunSuite {
       oldBody <- sjisText(old)
       current <- fetchPublic(request("https://www.3ch.io/board1/dat/1800000200.dat", Nil), env.worker)
       currentBody <- sjisText(current)
-      stored <- env.thread("board1/1800000200").getDat().toFuture
+      stored <- env.dat("board1", "1800000200")
     } yield {
       assertEquals(status(old), 200)
       assertEquals(header(old, "content-range"), None)
@@ -138,7 +141,7 @@ class PublicRoutesSuite extends FunSuite {
     val env = DurableTestKit.newEnv()
     for {
       _ <- createThread(env, "board1", "1800000001")
-      _ <- env.thread("board1/1800000001").moderate("delete", js.Dynamic.literal(bbs = "board1", key = "1800000001")).toFuture
+      _ <- moderate(env, "board1", "1800000001", ThreadModeration.Delete)
       res <- get(env, "/board1/dat/1800000001.dat")
       body <- text(res)
     } yield {
@@ -179,7 +182,7 @@ class PublicRoutesSuite extends FunSuite {
       body <- bytes(res)
     } yield {
       assertEquals(status(res), 206)
-      assertEquals(header(res, "content-range"), Option("bytes 2-5/46"))
+      assertEquals(header(res, "content-range"), Option("bytes 2-5/48"))
       assertEquals(header(res, "content-length"), Option("4"))
       assertEquals(body, DatBoard1SjisBytes.slice(2, 6))
     }
@@ -192,7 +195,7 @@ class PublicRoutesSuite extends FunSuite {
       res <- get(env, "/board1/dat/1800000004.dat", "range" -> "bytes=99999-")
     } yield {
       assertEquals(status(res), 416)
-      assertEquals(header(res, "content-range"), Option("bytes */46"))
+      assertEquals(header(res, "content-range"), Option("bytes */48"))
     }
   }
 
@@ -210,13 +213,12 @@ class PublicRoutesSuite extends FunSuite {
     }
   }
 
-  test("KB-23: dat: modifiedAtのミリ秒が0でなくても、Last-Modifiedを送り返せば304になる") {
-    // modifiedAtのミリ秒を明示的に0でない値に固定する（Date.now() 依存のフレーキーさを避ける）。
+  test("KB-23: dat: 書き込み時刻のミリ秒が0でなくても、Last-Modifiedを送り返せば304になる") {
+    // 書き込み時刻のミリ秒を明示的に0でない値に固定する（Date.now() 依存のフレーキーさを避ける）。
     val env = DurableTestKit.newEnv()
     val fixedMs = js.Date.UTC(2024, 0, 1, 0, 0, 30, 500) // ミリ秒=500(≠0)に固定
     for {
-      _ <- createThread(env, "board1", "1800000007")
-      _ <- putModifiedAt(env, "board1", "1800000007", fixedMs)
+      _ <- createThread(env, "board1", "1800000007", at = Some(fixedMs.toLong))
       res1 <- get(env, "/board1/dat/1800000007.dat")
       lm = header(res1, "last-modified").get
       _ = assertEquals(lm, "Mon, 01 Jan 2024 00:00:30 GMT") // toUTCStringはミリ秒を切り捨てる
@@ -231,15 +233,14 @@ class PublicRoutesSuite extends FunSuite {
     }
   }
 
-  test("KB-23: dat: modifiedAtのミリ秒がちょうど0の場合は、同一値を送り返すと切り捨てによる誤差が無く304になる") {
-    // KB-23の原因(秒精度の往復で誤差が生じる)が成立しない特殊ケース。modifiedAtのミリ秒が
+  test("KB-23: dat: 書き込み時刻のミリ秒がちょうど0の場合は、同一値を送り返すと切り捨てによる誤差が無く304になる") {
+    // KB-23の原因(秒精度の往復で誤差が生じる)が成立しない特殊ケース。書き込み時刻のミリ秒が
     // ちょうど0であれば、toUTCString()の往復で情報が失われないため、同一値の送り返しでも
     // <=判定が成立し304になる。これも実際に起こりうる挙動として固定する。
     val env = DurableTestKit.newEnv()
     val fixedMs = js.Date.UTC(2024, 0, 1, 0, 0, 30, 0) // ミリ秒=0に固定
     for {
-      _ <- createThread(env, "board1", "1800000107")
-      _ <- putModifiedAt(env, "board1", "1800000107", fixedMs)
+      _ <- createThread(env, "board1", "1800000107", at = Some(fixedMs.toLong))
       res1 <- get(env, "/board1/dat/1800000107.dat")
       lm = header(res1, "last-modified").get
       _ = assertEquals(lm, "Mon, 01 Jan 2024 00:00:30 GMT")
@@ -247,44 +248,31 @@ class PublicRoutesSuite extends FunSuite {
     } yield assertEquals(status(resSame), 304, "ミリ秒がちょうど0の場合は誤差が無いため同一値でも304になる")
   }
 
-  test("dat: Last-Modifiedは保存されているmodifiedAt由来で、現在時刻ではない（コメント訂正: dat中の最終レスの日付ではない）") {
-    // publicFetch の dat ルートでは、Thread DOに保存された`modifiedAt`(Date.now()起源)が最優先で使われ、
-    // datの最終行の日付文字列をパースする経路は`publicData.modifiedAt`が存在しない場合のフォールバックに過ぎない。
+  test("dat: Last-Modifiedは最後のレスの書き込み時刻で、現在時刻でもdatの日付欄でもない") {
     val env = DurableTestKit.newEnv()
     val fixedPast = new js.Date("2020-01-01T00:00:00Z").getTime()
     for {
-      _ <- createThread(env, "board1", "1800000008")
-      _ <- putModifiedAt(env, "board1", "1800000008", fixedPast) // addRes直後のmodifiedAtを過去日時に差し替える
+      _ <- createThread(env, "board1", "1800000008", at = Some(fixedPast.toLong))
       res <- get(env, "/board1/dat/1800000008.dat")
     } yield assertEquals(header(res, "last-modified"), Option(new js.Date(fixedPast).toUTCString()))
   }
 
-  test("dat: modifiedAtが未設定の場合のみ、datの最終行の日付文字列がLast-Modifiedのフォールバックとして使われる") {
-    // dat ルート: publicData.modifiedAtが無い(falsy)場合に限り、dat最終行の日付欄をパースして
-    // lastModifiedに使う。この経路が実際に機能することを固定する。
-    val env = DurableTestKit.newEnv()
-    for {
-      _ <- createThread(env, "board1", "1800000108", date = "2021/03/04(木) 09:08:07")
-      _ <- env.threadInstance("board1/1800000108").state.storage.delete("modifiedAt").toFuture
-      res <- get(env, "/board1/dat/1800000108.dat")
-    } yield assertEquals(header(res, "last-modified"), Option(new js.Date("2021/03/04(木) 09:08:07").toUTCString()))
-  }
-
-  test("dat: editRes後はRange/If-Modified-Sinceを無視して全文200を返す") {
+  test("dat: あぼーん後はRange/If-Modified-Sinceを無視して全文200を返す") {
     val env = DurableTestKit.newEnv()
     for {
       _ <- createThread(env, "board1", "1800000009")
-      _ <- env.thread("board1/1800000009").moderate(
-        "editRes",
-        js.Dynamic.literal(bbs = "board1", key = "1800000009", number = "1", name = "x", mail = "", message = "edited")
-      ).toFuture
+      _ <- moderate(env, "board1", "1800000009", ThreadModeration.DeletePost(1))
       res <- get(
         env,
         "/board1/dat/1800000009.dat",
         "range" -> "bytes=0-3",
         "if-modified-since" -> new js.Date(js.Date.now() + 86400000).toUTCString()
       )
-    } yield assertEquals(status(res), 200, "編集済みスレはedited=trueのためrange/IMSが共に無効化される")
+      body <- sjisText(res)
+    } yield {
+      assertEquals(status(res), 200)
+      assertEquals(body, "あぼーん<>あぼーん<>あぼーん<>あぼーん<>title\n")
+    }
   }
 
   // ---------- 2. /{bbs}/subject.txt ----------
@@ -292,7 +280,7 @@ class PublicRoutesSuite extends FunSuite {
   test("KB-05: subject.txt: 200・Shift_JISバイト列・bareなmax-age/s-maxageヘッダ（Cache-Controlではない既知の不具合）") {
     val env = DurableTestKit.newEnv()
     for {
-      _ <- updateThread(env, "board1", "1800000010", "AAA", 3)
+      _ <- listThread(env, "board1", "1800000010", "AAA", 3)
       res <- get(env, "/board1/subject.txt")
       body <- bytes(res)
     } yield {
@@ -326,7 +314,7 @@ class PublicRoutesSuite extends FunSuite {
     withFixedTime(js.Date.UTC(2024, 0, 1, 0, 0, 30, 500)) {
       val env = DurableTestKit.newEnv()
       for {
-        _ <- updateThread(env, "board1", "1800000011", "BBB", 1)
+        _ <- listThread(env, "board1", "1800000011", "BBB", 1)
         res1 <- get(env, "/board1/subject.txt")
         lm = header(res1, "last-modified").get
         _ = assertEquals(lm, "Mon, 01 Jan 2024 00:00:30 GMT")
@@ -341,7 +329,7 @@ class PublicRoutesSuite extends FunSuite {
     withFixedTime(js.Date.UTC(2024, 0, 1, 0, 0, 30, 0)) {
       val env = DurableTestKit.newEnv()
       for {
-        _ <- updateThread(env, "board1", "1800000111", "BBB", 1)
+        _ <- listThread(env, "board1", "1800000111", "BBB", 1)
         res1 <- get(env, "/board1/subject.txt")
         lm = header(res1, "last-modified").get
         _ = assertEquals(lm, "Mon, 01 Jan 2024 00:00:30 GMT")
@@ -357,7 +345,7 @@ class PublicRoutesSuite extends FunSuite {
     val env = DurableTestKit.newEnv()
     val farFuture = new js.Date(js.Date.now() + 365d * 24 * 3600 * 1000).toUTCString()
     for {
-      _ <- updateThread(env, "board1", "1800000012", "CCC", 1)
+      _ <- listThread(env, "board1", "1800000012", "CCC", 1)
       res <- get(env, "/board1/subject.txt", "if-modified-since" -> farFuture)
     } yield assertEquals(status(res), 304)
   }
@@ -367,10 +355,10 @@ class PublicRoutesSuite extends FunSuite {
   test("subject.txt: 板924の共通スレを 924 → 900 → 板固有 の順で先頭に載せる") {
     val env = DurableTestKit.newEnv()
     for {
-      _ <- updateThread(env, "924", "9000000001", "open-old", 2)
-      _ <- updateThread(env, "924", "9240000002", "cap-only", 5)
-      _ <- updateThread(env, "924", "9000000003", "open-new", 1)
-      _ <- updateThread(env, "board1", "1800000010", "own", 3)
+      _ <- listThread(env, "924", "9000000001", "open-old", 2)
+      _ <- listThread(env, "924", "9240000002", "cap-only", 5)
+      _ <- listThread(env, "924", "9000000003", "open-new", 1)
+      _ <- listThread(env, "board1", "1800000010", "own", 3)
       res <- get(env, "/board1/subject.txt")
       body <- sjisText(res)
       empty <- get(env, "/emptyboard/subject.txt")
@@ -403,9 +391,9 @@ class PublicRoutesSuite extends FunSuite {
       missing <- get(env, "/board1/dat/9240000009.dat")
     } yield {
       assertEquals(status(viaBoard), 200)
-      assertEquals(viaBoardBody, "name<><>2026/09/22(火) 12:00:00<>hello<>cap-only\n")
+      assertEquals(viaBoardBody, "name<><>2026/09/22(火) 12:00:00<> hello <>cap-only\n")
       assertEquals(status(viaOwn), 200)
-      assertEquals(viaOwnBody, "name<><>2026/09/22(火) 12:00:00<>hello<>open\n")
+      assertEquals(viaOwnBody, "name<><>2026/09/22(火) 12:00:00<> hello <>open\n")
       assertEquals(status(viaOther), 200)
       assertEquals(status(missing), 404)
     }
@@ -413,7 +401,7 @@ class PublicRoutesSuite extends FunSuite {
 
   // ---------- 3. /{bbs}/SETTING.TXT ----------
 
-  test("SETTING.TXT: R2に無ければデフォルト設定で<DIR_NAME>が板名に置換される") {
+  test("SETTING.TXT: 登録されていない板ではデフォルト設定で<DIR_NAME>が板名に置換される") {
     val env = DurableTestKit.newEnv()
     for {
       res <- get(env, "/board1/SETTING.TXT")
@@ -425,9 +413,9 @@ class PublicRoutesSuite extends FunSuite {
     }
   }
 
-  test("SETTING.TXT: R2にあればその内容を使い、<DIR_NAME>を置換する") {
+  test("SETTING.TXT: 保存した内容を使い、<DIR_NAME>を置換する") {
     val env = DurableTestKit.newEnv()
-    env.putR2("board2/SETTING.TXT", "BBS_TITLE=<DIR_NAME> custom\nFOO=bar\n")
+    env.putSettings("board2", "BBS_TITLE=<DIR_NAME> custom\nFOO=bar\n")
     for {
       res <- get(env, "/board2/SETTING.TXT")
       body <- sjisText(res)
@@ -440,9 +428,9 @@ class PublicRoutesSuite extends FunSuite {
 
   // ---------- 4. /{bbs}/head.txt ----------
 
-  test("head.txt: R2内容をShift_JISでそのまま返す") {
+  test("head.txt: 保存した内容をShift_JISでそのまま返す") {
     val env = DurableTestKit.newEnv()
-    env.putR2("board1/head.txt", "ローカルルールです")
+    env.putHead("board1", "ローカルルールです")
     for {
       res <- get(env, "/board1/head.txt")
       body <- bytes(res)
@@ -453,7 +441,7 @@ class PublicRoutesSuite extends FunSuite {
     }
   }
 
-  test("head.txt: R2に無ければ空文字列で200") {
+  test("head.txt: 登録されていない板では空文字列で200") {
     val env = DurableTestKit.newEnv()
     for {
       res <- get(env, "/noheadboard/head.txt")
@@ -577,7 +565,7 @@ class PublicRoutesSuite extends FunSuite {
       _ = assertEquals(header(res1, "content-type"), Option("text/plain;charset=UTF-8"))
       _ = assertEquals(header(res1, "cache-control"), Option("no-store"))
       _ = assertEquals(body1, "1700000001<>ThreadA<>name<>id<>date<>msg\n1700000002<>ThreadB<>name<>id<>date<>msg\n")
-      _ <- env.board("board1").removeThread("1700000001").toFuture
+      _ <- env.putThread("board1", "1700000001", "ThreadA", status = ThreadStatus.Deleted)
       res2 <- get(env, "/board1/kako/1700/subject.txt")
       body2 <- text(res2)
     } yield assertEquals(body2, "1700000002<>ThreadB<>name<>id<>date<>msg\n")

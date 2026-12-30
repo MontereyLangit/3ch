@@ -83,6 +83,6 @@ final case class ThreadMetaRow(pvCount: Int, status: String) derives SqlRow
   * レスを追記できるかを決めるスレッドの状態
   *
   * @param status 状態
-  * @param exists スレッドがあるか（>>1が書き込まれているか）
+  * @param lastResNo 最後のレス番号（レスが無ければ0）
   */
-final case class ThreadStateRow(status: String, exists: Boolean) derives SqlRow
+final case class ThreadStateRow(status: String, lastResNo: Int) derives SqlRow

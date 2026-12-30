@@ -1,14 +1,13 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.model.posting.{BrokenLogKind, FailureSite, FormSanitizer, ModerationDenial, PostField, PostingError, PostingStage}
+import io._3ch.bbs.model.posting.{FailureSite, FormSanitizer, ModerationDenial, PostField, PostingError, PostingStage}
 import io._3ch.bbs.model.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
-import io._3ch.common.model.BbsSettings
 import io._3ch.common.model.posting.ThreadWriteRejection
 
-/** 投稿処理の既定の板設定と、拒否理由の文言 */
+/**
+  * 投稿の拒否理由の文言
+  */
 object PostingText {
-  val settingTxtDefault: String = BbsSettings.defaultText
-
   val threadCreationNarrow: String = "スレッドを立てすぎです。しばらく待ってから投稿してください。"
   val threadCreationBroad: String = "この接続環境ではスレッドを立てすぎです。しばらく待ってから投稿してください。"
 
@@ -43,10 +42,8 @@ object PostingText {
   /** Thread DO が書き込みを拒否した理由。内部エラーの原因の欄に Error: を付けて出す */
   private def threadWriteMessage(rejection: ThreadWriteRejection): String = rejection match {
     case ThreadWriteRejection.Unavailable  => "このスレッドは停止・移動または削除されています。"
-    case ThreadWriteRejection.Closed       => "このスレッドは停止されています。"
     case ThreadWriteRejection.DuplicateKey => "同じkeyのスレッドが存在します。"
     case ThreadWriteRejection.Missing      => "スレッドがありません。"
-    case ThreadWriteRejection.Full         => "このスレッドは1000を超えたのでもう書けません。"
   }
 
   private def internal(stage: PostingStage, site: FailureSite, cause: String): String = {
@@ -76,8 +73,6 @@ object PostingText {
     case PostingError.TooManyLines(lines, limit)                       => s"改行が多すぎます！($lines/$limit)"
     case PostingError.Closed                                           => "この板・スレッドは停止されています。"
     case PostingError.ThreadMissing(logFile)                           => "該当するスレッドがありません。" + logFile
-    case PostingError.BrokenLog(BrokenLogKind.Empty)                   => "スレッドのログファイルが壊れています。(空です)"
-    case PostingError.BrokenLog(BrokenLogKind.NoTitle)                 => "スレッドのログファイルが壊れています。(タイトル取得失敗)"
     case PostingError.ThreadFull                                       => "このスレッドは1000を超えたのでもう書けません。"
     case PostingError.DuplicateKey                                     => "別の人が同時刻にスレッドを立てようとしています。ごめんなさい。"
     case PostingError.Moderated(ModerationDenial.Tor)                  => "変なホスト規制中！！ Tor is not allowed."

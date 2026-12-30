@@ -2,7 +2,7 @@ package io._3ch.bbs.`do`
 
 import io._3ch.bbs.`do`.schema.{BoardSchema, DurableSchema, FeedPostRow, NewPostRow, ThreadRow, ThreadTatesugiMatchRow, ThreadTatesugiRow}
 import io._3ch.bbs.`do`.support.DurableSql
-import io._3ch.bbs.external.cloudflare.{CachedThreads, DurableObject, DurableObjectState}
+import io._3ch.bbs.external.cloudflare.{CachedThreads, DurableObject, DurableObjectState, ReservedPost}
 import io._3ch.bbs.external.sql.{SqlRow, SqlText}
 
 import scala.concurrent.Future
@@ -48,6 +48,16 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
     * 変更のたびに増やす
     */
   private var threadsRevision = 0
+
+  /** 投稿枠を解放しなかったときに、自動で捨てるまでの時間（ミリ秒） */
+  private val reservationLifetime = 60000
+
+  /**
+    * 規制の判定から記録までの間にある投稿の投稿枠
+    *
+    * 確保した順に、IDと投稿者の行を持つ
+    */
+  private var reservations: Vector[(Double, js.Dictionary[js.Any])] = Vector.empty
 
   DurableSchema.migrate(sql, BoardSchema.migrations)
 
@@ -97,6 +107,36 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
     * スレッドを削除したときと、BBS D1を直接変更したときに使う
     */
   def clearThreads(): js.Promise[Unit] = Future(changeThreads(_ => None)).toJSPromise
+
+  /**
+    * 投稿枠を確保し、先に確保された投稿枠の投稿者を返します
+    *
+    * 記録が済んだら [[releasePost]] で解放すること
+    * 解放されない投稿枠は、一定時間が過ぎたら捨てる
+    *
+    * @param poster 投稿者の行
+    * @return Promise(投稿枠のIDと、先に確保された投稿枠の投稿者の行)
+    */
+  def reservePost(poster: js.Dictionary[js.Any]): js.Promise[ReservedPost] = {
+    val now = js.Date.now()
+    val current = reservations.filter { case (reserved, _) => reserved > now - reservationLifetime }
+    // 確保した時刻をIDにし、同じ時刻の投稿枠があれば重ならないようにずらす
+    val next = current.lastOption.fold(now) { case (last, _) => math.max(now, last + 1) }
+    reservations = current :+ (next, poster)
+    js.Promise.resolve[ReservedPost](new ReservedPost {
+      val id: Double = next
+      val earlier: js.Array[js.Dictionary[js.Any]] = current.map { case (_, row) => row }.toJSArray
+    })
+  }
+
+  /**
+    * 投稿枠を解放します
+    *
+    * @param id 投稿枠のID
+    */
+  def releasePost(id: Double): js.Promise[Unit] = Future {
+    reservations = reservations.filterNot { case (reserved, _) => reserved == id }
+  }.toJSPromise
 
   /**
     * フィードにレスを追加します

@@ -2,37 +2,58 @@ package io._3ch.bbs.model.posting.moderation
 
 import io._3ch.bbs.model.posting.moderation.PostRateLimit.Entry
 
-/** Thread.addRes で連投規制を組み合わせて判定する処理。返信だけを判定し、規制モードと試行モードで扱いを変え、コピペを吸い込む。DO はこの結果に従って保存する */
+/**
+  * 連投規制の判定の流れ
+  *
+  * スレ単位の連投とコピペは返信だけを判定
+  * 規制モードでは拒否または吸い込みにし、試行モードでは記録だけして保存する
+  */
 object PostRateFlow {
 
-  /** スレ単位の判定結果。refusal は規制モードで拒否する理由、observed は試行モードで記録だけする理由 */
-  final case class ThreadJudgement(refusal: Option[PostRateRejection], observed: Option[PostRateRejection])
-
-  /** 最終的な扱い。Swallow は成功画面は返すが dat には残さない。Store は保存し、observed を試行モードの記録として返す */
+  /**
+    * 投稿の扱い
+    */
   enum Verdict {
+
+    /**
+      * 保存
+      *
+      * @param observed 試行モードで記録だけする判定
+      */
     case Store(observed: Seq[PostRateFinding])
+
+    /**
+      * コピペの吸い込み
+      *
+      * 成功画面は返すが、datには残さない
+      */
     case Swallow
+
+    /**
+      * 拒否
+      *
+      * @param rejection 連投規制の拒否理由
+      */
+    case Refuse(rejection: PostRateRejection)
   }
 
-  /** スレ単位の判定。>>1 とスレ立て（返信でない書き込み）は判定しない */
-  def judgeThread(check: PostRateCheck, reply: Boolean, recent: ThreadRecentPosts, now: Double): ThreadJudgement = {
-    val rejection = if (reply) recent.check(check.thread, check.identity, now) else None
-    if (check.enforce) ThreadJudgement(rejection, None) else ThreadJudgement(None, rejection)
+  /**
+    * スレ単位、板単位、コピペの順に判定します
+    *
+    * 規制モードでは最初にあてはまる扱いを返す
+    * 試行モードでは保存とし、あてはまったすべての判定を記録の対象にする
+    *
+    * @param check 判定に使う値と設定
+    * @param thread スレの履歴（スレ立てなら空）
+    * @param board 新しい順に並べた板の履歴
+    * @param copipe コピペ吸い込みの対象かどうか（スレ立てなら偽）
+    * @param now 現在時刻（UNIX秒）
+    * @return 投稿の扱い
+    */
+  def judge(check: PostRateCheck, thread: Seq[Entry], board: Seq[Entry], copipe: Boolean, now: Double): Verdict = {
+    val rejections = PostRateLimit.checkThread(check.thread, thread, check.identity, now).toList ++
+      PostRateLimit.checkBoard(check.boardSettings, board, check.identity, now)
+    if (!check.enforce) Verdict.Store(rejections.map(PostRateFinding.Rejected(_)) ++ Option.when(copipe)(PostRateFinding.Copipe))
+    else rejections.headOption.map(Verdict.Refuse(_)).getOrElse(if (copipe) Verdict.Swallow else Verdict.Store(Nil))
   }
-
-  /** Board.reservePost が返した拒否コード（空は許可）のうち、規制モードで投稿を拒否するもの */
-  def boardRefusal(check: PostRateCheck, boardCode: String): Option[String] =
-    Option.when(check.enforce && boardCode.nonEmpty)(boardCode)
-
-  /** 板の判定後の扱い。規制モードのコピペは吸い込み、それ以外は保存して試行モードの判定を集める */
-  def conclude(check: PostRateCheck, reply: Boolean, thread: ThreadJudgement, boardCode: String, dat: String, datLine: String): Verdict = {
-    val copipe = reply && PostRateLimit.copipe(dat, datLine)
-    if (copipe && check.enforce) Verdict.Swallow
-    else Verdict.Store(thread.observed.map(PostRateFinding.Rejected(_)).toList ++ PostRateFinding.fromCode(boardCode) ++
-      Option.when(copipe)(PostRateFinding.Copipe))
-  }
-
-  /** 新しい投稿を加えた後の、直近の投稿 */
-  def recorded(check: PostRateCheck, recent: ThreadRecentPosts, now: Double): ThreadRecentPosts =
-    recent.appended(Entry(now, check.identity), check.thread, now)
 }

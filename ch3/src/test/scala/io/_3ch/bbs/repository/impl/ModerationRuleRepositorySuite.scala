@@ -1,4 +1,4 @@
-package io._3ch.bbs.repository
+package io._3ch.bbs.repository.impl
 
 import io._3ch.bbs.model.posting.moderation.{ModerationRuleFile, ModerationRuleSource}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
@@ -18,8 +18,8 @@ class ModerationRuleRepositorySuite extends FunSuite {
     val requested = js.Array[String]()
     val e = env { key => requested.push(key); js.Promise.resolve[js.Any](null) }
     for {
-      access <- ModerationRuleRepository.load(ModerationRuleFile.Access, e)
-      ng <- ModerationRuleRepository.load(ModerationRuleFile.NgWords, e)
+      access <- ModerationRuleRepository.find(e)(ModerationRuleFile.Access)
+      ng <- ModerationRuleRepository.find(e)(ModerationRuleFile.NgWords)
     } yield {
       assertEquals((access, ng), (ModerationRuleSource.Missing, ModerationRuleSource.Missing))
       assertEquals(requested.toList, List("deny.cgi", "ngwords.cgi"))
@@ -31,9 +31,9 @@ class ModerationRuleRepositorySuite extends FunSuite {
     val invalid = env(_ => stored(() => js.Promise.resolve[js.Any]("invalid")))
     val unreadable = env(_ => stored(() => js.Promise.reject("text failed")))
     for {
-      loaded <- ModerationRuleRepository.load(ModerationRuleFile.Access, valid)
-      broken <- ModerationRuleRepository.load(ModerationRuleFile.Access, invalid)
-      failed <- ModerationRuleRepository.load(ModerationRuleFile.Access, unreadable)
+      loaded <- ModerationRuleRepository.find(valid)(ModerationRuleFile.Access)
+      broken <- ModerationRuleRepository.find(invalid)(ModerationRuleFile.Access)
+      failed <- ModerationRuleRepository.find(unreadable)(ModerationRuleFile.Access)
     } yield {
       assert(loaded match { case ModerationRuleSource.Loaded(rules) => rules.rules.length == 1; case _ => false })
       assertEquals((broken, failed), (ModerationRuleSource.Broken, ModerationRuleSource.Broken))
@@ -41,7 +41,7 @@ class ModerationRuleRepositorySuite extends FunSuite {
   }
 
   test("R2 の get の失敗はそのまま失敗にする") {
-    ModerationRuleRepository.load(ModerationRuleFile.Access, env(_ => js.Promise.reject("get failed"))).failed.map { error =>
+    ModerationRuleRepository.find(env(_ => js.Promise.reject("get failed")))(ModerationRuleFile.Access).failed.map { error =>
       assert(error.toString.contains("get failed"), error.toString)
     }
   }

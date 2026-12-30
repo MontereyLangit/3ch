@@ -52,6 +52,13 @@ CREATE TABLE meta (
     pv_count INTEGER NOT NULL DEFAULT 0 CHECK (pv_count >= 0),
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','stopped','deleted'))
 );
+""",
+    """
+-- 別のスレッドから取り込んだときの移動元。移動の再実行を見分ける。
+CREATE TABLE import_source (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    thread TEXT NOT NULL -- 板ID/スレッドキー
+);
 """
   )
 }

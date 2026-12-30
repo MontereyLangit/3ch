@@ -1,68 +1,19 @@
 package io._3ch.bbs.`do`
 
 import io._3ch.bbs.external.cloudflare.*
+import io._3ch.bbs.model.entity.{Board, Post, PosterLog, Thread, ThreadStatus}
+import io._3ch.bbs.repository.impl.{BoardRepository, PostRepository, ThreadRepository}
+import io._3ch.bbs.service.BoardService
+import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 import scala.scalajs.js
-import scala.scalajs.js.JSConverters.*
-import scala.scalajs.js.Thenable.Implicits.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.scalajs.js.JSConverters.*
 import scala.concurrent.Future
 import scala.collection.mutable
 import scala.scalajs.js.annotation.JSImport
 
-/** DO / R2 / KV(CAP) / ASSETS の最小テストダブル */
+/** DO / D1 / R2 / KV(CAP) / ASSETS の最小テストダブル */
 object DurableTestKit {
-
-  private def clone(v: js.Any): js.Any =
-    if v == null || js.isUndefined(v) then v
-    else js.Dynamic.global.structuredClone(v).asInstanceOf[js.Any]
-
-  private def fakeStorage(): DurableObjectStorage = {
-    // js.Map[K, V] gets `.contains`/`.get`/`.update`/`.subtractOne` etc. via the automatic
-    // `js.Any.wrapMap` implicit conversion to `js.WrappedMap` (found through the `js.Any`
-    // companion, which is in implicit scope for every js-facing type) — no raw `.has`/`.set`.
-    val data = js.Map[String, js.Any]()
-    val obj = js.Dynamic.literal(
-      get = ((key: js.Any) =>
-        if js.Array.isArray(key) then {
-          val keys = key.asInstanceOf[js.Array[String]]
-          val result = js.Map[String, js.Any]()
-          keys.foreach(k => data.get(k).foreach(v => result.update(k, clone(v))))
-          js.Promise.resolve[js.Any](result)
-        } else {
-          val k = key.asInstanceOf[String]
-          js.Promise.resolve[js.Any](data.get(k).map(clone).getOrElse(js.undefined.asInstanceOf[js.Any]))
-        }): js.Function1[js.Any, js.Promise[js.Any]],
-      put = (
-          (key: js.Any, value: js.UndefOr[js.Any]) => {
-            if value.isDefined then data.update(key.asInstanceOf[String], clone(value.get))
-            else key.asInstanceOf[js.Dictionary[js.Any]].foreach((k, v) => data.update(k, clone(v)))
-            js.Promise.resolve[js.Any](js.undefined)
-          }
-      ): js.Function2[js.Any, js.UndefOr[js.Any], js.Promise[js.Any]],
-      delete = ((key: js.Any) => {
-        val k = key.asInstanceOf[String]
-        val existed = data.contains(k)
-        data.subtractOne(k)
-        js.Promise.resolve[js.Any](existed)
-      }): js.Function1[js.Any, js.Promise[js.Any]]
-    )
-    obj.asInstanceOf[DurableObjectStorage]
-  }
-
-  private def fakeState(): DurableObjectState = {
-    val storage = fakeStorage()
-    var tail: Future[Unit] = Future.successful(())
-    val obj = js.Dynamic.literal(
-      storage = storage.asInstanceOf[js.Any],
-      blockConcurrencyWhile = ((callback: js.Function0[js.Promise[js.Any]]) => {
-        val resultFuture: Future[js.Any] = tail.flatMap(_ => callback().toFuture)
-        // JS版と同じ割り切り: 前段が失敗しても以降の呼び出しはブロックし続けない。
-        tail = resultFuture.transformWith(_ => Future.successful(()))
-        resultFuture.toJSPromise
-      }): js.Function1[js.Function0[js.Promise[js.Any]], js.Promise[js.Any]]
-    )
-    obj.asInstanceOf[DurableObjectState]
-  }
 
   @js.native
   @JSImport("node:fs", JSImport.Namespace)
@@ -87,22 +38,16 @@ object DurableTestKit {
       .find(candidate => NodeFs.existsSync(NodePath.join(candidate, "3chiko.html")))
       .getOrElse(throw new IllegalStateException("public/3chiko.html が見つからない"))
 
-  /** 1テストケース分の ThreadDurableObject/BoardDurableObject/R2/KV(CAP)/ASSETS を束ねる環境。R2 は etag と `onlyIf.etagMatches` を再現する */
+  /** 1テストケース分の DO/D1/R2/KV(CAP)/ASSETS を束ねる環境。R2 は etag と `onlyIf.etagMatches` を再現する */
   final class Env {
-    private val threadInstances = mutable.Map.empty[String, ThreadDurableObject]
-    private val boardInstances = mutable.Map.empty[String, BoardDurableObject]
+    private val storage = new SqliteTestKit.Env()
+    private var postedAt = 1600000000000L
     private val r2 = mutable.Map.empty[String, (String, String)]
     private val capStore = mutable.Map.empty[String, String]
     private var etagCounter = 0
     private var r2GetHook: String => Unit = _ => ()
 
     private def nextEtag(): String = { etagCounter += 1; s"etag$etagCounter" }
-
-    private def namespace(getOrCreate: String => js.Object): js.Dynamic =
-      js.Dynamic.literal(
-        idFromName = ((name: String) => name): js.Function1[String, js.Any],
-        get = ((id: js.Any) => getOrCreate(id.asInstanceOf[String])): js.Function1[js.Any, js.Any]
-      )
 
     private def str(v: js.Any): String = js.Dynamic.global.String(v).asInstanceOf[String]
 
@@ -161,12 +106,7 @@ object DurableTestKit {
         ),
         salt = "test-salt-12345"
       )
-      e.updateDynamic("THREAD_LEGACY_DO")(namespace(name =>
-        threadInstances.getOrElseUpdate(name, new ThreadDurableObject(fakeState(), e.asInstanceOf[WorkerEnv]))
-      ))
-      e.updateDynamic("BOARD_LEGACY_DO")(namespace(name =>
-        boardInstances.getOrElseUpdate(name, new BoardDurableObject(fakeState(), e.asInstanceOf[js.Any]))
-      ))
+      js.Dynamic.global.Object.assign(e, storage.worker.asInstanceOf[js.Any])
       e.asInstanceOf[WorkerEnv]
     }
 
@@ -185,19 +125,160 @@ object DurableTestKit {
     /** R2 の `get` が結果を返した直後に呼ばれるフックを差し込む */
     def onR2Get(hook: String => Unit): Unit = r2GetHook = hook
 
-    /** R2 (`ch3www`) に旧形式スレッドログを仕込む。キーは `bbs/thread/head4/key.cgi` の形 */
+    /** R2 (`ch3www`) に本文を置く */
     def putR2(key: String, text: String): Unit = r2.update(key, (text, nextEtag()))
 
-    def thread(name: String): ThreadDoStub = worker.THREAD_LEGACY_DO.get(worker.THREAD_LEGACY_DO.idFromName(name))
-    def board(name: String): BoardDoStub = worker.BOARD_LEGACY_DO.get(worker.BOARD_LEGACY_DO.idFromName(name))
+    /** 板設定を保存する。板が無ければ作り、head.txt は変えない */
+    def putSettings(bbs: String, text: String): Unit = {
+      val settings = BbsSettings.create(text, boardId(bbs))
+      putBoard(bbs, "setting_txt", settings.toString)
+    }
 
-    /** 直接 storage を触りたいテスト用に、生の `ThreadDurableObject` インスタンス（`state`フィールド公開）を返す */
-    def threadInstance(name: String): ThreadDurableObject =
-      threadInstances.getOrElseUpdate(name, new ThreadDurableObject(fakeState(), worker))
+    /** head.txt を保存する。板が無ければ作り、板設定は変えない */
+    def putHead(bbs: String, text: String): Unit = putBoard(bbs, "head_txt", text)
 
-    /** 直接 storage を触りたいテスト用に、生の `BoardDurableObject` インスタンスを返す */
-    def boardInstance(name: String): BoardDurableObject =
-      boardInstances.getOrElseUpdate(name, new BoardDurableObject(fakeState(), worker.asInstanceOf[js.Any]))
+    /** テストの途中でも順序を気にせず呼べるように、D1 を同期で書き換える */
+    private def putBoard(bbs: String, column: String, value: String): Unit = {
+      val board = Board.initial(boardId(bbs), 0)
+      storage.bbs.prepare(
+        s"""INSERT INTO boards (board_id, title, setting_txt, head_txt, sort_order, created_at, updated_at)
+VALUES (?1, ?2, ?3, '', 0, 0, 0) ON CONFLICT(board_id) DO NOTHING"""
+      ).all(bbs, board.title, board.settingTxt.toString)
+      storage.bbs.prepare(s"UPDATE boards SET $column = ?2, updated_at = updated_at + 1 WHERE board_id = ?1").all(bbs, value)
+    }
+
+    /** 保存した板を返す */
+    def board(bbs: String): Board = {
+      val row = storage.bbs.prepare("SELECT setting_txt, head_txt FROM boards WHERE board_id = ?1").all(bbs)(0)
+      Board.create(boardId(bbs), BbsSettings.parse(row("setting_txt").toString, "\n"), row("head_txt").toString, 0)
+    }
+
+    /** スレを置く。at を省くと、後から置いたものほど新しくする。resnum を渡すと一覧のレス数だけを変える */
+    def putThread(
+        bbs: String,
+        key: String,
+        title: String,
+        dat: String = "",
+        logs: Seq[PosterLog] = Nil,
+        settings: String = "",
+        status: ThreadStatus = ThreadStatus.Active,
+        at: Option[Long] = None,
+        resnum: Option[Int] = None
+    ): Future[Unit] = {
+      postedAt += 1000
+      val (board, thread, time) = (boardId(bbs), threadKey(key), at.getOrElse(postedAt))
+      val posts = DurableTestKit.posts(dat, time)
+      val entry =
+        Thread(board, thread, ThreadTitle.create(title).toOption.get, None, resnum.getOrElse(posts.size.max(1)), 0, 0, status, time)
+      for {
+        _ <- BoardRepository.insert(worker)(Board.initial(board, time))
+        _ <- PostRepository.importPosts(worker)((board, thread), board, thread, posts, logs.toVector)
+        _ <- PostRepository.updateStatus(worker)(board, thread, status)
+        _ <- ThreadRepository.insert(worker)(entry, BbsSettings.parse(settings, "<>"))
+        _ <- ThreadRepository.updateList(worker)(entry)
+      } yield ()
+    }
+
+    /** 保存したレスの dat。スレが無ければ空文字列 */
+    def dat(bbs: String, key: String): Future[String] =
+      stored(bbs, key)(PostRepository.findPosts(worker)).map(_.map(_.datLine + "\n").mkString)
+
+    /** 保存した投稿者情報 */
+    def logs(bbs: String, key: String): Future[Vector[PosterLog]] = stored(bbs, key)(PostRepository.findAllPosterLogs(worker))
+
+    private def stored[A](bbs: String, key: String)(find: (BoardId, ThreadKey) => Future[Vector[A]]): Future[Vector[A]] =
+      BoardId.create(bbs).fold(_ => Future.successful(Vector.empty), find(_, threadKey(key)))
+
+    /** スレ設定。スレが無ければ空文字列 */
+    def threadSettings(bbs: String, key: String): Future[String] = BoardId.create(bbs).fold(
+      _ => Future.successful(""),
+      ThreadRepository.findSettings(worker)(_, threadKey(key)).map(_.fold("")(_.threadSettingTxt.toString))
+    )
+
+    /** スレ設定を差し替える */
+    def setThreadSettings(bbs: String, key: String, text: String): Future[Unit] =
+      ThreadRepository.updateSettings(worker)(boardId(bbs), threadKey(key), BbsSettings.parse(text, "<>")).map(_ => ())
+
+    /** スレ一覧。共通スレは足さない */
+    def subject(bbs: String): Future[String] = BoardId.create(bbs).fold(
+      _ => Future.successful(""),
+      BoardService.subjects(BoardService.Dependencies(
+        BoardRepository.find(worker),
+        ThreadRepository.findList(worker),
+        ThreadRepository.findRemovedKeys(worker),
+        () => js.Date.now()
+      )).run(_).map(_.value.map(line => s"$line\n").mkString)
+    )
+
+    /** beforeSql・failSql・failThread の差し替えを元に戻す */
+    def restore(): Unit = js.Dynamic.global.Object.assign(worker.asInstanceOf[js.Any], storage.worker.asInstanceOf[js.Any])
+
+    /** 以後、text を含む SQL を BBS D1 で実行する前に hook を呼ぶ */
+    def beforeSql(text: String)(hook: () => Unit): Unit = {
+      val original = worker.BBS_DB.asInstanceOf[js.Dynamic]
+      worker.asInstanceOf[js.Dynamic].BBS_DB = js.Dynamic.literal(
+        prepare = ((sql: String) => {
+          if (sql.contains(text)) hook()
+          original.prepare(sql)
+        }): js.Function1[String, js.Any],
+        batch = ((statements: js.Any) => original.batch(statements)): js.Function1[js.Any, js.Any]
+      )
+    }
+
+    /** 以後、text を含む SQL を BBS D1 で実行すると失敗させる */
+    def failSql(text: String, message: String): Unit = beforeSql(text)(() => throw js.JavaScriptException(new js.Error(message)))
+
+    /** 以後、Thread DO の method の呼び出しを失敗させる */
+    def failThread(method: String, message: String): Unit =
+      wrapThread(method)((_, _) => js.Promise.reject(new js.Error(message)))
+
+    /** 次の Thread DO の method の呼び出しだけ、処理が済んだ後に応答を失わせる */
+    def loseThreadReply(method: String): Unit = {
+      var lost = false
+      wrapThread(method) { (stub, values) =>
+        val result = stub.applyDynamic(method)(values.toSeq*).asInstanceOf[js.Promise[js.Any]]
+        if (lost) result
+        else {
+          lost = true
+          result.toFuture.flatMap(_ => Future.failed[js.Any](js.JavaScriptException(new js.Error("reply lost")))).toJSPromise
+        }
+      }
+    }
+
+    private def wrapThread(method: String)(call: (js.Dynamic, js.Array[js.Any]) => js.Promise[js.Any]): Unit = {
+      val original = worker.THREAD_DO.asInstanceOf[js.Dynamic]
+      worker.asInstanceOf[js.Dynamic].THREAD_DO = js.Dynamic.literal(
+        idFromName = ((name: String) => original.idFromName(name)): js.Function1[String, js.Any],
+        get = ((id: js.Any) => {
+          val target = original.get(id)
+          val stub = js.Object.create(target.asInstanceOf[js.Object]).asInstanceOf[js.Dynamic]
+          stub.updateDynamic(method)(
+            new js.Function("call", "return (...values) => call(values)")
+              .call(null, ((values: js.Array[js.Any]) => call(target, values)): js.Function1[js.Array[js.Any], js.Any])
+          )
+          stub
+        }): js.Function1[js.Any, js.Any]
+      )
+    }
+  }
+
+  def boardId(value: String): BoardId = BoardId.create(value).fold(message => throw new IllegalArgumentException(message), identity)
+
+  def threadKey(value: String): ThreadKey = ThreadKey.parse(value).fold(message => throw new IllegalArgumentException(message), identity)
+
+  /** dat をレスに分ける */
+  def posts(dat: String, createdAt: Long): Vector[Post] = dat.split("\n").toVector.filter(_.nonEmpty).zipWithIndex.map { (line, index) =>
+    val Array(name, mail, date, message, title) = line.split("<>", -1): @unchecked
+    Post(
+      index + 1,
+      name,
+      mail,
+      date,
+      "",
+      message.stripPrefix(" ").stripSuffix(" "),
+      ThreadTitle.create(title).toOption.filter(_ => index == 0),
+      createdAt
+    )
   }
 
   def newEnv(): Env = new Env()
@@ -207,15 +288,4 @@ object DurableTestKit {
     case x: js.JavaScriptException => x.exception.asInstanceOf[js.Dynamic].message.asInstanceOf[String]
     case other                     => other.getMessage
   }
-
-  /** node:assert の `assert.rejects` 相当。成功時は失敗させ、失敗時はそのメッセージを返す */
-  def rejectionMessage(fut: Future[Any]): Future[String] =
-    fut.transform {
-      case scala.util.Failure(e) => scala.util.Success(messageOf(e))
-      case scala.util.Success(v) => scala.util.Failure(new AssertionError(s"expected the future to fail, but it resolved with: $v"))
-    }
-
-  /** 生の `ThreadDurableObject` インスタンスへ直接 storage を書き込む（JS版 `source.state.storage.put({...})` 相当） */
-  def seed(t: ThreadDurableObject, entries: (String, js.Any)*): Future[Unit] =
-    t.state.storage.put(js.Dictionary(entries*)).toFuture
 }

@@ -1,6 +1,8 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.model.posting.moderation.{ModerationRuleError, ModerationRuleProblem}
+import io._3ch.bbs.model.entity.PosterLog
+import io._3ch.bbs.model.posting.moderation.{ModerationRuleError, ModerationRuleProblem, ThreadModerationError}
+import io._3ch.common.model.posting.{DatLineFormatter, UserInfo}
 
 object AdminText {
 
@@ -12,6 +14,42 @@ object AdminText {
       case ModerationRuleProblem.Pattern => "正規表現が不正です。"
       case ModerationRuleProblem.Bypass  => "回避レベルは admin・staff・privileged・l10・login のいずれかにしてください。"
     })
+
+  /**
+    * スレッド操作を受け付けない理由の文言を返します
+    *
+    * @param error スレッド操作を受け付けない理由
+    * @return 文言
+    */
+  def moderationError(error: ThreadModerationError): String = error match {
+    case ThreadModerationError.ThreadMissing  => "スレッドがありません。"
+    case ThreadModerationError.PostMissing    => "レス番号が不正です。"
+    case ThreadModerationError.SameThread     => "移動元と移動先が同じです。"
+    case ThreadModerationError.TargetUsed     => "移動先のkeyは使用済みです。"
+    case ThreadModerationError.AlreadyRemoved => "削除・移動済みスレッドは移動できません。"
+  }
+
+  /**
+    * 投稿者情報を1行で返します
+    *
+    * 保存していない市区町村と端末情報は空
+    *
+    * @param log 投稿者情報
+    * @return 投稿者情報1行分（改行は含まない）
+    */
+  def posterLog(log: PosterLog): String = DatLineFormatter.logLine(
+    log.resNo,
+    UserInfo(
+      uid = log.accountId.getOrElse(""),
+      host = log.ip.getOrElse(""),
+      asn = log.asn.fold("")(_.toString),
+      country = log.country.getOrElse(""),
+      region = log.region.getOrElse(""),
+      city = "",
+      device = "",
+      userAgent = log.userAgent.getOrElse("")
+    ).text
+  )
   def rules(access: Boolean): String = "<h1>" + (if access then "アクセス規制登録" else "NGワード設定") +
     "</h1><p>1行に「板の正規表現&lt;&gt;投稿者情報の正規表現&lt;&gt;NGワードの正規表現&lt;&gt;動作」。空欄は全対象。# で始まる行はコメントです。</p><p>動作: deny（拒否）、mark（注意表示）、TateDame（スレ立て禁止）、md5（拒否）。5列目に回避レベル（admin・staff・privileged・l10・login）を書くと、その投稿者にはこの行を適用しません。省略すると privileged（権限者とキャップ）です。対象例: IP:192\\.0\\.2\\.1(?: |$)、AS1234-。NGは名前・メール・本文・タイトルに適用します。</p><p>例: " +
     (if access then "^test$&lt;&gt;IP:192\\.0\\.2\\.1(?: |$)&lt;&gt;&lt;&gt;deny" else "^test$&lt;&gt;&lt;&gt;禁止語&lt;&gt;deny") + "</p>"

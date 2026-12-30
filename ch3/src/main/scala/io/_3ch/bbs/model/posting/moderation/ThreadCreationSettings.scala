@@ -2,10 +2,19 @@ package io._3ch.bbs.model.posting.moderation
 
 import io._3ch.common.model.BbsSettings
 
-/** スレ立て規制の設定を検証する。旧形式の 件数/秒 も受け付ける */
+/**
+  * スレ立て規制の設定の検証
+  *
+  * 旧形式の 件数/秒 も受け付ける
+  */
 object ThreadCreationSettings {
 
-  /** 検証した上限と、ネットワークグループを ASN だけで作る ASN の集合 */
+  /**
+    * 検証済みの設定
+    *
+    * @param limits 件数と秒数の上限
+    * @param asOnly ネットワークグループをASNだけで作るASN
+    */
   final case class Parsed(limits: ThreadCreationRateLimit.Settings, asOnly: Set[String])
 
   private def integer(value: String, name: String, maximum: Long): Either[ThreadCreationSettingError, Long] = {
@@ -13,7 +22,14 @@ object ThreadCreationSettings {
     else value.toLongOption.filter(_ <= maximum).toRight(ThreadCreationSettingError.AboveMaximum(name, maximum))
   }
 
-  /** BBS_THREAD_JUNBAN_AS_ONLY の ASN の列（カンマか空白区切り、AS は付けても付けなくてもよい）を読む */
+  /**
+    * BBS_THREAD_JUNBAN_AS_ONLYからASNを読み取ります
+    *
+    * カンマか空白で区切り、ASは付けても付けなくてもよい
+    *
+    * @param value 設定の値
+    * @return ASN、または設定の誤り
+    */
   def parseAsOnly(value: String): Either[ThreadCreationSettingError, Set[String]] = {
     value.trim.split("[,\\s]+", -1).filter(_.nonEmpty).foldLeft[Either[ThreadCreationSettingError, Set[String]]](Right(Set.empty)) {
       (acc, token) =>
@@ -26,25 +42,37 @@ object ThreadCreationSettings {
     }
   }
 
-  /** SETTING.TXT 本文を読む。値は最初の = 以降すべて、キーと値は前後の空白を除き、重複キーは後に書かれたものが優先される */
-  def settingsMap(text: String): Map[String, String] = text.split("\\r?\\n", -1).flatMap { line =>
-    val parts = line.split("=", 2)
-    if (parts.length == 2) Some(parts(0).trim -> parts(1).trim) else None
-  }.toMap
-
-  /** SETTING.TXT 本文から検証する。管理画面の保存時に使う */
-  def parseText(text: String): Either[ThreadCreationSettingError, Parsed] = parse(settingsMap(text))
-
-  /** 規制を免除する段階（BBS_THREAD_PASS）。無いか知らない値なら既定の privileged */
+  /**
+    * 規制を免除する投稿者の段階（BBS_THREAD_PASS）を返します
+    *
+    * 設定が無いか知らない値なら、既定のprivilegedにする
+    *
+    * @param settings 板設定
+    * @return 規制を免除する投稿者の段階
+    */
   def pass(settings: BbsSettings): BypassLevel =
     settings.value.foldLeft(Option.empty[String]) { case (acc, (k, v)) => if (k.trim == "BBS_THREAD_PASS") Some(v) else acc }
       .flatMap(BypassLevel.parse).getOrElse(BypassLevel.Default)
 
-  /** 板設定から読む。設定名の前後の空白は除き、重複は後に書かれたものが優先される */
+  /**
+    * 板設定からスレ立て規制の設定を読み取ります
+    *
+    * 設定名の前後の空白は除き、重複した設定は後に書かれたものを優先する
+    *
+    * @param settings 板設定
+    * @return 検証済みの設定、または設定の誤り
+    */
   def fromSettings(settings: BbsSettings): Either[ThreadCreationSettingError, Parsed] =
     parse(settings.value.foldLeft(Map.empty[String, String]) { case (acc, (k, v)) => acc.updated(k.trim, v) })
 
-  /** 設定名と値の組から検証する。件数は 0〜1000、秒は 0〜315360000 */
+  /**
+    * 設定名と値の組を検証します
+    *
+    * 件数は0〜1000、秒は0〜315360000
+    *
+    * @param values 設定名と値の組
+    * @return 検証済みの設定、または設定の誤り
+    */
   def parse(values: Map[String, String]): Either[ThreadCreationSettingError, Parsed] = {
     def limit(name: String, default: Int): Either[ThreadCreationSettingError, (Int, Double)] = {
       val parts = values.get(name).filter(_.nonEmpty).getOrElse(default.toString).split("/", -1)

@@ -3,8 +3,12 @@ package io._3ch.bbs.handler.monazilla
 import hx4s.annotation.route
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.web.Response
-import io._3ch.bbs.handler.{PostingText, PublicRequest, Responses}
+import io._3ch.bbs.ServiceDependencies
+import io._3ch.bbs.handler.{PublicRequest, Responses}
 import io._3ch.bbs.handler.PublicSupport.*
+import io._3ch.bbs.model.entity.Board
+import io._3ch.bbs.service.BoardService
+import io._3ch.common.model.BoardId
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -19,7 +23,7 @@ private[bbs] object BoardFileHandler {
     * head.txt
     *
     * head.txt(板概要・ローカルルール)をSJISで返します。
-    * ファイルがない場合は空の本文を返す
+    * 登録されていない板は空の本文を返す
     * 板IDが不正 -> 404
     * 取得失敗 -> 500
     *
@@ -34,8 +38,7 @@ private[bbs] object BoardFileHandler {
     * SETTING.TXT
     *
     * SETTING.TXT(板設定)をSJISで返します。
-    * ファイルがない場合は既定の設定を返す
-    * 本文中の`<DIR_NAME>`は板IDに置換
+    * 登録されていない板は既定の設定を返す
     * 板IDが不正 -> 404
     * 取得失敗 -> 500
     *
@@ -47,12 +50,15 @@ private[bbs] object BoardFileHandler {
   def settings(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveSettings)
 
   private def serveHead(req: PublicRequest, bbs: String): Future[Response] = guard(s"/$bbs/head.txt") {
-    read(req.env, s"$bbs/head.txt").map(stored => Responses.plain(stored.getOrElse(""), "plain", "Shift_JIS"))
+    withStored(req, bbs)(board => Responses.plain(board.headTxt, "plain", "Shift_JIS"))
   }
 
   private def serveSettings(req: PublicRequest, bbs: String): Future[Response] = guard(s"/$bbs/SETTING.TXT") {
-    read(req.env, s"$bbs/SETTING.TXT").map { stored =>
-      Responses.plain(stored.getOrElse(PostingText.settingTxtDefault).replace("<DIR_NAME>", bbs), "plain", "Shift_JIS")
-    }
+    withStored(req, bbs)(board => Responses.plain(board.settingTxt.toString, "plain", "Shift_JIS"))
   }
+
+  private def withStored(req: PublicRequest, bbs: String)(respond: Board => Response): Future[Response] = BoardId.create(bbs).fold(
+    _ => Future.successful(notFound(req.path)),
+    BoardService.board(ServiceDependencies.board(req.env)).run(_).map(respond)
+  )
 }

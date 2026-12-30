@@ -6,8 +6,23 @@ import io._3ch.common.model.posting.{CapHandle, PostForm}
 import scala.collection.immutable.ListMap
 
 /**
-  * 投稿処理の途中の状態。段ごとに copy で埋め、拒否したときはその時点の form と identity.host をエラー画面に出す。
-  * settings は板設定で、返信ならスレ設定で上書きしたもの。number はレス番号で、書き込み後は確定した番号になる。threadOwner は呼んだときに復号する返信先のスレ主
+  * 投稿処理の途中の状態
+  *
+  * 段ごとにcopyで埋める
+  * 拒否したときは、その時点のformとidentity.hostをエラー画面に出す
+  *
+  * @param form 投稿フォームの内容
+  * @param identity 投稿者の情報
+  * @param time 受付時刻（Unixミリ秒）
+  * @param unixtime 受付時刻（UNIX秒）
+  * @param settings 板設定（返信ならスレ設定で上書きしたもの）
+  * @param number レス番号（書き込み後は確定した番号）
+  * @param title スレッドタイトル
+  * @param cap キャップ
+  * @param shikibetsu 識別子
+  * @param thread 返信先のスレ
+  * @param sage スレッドを上げないかどうか
+  * @param ponCookie 応答に付けるPON Cookie
   */
 final case class PostingContext(
     form: PostForm,
@@ -19,11 +34,17 @@ final case class PostingContext(
     title: String = "",
     cap: Option[CapHandle] = None,
     shikibetsu: String = "",
-    threadOwner: () => Option[ThreadOwner] = () => None,
+    thread: Option[ThreadSnapshot] = None,
     sage: Boolean = false,
     ponCookie: Option[String] = None
 ) {
 
-  /** スレ立てかどうか。レス番号が 1 ならスレ立て */
+  /**
+    * スレ立てかを判定します
+    *
+    * レス番号が1ならスレ立てとみなす
+    *
+    * @return 判定結果
+    */
   def creating: Boolean = number == 1
 }

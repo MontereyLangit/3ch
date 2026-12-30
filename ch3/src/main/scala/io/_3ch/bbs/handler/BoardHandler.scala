@@ -5,11 +5,13 @@ import cats.instances.future.*
 import cats.syntax.apply.*
 import hx4s.annotation.route
 import io._3ch.bbs.views.{BoardIndexProps, BoardIndexView}
+import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.Response
-import io._3ch.bbs.repository.BoardRepository
-import io._3ch.common.model.{BbsSettings, BbsSubjects, BoardId}
+import io._3ch.bbs.model.entity.Board
+import io._3ch.bbs.service.BoardService
+import io._3ch.common.model.{BbsSubjects, BoardId}
 
 import scala.concurrent.Future
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -20,17 +22,13 @@ import scala.scalajs.js.JSConverters.JSRichFutureNonThenable
 /**
   * 依存関係
   *
-  * @param getSettings 板設定の取得処理
-  * @param getHeadText head.txtの取得処理
-  * @param getMergedSubjects 全板共通スレを含むスレッド一覧の取得処理
-  * @param getSession ログイン中のセッションの取得処理
-  * @param authEnabled 認証機能が有効かどうか
+  * @param getBoard 板の取得
+  * @param getMergedSubjects 全板共通スレを含むスレッド一覧の取得
   * @param imgurClientId ImgurのクライアントID（設定時のみ）
-  * @param getNowMillis 現在時刻（ミリ秒）の取得処理
+  * @param getNowMillis 現在時刻（ミリ秒）の取得
   */
 private[handler] final case class BoardIndexEnv(
-    getSettings: BoardId => Future[BbsSettings],
-    getHeadText: BoardId => Future[String],
+    getBoard: BoardId => Future[Board],
     getMergedSubjects: BoardId => Future[BbsSubjects],
     imgurClientId: String,
     getNowMillis: () => Double
@@ -58,10 +56,10 @@ object BoardHandler {
       case Left(_)      => js.Promise.resolve[Response](notFound(s"/$raw/"))
       case Right(board) =>
         val bindings = c.env
+        val deps = ServiceDependencies.board(bindings)
         val env = BoardIndexEnv(
-          BoardRepository.getBoardSettings(_, bindings),
-          BoardRepository.getHeadText(_, bindings),
-          BoardRepository.getMergedSubjects(_, bindings),
+          getBoard = BoardService.board(deps).run,
+          getMergedSubjects = BoardService.mergedSubjects(deps).run,
           imgurClientId = bindings.IMGUR_CLIENT_ID.getOrElse(""),
           getNowMillis = () => js.Date.now()
         )
@@ -96,7 +94,7 @@ object BoardHandler {
   /**
     * 板トップの表示に必要なデータを取得し、画面のpropsを生成します
     *
-    * 板設定、案内文、スレッド一覧、セッションを並行して取得
+    * 板とスレッド一覧を並行して取得
     * いずれかの取得に失敗した場合はFutureの失敗
     *
     * @param board 板ID
@@ -107,17 +105,16 @@ object BoardHandler {
   private[handler] def load(board: BoardId, query: String, sort: String): Kleisli[Future, BoardIndexEnv, BoardIndexProps] =
     Kleisli { env =>
       (
-        env.getSettings(board),
-        env.getHeadText(board),
+        env.getBoard(board),
         env.getMergedSubjects(board)
-      ).mapN { (settings, head, subjects) =>
+      ).mapN { (found, subjects) =>
         val now = env.getNowMillis()
         BoardIndexProps(
-          title = settings.value.getOrElse("BBS_TITLE", "???＠3ch掲示板"),
-          headText = head,
+          title = found.settingTxt.value.getOrElse("BBS_TITLE", "???＠3ch掲示板"),
+          headText = found.headTxt,
           bbs = board,
           subjects = subjects,
-          settings = settings.value,
+          settings = found.settingTxt.value,
           query = query,
           sort = sort,
           time = math.floor(now / 1000).toLong.toString,

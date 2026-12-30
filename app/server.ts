@@ -3,9 +3,7 @@ import { appendTrailingSlash } from "hono/trailing-slash";
 // Scala.js が公開する DurableObject を Workers のエントリポイントとして再 export する。
 import {
   AccountV2DurableObject,
-  BoardDurableObject,
   BoardV2DurableObject,
-  ThreadDurableObject,
   ThreadV2DurableObject,
   acceptClientHints,
   // @ts-expect-error scalajs:server.js is resolved by the Scala.js Vite plugin.
@@ -31,4 +29,4 @@ app.all("*", (c) => publicHandler(c));
 export default app;
 
 // Workers に Durable Object を公開する。
-export { AccountV2DurableObject, BoardDurableObject, BoardV2DurableObject, ThreadDurableObject, ThreadV2DurableObject };
+export { AccountV2DurableObject, BoardV2DurableObject, ThreadV2DurableObject };

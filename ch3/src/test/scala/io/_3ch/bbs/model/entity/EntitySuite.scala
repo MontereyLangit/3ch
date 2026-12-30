@@ -1,6 +1,6 @@
 package io._3ch.bbs.model.entity
 
-import io._3ch.common.model.BoardId
+import io._3ch.common.model.{BoardId, ThreadTitle}
 import io._3ch.common.model.posting.ThreadWriteRejection
 import munit.FunSuite
 
@@ -9,24 +9,27 @@ class EntitySuite extends FunSuite {
   private val live = BoardId.create("live").toOption.get
 
   test("追記の拒否は、停止・削除、スレ立ての重複、返信先の不在の順に判定する") {
-    val active = ThreadState(ThreadStatus.Active, exists = true)
+    val active = ThreadState(ThreadStatus.Active, lastResNo = 1)
     assertEquals(active.writeRejection(creating = false), None)
     assertEquals(active.writeRejection(creating = true), Some(ThreadWriteRejection.DuplicateKey))
-    assertEquals(active.copy(exists = false).writeRejection(creating = true), None)
-    assertEquals(active.copy(exists = false).writeRejection(creating = false), Some(ThreadWriteRejection.Missing))
+    assertEquals(active.copy(lastResNo = 0).writeRejection(creating = true), None)
+    assertEquals(active.copy(lastResNo = 0).writeRejection(creating = false), Some(ThreadWriteRejection.Missing))
     for (status <- Seq(ThreadStatus.Stopped, ThreadStatus.Deleted))
-      assertEquals(ThreadState(status, exists = true).writeRejection(creating = true), Some(ThreadWriteRejection.Unavailable))
+      assertEquals(ThreadState(status, lastResNo = 1).writeRejection(creating = true), Some(ThreadWriteRejection.Unavailable))
   }
 
-  test("追記できる状態は writable だけで、それ以外は必ず拒否の理由がある") {
-    for {
-      creating <- Seq(true, false)
-      status <- ThreadStatus.values
-      exists <- Seq(true, false)
-    } {
-      val state = ThreadState(status, exists)
-      assertEquals(state.writeRejection(creating).isEmpty, state == ThreadState.writable(creating))
-    }
+  test("writable の状態には拒否の理由が無い") {
+    assertEquals(ThreadState.writable(0).writeRejection(creating = true), None)
+    assertEquals(ThreadState.writable(5).writeRejection(creating = false), None)
+  }
+
+  test("先に投稿枠を確保した投稿者を履歴に加え、記録済みなら二重に数えない") {
+    val first = RecentPoster("a", None, None, Some("ip"), None, None, None, None, 10)
+    val second = first.copy(createdAt = 20)
+    val created = first.copy(subject = ThreadTitle.create("題名").toOption, createdAt = 15)
+    val reservation = PostReservation(1, Vector(first, created))
+    assertEquals(reservation.history(Vector(second, first)), Vector(second, created, first))
+    assertEquals(reservation.creations.earlier, Vector(created))
   }
 
   test("権限は対象の板だけで行使でき、対象が空なら全板で行使できる") {

@@ -11,12 +11,6 @@ enum PostField(val code: String) {
   case Message extends PostField("message")
 }
 
-/** スレのログが壊れている理由 */
-enum BrokenLogKind(val code: String) {
-  case Empty extends BrokenLogKind("empty")
-  case NoTitle extends BrokenLogKind("title")
-}
-
 /** deny.cgi・ngwords.cgi などの規制で拒否した理由 */
 enum ModerationDenial(val code: String) {
   case Tor extends ModerationDenial("tor")
@@ -77,7 +71,6 @@ enum PostingError {
 
   /** 返信先のスレが無い。logFile は文言に出す旧ログのパス */
   case ThreadMissing(logFile: String)
-  case BrokenLog(kind: BrokenLogKind)
   case ThreadFull
 
   /** 同じ key のスレが同時に立った */
@@ -119,7 +112,6 @@ enum PostingError {
     case TooManyLines(_, _)          => "size:lines"
     case Closed                      => "thread:closed"
     case ThreadMissing(_)            => "thread:missing"
-    case BrokenLog(kind)             => s"thread:broken-log:${kind.code}"
     case ThreadFull                  => "thread:full"
     case DuplicateKey                => "thread:duplicate-key"
     case GlobalThreadCreateCapOnly   => "global-thread:create-cap-only"

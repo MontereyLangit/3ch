@@ -181,7 +181,7 @@ object SqliteTestKit {
     })"""
   ).call(null, target)
 
-  /** V2 の DO と BBS D1 を持つ環境 */
+  /** DO と、BBS・LOGGING の D1 を持つ環境 */
   final class Env {
     val bbs: DatabaseSync = open(migrations("bbs"))
     private val states = scala.collection.mutable.Map.empty[String, SqliteState]
@@ -205,7 +205,7 @@ object SqliteTestKit {
     )
 
     val worker: WorkerEnv = {
-      val env = js.Dynamic.literal(BBS_DB = d1(bbs))
+      val env = js.Dynamic.literal(BBS_DB = d1(bbs), LOGGING_DB = d1(open(migrations("logging"))))
       env.updateDynamic("THREAD_DO")(namespace(new ThreadV2DurableObject(_, env)))
       env.updateDynamic("BOARD_DO")(namespace(new BoardV2DurableObject(_, env)))
       env.updateDynamic("ACCOUNT_DO")(namespace(new AccountV2DurableObject(_, env)))

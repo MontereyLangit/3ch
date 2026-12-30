@@ -74,13 +74,18 @@ CI は clean checkout で 1 度だけ生成し、最後に `git status --porcela
 
 適用済みのファイルや要素は書き換えず、変更は末尾に足して DDL.sql も合わせる。
 
-ローカルの D1（`.wrangler/`）は、DB ごとに次のように作る（`ch3-phoebe`・`ch3-activitypub`・`ch3-logging` も同じ）。
+ローカルの D1（`.wrangler/`）のうち、掲示板が使う `ch3-bbs`・`ch3-logging` は `npm run dev` が起動前にマイグレーションを適用する（`npm run dev:migrate`）。ほかの DB は次のように作る。
 
 ```bash
-npx wrangler d1 migrations apply ch3-bbs --local
+npx wrangler d1 migrations apply ch3-phoebe --local
 ```
 
 本番の D1 はまだ作成していない。最初のデプロイの前に `wrangler d1 create` で 4 つを作り、`wrangler.jsonc` に `database_id` を書いてから `--remote` で適用する。
+
+旧 KV 形式の DO（`ThreadDurableObject`・`BoardDurableObject`）と R2 の `SETTING.TXT`・`head.txt` は読まない。最初のデプロイの前に、次の 2 つを決める必要がある。
+
+- 既存のスレッド・板設定・head.txt の移行（[#27](https://github.com/MontereyLangit/3ch/issues/27)）。移行するまで、既存のスレッドは表示されない。
+- `wrangler.jsonc` の `migrations` に、旧 DO クラスの `deleted_classes` はまだ書いていない。書いてデプロイすると旧 DO のデータが消えるため、移行の後に追加する。クラスが無いまま `deleted_classes` も無いデプロイは、Cloudflare に拒否されることがある。
 
 設計書の想定 SQL の実行計画と結果は、一時的なローカル環境で確かめられる。
 

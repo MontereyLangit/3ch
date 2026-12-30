@@ -1,6 +1,38 @@
 package io._3ch.bbs.model.posting
 
-import io._3ch.common.model.BbsSettings
+import io._3ch.bbs.model.entity.{Post, PosterLog}
+import io._3ch.common.model.{BbsSettings, ThreadTitle}
 
-/** 返信先スレの dat、スレ設定、スレ主。スレ主は読み込んだときに復号し、壊れていればそこで失敗する */
-final case class ThreadSnapshot(dat: String, settings: BbsSettings, owner: () => Option[ThreadOwner])
+/**
+  * 返信先のスレッド
+  *
+  * @param title スレッドタイトル
+  * @param posts レス番号順のレス
+  * @param settings スレッド設定（停止中ならBBS_HEISAを含む）
+  * @param creatorLog >>1の投稿者情報（保存期限が切れていればNone）
+  */
+final case class ThreadSnapshot(title: ThreadTitle, posts: Vector[Post], settings: BbsSettings, creatorLog: Option[PosterLog]) {
+
+  /**
+    * 次のレス番号を返します
+    *
+    * @return 次のレス番号
+    */
+  def nextNumber: Int = posts.lastOption.fold(1)(_.resNo + 1)
+
+  /**
+    * スレ主の照合値を返します
+    *
+    * 投稿者情報の保存期限が切れた後は、識別子だけで照合する
+    * キャップが立てたスレッドではNone
+    *
+    * @return スレ主の照合値
+    */
+  def owner: Option[ThreadOwner] = posts.headOption.filterNot(post => PosterName.bypass(post.name).cap).map { post =>
+    ThreadOwner(
+      creatorLog.flatMap(_.ip).fold("")(KeyIp.of),
+      PosterName.shikibetsu(post.name),
+      creatorLog.flatMap(_.accountId).getOrElse("")
+    )
+  }
+}

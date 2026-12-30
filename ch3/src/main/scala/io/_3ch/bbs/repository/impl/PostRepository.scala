@@ -5,7 +5,6 @@ import io._3ch.bbs.external.cloudflare.{ThreadV2DoStub, WorkerEnv}
 import io._3ch.bbs.external.sql.SqlRow
 import EntityRows.given
 import io._3ch.common.model.{BoardId, ThreadKey}
-import io._3ch.common.model.posting.ThreadWriteRejection
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -22,32 +21,28 @@ object PostRepository {
     * レスと投稿者情報を追記します
     *
     * レス番号は渡した値によらず、追記の時点で決まる
-    * 書き込める状態の場合だけ追記し、そうでなければ追記時の状態から拒否の理由を判定する
+    * 追記の時点のスレッドの状態が expected と違えば追記しない
     *
     * @param env Workersの実行環境
     * @param board 板ID
     * @param key スレッドキー
     * @param post レス
     * @param log 投稿者情報
-    * @param creating スレ立てによる書き込みか
-    * @return 確定したレス番号、または拒否の理由
+    * @param expected 追記の条件とするスレッドの状態
+    * @return 確定したレス番号、または条件と違った追記前の状態
     */
   def append(env: WorkerEnv)(
       board: BoardId,
       key: ThreadKey,
       post: Post,
       log: PosterLog,
-      creating: Boolean
-  ): Future[Either[ThreadWriteRejection, Int]] =
+      expected: ThreadState
+  ): Future[Either[ThreadState, Int]] =
     stub(env, board, key).append(
       SqlRow[Post].encode(post),
       SqlRow[PosterLog].encode(log),
-      SqlRow[ThreadState].encode(ThreadState.writable(creating))
-    ).toFuture.map { result =>
-      result.resNo.toOption.toRight(
-        SqlRow[ThreadState].decode(result.state).writeRejection(creating).getOrElse(ThreadWriteRejection.Unavailable)
-      )
-    }
+      SqlRow[ThreadState].encode(expected)
+    ).toFuture.map(result => result.resNo.toOption.toRight(SqlRow[ThreadState].decode(result.state)))
 
   /**
     * すべてのレスをレス番号順に取得します
@@ -86,7 +81,7 @@ object PostRepository {
     stub(env, board, key).getLatestPosts(limit).toFuture.map(_.toVector.map(SqlRow[Post].decode))
 
   /**
-    * レスの表示内容を差し替えます（あぼーん）
+    * レスの表示内容を差し替えます
     *
     * @param env Workersの実行環境
     * @param board 板ID
@@ -126,6 +121,44 @@ object PostRepository {
       ip: Option[String]
   ): Future[Vector[PosterLog]] =
     stub(env, board, key).getPosterLogs(accountId.orUndefined, ip.orUndefined).toFuture.map(_.toVector.map(SqlRow[PosterLog].decode))
+
+  /**
+    * 全レスの投稿者情報を取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @return レス番号順の投稿者情報
+    */
+  def findAllPosterLogs(env: WorkerEnv)(board: BoardId, key: ThreadKey): Future[Vector[PosterLog]] =
+    stub(env, board, key).getAllPosterLogs().toFuture.map(_.toVector.map(SqlRow[PosterLog].decode))
+
+  /**
+    * 別のスレッドのレスと投稿者情報を、レス番号を変えずに取り込みます
+    *
+    * レスが1つでもあれば取り込まない
+    * 同じ移動元から取り込み済みなら、再実行とみなしてtrueを返す
+    *
+    * @param env Workersの実行環境
+    * @param source 移動元の板IDとスレッドキー
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param posts レス
+    * @param logs 投稿者情報
+    * @return 同じ移動元の内容を、今回または以前に取り込んだか
+    */
+  def importPosts(env: WorkerEnv)(
+      source: (BoardId, ThreadKey),
+      board: BoardId,
+      key: ThreadKey,
+      posts: Vector[Post],
+      logs: Vector[PosterLog]
+  ): Future[Boolean] =
+    stub(env, board, key).importPosts(
+      name(source._1, source._2),
+      posts.map(SqlRow[Post].encode).toJSArray,
+      logs.map(SqlRow[PosterLog].encode).toJSArray
+    ).toFuture
 
   /**
     * スレッド内の直近の書き込みを数えます
@@ -188,5 +221,7 @@ object PostRepository {
     stub(env, board, key).setStatus(status.code).toFuture
 
   private def stub(env: WorkerEnv, board: BoardId, key: ThreadKey): ThreadV2DoStub =
-    env.THREAD_DO.get(env.THREAD_DO.idFromName(s"${board.value}/${key.value}"))
+    env.THREAD_DO.get(env.THREAD_DO.idFromName(name(board, key)))
+
+  private def name(board: BoardId, key: ThreadKey): String = s"${board.value}/${key.value}"
 }

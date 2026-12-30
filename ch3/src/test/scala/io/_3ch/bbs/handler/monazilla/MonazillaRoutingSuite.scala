@@ -102,7 +102,7 @@ class MonazillaRoutingSuite extends FunSuite {
 
   test("HEAD は GET の handler が答える") {
     val env = DurableTestKit.newEnv()
-    env.putR2("board1/head.txt", "ローカルルールです")
+    env.putHead("board1", "ローカルルールです")
     fetchPublic(request("http://x/board1/head.txt", method = "HEAD"), env.worker).map { res =>
       assertEquals(status(res), 200)
       assertEquals(header(res, "content-type"), Some("text/plain;charset=Shift_JIS"))

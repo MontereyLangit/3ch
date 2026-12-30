@@ -2,9 +2,10 @@ package io._3ch.bbs.handler
 
 import cats.data.Kleisli
 import cats.instances.future.*
-import io._3ch.bbs.{BuildInfo, Main}
+import io._3ch.bbs.{BuildInfo, Main, ServiceDependencies}
 import io._3ch.bbs.`do`.DurableTestKit
-import io._3ch.bbs.repository.BoardRepository
+import io._3ch.bbs.model.entity.Board
+import io._3ch.bbs.service.BoardService
 import io._3ch.bbs.views.BoardIndexProps
 import io._3ch.common.model.{BbsSettings, BbsSubjects, BoardId}
 import io._3ch.bbs.handler.HandlerTestKit.*
@@ -14,7 +15,7 @@ import scala.concurrent.{Future, Promise}
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
-/** 板top (`BoardHandler.index`) と `BoardRepository` のテスト */
+/** 板top (`BoardHandler.index`) と スレッド一覧のテスト */
 class BoardHandlerSuite extends munit.FunSuite {
 
   private def board(value: String): BoardId = BoardId.create(value).toOption.get
@@ -22,21 +23,20 @@ class BoardHandlerSuite extends munit.FunSuite {
   private val testBoard = board("test")
   private val settings = BbsSettings(ListMap("BBS_TITLE" -> "test"))
   private val subjects = BbsSubjects(Nil)
+  private val found = Board(testBoard, "test", settings, "test", None, 0, 0, 0)
   private val loadEnv = BoardIndexEnv(
-    _ => Future.successful(settings),
-    id => Future.successful(id.value),
+    _ => Future.successful(found),
     _ => Future.successful(subjects),
     imgurClientId = "client",
     getNowMillis = () => 12345.0
   )
   private val load = BoardHandler.load(testBoard, "query", "speed")
 
-  test("load: 設定の完了前に全件を要求し、同じ処理を別の環境でも実行できる") {
-    val pending = Promise[BbsSettings]()
+  test("load: 板の取得の完了前に一覧も要求し、同じ処理を別の環境でも実行できる") {
+    val pending = Promise[Board]()
     val requested = Promise[BoardId]()
     val first = load.run(loadEnv.copy(
-      getSettings = _ => pending.future,
-      getHeadText = id => Future.successful(s"first-${id.value}"),
+      getBoard = _ => pending.future,
       getMergedSubjects = id => {
         requested.success(id)
         Future.successful(subjects)
@@ -60,22 +60,22 @@ class BoardHandlerSuite extends munit.FunSuite {
       second <- load.run(loadEnv)
       _ = assertEquals(id, testBoard)
       _ = assertEquals(second, expected)
-      _ = pending.success(settings)
+      _ = pending.success(found.copy(headTxt = "first-test"))
       result <- first
     } yield assertEquals(result, expected.copy(headText = "first-test"))
   }
 
   test("load: 合成した処理は同じ環境を使い、失敗時は後続を実行しない") {
     val failure = new RuntimeException("head")
-    val read = Kleisli[Future, BoardIndexEnv, String](_.getHeadText(testBoard))
+    val read = Kleisli[Future, BoardIndexEnv, String](_.getBoard(testBoard).map(_.headTxt))
     val composed = for {
       index <- load
       head <- read
     } yield (index.headText, head)
     val failed = load.flatMap(_ => fail("unexpected continuation"))
     for {
-      pair <- composed.run(loadEnv.copy(getHeadText = _ => Future.successful("fake")))
-      error <- failed.run(loadEnv.copy(getHeadText = _ => Future.failed(failure))).failed
+      pair <- composed.run(loadEnv.copy(getBoard = _ => Future.successful(found.copy(headTxt = "fake"))))
+      error <- failed.run(loadEnv.copy(getBoard = _ => Future.failed(failure))).failed
     } yield {
       assertEquals(pair, ("fake", "fake"))
       assertEquals(error, failure)
@@ -114,34 +114,10 @@ class BoardHandlerSuite extends munit.FunSuite {
     }
   }
 
-  test("getBoardSettings: 板のSETTING.TXTを返し、無ければ既定値を返す") {
-    val env = DurableTestKit.newEnv()
-    env.putR2("news/SETTING.TXT", "BBS_TITLE=ニュース\n")
-    for {
-      found <- BoardRepository.getBoardSettings(board("news"), env.worker)
-      missing <- BoardRepository.getBoardSettings(board("other"), env.worker)
-    } yield {
-      assertEquals(found, BbsSettings.create("BBS_TITLE=ニュース\n", board("news")))
-      assertEquals(missing, BbsSettings.create(PostingText.settingTxtDefault, board("other")))
-    }
-  }
-
-  test("getHeadText: 板のhead.txtを返し、無ければ空文字列を返す") {
-    val env = DurableTestKit.newEnv()
-    env.putR2("news/head.txt", "<b>ルール</b>")
-    for {
-      found <- BoardRepository.getHeadText(board("news"), env.worker)
-      missing <- BoardRepository.getHeadText(board("other"), env.worker)
-    } yield {
-      assertEquals(found, "<b>ルール</b>")
-      assertEquals(missing, "")
-    }
-  }
-
   test("板top: BBS_TITLEをtitleとh1に出し、head.txtはエスケープせず埋め込む") {
     val env = DurableTestKit.newEnv()
-    env.putR2("news/SETTING.TXT", "BBS_NONAME_NAME=x\nBBS_TITLE=ニュース <板>\n")
-    env.putR2("news/head.txt", "<b>rules</b> & <a href=\"/x\">link</a>")
+    env.putSettings("news", "BBS_NONAME_NAME=x\nBBS_TITLE=ニュース <板>\n")
+    env.putHead("news", "<b>rules</b> & <a href=\"/x\">link</a>")
     render(env, "/news/").map { html =>
       assert(html.startsWith("<!DOCTYPE html>"), html)
       assert(html.contains("<title>ニュース &lt;板&gt;</title>"), html)
@@ -172,22 +148,23 @@ class BoardHandlerSuite extends munit.FunSuite {
 
   test("板top: BBS_TITLE内の<DIR_NAME>を板ディレクトリ名に置換する") {
     val env = DurableTestKit.newEnv()
-    env.putR2("abc/SETTING.TXT", "BBS_TITLE=<DIR_NAME>の板\n")
+    env.putSettings("abc", "BBS_TITLE=<DIR_NAME>の板\n")
     render(env, "/abc/").map(html => assert(html.contains("<title>abcの板</title>"), html))
   }
 
-  private def updateThread(env: DurableTestKit.Env, bbs: String, key: String, title: String, resNum: Int) =
-    env.board(bbs).updateThread(js.Dynamic.literal(key = key, title = title, resNum = resNum), false, 700).toFuture
+  private def putThread(env: DurableTestKit.Env, bbs: String, key: String, title: String, resNum: Int) =
+    env.putThread(bbs, key, title, resnum = Some(resNum))
 
-  test("getMergedSubjects: 全板共通スレを 924 -> 900 -> 板固有 の順で先頭に載せ、板924自身は並べ替えだけ行う") {
+  test("mergedSubjects: 全板共通スレを 924 -> 900 -> 板固有 の順で先頭に載せ、板924自身は並べ替えだけ行う") {
     val env = DurableTestKit.newEnv()
+    def merged(bbs: String) = BoardService.mergedSubjects(ServiceDependencies.board(env.worker)).run(board(bbs))
     for {
-      _ <- updateThread(env, "924", "9000000001", "open", 2)
-      _ <- updateThread(env, "924", "9240000002", "cap-only", 5)
-      _ <- updateThread(env, "news", "1800000010", "own", 3)
-      news <- BoardRepository.getMergedSubjects(board("news"), env.worker)
-      empty <- BoardRepository.getMergedSubjects(board("empty"), env.worker)
-      global <- BoardRepository.getMergedSubjects(board("924"), env.worker)
+      _ <- putThread(env, "924", "9000000001", "open", 2)
+      _ <- putThread(env, "924", "9240000002", "cap-only", 5)
+      _ <- putThread(env, "news", "1800000010", "own", 3)
+      news <- merged("news")
+      empty <- merged("empty")
+      global <- merged("924")
     } yield {
       assertEquals(news.toString, "9240000002.dat<>cap-only (5)\n9000000001.dat<>open (2)\n1800000010.dat<>own (3)\n")
       assertEquals(empty.toString, "9240000002.dat<>cap-only (5)\n9000000001.dat<>open (2)\n")
@@ -198,8 +175,8 @@ class BoardHandlerSuite extends munit.FunSuite {
   test("板top: 他の板でも全板共通スレがSSRのsubjectTextに入る") {
     val env = DurableTestKit.newEnv()
     for {
-      _ <- updateThread(env, "924", "9240000002", "cap-only", 5)
-      _ <- updateThread(env, "news", "1800000010", "own", 3)
+      _ <- putThread(env, "924", "9240000002", "cap-only", 5)
+      _ <- putThread(env, "news", "1800000010", "own", 3)
       html <- render(env, "/news/")
     } yield {
       assert(html.contains("9240000002.dat&lt;&gt;cap-only (5)"), html)

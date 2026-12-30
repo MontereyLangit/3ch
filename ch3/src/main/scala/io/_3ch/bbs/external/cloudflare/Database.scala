@@ -109,3 +109,15 @@ trait CachedThreads extends js.Object {
     */
   val revision: Int
 }
+
+/**
+  * Board DO に確保した投稿枠
+  */
+trait ReservedPost extends js.Object {
+
+  /** 投稿枠のID */
+  val id: Double
+
+  /** 先に確保された投稿枠の投稿者の行 */
+  val earlier: js.Array[js.Dictionary[js.Any]]
+}

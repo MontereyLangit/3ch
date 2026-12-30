@@ -68,6 +68,7 @@ object EntityRows {
   given SqlRow[ThreadPostCount] = SqlRow.derived
   given SqlRow[RecentPost] = SqlRow.derived
   given SqlRow[RecentPostCount] = SqlRow.derived
+  given SqlRow[RecentPoster] = SqlRow.derived
   given SqlRow[FeedPost] = SqlRow.derived
   given SqlRow[NewPost] = SqlRow.derived
   given SqlRow[ThreadTatesugi] = SqlRow.derived

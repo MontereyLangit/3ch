@@ -1,9 +1,13 @@
 package io._3ch.bbs.handler
 
+import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.external.cloudflare.*
 import io._3ch.bbs.external.web.{Request, Response, TextEncoder}
 import io._3ch.bbs.util.WebHash
-import io._3ch.bbs.model.posting.moderation.{ModerationRuleSet, ThreadCreationSettings}
+import io._3ch.bbs.model.entity.ThreadStatus
+import io._3ch.bbs.model.posting.moderation.{ModerationRuleSet, ThreadCreationSettings, ThreadModeration, ThreadModerationError}
+import io._3ch.bbs.service.{BoardAdminService, BoardService, ThreadAdminService}
+import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey}
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -21,13 +25,10 @@ object AdminHandler {
     "&amp;"
   ).replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
   private def fail(message: String): Nothing = throw js.JavaScriptException(new js.Error(message))
-  private def board(v: js.Any): String = {
-    if !new js.RegExp("^[a-zA-Z0-9_-]{1,80}$").test(blank(v)) then fail("板名が不正です。")
-    str(v)
-  }
-  private def key(v: js.Any): String = {
-    if !new js.RegExp("^\\d{10}$").test(blank(v)) then fail("keyは10桁の数字で指定してください。")
-    str(v)
+  private def board(v: js.Any): BoardId = BoardId.create(blank(v)).fold(_ => fail("板名が不正です。"), identity)
+  private def key(v: js.Any): ThreadKey = {
+    val text = blank(v)
+    ThreadKey.parse(text).toOption.filter(_ => text.length == 10).getOrElse(fail("keyは10桁の数字で指定してください。"))
   }
   private def input(name: String, value: String, label: String): String =
     s"""<label>$label <input name="$name" value="${escape(value)}" required></label>"""
@@ -35,8 +36,8 @@ object AdminHandler {
     s"""<label>$label<textarea name="$name" rows="16">${escape(value)}</textarea></label>"""
   private def form(body: String, action: String, label: String = "保存"): String =
     s"""<form method="post">$body<button name="action" value="$action">$label</button></form>"""
-  private def text(e: WorkerEnv, file: String, fallback: String = ""): Future[String] =
-    e.ch3www.get(file).toFuture.flatMap(o => if o == null then Future.successful(fallback) else o.text().toFuture)
+  private def text(e: WorkerEnv, file: String): Future[String] =
+    e.ch3www.get(file).toFuture.flatMap(o => if o == null then Future.successful("") else o.text().toFuture)
   private val creationSettingFields = List(
     "BBS_THREAD_TATESUGI" -> "通常規制の件数",
     "BBS_THREAD_TATESUGI_RESET" -> "通常規制の有効期間（秒）",
@@ -44,10 +45,37 @@ object AdminHandler {
     "BBS_THREAD_JUNBAN_RESET" -> "広域規制の有効期間（秒）",
     "BBS_THREAD_JUNBAN_AS_ONLY" -> "県で分けずAS全体を対象にするASN（空白・カンマ区切り）"
   )
-  private def validateCreationSettings(value: String): ThreadCreationSettings.Parsed =
-    ThreadCreationSettings.parseText(value).fold(reason => fail(PostingText.creationSettingsMessage(reason)), identity)
-  private def creationForm(settings: String): String = {
-    val parsed = ThreadCreationSettings.parseText(settings)
+  private def saved(result: Future[Either[BoardAdminService.Rejection, Unit]]): Future[Unit] = result.map(_.fold(
+    {
+      case BoardAdminService.Rejection.InvalidSettings(reason) => fail(PostingText.creationSettingsMessage(reason))
+      case BoardAdminService.Rejection.Conflict                => fail("他の操作で板設定が更新されました。画面を開き直してから保存してください。")
+    },
+    identity
+  ))
+
+  /**
+    * 入力した文字列を、datに入れる形に変換します
+    *
+    * @param v 入力した文字列
+    * @return エスケープ済みの文字列
+    */
+  private def escapePost(v: js.Any): String = blank(v).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    .replace("\"", "&quot;").replaceAll("\r?\n", " <br> ")
+
+  private def moderation(data: js.Dynamic): ThreadModeration = {
+    def number: Int = blank(data.number).trim.toIntOption.getOrElse(fail(AdminText.moderationError(ThreadModerationError.PostMissing)))
+    str(data.action) match {
+      case "delete"    => ThreadModeration.Delete
+      case "stop"      => ThreadModeration.Stop
+      case "resume"    => ThreadModeration.Resume
+      case "editRes"   => ThreadModeration.EditPost(number, escapePost(data.name), escapePost(data.mail), escapePost(data.message))
+      case "deleteRes" => ThreadModeration.DeletePost(number)
+      case "move"      => ThreadModeration.Move(board(data.targetBoard), key(data.targetKey))
+      case _           => fail("操作が不正です。")
+    }
+  }
+  private def creationForm(settings: BbsSettings): String = {
+    val parsed = ThreadCreationSettings.fromSettings(settings)
     val values = parsed.toOption.map { p =>
       Map(
         "BBS_THREAD_TATESUGI" -> p.limits.threadTatesugi.toString,
@@ -56,7 +84,7 @@ object AdminHandler {
         "BBS_THREAD_JUNBAN_RESET" -> p.limits.threadJunbanResetSeconds.toLong.toString,
         "BBS_THREAD_JUNBAN_AS_ONLY" -> p.asOnly.toList.sorted.mkString(" ")
       )
-    }.getOrElse(ThreadCreationSettings.settingsMap(settings))
+    }.getOrElse(settings.value)
     val fields = creationSettingFields.map { (name, label) =>
       s"""<label>$label <input name="$name" value="${escape(values.getOrElse(name, ""))}"></label>"""
     }.mkString
@@ -115,33 +143,16 @@ object AdminHandler {
                   val bbs = board(url.searchParams.get("bbs"))
                   str(data.action) match {
                     case "save" =>
-                      val settings = blank(data.settings)
-                      validateCreationSettings(settings)
-                      e.ch3www.put(s"$bbs/head.txt", blank(data.head)).toFuture.flatMap(_ =>
-                        e.ch3www.put(s"$bbs/SETTING.TXT", settings).toFuture
-                      ).map(_ => ())
+                      val input = BoardAdminService.SaveInput(bbs, blank(data.settings), blank(data.head))
+                      saved(BoardAdminService.save(ServiceDependencies.boardAdmin(e)).run(input))
                     case "saveCreationLimit" =>
                       val fields = creationSettingFields.map { (name, _) =>
                         val value = blank(data.selectDynamic(name))
                         if (value.contains('\r') || value.contains('\n')) fail("スレ立て規制の入力に改行は使用できません。")
-                        s"$name=${value.trim}"
+                        name -> value.trim
                       }
-                      val file = s"$bbs/SETTING.TXT"
-                      for {
-                        obj <- e.ch3www.get(file).toFuture
-                        current <- if (obj == null) Future.successful(PostingText.settingTxtDefault.replace("<DIR_NAME>", bbs))
-                        else obj.text().toFuture
-                        names = creationSettingFields.map(_._1).toSet
-                        other = current.split("\\r?\\n", -1).filterNot(line => names.contains(line.takeWhile(_ != '=').trim))
-                        settings = (other.filter(_.nonEmpty).toSeq ++ fields).mkString("\n") + "\n"
-                        _ = validateCreationSettings(settings)
-                        // 読み込んだあとに他の管理操作が保存していたら上書きしない（未作成のときは条件を付けない）
-                        options = if (obj == null) js.Dynamic.literal()
-                        else js.Dynamic.literal(onlyIf = js.Dynamic.literal(etagMatches = obj.asInstanceOf[js.Dynamic].etag))
-                        result <- e.ch3www.asInstanceOf[js.Dynamic].put(file, settings, options).asInstanceOf[js.Promise[js.Any]].toFuture
-                      } yield {
-                        if (result == null) fail("他の操作で板設定が更新されました。画面を開き直してから保存してください。")
-                      }
+                      val input = BoardAdminService.CreationLimitInput(bbs, fields)
+                      saved(BoardAdminService.saveCreationLimit(ServiceDependencies.boardAdmin(e)).run(input))
                     case _ => fail("操作が不正です。")
                   }
                 case "/admin/access" | "/admin/ngwords" =>
@@ -149,14 +160,11 @@ object AdminHandler {
                   e.ch3www.put(if path.endsWith("access") then "deny.cgi" else "ngwords.cgi", blank(data.rules)).toFuture.map(_ => ())
                 case "/admin/thread" =>
                   val bbs = board(url.searchParams.get("bbs")); val k = key(url.searchParams.get("key"))
-                  if str(data.action) == "move" then { board(data.targetBoard); key(data.targetKey) }
-                  val stub = e.THREAD_LEGACY_DO.get(e.THREAD_LEGACY_DO.idFromName(s"$bbs/$k"))
-                  stub.inspect(bbs, k).toFuture.flatMap(_ =>
-                    stub.moderate(
-                      str(data.action),
-                      js.Dynamic.global.Object.assign(js.Dynamic.literal(), data, js.Dynamic.literal(bbs = bbs, key = k))
-                    ).toFuture
-                  )
+                  val input = ThreadAdminService.ModerationInput(bbs, k, moderation(data))
+                  ThreadAdminService.moderate(ServiceDependencies.threadAdmin(e)).run(input).map(_.fold(
+                    error => fail(AdminText.moderationError(error)),
+                    identity
+                  ))
                 case _ => fail("操作先が不正です。")
               }
               save.map { _ => headers("location") = path + str(url.search); Responses.response(null, 303, headers) }
@@ -181,62 +189,69 @@ object AdminHandler {
           "<button>板管理</button></form><form action=\"/admin/threads\">" + input("bbs", "", "板名") + "<button>スレ管理</button></form>")
       case "/admin/board" =>
         val bbs = board(url.searchParams.get("bbs"))
-        for {
-          head <- text(e, s"$bbs/head.txt")
-          settings <- text(e, s"$bbs/SETTING.TXT", PostingText.settingTxtDefault.replace("<DIR_NAME>", bbs))
-        } yield s"<h1>板管理: ${escape(bbs)}</h1>" + creationForm(settings) +
-          form(area("head", head, "head.txt") + area("settings", settings, "SETTING.TXT"), "save")
+        BoardService.board(ServiceDependencies.board(e)).run(bbs).map(found =>
+          s"<h1>板管理: ${bbs.value}</h1>" + creationForm(found.settingTxt) +
+            form(area("head", found.headTxt, "head.txt") + area("settings", found.settingTxt.toString, "SETTING.TXT"), "save")
+        )
       case "/admin/threads" =>
         val bbs = board(url.searchParams.get("bbs"))
-        val stub = e.BOARD_LEGACY_DO.get(e.BOARD_LEGACY_DO.idFromName(bbs))
+        val deps = ServiceDependencies.board(e)
         for {
-          subject <- stub.getSubject().toFuture
-          removed <- stub.getRemoved().toFuture
+          subjects <- BoardService.subjects(deps).run(bbs)
+          removed <- BoardService.removedKeys(deps).run(bbs)
         } yield {
-          val out = new StringBuilder(s"""<h1>スレ管理: ${escape(bbs)}</h1><form action="/admin/thread">${input(
+          val name = bbs.value
+          val out = new StringBuilder(s"""<h1>スレ管理: $name</h1><form action="/admin/thread">${input(
               "bbs",
-              bbs,
+              name,
               "板名"
             )}${input("key", "", "key")}<button>開く</button></form><h2>公開中</h2><ul>""")
-          subject.split("\n", -1).filter(_.nonEmpty).foreach { line =>
-            out.append(s"""<li><a href="/admin/thread?bbs=$bbs&amp;key=${escape(line.split("\\.", -1)(0))}">${escape(line)}</a></li>""")
+          subjects.value.foreach { subject =>
+            out.append(s"""<li><a href="/admin/thread?bbs=$name&amp;key=${subject.key.value}">${escape(subject.toString)}</a></li>""")
           }
           out.append("</ul><h2>削除・移動済み（ログ保持）</h2><ul>")
-          removed.foreach(k => out.append(s"""<li><a href="/admin/thread?bbs=$bbs&amp;key=$k">$k</a></li>"""))
+          removed.map(_.value).foreach(k => out.append(s"""<li><a href="/admin/thread?bbs=$name&amp;key=$k">$k</a></li>"""))
           out.append("</ul>").toString
         }
       case "/admin/thread" =>
         val bbs = board(url.searchParams.get("bbs")); val k = key(url.searchParams.get("key"))
-        e.THREAD_LEGACY_DO.get(e.THREAD_LEGACY_DO.idFromName(s"$bbs/$k")).inspect(bbs, k).toFuture.map { data =>
-          val dat = data.dat.getOrElse("")
-          if dat.isEmpty then fail("スレッドがありません。")
-          val stopped = data.stopped.getOrElse(false)
-          val state = if data.hidden.getOrElse(false) then "削除・移動済み" else if stopped then "停止中" else "公開中"
-          val out = new StringBuilder(s"""<h1>スレ管理: $bbs/$k</h1><p><a href="/admin/threads?bbs=$bbs">一覧へ</a></p><p>状態: $state ${escape(
-              data.movedTo.getOrElse("")
-            )}</p>""")
+        ThreadAdminService.inspect(ServiceDependencies.threadAdmin(e)).run((bbs, k)).map(_.fold(
+          fail(AdminText.moderationError(ThreadModerationError.ThreadMissing))
+        ) { found =>
+          val stopped = found.thread.status == ThreadStatus.Stopped
+          val state = found.thread.status match {
+            case ThreadStatus.Deleted => "削除・移動済み"
+            case ThreadStatus.Stopped => "停止中"
+            case ThreadStatus.Active  => "公開中"
+          }
+          val (name, number) = (bbs.value, k.value.toString)
+          val out = new StringBuilder(
+            s"""<h1>スレ管理: $name/$number</h1><p><a href="/admin/threads?bbs=$name">一覧へ</a></p><p>状態: $state</p>"""
+          )
           out.append(form("", if stopped then "resume" else "stop", if stopped then "スレ停止解除" else "スレ停止"))
           out.append("<details><summary>スレッド削除（本文・投稿者ログは保持）</summary>" + form("", "delete", "公開一覧とdatから削除") + "</details>")
           out.append("<details><summary>スレッド移動（板移動 / key変更）</summary>" +
-            form(input("targetBoard", bbs, "移動先の板") + input("targetKey", k, "移動先key"), "move", "移動する") + "</details><h2>レス一覧・編集・削除</h2>")
-          dat.asInstanceOf[js.Dynamic].trimEnd().asInstanceOf[String].split("\n", -1).zipWithIndex.foreach { (line, i) =>
-            val f = line.split("<>", -1)
-            def field(index: Int) = f.lift(index).getOrElse("")
-            out.append(s"<details><summary>${i + 1}: ${escape(field(0))} ${escape(field(2))}</summary><pre>${escape(field(3))}</pre>")
-            val hidden = s"""<input type="hidden" name="number" value="${i + 1}">"""
+            form(input("targetBoard", name, "移動先の板") + input("targetKey", number, "移動先key"), "move", "移動する") +
+            "</details><h2>レス一覧・編集・削除</h2>")
+          found.posts.foreach { post =>
+            out.append(
+              s"<details><summary>${post.resNo}: ${escape(post.name)} ${escape(post.date)}</summary><pre>${escape(post.message)}</pre>"
+            )
+            val hidden = s"""<input type="hidden" name="number" value="${post.resNo}">"""
             out.append(form(
-              hidden + input("name", editable(field(0)), "名前") +
-                s"""<label>メール<input name="mail" value="${escape(editable(field(1)))}"></label>""" +
-                area("message", editable(field(3)), "本文（テキスト入力）"),
+              hidden + input("name", editable(post.name), "名前") +
+                s"""<label>メール<input name="mail" value="${escape(editable(post.mail))}"></label>""" +
+                area("message", editable(post.message), "本文（テキスト入力）"),
               "editRes",
               "レスを編集"
             ))
             out.append(form(hidden, "deleteRes", "レスをあぼーん化") + "</details>")
           }
-          out.append(s"<h2>投稿者ログ（削除後も保持）</h2><pre>${escape(data.log.getOrElse(""))}</pre><h2>datログ</h2><pre>${escape(dat)}</pre>")
-          data.legacyLog.filter(_.nonEmpty).foreach(log => out.append(s"<h2>旧形式ログ</h2><pre>${escape(log)}</pre>"))
+          val log = found.logs.map(AdminText.posterLog(_) + "\n").mkString
+          val dat = found.posts.map(_.datLine + "\n").mkString
+          out.append(s"<h2>投稿者ログ（削除後も保持）</h2><pre>${escape(log)}</pre><h2>datログ</h2><pre>${escape(dat)}</pre>")
           out.toString
-        }
+        })
       case "/admin/access" | "/admin/ngwords" =>
         val access = path.endsWith("access")
         text(e, if access then "deny.cgi" else "ngwords.cgi").map(rules =>

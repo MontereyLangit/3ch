@@ -1,13 +1,30 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.service.posting.ports.{
-  ArchiveIndexStore, CapStore, Clock, Hasher, PostRateLog, PostingUserSource, Random, RuleStore, SettingsStore, ThreadStore
-}
+import io._3ch.bbs.model.posting.{ThreadPosting, ThreadSnapshot, ThreadWriteResult}
+import io._3ch.bbs.service.posting.ports.{ArchiveIndexStore, CapStore, Clock, Hasher, PostRateLog, PostingUserSource, Random, RuleStore}
+import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey}
 
-/** 投稿処理が使う、外部の読み書き、時計、乱数、記録の口 */
+import scala.concurrent.Future
+
+/**
+  * 投稿処理で使う外部の読み書き、時計、乱数、記録先
+  *
+  * @param boardSettings 板設定の取得（登録されていない板は既定の設定）
+  * @param findThread スレッドの取得（スレッドが無いか削除済みならNone）
+  * @param writeThread スレッドへの書き込み
+  * @param rules 規制ルールの読み込み先
+  * @param caps キャップの照合先
+  * @param archive 過去ログ目次の読み書き先
+  * @param users 投稿者の認証主体
+  * @param hasher ハッシュ
+  * @param clock 時計
+  * @param random 乱数
+  * @param rateLog 連投規制の試行モードの判定の記録先
+  */
 final case class PostingPorts(
-    threads: ThreadStore,
-    settings: SettingsStore,
+    boardSettings: BoardId => Future[BbsSettings],
+    findThread: (BoardId, ThreadKey) => Future[Option[ThreadSnapshot]],
+    writeThread: ThreadPosting => Future[ThreadWriteResult],
     rules: RuleStore,
     caps: CapStore,
     archive: ArchiveIndexStore,

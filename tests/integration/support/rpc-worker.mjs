@@ -2,10 +2,10 @@
 // 本番ビルド dist/index.js の DO クラスをそのまま使い、本番 Worker の公開ルートは持たない。
 // 設定は wrangler.jsonc から作るため、そこにある DO クラスはすべて再 export する。
 export {
-  AccountV2DurableObject, BoardDurableObject, BoardV2DurableObject, ThreadDurableObject, ThreadV2DurableObject,
+  AccountV2DurableObject, BoardV2DurableObject, ThreadV2DurableObject,
 } from '../../../dist/index.js';
 
-const bindings = new Set(['THREAD_DO', 'BOARD_DO', 'ACCOUNT_DO', 'THREAD_LEGACY_DO', 'BOARD_LEGACY_DO']);
+const bindings = new Set(['THREAD_DO', 'BOARD_DO', 'ACCOUNT_DO']);
 
 export default {
   async fetch(request, env) {

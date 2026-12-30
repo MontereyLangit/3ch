@@ -57,7 +57,7 @@ object ThreadRepository {
   /**
     * 書き込みを一覧に反映します
     *
-    * 遅れて届いた古い内容は反映しない
+    * 遅れて届いた古い内容は反映せず、最終書き込み時刻も戻さない
     *
     * @param env Workersの実行環境
     * @param board 板ID
@@ -65,12 +65,12 @@ object ThreadRepository {
     * @param resnum レス数
     * @param pv PV数
     * @param ccu 同時接続数
-    * @param postedAt 書き込み時刻（Unixミリ秒）
+    * @param postedAt 書き込み時刻（Unixミリ秒。sageなら元の最終書き込み時刻）
     * @return 反映したか
     */
   def updatePosted(env: WorkerEnv)(board: BoardId, key: ThreadKey, resnum: Int, pv: Int, ccu: Int, postedAt: Long): Future[Boolean] =
     sql(env).execute(
-      "UPDATE threads SET resnum = ?3, pv = ?4, ccu = ?5, last_posted_at = ?6 WHERE board_id = ?1 AND thread_key = ?2 AND resnum < ?3",
+      "UPDATE threads SET resnum = ?3, pv = ?4, ccu = ?5, last_posted_at = max(last_posted_at, ?6) WHERE board_id = ?1 AND thread_key = ?2 AND resnum < ?3",
       board.value,
       key.value,
       resnum,
@@ -137,6 +137,18 @@ FROM threads t JOIN boards b ON b.board_id = t.board_id WHERE t.board_id = ?1 AN
     s"SELECT $columns FROM threads WHERE board_id = ?1 AND status <> 'deleted' ORDER BY last_posted_at DESC LIMIT ?2",
     board.value,
     limit
+  )
+
+  /**
+    * 板の削除済みのスレッドのキーを取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @return 小さい順のスレッドキー
+    */
+  def findRemovedKeys(env: WorkerEnv)(board: BoardId): Future[Vector[ThreadKey]] = sql(env).values[ThreadKey](
+    "SELECT thread_key FROM threads WHERE board_id = ?1 AND status = 'deleted' ORDER BY thread_key",
+    board.value
   )
 
   /**

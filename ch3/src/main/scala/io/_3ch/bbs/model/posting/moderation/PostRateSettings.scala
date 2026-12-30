@@ -4,37 +4,53 @@ import io._3ch.bbs.model.posting.moderation.PostRateLimit.{BoardSettings, Thread
 import io._3ch.common.model.BbsSettings
 import io._3ch.common.model.identity.ShikibetsuMode
 
-/** 連投規制の段階（BBS_FR_LEVEL）。Log は判定と記録だけして拒否しない */
+/**
+  * 連投規制の段階（BBS_FR_LEVEL）
+  *
+  * Logは判定と記録だけして拒否しない
+  */
 enum PostRateLevel {
   case Off
   case Log
 
-  /** 拒否する。flyRibbon が None なら広域連投規制（FlyRibbon）を判定しない。数値の強さは今は使わない */
+  /**
+    * 拒否
+    *
+    * @param flyRibbon 広域連投規制（FlyRibbon）の強さ（Noneなら判定しない。数値の大小は今は使わない）
+    */
   case Enforce(flyRibbon: Option[Int])
 
-  /** 広域連投規制を判定するか。Log は既定どおり判定して記録する */
+  /**
+    * 広域連投規制を判定するかを返します
+    *
+    * Logは既定どおり判定して記録する
+    *
+    * @return 判定するかどうか
+    */
   def checksFlyRibbon: Boolean = this match {
     case Off             => false
     case Log             => true
     case Enforce(number) => number.isDefined
   }
-
-  /** 設定に書く形の値。RPC でもこの形で渡す */
-  def value: String = this match {
-    case Off             => "off"
-    case Log             => "log"
-    case Enforce(number) => number.fold("0")(_.toString)
-  }
 }
 
 object PostRateLevel {
 
-  /** キーが無いときの段階。規制し、広域連投規制も判定する */
+  /**
+    * 設定が無いときの段階
+    *
+    * 規制し、広域連投規制も判定する
+    */
   val Default: PostRateLevel = Enforce(Some(1))
 
   /**
-    * 設定の値を読む。キーが無ければ Default、空と 0 は広域連投規制だけを外す。
-    * 負数、大文字、知らない値などの不正な値は Default にする
+    * 設定の値から段階を読み取ります
+    *
+    * 値が無ければDefault、空と0は広域連投規制だけを外す
+    * 負数、大文字、知らない値などの不正な値はDefaultにする
+    *
+    * @param value BBS_FR_LEVELの値
+    * @return 規制の段階
     */
   def parse(value: Option[String]): PostRateLevel = value.map(_.trim) match {
     case None                                 => Default
@@ -46,26 +62,67 @@ object PostRateLevel {
   }
 }
 
-/** Thread.addRes に渡す、連投規制の判定に使う値と設定。identity はハッシュ済み */
-final case class PostRateCheck(level: PostRateLevel, identity: PostRateIdentity, board: BoardSettings, thread: ThreadSettings) {
+/**
+  * 連投規制の判定に使う値と設定
+  *
+  * @param level 規制の段階
+  * @param pass 規制を免除する投稿者の段階（免除した投稿者の書き込みは履歴に数えない）
+  * @param identity 投稿者の照合値
+  * @param board 板単位の設定
+  * @param thread スレ単位の設定
+  */
+final case class PostRateCheck(
+    level: PostRateLevel,
+    pass: BypassLevel,
+    identity: PostRateIdentity,
+    board: BoardSettings,
+    thread: ThreadSettings
+) {
 
-  /** 判定と履歴の記録をするか */
-  def enabled: Boolean = level != PostRateLevel.Off
-
-  /** 判定で拒否するか。偽なら記録だけする */
+  /**
+    * 判定で拒否するかを返します
+    *
+    * 偽なら記録だけする
+    *
+    * @return 拒否するかどうか
+    */
   def enforce: Boolean = level match {
     case PostRateLevel.Enforce(_)              => true
     case PostRateLevel.Off | PostRateLevel.Log => false
   }
 
-  /** Board.reservePost に渡す板単位の設定。広域連投規制を判定しない段階では checksFr を偽にする（fr は履歴の保持のため板設定のまま） */
+  /**
+    * 板単位の判定に使う設定を返します
+    *
+    * 広域連投規制を判定しない段階ではchecksFrを偽にする
+    *
+    * @return 板単位の設定
+    */
   def boardSettings: BoardSettings = board.copy(checksFr = level.checksFlyRibbon)
 }
 
-/** 連投規制の設定。不正な値は拒否せず既定値で動き、BBS_FR_LEVEL の不正な値は、規制し広域連投規制も判定する段階にする */
+/**
+  * 連投規制の設定
+  *
+  * 不正な値は拒否せず既定値にする
+  * BBS_FR_LEVELが不正な値なら、規制し広域連投規制も判定する段階にする
+  *
+  * @param level 規制の段階
+  * @param pass 規制を免除する投稿者の段階
+  * @param live BBS_LIVEが有効かどうか
+  * @param board 板単位の設定
+  * @param thread スレ単位の設定
+  */
 final case class PostRateSettings(level: PostRateLevel, pass: BypassLevel, live: Boolean, board: BoardSettings, thread: ThreadSettings) {
 
-  /** この投稿を判定するか。off、BBS_LIVE、回避レベルで免除される投稿者は判定も記録もしない */
+  /**
+    * この投稿を判定するかを返します
+    *
+    * off、BBS_LIVE、回避レベルで免除される投稿者は判定も記録もしない
+    *
+    * @param poster 投稿者の情報
+    * @return 判定するかどうか
+    */
   def applies(poster: BypassPoster): Boolean =
     level != PostRateLevel.Off && !live && !pass.exempts(poster)
 }
@@ -76,8 +133,16 @@ object PostRateSettings {
   val DefaultFrSeconds: Int = 1
 
   /**
-    * 連投規制で shiki の照合値にする文字列。識別子が checked のときだけ使い、
-    * ken、city、as、raw などは県、市、AS、機種の単位で別人が一致してしまうので、空（照合しない）にする。キャップ（★）も空にする
+    * 連投規制で照合する識別子を返します
+    *
+    * 識別子の設定がcheckedのときだけ使い、それ以外は空文字列（照合しない）にする
+    * ken、city、as、rawなどは、県、市、AS、機種の単位で別人が一致してしまうため
+    * キャップ（★）も空文字列にする
+    *
+    * @param mode 識別子の設定
+    * @param cap キャップを付けた投稿かどうか
+    * @param shikibetsu 識別子
+    * @return 照合する識別子
     */
   def shikiSource(mode: ShikibetsuMode, cap: Boolean, shikibetsu: String): String =
     if (cap || mode != ShikibetsuMode.Checked) "" else shikibetsu
@@ -96,8 +161,13 @@ object PostRateSettings {
     )
 
   /**
-    * board は板設定、merged は返信ならスレ設定を重ねたもの。
-    * 板単位の件数と秒数は板設定だけから、それ以外は merged から読む
+    * 板設定とスレ設定から連投規制の設定を読み取ります
+    *
+    * 板単位の件数と秒数はboardだけから、それ以外はmergedから読む
+    *
+    * @param board 板設定
+    * @param merged 板設定（返信ならスレ設定を重ねたもの）
+    * @return 連投規制の設定
     */
   def from(board: BbsSettings, merged: BbsSettings): PostRateSettings = {
     val boardValues = trimmed(board)
@@ -124,7 +194,14 @@ object PostRateSettings {
     )
   }
 
-  /** スレ立て時に書き写す板設定。NotCopiedToThread のキーを除く */
+  /**
+    * スレ立て時にスレ設定へ書き写す板設定を返します
+    *
+    * NotCopiedToThreadのキーを除く
+    *
+    * @param settings 板設定
+    * @return 書き写す設定
+    */
   def copiedToThread(settings: BbsSettings): BbsSettings =
     BbsSettings(settings.value.filterNot { case (name, _) => NotCopiedToThread.contains(name.trim) })
 

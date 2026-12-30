@@ -1,9 +1,10 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.model.entity.{RecentPost, RecentPostCount}
-import io._3ch.bbs.external.cloudflare.WorkerEnv
-import io._3ch.bbs.external.sql.SqlText
+import io._3ch.bbs.model.entity.{PostReservation, RecentPost, RecentPostCount, RecentPoster}
+import io._3ch.bbs.external.cloudflare.{BoardV2DoStub, WorkerEnv}
+import io._3ch.bbs.external.sql.{SqlRow, SqlText}
 import EntityRows.given
+import io._3ch.common.model.BoardId
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -13,6 +14,30 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
   */
 object RecentPostRepository {
   private def sql(env: WorkerEnv): D1Sql = new D1Sql(env.LOGGING_DB)
+
+  /**
+    * 板に投稿枠を確保します
+    *
+    * 直近書込を読む前に確保し、記録か拒否の後に解放すること
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param poster 投稿者
+    * @return 投稿枠
+    */
+  def reserve(env: WorkerEnv)(board: BoardId, poster: RecentPoster): Future[PostReservation] =
+    boardStub(env, board).reservePost(SqlRow[RecentPoster].encode(poster)).toFuture
+      .map(reserved => PostReservation(reserved.id.toLong, reserved.earlier.toVector.map(SqlRow[RecentPoster].decode)))
+
+  /**
+    * 投稿枠を解放します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param reservation 投稿枠
+    */
+  def release(env: WorkerEnv)(board: BoardId, reservation: PostReservation): Future[Unit] =
+    boardStub(env, board).releasePost(reservation.id.toDouble).toFuture
 
   /**
     * 書き込みを追加します
@@ -34,6 +59,41 @@ object RecentPostRepository {
     */
   def findLatest(env: WorkerEnv)(limit: Int): Future[Vector[RecentPost]] =
     sql(env).all[RecentPost](s"SELECT ${SqlText.columns[RecentPost]()} FROM recent_posts ORDER BY created_at DESC LIMIT ?1", limit)
+
+  /**
+    * 板の直近の書き込みの投稿者を新しい順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param since この時刻以降を対象にする（Unixミリ秒）
+    * @param limit 件数
+    * @return 投稿者
+    */
+  def findPosters(env: WorkerEnv)(board: BoardId, since: Long, limit: Int): Future[Vector[RecentPoster]] = sql(env).all[RecentPoster](
+    s"""SELECT ${SqlText.columns[RecentPoster]()} FROM recent_posts
+WHERE board_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC LIMIT ?3""",
+    board.value,
+    since,
+    limit
+  )
+
+  /**
+    * 板の直近のスレ立ての投稿者を新しい順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param since この時刻以降を対象にする（Unixミリ秒）
+    * @param limit 件数
+    * @return >>1の投稿者
+    */
+  def findThreadCreators(env: WorkerEnv)(board: BoardId, since: Long, limit: Int): Future[Vector[RecentPoster]] =
+    sql(env).all[RecentPoster](
+      s"""SELECT ${SqlText.columns[RecentPoster]()} FROM recent_posts
+WHERE board_id = ?1 AND created_at >= ?2 AND res_no = 1 ORDER BY created_at DESC LIMIT ?3""",
+      board.value,
+      since,
+      limit
+    )
 
   /**
     * 同じ本文の書き込みの最終時刻を取得します（CoPiPe）
@@ -106,4 +166,6 @@ FROM (SELECT account_id, ip, copipe_hash FROM recent_posts WHERE created_at > ?1
     * @return 削除した件数
     */
   def deleteExpired(env: WorkerEnv)(now: Long): Future[Int] = sql(env).execute("DELETE FROM recent_posts WHERE expires_at <= ?1", now)
+
+  private def boardStub(env: WorkerEnv, board: BoardId): BoardV2DoStub = env.BOARD_DO.get(env.BOARD_DO.idFromName(board.value))
 }
