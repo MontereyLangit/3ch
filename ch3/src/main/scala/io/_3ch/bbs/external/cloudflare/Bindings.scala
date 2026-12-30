@@ -97,6 +97,7 @@ trait WorkerEnv extends js.Object {
   val LOGGING_DB: D1Database = js.native
 
   val ch3www: R2Bucket = js.native
+  val POSTING_BANS: js.UndefOr[KVNamespace] = js.native
   val CAP: KVNamespace = js.native
   val ASSETS: Fetcher = js.native
 

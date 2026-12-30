@@ -54,6 +54,7 @@ object PostingText {
 
   /** 拒否理由をエラー画面の文言にする */
   def message(error: PostingError): String = error match {
+    case PostingError.Burned => "アクセス規制中です。"
     case PostingError.Authentication => "認証を確認してください。"
     case PostingError.MinimumLevel(n) => s"書き込みにはLv$n 以上が必要です。"
     case PostingError.MethodNotPost           => "POST メソッドを使ってください。<br>\nRecieve GET METHOD"

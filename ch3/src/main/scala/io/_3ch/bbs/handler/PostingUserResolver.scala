@@ -5,6 +5,8 @@ import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.{Request, URL}
 import io._3ch.bbs.handler.auth.SessionCookie
 import io._3ch.bbs.model.auth.AuthContext
+import io._3ch.bbs.model.posting.moderation.PostingAccess
+import io._3ch.bbs.repository.impl.PostingBanRepository
 import io._3ch.bbs.model.entity.SessionType
 import io._3ch.bbs.model.posting.{PhoebeLevel, PostingContext, PostingError, PostingUser}
 import io._3ch.bbs.service.auth.{ClientTokenService, PostingAuthenticationService, SessionService}
@@ -75,6 +77,16 @@ object PostingUserResolver {
             case Outcome.ConfirmToken(profile) if form.isMonazilla && profile.isActive && profile.account.lv >= required => confirm(deps)
             case Outcome.Anonymous(None) if cookie.isEmpty && form.isMonazilla && required == 0 => confirm(deps)
             case _ => Future.successful(denied)
+          }.flatMap {
+            case accepted @ Admission.Allowed(resolved, _) => resolved.auth.fold(Future.successful[Admission](denied)) { auth =>
+              PostingBanRepository.expiries(env, deps.crypto, client.ip, auth).map { expiries =>
+                PostingAccess.check(false, Some(auth.status), expiries, deps.sessions.nowMillis()) match {
+                  case Some(_) => Admission.Denied(PostingError.Burned, resolved)
+                  case None => accepted
+                }
+              }.recover { case NonFatal(_) => Admission.Denied(PostingError.Authentication, resolved) }
+            }
+            case other => Future.successful(other)
           }.recover { case NonFatal(_) => denied }
       }
     }
