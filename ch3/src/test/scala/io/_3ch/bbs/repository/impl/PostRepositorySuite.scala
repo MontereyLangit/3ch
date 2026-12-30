@@ -154,6 +154,17 @@ class PostRepositorySuite extends FunSuite {
     }
   }
 
+  test("後のレスの保存期限が先に来るときは、早い方の期限にアラームを設定する") {
+    for {
+      env <- withThread(1)
+      first = env.state(name).alarm
+      _ <- PostRepository.append(env.worker)(board, key, post(2), log(2, expiresAt = T + 100), creating = false)
+    } yield {
+      assertEquals(first, Some((Long.MaxValue / 2048).toDouble))
+      assertEquals(env.state(name).alarm, Some((T + 100).toDouble))
+    }
+  }
+
   test("PV数と状態は、書き込みが無くても初期値から始まる") {
     for {
       env <- withThread(0)

@@ -111,13 +111,13 @@ describe('Wrangler: SQLite 形式の DO', () => {
       board_id: 'news', thread_key: 1800000001, subject: '題名', creater_id: null, resnum: 1, pv: 0, ccu: 0, status: 'active', last_posted_at: 1800000000000,
     };
     assert.deepEqual(await board('getThreads'), { revision: 0 });
-    await board('putThread', thread, 1000);
+    await board('putThread', thread);
     await board('cacheThreads', [], 0);
     assert.deepEqual(await board('getThreads'), { revision: 1 });
     await board('cacheThreads', [thread], 1);
     assert.deepEqual(await board('getThreads'), { threads: [thread], revision: 1 });
-    await board('removeThread', 1800000001);
-    assert.deepEqual(await board('getThreads'), { threads: [], revision: 2 });
+    await board('putThread', { ...thread, thread_key: 1800000002 });
+    assert.deepEqual(await board('getThreads'), { revision: 2 });
   });
 
   test('Account DO は専ブラトークンを一度だけ紐づけ、セッションと一緒に失効させる', async () => {

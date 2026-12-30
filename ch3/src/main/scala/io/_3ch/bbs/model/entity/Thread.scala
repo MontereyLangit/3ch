@@ -56,12 +56,30 @@ final case class Thread(
 ) {
 
   /**
+    * 更新の新しい順の一覧で、このスレッドの次から読むための位置を返します
+    *
+    * @return 一覧での位置
+    */
+  def cursor: ThreadCursor = ThreadCursor(lastPostedAt, boardId, threadKey)
+
+  /**
     * 板のスレッド一覧に載せるかを判定します
     *
     * @return スレッド一覧に載せるか
     */
   def isListed: Boolean = status != ThreadStatus.Deleted
 }
+
+/**
+  * 更新の新しい順に並べた全板の一覧での位置
+  *
+  * 同じ時刻に更新されたスレッドも区別できるように、板IDとスレッドキーまで含める
+  *
+  * @param lastPostedAt 最終書き込み時刻（Unixミリ秒）
+  * @param boardId 板ID
+  * @param threadKey スレッドキー
+  */
+final case class ThreadCursor(lastPostedAt: Long, boardId: BoardId, threadKey: ThreadKey)
 
 /**
   * 板設定とスレッド設定の組

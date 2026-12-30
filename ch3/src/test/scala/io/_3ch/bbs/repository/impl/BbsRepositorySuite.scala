@@ -96,20 +96,46 @@ class BbsRepositorySuite extends FunSuite {
       _ <- ThreadRepository.insert(env)(thread(live, now, "実況スレ", T + 1000), settings(""))
       _ <- ThreadRepository.updatePosted(env)(news, old, 1000, 0, 0, T - 1000)
       byBoard <- ThreadRepository.findByBoard(env)(news, 10)
-      recent <- ThreadRepository.findRecent(env)(T + 1000, 10)
-      byCategory <- ThreadRepository.findByCategory(env)(1, T + 9999, 10)
+      recent <- ThreadRepository.findRecent(env)(None, 10)
+      byCategory <- ThreadRepository.findByCategory(env)(1, None, 10)
       trending <- ThreadRepository.findTrending(env)(T - 9999, T + 3600000, 1)
-      searched <- ThreadRepository.search(env)("#tag", T + 9999, 10)
+      searched <- ThreadRepository.search(env)("#tag", None, 10)
       deleted <- ThreadRepository.updateStatus(env)(news, now, ThreadStatus.Deleted)
       rest <- ThreadRepository.findByBoard(env)(news, 10)
     } yield {
       assertEquals(byBoard.map(_.threadKey), Vector(now, old))
-      assertEquals(recent.map(_.boardId), Vector(news, news))
+      assertEquals(recent.map(_.boardId), Vector(live, news, news))
       assertEquals(byCategory.map(_.threadKey), Vector(now, old))
       assertEquals(trending.map(_.threadKey), Vector(old))
       assertEquals(searched.map(_.subject), Vector(title("新しいスレ #tag")))
       assert(deleted)
       assertEquals(rest.map(_.threadKey), Vector(old))
+    }
+  }
+
+  test("同じ時刻に更新されたスレッドも、1件ずつのページで漏れなく重複なく読める") {
+    def pages(find: Option[ThreadCursor] => Future[Vector[Thread]]): Future[Vector[Thread]] = {
+      def next(after: Option[ThreadCursor], read: Vector[Thread]): Future[Vector[Thread]] = find(after).flatMap { page =>
+        page.lastOption.fold(Future.successful(read))(last => next(Some(last.cursor), read ++ page))
+      }
+      next(None, Vector.empty)
+    }
+    val threads = Vector(
+      thread(news, key(T / 1000 + 3), "スレ", 100),
+      thread(news, key(T / 1000 + 1), "スレ", 100),
+      thread(live, key(T / 1000 + 2), "スレ", 100),
+      thread(news, key(T / 1000 + 2), "スレ", 90)
+    )
+    for {
+      env <- catalogs()
+      _ <- Future.sequence(threads.reverse.map(ThreadRepository.insert(env)(_, settings(""))))
+      recent <- pages(ThreadRepository.findRecent(env)(_, 1))
+      searched <- pages(ThreadRepository.search(env)("スレ", _, 1))
+      byCategory <- pages(ThreadRepository.findByCategory(env)(1, _, 1))
+    } yield {
+      assertEquals(recent, threads)
+      assertEquals(searched, threads)
+      assertEquals(byCategory, threads.filter(_.boardId == news))
     }
   }
 

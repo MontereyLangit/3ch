@@ -1,8 +1,10 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.model.entity.{Thread, ThreadCreationCount, ThreadSettings, ThreadStatus, ThreadTatesugi, ThreadTatesugiMatch}
+import io._3ch.bbs.model.entity.{
+  Thread, ThreadCreationCount, ThreadCursor, ThreadSettings, ThreadStatus, ThreadTatesugi, ThreadTatesugiMatch
+}
 import io._3ch.bbs.external.cloudflare.{BoardV2DoStub, WorkerEnv}
-import io._3ch.bbs.external.sql.{SqlRow, SqlText}
+import io._3ch.bbs.external.sql.{SqlParam, SqlRow, SqlText}
 import EntityRows.given
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 
@@ -22,6 +24,9 @@ object ThreadRepository {
 
   /** 板のスレッド一覧に載せるスレッドの数 */
   private val listLimit = 1000
+
+  /** どの最終書き込み時刻よりも後の時刻（JavaScriptの整数の上限） */
+  private val latestTime = 9007199254740991L
 
   /**
     * スレッドを追加します
@@ -138,14 +143,14 @@ FROM threads t JOIN boards b ON b.board_id = t.board_id WHERE t.board_id = ?1 AN
     * 全板のスレッドを更新の新しい順に取得します
     *
     * @param env Workersの実行環境
-    * @param before この時刻より前に更新されたスレッドを対象にする（Unixミリ秒）
+    * @param after 前のページの最後のスレッドの位置（最初のページはNone）
     * @param limit 件数
     * @return 削除済みを除くスレッド
     */
-  def findRecent(env: WorkerEnv)(before: Long, limit: Int): Future[Vector[Thread]] = sql(env).all[Thread](
-    s"SELECT $columns FROM threads WHERE status <> 'deleted' AND last_posted_at < ?1 ORDER BY last_posted_at DESC LIMIT ?2",
-    before,
-    limit
+  def findRecent(env: WorkerEnv)(after: Option[ThreadCursor], limit: Int): Future[Vector[Thread]] = sql(env).all[Thread](
+    s"""SELECT $columns FROM threads WHERE status <> 'deleted' AND (last_posted_at, board_id, thread_key) < (?1, ?2, ?3)
+ORDER BY last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?4""",
+    (cursorParams(after) :+ limit)*
   )
 
   /**
@@ -172,17 +177,17 @@ ORDER BY resnum * 86400.0 / max(?2 / 1000 - thread_key, 1) DESC, pv DESC LIMIT ?
     *
     * @param env Workersの実行環境
     * @param categoryId カテゴリID
-    * @param before この時刻より前に更新されたスレッドを対象にする（Unixミリ秒）
+    * @param after 前のページの最後のスレッドの位置（最初のページはNone）
     * @param limit 件数
     * @return 削除済みを除くスレッド
     */
-  def findByCategory(env: WorkerEnv)(categoryId: Int, before: Long, limit: Int): Future[Vector[Thread]] = sql(env).all[Thread](
-    s"""SELECT ${SqlText.columns[Thread]("t")} FROM threads t JOIN boards b ON b.board_id = t.board_id
-WHERE b.categories_id = ?1 AND t.status <> 'deleted' AND t.last_posted_at < ?2 ORDER BY t.last_posted_at DESC LIMIT ?3""",
-    categoryId,
-    before,
-    limit
-  )
+  def findByCategory(env: WorkerEnv)(categoryId: Int, after: Option[ThreadCursor], limit: Int): Future[Vector[Thread]] =
+    sql(env).all[Thread](
+      s"""SELECT ${SqlText.columns[Thread]("t")} FROM threads t JOIN boards b ON b.board_id = t.board_id
+WHERE b.categories_id = ?1 AND t.status <> 'deleted' AND (t.last_posted_at, t.board_id, t.thread_key) < (?2, ?3, ?4)
+ORDER BY t.last_posted_at DESC, t.board_id DESC, t.thread_key DESC LIMIT ?5""",
+      (categoryId +: cursorParams(after) :+ limit)*
+    )
 
   /**
     * スレッドタイトルに語句を含むスレッドを、更新の新しい順に取得します
@@ -191,16 +196,14 @@ WHERE b.categories_id = ?1 AND t.status <> 'deleted' AND t.last_posted_at < ?2 O
     *
     * @param env Workersの実行環境
     * @param text 語句
-    * @param before この時刻より前に更新されたスレッドを対象にする（Unixミリ秒）
+    * @param after 前のページの最後のスレッドの位置（最初のページはNone）
     * @param limit 件数
     * @return 削除済みを除くスレッド
     */
-  def search(env: WorkerEnv)(text: String, before: Long, limit: Int): Future[Vector[Thread]] = sql(env).all[Thread](
-    s"""SELECT $columns FROM threads WHERE instr(subject, ?1) > 0 AND status <> 'deleted' AND +last_posted_at < ?2
-ORDER BY +last_posted_at DESC LIMIT ?3""",
-    text,
-    before,
-    limit
+  def search(env: WorkerEnv)(text: String, after: Option[ThreadCursor], limit: Int): Future[Vector[Thread]] = sql(env).all[Thread](
+    s"""SELECT $columns FROM threads WHERE instr(subject, ?1) > 0 AND status <> 'deleted' AND (+last_posted_at, board_id, thread_key) < (?2, ?3, ?4)
+ORDER BY +last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?5""",
+    (text +: cursorParams(after) :+ limit)*
   )
 
   /**
@@ -272,14 +275,15 @@ ORDER BY +last_posted_at DESC LIMIT ?3""",
     * スレッドの変更を板のスレッド一覧のキャッシュに反映します
     *
     * BBS D1の更新後に呼ぶこと
+    * 削除したスレッドと一覧に無いスレッドは、次の取得でBBS D1から読み直して反映する
     *
     * @param env Workersの実行環境
     * @param thread 変更後のスレッド
     */
   def updateList(env: WorkerEnv)(thread: Thread): Future[Unit] = {
     val stub = boardStub(env, thread.boardId)
-    if (thread.isListed) stub.putThread(SqlRow[Thread].encode(thread), listLimit).toFuture
-    else stub.removeThread(thread.threadKey.value.toDouble).toFuture
+    if (thread.isListed) stub.putThread(SqlRow[Thread].encode(thread)).toFuture
+    else stub.clearThreads().toFuture
   }
 
   /**
@@ -316,6 +320,14 @@ ORDER BY +last_posted_at DESC LIMIT ?3""",
   )(board: BoardId, count: Int, asn: Option[Long], region: Option[String], device: Option[String]): Future[ThreadTatesugiMatch] =
     boardStub(env, board).findThreadTatesugi(count, asn.map(_.toDouble).orUndefined, region.orUndefined, device.orUndefined).toFuture
       .map(SqlRow[ThreadTatesugiMatch].decode)
+
+  /**
+    * 一覧の位置を、最終書き込み時刻・板ID・スレッドキーの順のSQLの値にします
+    *
+    * 最初のページでは、すべてのスレッドより新しい位置にする
+    */
+  private def cursorParams(after: Option[ThreadCursor]): Vector[SqlParam] =
+    after.fold(Vector[SqlParam](latestTime, "", 0))(cursor => Vector(cursor.lastPostedAt, cursor.boardId.value, cursor.threadKey.value))
 
   private def boardStub(env: WorkerEnv, board: BoardId): BoardV2DoStub = env.BOARD_DO.get(env.BOARD_DO.idFromName(board.value))
 }

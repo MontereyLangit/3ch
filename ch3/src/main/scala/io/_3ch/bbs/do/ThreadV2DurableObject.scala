@@ -219,11 +219,12 @@ FROM (SELECT account_id, ip FROM logs WHERE created_at > ?1 ORDER BY res_no DESC
     .getOrElse(throw new IllegalStateException("meta表の行がありません"))
 
   /**
-    * 最も古いレスの投稿者情報の保存期限
+    * 投稿者情報の保存期限のうち、最も早いもの
     *
-    * 保存期間は一定で、レス番号順に期限が来る前提
+    * 先に作られた投稿が遅れて届くことがあり、期限はレス番号順に来るとは限らない
     */
-  private def nextLogExpiry(): Option[Long] = sql.values[Long]("SELECT expires_at FROM logs ORDER BY res_no LIMIT 1").headOption
+  private def nextLogExpiry(): Option[Long] =
+    sql.values[Option[Long]]("SELECT min(expires_at) AS expires_at FROM logs").headOption.flatten
 
   private def row[A](value: A)(using codec: SqlRow[A]): js.Promise[js.Dictionary[js.Any]] =
     js.Promise.resolve[js.Dictionary[js.Any]](codec.encode(value))
