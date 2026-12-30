@@ -1,0 +1,70 @@
+package io._3ch.bbs.external.cloudflare
+
+import scala.scalajs.js
+
+/**
+  * D1データベース
+  */
+@js.native
+trait D1Database extends js.Object {
+  def prepare(query: String): D1PreparedStatement = js.native
+
+  /** 複数の文を1つのトランザクションで順に実行する。1つでも失敗すると全体をロールバックする */
+  def batch(statements: js.Array[D1PreparedStatement]): js.Promise[js.Array[D1Result]] = js.native
+}
+
+/**
+  * D1の準備済みの文
+  */
+@js.native
+trait D1PreparedStatement extends js.Object {
+  def bind(values: js.Any*): D1PreparedStatement = js.native
+  def all(): js.Promise[D1Result] = js.native
+}
+
+/**
+  * D1の実行結果
+  */
+@js.native
+trait D1Result extends js.Object {
+
+  /** 結果の行 */
+  val results: js.Array[js.Dictionary[js.Any]] = js.native
+
+  /** 実行の統計 */
+  val meta: D1Meta = js.native
+}
+
+/**
+  * D1の実行の統計
+  */
+@js.native
+trait D1Meta extends js.Object {
+
+  /** 変更した行数 */
+  val changes: Int = js.native
+}
+
+/**
+  * Durable ObjectのSQLiteストレージ
+  */
+@js.native
+trait SqlStorage extends js.Object {
+
+  /** SQLを実行する。値を渡さないときは、`;` で区切った複数の文を渡せる */
+  def exec(query: String, bindings: js.Any*): SqlStorageCursor = js.native
+}
+
+/**
+  * SqlStorageの実行結果
+  */
+@js.native
+trait SqlStorageCursor extends js.Object {
+  def toArray(): js.Array[js.Dictionary[js.Any]] = js.native
+}
+
+/** `ThreadV2DurableObject.append` の結果。書き込めたら resNo、拒否したら rejection（ThreadWriteRejection のコード）だけを持つ */
+trait ThreadAppendResult extends js.Object {
+  val resNo: js.UndefOr[Int]
+  val rejection: js.UndefOr[String]
+}

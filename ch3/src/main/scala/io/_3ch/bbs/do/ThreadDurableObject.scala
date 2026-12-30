@@ -25,8 +25,8 @@ class ThreadDurableObject(val state: DurableObjectState, env: WorkerEnv) extends
   private def str(value: js.Any): String = js.Dynamic.global.String(value).asInstanceOf[String]
   private def text(key: String): Future[String] = read(key).map(v => if truth(v) then str(v) else "")
   private def put(values: (String, js.Any)*): Future[Unit] = state.storage.put(js.Dictionary(values*)).toFuture
-  private def board(name: String): BoardDoStub = env.BOARD_DO.get(env.BOARD_DO.idFromName(name))
-  private def thread(name: String): ThreadDoStub = env.THREAD_DO.get(env.THREAD_DO.idFromName(name))
+  private def board(name: String): BoardDoStub = env.BOARD_LEGACY_DO.get(env.BOARD_LEGACY_DO.idFromName(name))
+  private def thread(name: String): ThreadDoStub = env.THREAD_LEGACY_DO.get(env.THREAD_LEGACY_DO.idFromName(name))
   private def fail(message: String): Nothing = throw js.JavaScriptException(new js.Error(message))
   private def trimEnd(s: String): String = s.asInstanceOf[js.Dynamic].trimEnd().asInstanceOf[String]
   private def trim(s: String): String = s.asInstanceOf[js.Dynamic].trim().asInstanceOf[String]

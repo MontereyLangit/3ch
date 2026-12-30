@@ -15,7 +15,7 @@ class ThreadRepositorySuite extends FunSuite {
   private val board = BoardId.create("sample").toOption.get
 
   private def worker(thread: js.Dynamic): WorkerEnv = js.Dynamic.literal(
-    THREAD_DO = js.Dynamic.literal(
+    THREAD_LEGACY_DO = js.Dynamic.literal(
       idFromName = ((name: String) => name): js.Function1[String, String],
       get = ((id: String) => thread): js.Function1[String, js.Dynamic]
     )

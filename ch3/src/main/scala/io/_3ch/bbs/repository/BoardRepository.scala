@@ -21,7 +21,7 @@ object BoardRepository {
     * @return スレ一覧
     */
   def getSubjects(board: BoardId, e: WorkerEnv): Future[BbsSubjects] = {
-    val stub = e.BOARD_DO.get(e.BOARD_DO.idFromName(board.value))
+    val stub = e.BOARD_LEGACY_DO.get(e.BOARD_LEGACY_DO.idFromName(board.value))
 
     stub.getSubject()
       .toFuture

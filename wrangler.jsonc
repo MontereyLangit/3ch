@@ -24,10 +24,21 @@
   // Durable Object bindings.
   "durable_objects": {
     "bindings": [
-      { "name": "THREAD_DO", "class_name": "ThreadDurableObject" },
-      { "name": "BOARD_DO", "class_name": "BoardDurableObject" },
+      { "name": "THREAD_DO", "class_name": "ThreadV2DurableObject" },
+      { "name": "BOARD_DO", "class_name": "BoardV2DurableObject" },
+      { "name": "ACCOUNT_DO", "class_name": "AccountV2DurableObject" },
+      // KV 形式の旧 DO。現行の画面・投稿処理が V2 へ移るまで残す
+      { "name": "THREAD_LEGACY_DO", "class_name": "ThreadDurableObject" },
+      { "name": "BOARD_LEGACY_DO", "class_name": "BoardDurableObject" },
     ],
   },
+  // D1 Database bindings。設計は docs/bd/BBS.md・PHOEBE.md。作成とマイグレーションの手順は docs/development.md
+  "d1_databases": [
+    { "binding": "BBS_DB", "database_name": "ch3-bbs", "migrations_dir": "migrations/bbs" },
+    { "binding": "PHOEBE_DB", "database_name": "ch3-phoebe", "migrations_dir": "migrations/phoebe" },
+    { "binding": "ACTIVITYPUB_DB", "database_name": "ch3-activitypub", "migrations_dir": "migrations/activitypub" },
+    { "binding": "LOGGING_DB", "database_name": "ch3-logging", "migrations_dir": "migrations/logging" },
+  ],
   // R2 Bucket bindings.
   "r2_buckets": [
     {
@@ -45,7 +56,6 @@
     "binding": "ASSETS",
     "html_handling": "none",
   },
-  // TODO: sqlite based backendに修正
   "migrations": [
     {
       "tag": "v1",
@@ -64,6 +74,10 @@
         { "from": "AccountIndex", "to": "AccountIndexDurableObject" },
         { "from": "AuthRate", "to": "AuthRateDurableObject" },
       ],
+    },
+    {
+      "tag": "v4",
+      "new_sqlite_classes": ["BoardV2DurableObject", "ThreadV2DurableObject", "AccountV2DurableObject"],
     },
   ],
   // Limits for your Worker.

@@ -42,7 +42,7 @@ private[bbs] object DatHandler {
     // 全板共通スレ(924/900始まり)はどの板のURLからでも板924のThread DOを読む。
     val owner = if GlobalThread.kindOf(key).isDefined then GlobalThread.board else bbs
     guard(canonical) {
-      val stub = req.env.THREAD_DO.get(req.env.THREAD_DO.idFromName(s"$owner/$key"))
+      val stub = req.env.THREAD_LEGACY_DO.get(req.env.THREAD_LEGACY_DO.idFromName(s"$owner/$key"))
       stub.getPublicData(owner, key).toFuture.map { data =>
         val dat = str(data.dat)
         if !truth(data.dat) then {

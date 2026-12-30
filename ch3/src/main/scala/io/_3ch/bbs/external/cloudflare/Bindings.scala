@@ -18,6 +18,16 @@ trait DurableObjectStorage extends js.Object {
   /** 複数のキーをまとめて扱う版 */
   def get(keys: js.Array[String]): js.Promise[js.Map[String, js.Any]] = js.native
   def put(entries: js.Dictionary[js.Any]): js.Promise[Unit] = js.native
+
+  /** SQLite ストレージ。`new_sqlite_classes` で作った DO だけで使える */
+  val sql: SqlStorage = js.native
+
+  /** コールバックを1つのトランザクションで実行する。例外を投げるとロールバックする */
+  def transactionSync[T](callback: js.Function0[T]): T = js.native
+
+  /** 次に `alarm()` を呼ぶ時刻（Unix ミリ秒）。未設定なら null */
+  def getAlarm(): js.Promise[Double | Null] = js.native
+  def setAlarm(scheduledTime: Double): js.Promise[Unit] = js.native
 }
 
 @js.native
@@ -104,13 +114,24 @@ trait Fetcher extends js.Object {
   def fetch(request: Request): js.Promise[Response] = js.native
 }
 
-/** Workers バインディング一式。`env.THREAD_DO` などへ型付きでアクセスするためのキャスト先 */
+/** Workers バインディング一式。`env.THREAD_LEGACY_DO` などへ型付きでアクセスするためのキャスト先 */
 @js.native
 trait WorkerEnv extends js.Object {
 
-  /** v5 `thread.js` / `board.js` を移植した分のバインディング（`wrangler.jsonc` を参照） */
-  val THREAD_DO: DurableObjectNamespace[ThreadDoStub] = js.native
-  val BOARD_DO: DurableObjectNamespace[BoardDoStub] = js.native
+  /** SQLite 形式の DO（docs/bd/BBS.md・PHOEBE.md） */
+  val THREAD_DO: DurableObjectNamespace[ThreadV2DoStub] = js.native
+  val BOARD_DO: DurableObjectNamespace[BoardV2DoStub] = js.native
+  val ACCOUNT_DO: DurableObjectNamespace[AccountV2DoStub] = js.native
+
+  /** v5 `thread.js` / `board.js` を移植した KV 形式の DO。現行の画面・投稿処理が使う */
+  val THREAD_LEGACY_DO: DurableObjectNamespace[ThreadDoStub] = js.native
+  val BOARD_LEGACY_DO: DurableObjectNamespace[BoardDoStub] = js.native
+
+  /** D1（docs/bd/DDL.sql） */
+  val BBS_DB: D1Database = js.native
+  val PHOEBE_DB: D1Database = js.native
+  val ACTIVITYPUB_DB: D1Database = js.native
+  val LOGGING_DB: D1Database = js.native
 
   val ch3www: R2Bucket = js.native
   val CAP: KVNamespace = js.native

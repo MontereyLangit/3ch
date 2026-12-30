@@ -26,7 +26,8 @@ object ThreadRepository {
     * @param e Workersの実行環境
     * @return Thread DOのスタブ
     */
-  def stub(board: BoardId, key: String, e: WorkerEnv): ThreadDoStub = e.THREAD_DO.get(e.THREAD_DO.idFromName(s"${board.value}/$key"))
+  def stub(board: BoardId, key: String, e: WorkerEnv): ThreadDoStub =
+    e.THREAD_LEGACY_DO.get(e.THREAD_LEGACY_DO.idFromName(s"${board.value}/$key"))
 
   /**
     * スレッド設定を取得します

@@ -15,12 +15,12 @@ const closeDeadlineMs = 60_000;
 const testVars = { salt: 'local-integration-salt', IMGUR_CLIENT_ID: 'local-integration-imgur-client-id' };
 
 /**
- * テストが使う設定の項目。これ以外（ai・services・d1 等のバインディングや routes）があれば起動しない。
+ * テストが使う設定の項目。これ以外（ai・services 等のバインディングや routes）があれば起動しない。
  * 常にリモートに接続する種類を含めて、列挙していない項目はすべて拒否する
  */
 const allowedConfigKeys = new Set([
   'name', 'main', 'compatibility_date', 'compatibility_flags',
-  'vars', 'kv_namespaces', 'r2_buckets', 'durable_objects', 'assets', 'migrations',
+  'vars', 'kv_namespaces', 'r2_buckets', 'durable_objects', 'd1_databases', 'assets', 'migrations',
   'limits', 'observability',
 ]);
 

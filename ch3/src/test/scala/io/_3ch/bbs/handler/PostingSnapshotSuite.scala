@@ -144,12 +144,12 @@ class PostingSnapshotSuite extends FunSuite {
   private def priorPost(at: Double, c: Case): Env => Future[Unit] = env =>
     withFixedTime(at * 1000)(fut[js.Dynamic](Posting.entry(makeRequest(c), env.worker, resolver(c)))).map(_ => ())
 
-  /** 以後の THREAD_DO.get(...) が返すスタブの method を失敗させる */
+  /** 以後の THREAD_LEGACY_DO.get(...) が返すスタブの method を失敗させる */
   private def failThread(method: String, message: String): Env => Future[Unit] = env =>
     Future.successful {
       val worker = env.worker.asInstanceOf[js.Dynamic]
-      val original = worker.THREAD_DO
-      worker.THREAD_DO = js.Dynamic.literal(
+      val original = worker.THREAD_LEGACY_DO
+      worker.THREAD_LEGACY_DO = js.Dynamic.literal(
         idFromName = ((name: String) => original.idFromName(name)): js.Function1[String, js.Any],
         get = ((id: js.Any) => {
           val proxy = js.Object.create(original.get(id).asInstanceOf[js.Object]).asInstanceOf[js.Dynamic]

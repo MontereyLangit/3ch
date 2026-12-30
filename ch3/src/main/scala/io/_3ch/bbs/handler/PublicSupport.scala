@@ -25,7 +25,7 @@ private[handler] object PublicSupport {
   def guard(path: String)(f: => Future[Response]): Future[Response] = Future.unit.flatMap(_ => f).recover { case e =>
     failed(s"$path Error -> ${error(e)}")
   }
-  def board(e: WorkerEnv, bbs: String): BoardDoStub = e.BOARD_DO.get(e.BOARD_DO.idFromName(bbs))
+  def board(e: WorkerEnv, bbs: String): BoardDoStub = e.BOARD_LEGACY_DO.get(e.BOARD_LEGACY_DO.idFromName(bbs))
 
   /** headline.txt の 1 行として使えるか（5 項目以上で、板 ID の形式と板名の有無を見る） */
   def validHead(f: Array[String]): Boolean = f.length >= 5 && f(0).matches("^[a-zA-Z0-9\\-_]+$") && f(1).nonEmpty

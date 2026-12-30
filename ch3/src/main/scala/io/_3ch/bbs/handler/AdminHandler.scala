@@ -150,7 +150,7 @@ object AdminHandler {
                 case "/admin/thread" =>
                   val bbs = board(url.searchParams.get("bbs")); val k = key(url.searchParams.get("key"))
                   if str(data.action) == "move" then { board(data.targetBoard); key(data.targetKey) }
-                  val stub = e.THREAD_DO.get(e.THREAD_DO.idFromName(s"$bbs/$k"))
+                  val stub = e.THREAD_LEGACY_DO.get(e.THREAD_LEGACY_DO.idFromName(s"$bbs/$k"))
                   stub.inspect(bbs, k).toFuture.flatMap(_ =>
                     stub.moderate(
                       str(data.action),
@@ -188,7 +188,7 @@ object AdminHandler {
           form(area("head", head, "head.txt") + area("settings", settings, "SETTING.TXT"), "save")
       case "/admin/threads" =>
         val bbs = board(url.searchParams.get("bbs"))
-        val stub = e.BOARD_DO.get(e.BOARD_DO.idFromName(bbs))
+        val stub = e.BOARD_LEGACY_DO.get(e.BOARD_LEGACY_DO.idFromName(bbs))
         for {
           subject <- stub.getSubject().toFuture
           removed <- stub.getRemoved().toFuture
@@ -207,7 +207,7 @@ object AdminHandler {
         }
       case "/admin/thread" =>
         val bbs = board(url.searchParams.get("bbs")); val k = key(url.searchParams.get("key"))
-        e.THREAD_DO.get(e.THREAD_DO.idFromName(s"$bbs/$k")).inspect(bbs, k).toFuture.map { data =>
+        e.THREAD_LEGACY_DO.get(e.THREAD_LEGACY_DO.idFromName(s"$bbs/$k")).inspect(bbs, k).toFuture.map { data =>
           val dat = data.dat.getOrElse("")
           if dat.isEmpty then fail("スレッドがありません。")
           val stopped = data.stopped.getOrElse(false)

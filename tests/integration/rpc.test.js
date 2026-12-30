@@ -15,8 +15,8 @@ describe('Wrangler: DO RPC の省略引数に本体の既定値が適用され�
       assert.equal(response.status, 200, `${binding}.${method}: ${body.error}`);
       return body.result;
     };
-    const thread = (method, ...args) => rpc('THREAD_DO', 'rpc-board/1800000001', method, ...args);
-    const board = (method, ...args) => rpc('BOARD_DO', 'rpc-board', method, ...args);
+    const thread = (method, ...args) => rpc('THREAD_LEGACY_DO', 'rpc-board/1800000001', method, ...args);
+    const board = (method, ...args) => rpc('BOARD_LEGACY_DO', 'rpc-board', method, ...args);
 
     // getDat(bbs = "", key = "0"): 省略時は旧ログ取り込み（bbs 指定時のみ）に入らず、空の dat を返す。
     assert.equal(await thread('getDat'), '');
@@ -47,5 +47,77 @@ describe('Wrangler: DO RPC の省略引数に本体の既定値が適用され�
     await board('updateThread', { key: '1800000003', title: 'third', resNum: 1 }, false, -1);
     assert.equal(await board('getSubject'), '1800000003.dat<>third (1)\n1800000001.dat<>first (3)\n');
     assert.deepEqual(await board('getRemoved'), []);
+  });
+});
+
+/** 行を返すエンティティの列。値を渡さない列は null にする */
+const posterLog = values => ({
+  res_no: 0, account_id: null, sessions_id: null, actor_id: null, ip: null, client_port: null, server_ip: null, server_port: null, asn: null,
+  country: null, region: null, devices_id: null, user_agent: null, ...values,
+});
+
+// SQLite 形式の DO は、単体テスト（node:sqlite）では確かめられない実 workerd の制約（使える SQL・アラーム・RPC）をここで通す
+describe('Wrangler: SQLite 形式の DO', () => {
+  const worker = useWorker({ kind: 'production', main: 'rpc-worker.mjs' });
+  const rpc = async (binding, name, method, ...args) => {
+    const response = await fetch(worker().origin, { method: 'POST', body: JSON.stringify({ binding, name, method, args }) });
+    return { status: response.status, ...(await response.json()) };
+  };
+  const ok = async (...args) => {
+    const response = await rpc(...args);
+    assert.equal(response.status, 200, `${args[0]}.${args[2]}: ${response.error}`);
+    return response.result;
+  };
+
+  test('Thread DO は採番してレスと投稿者情報を保存し、期限切れの投稿者情報をアラームで消す', async () => {
+    const thread = (method, ...args) => ok('THREAD_DO', 'news/1800000001', method, ...args);
+    const now = Date.now();
+    const post = { res_no: 0, name: '774', mail: '', date: '', id: 'ID:a', message: '本文', subject: null, created_at: now };
+    assert.deepEqual(await thread('append', post, posterLog({ created_at: now, expires_at: now + 1e9 }), false), { rejection: 'thread-write:missing' });
+    const first = await thread(
+      'append', { ...post, subject: '題名' }, posterLog({ account_id: 'a', created_at: 1, expires_at: 2 }), true);
+    assert.deepEqual(first, { resNo: 1 });
+    assert.deepEqual(await thread('append', post, posterLog({ account_id: 'a', created_at: now, expires_at: now + 1e9 }), false), { resNo: 2 });
+    assert.deepEqual(await thread('getPosts'), [{ ...post, res_no: 1, subject: '題名' }, { ...post, res_no: 2 }]);
+
+    // 過去の期限はすぐにアラームになる
+    const deadline = Date.now() + 10_000;
+    while ((await thread('getPosterLog', 1)).length > 0 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.deepEqual(await thread('getPosterLog', 1), []);
+    assert.equal((await thread('getPosterLogs', 'a')).length, 1);
+
+    assert.equal(await thread('addPageViews', 3), 3);
+    await thread('setStatus', 'stopped');
+    assert.deepEqual(await thread('getMeta'), { pv_count: 3, status: 'stopped' });
+    assert.equal((await rpc('THREAD_DO', 'news/1800000001', 'setStatus', 'unknown')).status, 500);
+  });
+
+  test('Board DO はフィードとスレ立て履歴を保存する', async () => {
+    const board = (method, ...args) => ok('BOARD_DO', '__top_feed__', method, ...args);
+    const post = resNo => ({
+      board_id: 'news', thread_key: 1800000001, res_no: resNo, name: '774', mail: '', date: '', id: '', message: '本文',
+      subject: resNo === 1 ? '題名' : null, pv: resNo === 1 ? 0 : null, ccu: resNo === 1 ? 0 : null, created_at: 1800000000000 + resNo,
+    });
+    await board('putFeedPosts', [1, 2, 3, 4, 5].map(post));
+    assert.deepEqual(await board('getFeed', 10, 0), [1, 3, 4, 5].map(post));
+    assert.deepEqual((await board('getNewPosts', 1)).map(row => [row.res_no, row.thread_subject]), [[5, '題名']]);
+    await board('addThreadTatesugi', { asn: 64500, region: '13', device: null, created_at: 1 });
+    assert.deepEqual(await board('findThreadTatesugi', 8, 64500, '27'), { by_isp_range: 0, by_asn: 1, by_region: 0, by_device: 0 });
+  });
+
+  test('Account DO は専ブラトークンを一度だけ紐づけ、セッションと一緒に失効させる', async () => {
+    const account = (method, ...args) => ok('ACCOUNT_DO', 'account-1', method, ...args);
+    const now = Date.now();
+    const token = { id: 't1', accounts_id: 'a', user_agent: null, scope: 'post', created_at: now, expires_at: now + 1e9, bound_at: null, revoked_at: null };
+    const session = {
+      id: 's1', accounts_id: 'a', client_tokens_id: 't1', type: 'client', user_agent: 'Jane', is_disabled: 0, last_posted: null,
+      created_at: now + 1, expires_at: now + 1e9, revoked_at: null,
+    };
+    await account('issueClientToken', token, 'token-hash', 5);
+    assert.equal(await account('bindClientToken', session, 'session-hash', 5, 2), true);
+    assert.equal(await account('bindClientToken', { ...session, id: 's2' }, 'session-hash-2', 5, 2), false);
+    assert.deepEqual(await account('findSession', 'session-hash'), [session]);
+    assert.equal(await account('revokeSession', 's1', now + 2), true);
+    assert.equal((await account('findClientToken', 'token-hash'))[0].revoked_at, now + 2);
   });
 });

@@ -161,10 +161,10 @@ object DurableTestKit {
         ),
         salt = "test-salt-12345"
       )
-      e.updateDynamic("THREAD_DO")(namespace(name =>
+      e.updateDynamic("THREAD_LEGACY_DO")(namespace(name =>
         threadInstances.getOrElseUpdate(name, new ThreadDurableObject(fakeState(), e.asInstanceOf[WorkerEnv]))
       ))
-      e.updateDynamic("BOARD_DO")(namespace(name =>
+      e.updateDynamic("BOARD_LEGACY_DO")(namespace(name =>
         boardInstances.getOrElseUpdate(name, new BoardDurableObject(fakeState(), e.asInstanceOf[js.Any]))
       ))
       e.asInstanceOf[WorkerEnv]
@@ -188,8 +188,8 @@ object DurableTestKit {
     /** R2 (`ch3www`) に旧形式スレッドログを仕込む。キーは `bbs/thread/head4/key.cgi` の形 */
     def putR2(key: String, text: String): Unit = r2.update(key, (text, nextEtag()))
 
-    def thread(name: String): ThreadDoStub = worker.THREAD_DO.get(worker.THREAD_DO.idFromName(name))
-    def board(name: String): BoardDoStub = worker.BOARD_DO.get(worker.BOARD_DO.idFromName(name))
+    def thread(name: String): ThreadDoStub = worker.THREAD_LEGACY_DO.get(worker.THREAD_LEGACY_DO.idFromName(name))
+    def board(name: String): BoardDoStub = worker.BOARD_LEGACY_DO.get(worker.BOARD_LEGACY_DO.idFromName(name))
 
     /** 直接 storage を触りたいテスト用に、生の `ThreadDurableObject` インスタンス（`state`フィールド公開）を返す */
     def threadInstance(name: String): ThreadDurableObject =
