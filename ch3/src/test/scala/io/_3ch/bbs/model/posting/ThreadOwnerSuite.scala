@@ -5,10 +5,12 @@ import munit.FunSuite
 class ThreadOwnerSuite extends FunSuite {
   private val owner = ThreadOwner("ip1", "shiki1", "acc1")
 
-  test("空でない項目が1つでも一致すれば true") {
-    assert(owner.matches(ThreadOwner("ip1", "x", "y")))
-    assert(owner.matches(ThreadOwner("x", "shiki1", "y")))
+  test("内部アカウントIDのみで照合する") {
+    assert(!owner.matches(ThreadOwner("ip1", "x", "y")))
+    assert(!owner.matches(ThreadOwner("x", "shiki1", "y")))
     assert(owner.matches(ThreadOwner("x", "y", "acc1")))
+    assert(!ThreadOwner("ip1", "shiki1", "").matches(owner))
+    assert(!ThreadOwner("ip1", "shiki1", " ").matches(ThreadOwner("ip1", "shiki1", " ")))
   }
 
   test("どれも一致しなければ false") {
