@@ -26,9 +26,6 @@
     "bindings": [
       { "name": "THREAD_DO", "class_name": "ThreadDurableObject" },
       { "name": "BOARD_DO", "class_name": "BoardDurableObject" },
-      { "name": "ACCOUNT_DO", "class_name": "AccountDurableObject" },
-      { "name": "ACCOUNT_INDEX_DO", "class_name": "AccountIndexDurableObject" },
-      { "name": "AUTH_RATE_DO", "class_name": "AuthRateDurableObject" },
     ],
   },
   // R2 Bucket bindings.

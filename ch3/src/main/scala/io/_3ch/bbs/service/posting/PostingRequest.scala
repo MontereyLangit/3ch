@@ -25,13 +25,11 @@ final case class PostingRequest(
     forwardedFor: String,
     forwarded: String,
     via: String,
-    cookie: String,
     asn: Option[String],
     country: Option[String],
     region: Option[String],
     city: Option[String],
-    body: () => Future[Uint8Array] = () => Future.successful(new Uint8Array(0)),
-    secure: Boolean = false
+    body: () => Future[Uint8Array] = () => Future.successful(new Uint8Array(0))
 ) {
 
   /** UA に Client Hints（完全版があればそちら）を連結したもの */
@@ -91,13 +89,11 @@ object PostingRequest {
       forwardedFor = header("x-forwarded-for"),
       forwarded = header("forwarded"),
       via = header("via"),
-      cookie = header("cookie"),
       asn = metadata("asn"),
       country = metadata("country"),
       region = metadata("region"),
       city = metadata("city"),
-      body = () => request.arrayBuffer().toFuture.map(new Uint8Array(_)),
-      secure = new io._3ch.bbs.external.web.URL(request.url).protocol == "https:"
+      body = () => request.arrayBuffer().toFuture.map(new Uint8Array(_))
     )
   }
 }

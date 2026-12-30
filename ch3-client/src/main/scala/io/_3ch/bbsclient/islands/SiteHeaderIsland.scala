@@ -1,6 +1,5 @@
 package io._3ch.bbsclient.islands
 
-import io._3ch.common.islands.SiteHeaderProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -26,7 +25,7 @@ object SiteHeaderIsland {
     }
   }
 
-  final val Component = ScalaFnComponent[SiteHeaderProps] { raw =>
+  final val Component = ScalaFnComponent[js.Object] { _ =>
     for {
       header <- AutoHideHeader.useAutoHideHeader
     } yield {
@@ -48,26 +47,7 @@ object SiteHeaderIsland {
           <.a(^.href := "/bbsmenu.html", "板一覧"),
           <.span("|"),
           <.a(^.href := "#board-search", ^.onClick ==> focusSearch, "検索")
-        ),
-        if raw.authEnabled then <.nav(^.className := "account-nav ml-auto", ^.aria.label := "アカウント", AccountNavIsland.Component(raw))
-        else
-          <.nav(
-            ^.className := "account-nav ml-auto",
-            ^.aria.label := "アカウント",
-            <.span(^.title := "準備中", "認証・登録"),
-            <.span("|"),
-            <.span(
-              <.span(^.title := "準備中", "ログイン"),
-              <.button(
-                ^.`type` := "button",
-                ^.className := "dropBtnSetting settingDrop cursor-pointer border-0 bg-transparent p-0",
-                ^.title := "準備中",
-                ^.aria.label := "アカウントメニュー",
-                VdomAttr("aria-expanded") := "false",
-                <.img(^.src := "/static/icon_extend.png", ^.alt := "", ^.className := "dropBtnSetting ml-[5px] mb-[2px] inline")
-              )
-            )
-          )
+        )
       ).withRef(header.ref)
     }
   }

@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
   const entryContentAfterHooks = [
     ...(cloudflareWorkersDefaultOptions.entryContentAfterHooks ?? []),
     () =>
-      `export { BoardDurableObject, ThreadDurableObject, AccountDurableObject, AccountIndexDurableObject, AuthRateDurableObject } from '/app/server.ts'`,
+      `export { BoardDurableObject, ThreadDurableObject } from '/app/server.ts'`,
   ];
 
   return {

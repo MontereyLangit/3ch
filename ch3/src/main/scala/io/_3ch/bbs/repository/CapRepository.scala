@@ -1,6 +1,5 @@
 package io._3ch.bbs.repository
 
-import io._3ch.bbs.service.auth.ports.CapDirectory
 import io._3ch.bbs.service.posting.ports.CapStore
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.common.domain.posting.CapHandle
@@ -35,16 +34,4 @@ object CapRepository {
     * @return キャップストア
     */
   def store(e: WorkerEnv): CapStore = key => get(key, e)
-
-  /**
-    * キャップの発行と失効で使うKVの操作ポートを生成します
-    *
-    * @param e Workersの実行環境
-    * @return キャップの登録先の操作ポート
-    */
-  def directory(e: WorkerEnv): CapDirectory = new CapDirectory {
-    def exists(key: String): Future[Boolean] = e.CAP.get(key).toFuture.map(value => value != null && !js.isUndefined(value))
-    def put(key: String, storedName: String): Future[Unit] = e.CAP.put(key, storedName).toFuture
-    def delete(key: String): Future[Unit] = e.CAP.delete(key).toFuture
-  }
 }

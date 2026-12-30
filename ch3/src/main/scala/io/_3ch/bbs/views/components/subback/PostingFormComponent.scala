@@ -1,7 +1,6 @@
 package io._3ch.bbs.components
 
 import io._3ch.bbs.generated.IslandComponents
-import io._3ch.common.domain.account.SessionView
 import io._3ch.common.domain.{BoardId, ThreadCommand, ThreadKey}
 import io._3ch.common.islands
 import japgolly.scalajs.react.ScalaFnComponent
@@ -13,11 +12,7 @@ final case class PostingFormProps(
     time: String,
     key: Option[ThreadKey] = None,
     imgurClientId: String = "",
-    commands: Seq[ThreadCommand] = ThreadCommand.all,
-    authEnabled: Boolean = false,
-    session: Option[SessionView] = None,
-    requiredLevel: Int = 0,
-    returnPath: String = "/"
+    commands: Seq[ThreadCommand] = ThreadCommand.all
 )
 
 /**
@@ -32,11 +27,7 @@ object PostingFormComponent {
     val bbs = props.bbs.value
     val time = props.time
     val imgurClientId = props.imgurClientId
-    val authEnabled = props.authEnabled
-    val requiredLevel = props.requiredLevel
-    val returnPath = props.returnPath
     val commands = props.commands.map(threadCommand).toJSArray
-    val session = props.session.map(sessionProps).orUndefined
     val threadKey = props.key.map(_.value.toString).orUndefined
   }
 
@@ -45,12 +36,6 @@ object PostingFormComponent {
     val label = c.label
     val field = c.field
     val description = c.description
-  }
-
-  /** ログイン中のユーザーを island へ渡す形にする */
-  def sessionProps(s: SessionView): islands.SessionProps = new islands.SessionProps {
-    val uid = s.uid
-    val lv = s.lv.toDouble
   }
 
   final val Component = ScalaFnComponent[PostingFormProps] { props =>

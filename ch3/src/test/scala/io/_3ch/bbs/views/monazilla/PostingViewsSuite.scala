@@ -47,8 +47,8 @@ class PostingViewsSuite extends munit.FunSuite {
   }
 
   test("エラー文はHTML断片としてそのまま出す（改行のbrとリンクを保つ）") {
-    val html = render(PostingErrorView(Form, "192.0.2.1", "認証が必要です。<br><a href=\"/auth/?return=/sample/\">認証・登録</a>", "UTF-8"))
-    assert(html.contains("<b>ERROR: 認証が必要です。<br><a href=\"/auth/?return=/sample/\">認証・登録</a></b>"))
+    val html = render(PostingErrorView(Form, "192.0.2.1", "書き込めません。<br><a href=\"/sample/\">板へ戻る</a>", "UTF-8"))
+    assert(html.contains("<b>ERROR: 書き込めません。<br><a href=\"/sample/\">板へ戻る</a></b>"))
   }
 
   test("ホストは未加工の接続元表示なので、転送ヘッダ由来の山括弧もエスケープする") {

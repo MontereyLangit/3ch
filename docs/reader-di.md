@@ -6,9 +6,8 @@
 
 | 箇所 | 依存の組み立てと処理 | 方針 |
 | --- | --- | --- |
-| 板トップ | `BoardHandler` がリクエストごとに `BoardIndexEnv` を組み立てる | `BoardHandler.load` が板設定・ヘッダー・スレッド一覧・セッションを並行取得し、`BoardIndexView` に渡す `BoardIndexProps` を直接組み立てる |
-| 投稿 | `Posting` が `PhoebeRuleRepository.store(env)` などを `PostingPorts` にまとめて `PostingService` に渡す | 既存のポートを再利用し、機能を再設計するときに必要なものだけを環境に含める |
-| 認証 | `AuthHandler` が `AccountRepository` などを生成し、退会などのサービスに渡す | 単純なコンストラクタ注入は維持し、複数の処理で依存を共有するときに移行する |
+| 板トップ | `BoardHandler` がリクエストごとに `BoardIndexEnv` を組み立てる | `BoardHandler.load` が板設定・ヘッダー・スレッド一覧を並行取得し、`BoardIndexView` に渡す `BoardIndexProps` を直接組み立てる |
+| 投稿 | `Posting` が必要な依存を `PostingPorts` にまとめて `PostingService` に渡す | 既存のポートを再利用し、機能を再設計するときに必要なものだけを環境に含める |
 | 永続化 | `BoardRepository` は R2 や DO の Promise を Future に変換する。`durable.Board` はインスタンスの state からストレージを操作する | バインディングの解決、RPC 変換、ロック、トランザクションは引き続き実装側で扱う |
 
 ## 型の選択
@@ -38,7 +37,7 @@ Props を組み立てる関数は役割に合わせて命名する。データ�
 3. ハンドラと同じファイルに `Env` と Props を組み立てる関数を置き、テストから参照する場合は `private[handler]` にする。戻り値の型は `Kleisli[Future, Env, Props]` とし、実行時に依存を受け取ってビュー用の `Props` を直接組み立てる。取得結果を詰め替えるだけの中間モデルや ViewModel は作らない。
 4. ルートメソッド内で `.run(env)` し、得られた `Props` をビューに渡す。レイアウト用の `RenderProps`、描画、キャッシュ制御などの HTTP 処理もここにまとめる。描画だけを別の `render` 関数に切り出す必要はない。
 
-次は `BoardHandler.index` の表示処理の抜粋。セッションに応じて表示が変わるため、認証が有効なときは応答の共有キャッシュを防ぐ。
+次は `BoardHandler.index` の表示処理の抜粋。セッションに応じて表示を変える画面では、ここで応答の共有キャッシュも防ぐ。
 
 ```scala
 (for {
@@ -46,16 +45,9 @@ Props を組み立てる関数は役割に合わせて命名する。データ�
   res <- {
     val layout = new RenderProps {}
     layout.title = props.title
-    layout.authModal = props.authEnabled
     c.renderPage(BoardIndexView.Component(props).rawElement, layout).toFuture
   }
-} yield {
-  if props.authEnabled then {
-    res.headers.set("Cache-Control", "private, no-cache")
-    res.headers.append("Vary", "Cookie")
-  }
-  res
-}).toJSPromise
+} yield res).toJSPromise
 ```
 
 複数の画面や API で共有するユースケースは `service/` に置き、業務判断はドメインに残す。投稿や認証の操作では業務結果を返し、表示する画面側で `Props` に変換する。静的なページに空の `Env` を追加する必要はない。

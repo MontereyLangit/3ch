@@ -1,11 +1,9 @@
 package io._3ch.bbs.domain.posting.moderation
 
-import io._3ch.common.domain.account.{Phoebe, Roles}
+/** 規制の免除を判定される投稿者。cap はキャップを付けた投稿（★）かどうか */
+final case class BypassPoster(cap: Boolean = false)
 
-/** 規制の免除を判定される投稿者。cap はキャップを付けた投稿（★）かどうか、authenticated は認証済みかどうか、lv は実効 Lv */
-final case class BypassPoster(roles: Roles = Roles(), cap: Boolean = false, authenticated: Boolean = false, lv: Int = 0)
-
-/** 規制を免除する投稿者の段階（設計書 §7）。value は設定に書く値 */
+/** 規制を免除する投稿者の段階（設計書 §7）。value は設定に書く値。アカウントの役割と認証による免除は無く、キャップを付けた投稿だけを免除する */
 enum BypassLevel(val value: String) {
   case Admin extends BypassLevel("admin")
   case Staff extends BypassLevel("staff")
@@ -13,13 +11,10 @@ enum BypassLevel(val value: String) {
   case L10 extends BypassLevel("l10")
   case Login extends BypassLevel("login")
 
-  /** 免除するかどうか。cap 権限は名無しでは使えず、キャップを付けた投稿だけが privileged に入る */
+  /** 免除するかどうか。admin と staff は誰も免除しない */
   def exempts(poster: BypassPoster): Boolean = this match {
-    case Admin      => poster.roles.admin
-    case Staff      => poster.roles.staff
-    case Privileged => poster.roles.staff || poster.cap
-    case L10        => Privileged.exempts(poster) || (poster.authenticated && poster.lv >= Phoebe.MaxLevel)
-    case Login      => Privileged.exempts(poster) || poster.authenticated
+    case Admin | Staff            => false
+    case Privileged | L10 | Login => poster.cap
   }
 }
 

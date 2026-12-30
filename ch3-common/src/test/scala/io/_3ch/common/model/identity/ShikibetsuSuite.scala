@@ -33,9 +33,8 @@ class ShikibetsuSuite extends munit.FunSuite {
       "ken" -> Ken,
       "city" -> City,
       "as" -> As,
-      "phoebe" -> Phoebe,
       "d" -> Hidden,
-      "PHOEBE" -> Hidden,
+      "phoebe" -> Hidden,
       "CHECKED" -> Hidden,
       "" -> Hidden
     )
@@ -45,6 +44,5 @@ class ShikibetsuSuite extends munit.FunSuite {
     assertEquals(ShikibetsuFormat.plain(City, "JP", "Tokyo", "Chiyoda", "1234"), "JP.Tokyo.Chiyoda")
     assertEquals(ShikibetsuFormat.plain(As, "JP", "Tokyo", "Chiyoda", "1234"), "1234")
     assertEquals(ShikibetsuFormat.plain(Hidden, "JP", "Tokyo", "Chiyoda", "1234"), "")
-    assertEquals(ShikibetsuFormat.plain(Phoebe, "JP", "Tokyo", "Chiyoda", "1234"), "")
   }
 }
