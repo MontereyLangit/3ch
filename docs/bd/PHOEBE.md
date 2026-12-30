@@ -210,7 +210,7 @@ PHOEBEとやらを暫定で付けた。
   - roles: 操作時に該当したRole
   - operation: 対象操作の文字列
   - 操作時刻等
-- poster_logs -> Thread DO
+- logs（投稿者情報ログ） -> Thread DO。[BBS.md](BBS.md) を参照
  
 
 
@@ -404,23 +404,23 @@ erDiagram
 - **ACTIVITYPUB D1** はローカル・外部Actor、外部Actorの★表示リスト、署名鍵、購読・ブロック関係の正本とする。WebFinger、署名検証、配送先の検索はこのDBで完結する。
 - **LOGGING D1** は投稿者ログ以外のPHOEBE関連ログを保存する。
 - **Account DO** はSession、Token、経験値、一時的な規制データ、直近の投稿履歴を管理する。必要に応じてPHOEBE D1の情報をキャッシュし、D1への非同期更新の再試行には `outbox_events` の利用を検討する。
-- **Thread DO** はレスごとの投稿者ログを保存する。`poster_logs.actor_id` はACTIVITYPUB D1の `actors.id`（Actor URI）を論理参照する。
+- **Thread DO** はレスごとの投稿者ログを保存する。表は掲示板側の `logs`（[BBS.md](BBS.md)）で、`logs.actor_id` はACTIVITYPUB D1の `actors.id`（Actor URI）を論理参照する。
 
 `actors.accounts_id` はPHOEBE D1の `accounts.id`、`actors.board_id` は板IDを論理参照する。DBをまたぐ外部キーやJOINは使わない。公開Actorを引く場合はAccount IDをACTIVITYPUB D1のAP-06に渡す。正式登録・板登録時のActor作成（AP-01）は別DBへの書き込みとなるため、再試行時は既存ActorをAP-06・AP-05で確認し、不足分だけを作成する。
 
 ## DDL
-@PHOEBE_DDL.sql
+[DDL.sql](DDL.sql) の PHOEBE D1・ACTIVITYPUB D1・LOGGING D1・Account DO の節。掲示板側（BBS D1・Board DO・Thread DO と、LOGGING D1 の `recent_posts`・`regulation_logs`）は [BBS.md](BBS.md) を参照。
 
 ## 想定SQL一覧と実行計画
 
-詳細仕様から想定される問い合わせ・更新を、[PHOEBE_DDL.sql](PHOEBE_DDL.sql) を適用したローカルの D1 / SQLite-backed Durable Object で実行し、結果と `EXPLAIN QUERY PLAN` を記録したもの。SQLは設計段階の想定であり、実装済みの処理ではない。
+詳細仕様から想定される問い合わせ・更新を、[DDL.sql](DDL.sql) を適用したローカルの D1 / SQLite-backed Durable Object で実行し、結果と `EXPLAIN QUERY PLAN` を記録したもの。SQLは設計段階の想定であり、実装済みの処理ではない。
 
 ### 検証方法
 
 - `node scripts/phoebe-sql-check.mjs docs/bd/PHOEBE.md` で再生成する（`npm run hx4s:setup` 済みで wrangler が node_modules にあること）。下の BEGIN/END マーカーの間を置き換える。期待と異なる結果が1件でもあれば終了コード1。
-- Wrangler の `createTestHarness` で一時ディレクトリにローカル Worker を起動し、PHOEBE D1・ACTIVITYPUB D1・LOGGING D1・Account DO・Thread DO（`new_sqlite_classes`）を別々のストレージとして持たせる。DDL のセクションごとに各ストレージへ適用する。本番の wrangler.jsonc・本番データには触れない。
+- Wrangler の `createTestHarness` で一時ディレクトリにローカル Worker を起動し、PHOEBE D1・ACTIVITYPUB D1・LOGGING D1・Account DO（`new_sqlite_classes`）を別々のストレージとして持たせる。DDL のセクションごとに各ストレージへ適用する。本番の wrangler.jsonc・本番データには触れない。
 - 想定クエリごとにテストデータに対する結果（件数・値）を確かめる。あわせて、制約による拒否（username・検証済みメールの一意性、sessions と client_tokens の Account 一致・1対1、使用中トークンの削除禁止、板Actorの重複など）とログ INSERT の冪等性も確認している。
-- パラメータは `?1`, `?2` …（D1・DO の `sql.exec` とも利用可）。時刻はUnixミリ秒。DO の各表は Account・Thread ごとのインスタンスに閉じるため、`accounts_id`・板/スレッドIDで絞り込まない。
+- パラメータは `?1`, `?2` …（D1・DO の `sql.exec` とも利用可）。時刻はUnixミリ秒。Account DO の各表は Account ごとのインスタンスに閉じるため、`accounts_id` で絞り込まない。
 - `sqlite_version()` は D1・DO とも認可されないため、ランタイムの版（wrangler・workerd）を記録する。インデックスは DDL にあるもの（PK・UNIQUE・部分UNIQUE）だけで、ANALYZE は実行していない。
 
 ### 実行計画の所見
@@ -452,17 +452,13 @@ Account DO
 - `latest_posts` の新しい順（A-28）は INTEGER PRIMARY KEY を逆順に読んで LIMIT で止まるため、要約上は SCAN でも読む行数は N 件程度。Session 別（A-29）と、Session 削除時の `ON DELETE SET NULL`（A-31 の `SCAN latest_posts`）は全件走査だが、A-30 で N 件に切り詰める前提では小さい。
 - 使用中トークンの削除は外部キー（RESTRICT）で拒否されるため、削除は Session → トークンの順に行う（A-31 → A-32）。A-32 の存在確認は `sessions.client_tokens_id` の UNIQUE インデックスを使う。
 
-Thread DO
-
-- レス番号での参照（T-02・T-03）は INTEGER PRIMARY KEY を使う。同一 Account・同一 IP の抽出（T-04・T-05）と期限切れの削除・次回期限（T-06・T-07）は全件走査だが、範囲は1スレッドのレスに限られる。保存期間が一定であれば期限はレス番号の順に並ぶため、スレッドが大きい場合は `expires_at` のインデックスか、レス番号順に読む方法を検討する。
-
 ### SQL一覧
 
 <!-- BEGIN phoebe-sql-check: node scripts/phoebe-sql-check.mjs の出力。手で編集しない -->
 
-検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object ×2（Account / Thread）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/PHOEBE_DDL.sql をセクションごとに各ストレージへ適用した（BBS D1 セクションは空のため対象外）。インデックスは DDL に定義されたもの（PK・UNIQUE・部分UNIQUE）のみで、ANALYZE は実行していない。
+検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object（Account）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/DDL.sql をセクションごとに各ストレージへ適用した。ANALYZE は実行していない。
 
-結果: 想定クエリ 119 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 192 ステップ中 192 件が期待どおり。
+結果: 想定クエリ 112 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 181 ステップ中 181 件が期待どおり。
 
 #### PHOEBE D1
 
@@ -1894,92 +1890,6 @@ DELETE FROM outbox_events WHERE id = ?1;
 
 ```text
 SEARCH outbox_events USING INDEX sqlite_autoindex_outbox_events_1 (id=?)
-```
-
-#### Thread DO（SQLite）
-
-| ID | 用途 | 結果 | 実行計画の要約 |
-| --- | --- | --- | --- |
-| T-01 | 投稿者情報ログ記録（レス保存と同一トランザクション） | OK | — |
-| T-02 | レス番号から投稿者情報取得 | OK | INDEX/PK |
-| T-03 | レス番号範囲の投稿者情報 | OK | INDEX/PK |
-| T-04 | スレ内の同一Accountの投稿 | OK | SCAN poster_logs |
-| T-05 | スレ内の同一IPの投稿 | OK | SCAN poster_logs |
-| T-06 | 保存期限切れの削除（アラーム、バッチ） | OK | SCAN poster_logs |
-| T-07 | 次回期限（アラーム再設定） | OK | SCAN poster_logs |
-
-##### T-01 投稿者情報ログ記録（レス保存と同一トランザクション）
-
-```sql
-INSERT INTO poster_logs(res_no, accounts_id, sessions_id, devices_id, ip, user_agent, asn, country, region, actor_id, created_at, expires_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12);
-```
-
-```text
-(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
-```
-
-##### T-02 レス番号から投稿者情報取得
-
-```sql
-SELECT res_no, accounts_id, sessions_id, devices_id, ip, user_agent, asn, country, region, actor_id, created_at
-FROM poster_logs WHERE res_no = ?1;
-```
-
-```text
-SEARCH poster_logs USING INTEGER PRIMARY KEY (rowid=?)
-```
-
-##### T-03 レス番号範囲の投稿者情報
-
-```sql
-SELECT res_no, accounts_id, ip, asn, country FROM poster_logs WHERE res_no BETWEEN ?1 AND ?2 ORDER BY res_no;
-```
-
-```text
-SEARCH poster_logs USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
-```
-
-##### T-04 スレ内の同一Accountの投稿
-
-```sql
-SELECT res_no, ip, created_at FROM poster_logs WHERE accounts_id = ?1 ORDER BY res_no;
-```
-
-```text
-SCAN poster_logs
-```
-
-##### T-05 スレ内の同一IPの投稿
-
-```sql
-SELECT res_no, accounts_id, created_at FROM poster_logs WHERE ip = ?1 ORDER BY res_no;
-```
-
-```text
-SCAN poster_logs
-```
-
-##### T-06 保存期限切れの削除（アラーム、バッチ）
-
-```sql
-DELETE FROM poster_logs WHERE res_no IN (SELECT res_no FROM poster_logs WHERE expires_at <= ?1 LIMIT ?2);
-```
-
-```text
-SEARCH poster_logs USING INTEGER PRIMARY KEY (rowid=?)
-LIST SUBQUERY 1
-  `-- SCAN poster_logs
-```
-
-##### T-07 次回期限（アラーム再設定）
-
-```sql
-SELECT min(expires_at) AS next_at FROM poster_logs;
-```
-
-```text
-SEARCH poster_logs
 ```
 
 <!-- END phoebe-sql-check -->

@@ -1,9 +1,47 @@
--- Design reference: execute each storage section in its own database.
--- This combined document is not a single-database migration.
+-- 掲示板（BBS.md）と PHOEBE・ActivityPub（PHOEBE.md）の DDL。
+-- 節ごとに別のストレージ（D1 / SQLite-backed Durable Object）へ適用する。1つのデータベースに流すものではない。
+-- 実際に適用するのは migrations/<DB>/ と ch3/src/main/scala/io/_3ch/bbs/do/schema/ で、この内容と一致させる。
 
 /* =========================================================================
  * BBS D1
  * ======================================================================= */
+
+-- 板・カテゴリ・スレッド一覧。設計は BBS.md。
+-- 時刻は Unix ミリ秒（UTC）。thread_key だけは Unix 秒（スレッドの URL・dat 名と同じ値）。
+
+CREATE TABLE categories (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE boards (
+    board_id TEXT PRIMARY KEY NOT NULL CHECK (length(board_id) > 0),
+    title TEXT NOT NULL,
+    setting_txt TEXT NOT NULL DEFAULT '',
+    head_txt TEXT NOT NULL DEFAULT '',
+    categories_id INTEGER REFERENCES categories(id) ON DELETE RESTRICT, -- NULL = BBSMENU に載せない
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+-- 本文は Thread DO が正本。ここは一覧・検索・スレ立て規制用の写しで、setting_txt だけは正本。
+CREATE TABLE threads (
+    board_id TEXT NOT NULL REFERENCES boards(board_id) ON DELETE RESTRICT,
+    thread_key INTEGER NOT NULL CHECK (thread_key > 0),
+    subject TEXT NOT NULL,
+    creater_id TEXT, -- スレタイ後ろの作成者ID
+    resnum INTEGER NOT NULL DEFAULT 1 CHECK (resnum > 0),
+    pv INTEGER NOT NULL DEFAULT 0 CHECK (pv >= 0),
+    ccu INTEGER NOT NULL DEFAULT 0 CHECK (ccu >= 0),
+    setting_txt TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','stopped','deleted')),
+    last_posted_at INTEGER NOT NULL,
+    PRIMARY KEY (board_id, thread_key)
+);
+CREATE INDEX idx_threads_board_last_posted ON threads(board_id, last_posted_at);
+CREATE INDEX idx_threads_last_posted ON threads(last_posted_at);
 
 /* =========================================================================
  * PHOEBE D1
@@ -236,6 +274,58 @@ CREATE TABLE admin_audits (
     created_at INTEGER NOT NULL
 );
 
+-- 直近書き込み（全板）。新着ヘッドライン・管理画面・CoPiPe・広域の連投規制に使う。
+-- 直近3600秒と最新500件のどちらにも入らない行を消す。expires_at は投稿者情報の保存期限で、件数によらず消す。
+CREATE TABLE recent_posts (
+    board_id TEXT NOT NULL,
+    thread_key INTEGER NOT NULL,
+    res_no INTEGER NOT NULL CHECK (res_no > 0),
+    name TEXT NOT NULL,
+    mail TEXT NOT NULL,
+    date TEXT NOT NULL,
+    id TEXT NOT NULL,
+    message TEXT NOT NULL,
+    subject TEXT, -- >>1 のみ
+    copipe_level INTEGER, -- copipe_hash を求めた畳み込みレベル（BBS_COPIPE）
+    copipe_hash TEXT, -- 畳み込んだ本文の MD5
+    account_id TEXT, -- PHOEBE D1 accounts.id の論理参照
+    actor_id TEXT, -- ACTIVITYPUB D1 actors.id の論理参照
+    ip TEXT, -- 連合からの投稿は NULL
+    client_port INTEGER,
+    server_ip TEXT,
+    server_port INTEGER,
+    asn INTEGER CHECK (asn >= 0),
+    country TEXT,
+    region TEXT,
+    devices_id TEXT, -- PHOEBE D1 devices.id の論理参照
+    user_agent TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL CHECK (expires_at > created_at),
+    PRIMARY KEY (board_id, thread_key, res_no),
+    CHECK ((res_no = 1) = (subject IS NOT NULL)),
+    CHECK ((copipe_level IS NULL) = (copipe_hash IS NULL))
+);
+CREATE INDEX idx_recent_posts_created ON recent_posts(created_at);
+
+-- 規制に掛かった記録。規制ログ、We hate Continuous の別リスト（補助規制）、焼規制の回数判定に使う。
+CREATE TABLE regulation_logs (
+    id TEXT PRIMARY KEY NOT NULL,
+    rule TEXT NOT NULL, -- continuous, copipe, multi_post, thread_tatesugi など
+    is_enforced INTEGER NOT NULL CHECK (is_enforced IN (0,1)), -- 0 = BBS_REGULATION_LOG_ONLY による記録のみ
+    board_id TEXT NOT NULL,
+    thread_key INTEGER, -- スレ立ての規制では NULL
+    account_id TEXT,
+    ip TEXT,
+    asn INTEGER CHECK (asn >= 0),
+    region TEXT,
+    devices_id TEXT,
+    counted_until INTEGER, -- 別リストに数える期限（timecount 時間後）。NULL = 数えない
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL CHECK (expires_at > created_at)
+);
+CREATE INDEX idx_regulation_logs_account ON regulation_logs(account_id, created_at);
+CREATE INDEX idx_regulation_logs_counted ON regulation_logs(counted_until) WHERE counted_until IS NOT NULL;
+
 
 /* =========================================================================
  * Account DO (SQLite Backend Storage)
@@ -305,7 +395,7 @@ CREATE TABLE latest_posts (
     id INTEGER PRIMARY KEY,
     sessions_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
     board_id TEXT NOT NULL,
-    thread_key TEXT NOT NULL,
+    thread_key INTEGER NOT NULL,
     res_no INTEGER NOT NULL CHECK (res_no > 0),
     created_at INTEGER NOT NULL,
     UNIQUE (board_id,thread_key,res_no)
@@ -323,24 +413,81 @@ CREATE TABLE outbox_events (
 
 
 /* =========================================================================
+ * Board DO (SQLite Backend Storage)
+ * ======================================================================= */
+
+-- 板ごとの DO。総合フィードは __top_feed__ の DO が全板のスレッドを持つため、board_id も主キーに含める。
+
+-- スレッドフィード用に、最新 N スレ分の >>1 と最新 M 件を持つ。
+CREATE TABLE recent_feed_posts (
+    board_id TEXT NOT NULL,
+    thread_key INTEGER NOT NULL,
+    res_no INTEGER NOT NULL CHECK (res_no > 0),
+    name TEXT NOT NULL,
+    mail TEXT NOT NULL,
+    date TEXT NOT NULL,
+    id TEXT NOT NULL,
+    message TEXT NOT NULL,
+    subject TEXT, -- 以下3列は >>1 のみ
+    pv INTEGER CHECK (pv >= 0),
+    ccu INTEGER CHECK (ccu >= 0),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (board_id, thread_key, res_no),
+    CHECK ((res_no = 1) = (subject IS NOT NULL)),
+    CHECK ((res_no = 1) = (pv IS NOT NULL)),
+    CHECK ((res_no = 1) = (ccu IS NOT NULL))
+);
+CREATE INDEX idx_recent_feed_posts_created ON recent_feed_posts(created_at);
+
+-- BBS_THREAD_TATESUGI 用のスレ立て履歴。id の新しい順に設定件数だけ見る。asn×region は2列の組で判定する。
+CREATE TABLE thread_tatesugi_count (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    asn INTEGER CHECK (asn >= 0),
+    region TEXT,
+    device TEXT,
+    created_at INTEGER NOT NULL
+);
+
+
+/* =========================================================================
  * Thread DO (SQLite Backend Storage)
  * ======================================================================= */
 
--- Per-thread SQLite-backed DO, thread and board IDs implicit in object identity.
--- Integrate with the existing posts schema (not assumed in this draft).
-CREATE TABLE poster_logs (
+-- スレッドごとの DO。板IDとスレッドキーは DO の名前が表す。
+
+CREATE TABLE posts (
     res_no INTEGER PRIMARY KEY CHECK (res_no > 0),
-    accounts_id TEXT,
-    sessions_id TEXT,
-    devices_id TEXT,
-    ip TEXT, -- nullable for external federation posts
-    user_agent TEXT,
+    name TEXT NOT NULL,
+    mail TEXT NOT NULL,
+    date TEXT NOT NULL,
+    id TEXT NOT NULL,
+    message TEXT NOT NULL,
+    subject TEXT, -- >>1 のみ
+    created_at INTEGER NOT NULL,
+    CHECK ((res_no = 1) = (subject IS NOT NULL))
+);
+
+-- 投稿者情報。レスと同じトランザクションで保存し、期限が来たらアラームで消す。
+CREATE TABLE logs (
+    res_no INTEGER PRIMARY KEY REFERENCES posts(res_no) ON DELETE CASCADE,
+    account_id TEXT,
+    sessions_id TEXT, -- Account DO sessions.id の論理参照
+    actor_id TEXT, -- ACTIVITYPUB D1 actors.id の論理参照
+    ip TEXT, -- 連合からの投稿は NULL
+    client_port INTEGER,
+    server_ip TEXT,
+    server_port INTEGER,
     asn INTEGER CHECK (asn >= 0),
     country TEXT,
     region TEXT,
-    actor_id TEXT, -- logical reference to ACTIVITYPUB D1 actors.id
+    devices_id TEXT,
+    user_agent TEXT,
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL CHECK (expires_at > created_at)
 );
--- The post and its required audit data must be committed together where possible.
--- Delete expired rows using alarms, bounded batches, and a re-armed next expiry.
+
+CREATE TABLE meta (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    pv_count INTEGER NOT NULL DEFAULT 0 CHECK (pv_count >= 0),
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','stopped','deleted'))
+);

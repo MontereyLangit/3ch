@@ -1,149 +1,19 @@
-// PHOEBE DDL（docs/bd/PHOEBE_DDL.sql）をローカルの D1 / SQLite-backed Durable Object に適用し、
-// 想定クエリの実行結果と EXPLAIN QUERY PLAN を Markdown で出力する検証スクリプト
+// PHOEBE・ACTIVITYPUB・LOGGING（認証系）・Account DO の DDL（docs/bd/DDL.sql）をローカルの D1 / SQLite-backed Durable Object に
+// 適用し、想定クエリの実行結果と EXPLAIN QUERY PLAN を Markdown で出力する検証スクリプト
 //
 // 使い方: node scripts/phoebe-sql-check.mjs <出力先.md> [DDLパス]
 // 出力先に BEGIN/END マーカーがあればその間だけを置き換え、無ければファイル全体を書く
 // 期待と異なる結果が1件でもあれば終了コード 1
-// Wrangler の createTestHarness で一時ディレクトリにローカル Worker を起動する。本番設定・本番データには触れない。
 
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createTestHarness } from "wrangler";
+import {
+  all, changes, createSteps, defaultDdlPath, fails, first, loadDdl, renderResults, rows, runSteps, start, versionOf, writeSection,
+} from "./lib/sql-check.mjs";
 
 const [outPath, ddlArg] = process.argv.slice(2);
 if (outPath === undefined) {
-  console.error("usage: node scripts/phoebe-sql-check.mjs <out.md> [PHOEBE_DDL.sql]");
+  console.error("usage: node scripts/phoebe-sql-check.mjs <out.md> [DDL.sql]");
   process.exit(2);
 }
-const ddlPath = ddlArg ?? new URL("../docs/bd/PHOEBE_DDL.sql", import.meta.url);
-const ddl = readFileSync(ddlPath, "utf8");
-
-// ---- DDL のセクション分割 --------------------------------------------------
-
-/** バナーコメント（BBS D1 / PHOEBE D1 / ...）ごとに DDL を分割する */
-function splitSections(text) {
-  const re = /\/\* =+\s*\n \* ([^\n]+?)\s*\n \* =+ \*\//g;
-  const marks = [...text.matchAll(re)];
-  return Object.fromEntries(
-    marks.map((m, i) => [m[1], text.slice(m.index + m[0].length, marks[i + 1]?.index ?? text.length)]),
-  );
-}
-
-/** コメントを除去して文単位に分割する（DDL に文字列中の ; や -- は無い前提） */
-function statements(sectionText) {
-  return sectionText
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/--[^\n]*/g, "")
-    .split(";")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
-
-const sections = splitSections(ddl);
-const ddlOf = {
-  phoebe: statements(sections["PHOEBE D1"]),
-  activitypub: statements(sections["ACTIVITYPUB D1"]),
-  logging: statements(sections["LOGGING D1"]),
-  account: statements(sections["Account DO (SQLite Backend Storage)"]),
-  thread: statements(sections["Thread DO (SQLite Backend Storage)"]),
-};
-
-// ---- 実行環境 ---------------------------------------------------------------
-
-/** 検証用 Worker。D1・DO のどちらにも同じ形の要求（sql, params, explain）で問い合わせる */
-const workerSource = `
-async function d1(db, { sql, params, explain }) {
-  const r = await db.prepare(explain ? "EXPLAIN QUERY PLAN " + sql : sql).bind(...params).all();
-  return { rows: r.results, changes: r.meta.changes };
-}
-class SqlObject {
-  constructor(ctx) { this.ctx = ctx; }
-  async fetch(req) {
-    const { sql, params, explain } = await req.json();
-    const s = this.ctx.storage.sql;
-    try {
-      if (explain) return Response.json({ rows: s.exec("EXPLAIN QUERY PLAN " + sql, ...params).toArray() });
-      const rows = s.exec(sql, ...params).toArray();
-      return Response.json({ rows, changes: s.exec("SELECT changes() AS c").one().c });
-    } catch (e) {
-      return Response.json({ error: String(e) });
-    }
-  }
-}
-export class AccountDO extends SqlObject {}
-export class ThreadDO extends SqlObject {}
-export default {
-  async fetch(req, env) {
-    const store = new URL(req.url).pathname.slice(1);
-    if (store === "account" || store === "thread") {
-      const ns = store === "account" ? env.ACCOUNT_DO : env.THREAD_DO;
-      return ns.get(ns.idFromName(store === "account" ? "acc_alice" : "news/1797724800")).fetch(req);
-    }
-    try {
-      const db = { phoebe: env.PHOEBE_DB, activitypub: env.ACTIVITYPUB_DB, logging: env.LOGGING_DB }[store];
-      if (!db) throw new Error("Unknown store: " + store);
-      return Response.json(await d1(db, await req.json()));
-    } catch (e) {
-      return Response.json({ error: String(e) });
-    }
-  },
-};`;
-
-const workDir = mkdtempSync(join(tmpdir(), "phoebe-sql-check-"));
-const main = join(workDir, "worker.js");
-writeFileSync(main, workerSource);
-
-const server = createTestHarness({
-  root: workDir,
-  workers: [
-    {
-      config: {
-        name: "phoebe-sql-check",
-        main,
-        compatibility_date: "2026-10-02",
-        durable_objects: {
-          bindings: [
-            { name: "ACCOUNT_DO", class_name: "AccountDO" },
-            { name: "THREAD_DO", class_name: "ThreadDO" },
-          ],
-        },
-        migrations: [{ tag: "v1", new_sqlite_classes: ["AccountDO", "ThreadDO"] }],
-        d1_databases: [
-          { binding: "PHOEBE_DB", database_name: "phoebe", database_id: "local-phoebe" },
-          { binding: "ACTIVITYPUB_DB", database_name: "activitypub", database_id: "local-activitypub" },
-          { binding: "LOGGING_DB", database_name: "logging", database_id: "local-logging" },
-        ],
-      },
-    },
-  ],
-});
-const { url } = await server.listen();
-
-async function run(store, sql, params = [], explain = false) {
-  const res = await fetch(new URL("/" + store, url), {
-    method: "POST",
-    body: JSON.stringify({ sql, params, explain }),
-  });
-  return res.json();
-}
-
-// ---- 期待値ヘルパー -----------------------------------------------------------
-
-const rows = (k) => (r) => r.rows.length === k || `rows=${r.rows.length}, expected ${k}`;
-const changes = (k) => (r) => r.changes === k || `changes=${r.changes}, expected ${k}`;
-const first = (obj) => (r) => {
-  const row = r.rows[0];
-  if (!row) return "no row";
-  const bad = Object.entries(obj).filter(([k, v]) => JSON.stringify(row[k]) !== JSON.stringify(v));
-  return bad.length === 0 || `row mismatch: ${JSON.stringify(row)}`;
-};
-const all = (...fs) => (r) => fs.map((f) => f(r)).find((x) => x !== true) ?? true;
-const fails = (pattern) =>
-  Object.assign((r) => (r.error && pattern.test(r.error)) || `expected error ${pattern}, got ${r.error ?? "success"}`, {
-    acceptsError: true,
-  });
 
 // ---- テストデータ・クエリ ------------------------------------------------------
 
@@ -155,13 +25,7 @@ const UA_JANE = "Monazilla/1.00 JaneStyle/4.23";
 const UA_SIKI = "Monazilla/1.00 Siki/2.6";
 const HASH = "pbkdf2-sha256$600000$c2FsdA$aGFzaA";
 
-/**
- * seed: 検証用データ投入（SQL一覧には載せない）
- * id付き: 想定クエリ（SQL一覧・実行計画に載せる）
- */
-const steps = [];
-const seed = (store, sql, params = [], expect = changes(1)) => steps.push({ store, sql, params, expect });
-const q = (id, store, title, sql, params, expect) => steps.push({ id, store, title, sql, params, expect });
+const { steps, seed, q } = createSteps();
 
 // ===== PHOEBE D1 ==============================================================
 
@@ -680,12 +544,12 @@ q("A-26", "account", "Lv変動時の経験値リセット",
 q("A-27", "account", "最新投稿の記録",
   `INSERT INTO latest_posts(sessions_id, board_id, thread_key, res_no, created_at)
 VALUES (?1, ?2, ?3, ?4, ?5)`,
-  ["ses_w4", "news", "1797724800", 1, T + 8 * H], changes(1));
+  ["ses_w4", "news", 1797724800, 1, T + 8 * H], changes(1));
 for (let i = 2; i <= 6; i++) {
   seed("account", `INSERT INTO latest_posts(sessions_id, board_id, thread_key, res_no, created_at)
-VALUES (?1, 'news', '1797724800', ?2, ?3)`, [i % 2 ? "ses_w4" : "ses_w3", i, T + 8 * H + i]);
+VALUES (?1, 'news', 1797724800, ?2, ?3)`, [i % 2 ? "ses_w4" : "ses_w3", i, T + 8 * H + i]);
 }
-steps.push({ store: "account", sql: steps.find((s) => s.id === "A-27").sql, params: ["ses_w4", "news", "1797724800", 1, T + 9 * H], expect: fails(/UNIQUE/) });
+steps.push({ store: "account", sql: steps.find((s) => s.id === "A-27").sql, params: ["ses_w4", "news", 1797724800, 1, T + 9 * H], expect: fails(/UNIQUE/) });
 q("A-28", "account", "Accountの最新N件",
   `SELECT sessions_id, board_id, thread_key, res_no, created_at FROM latest_posts ORDER BY id DESC LIMIT ?1`,
   [5], all(rows(5), first({ res_no: 6 })));
@@ -727,155 +591,22 @@ q("A-36", "account", "次回アラーム時刻",
 q("A-37", "account", "Outbox送信完了",
   `DELETE FROM outbox_events WHERE id = ?1`, ["ob_1"], changes(1));
 
-// ===== Thread DO ==============================================================
-
-q("T-01", "thread", "投稿者情報ログ記録（レス保存と同一トランザクション）",
-  `INSERT INTO poster_logs(res_no, accounts_id, sessions_id, devices_id, ip, user_agent, asn, country, region, actor_id, created_at, expires_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
-  [1, "acc_alice", "ses_w4", "dev_1", "203.0.113.1", UA_A, 64500, "JP", "13", null, T, T + 90 * D], changes(1));
-seed("thread", `INSERT INTO poster_logs(res_no, accounts_id, ip, created_at, expires_at) VALUES (2, 'acc_anon', '198.51.100.7', ?1, ?2)`, [T + 1, T + 90 * D]);
-seed("thread", `INSERT INTO poster_logs(res_no, accounts_id, ip, created_at, expires_at) VALUES (3, 'acc_alice', '203.0.113.1', ?1, ?2)`, [T + 2, T + 90 * D]);
-seed("thread", `INSERT INTO poster_logs(res_no, actor_id, created_at, expires_at) VALUES (4, 'https://social.example.com/users/9abc', ?1, ?2)`, [T - 100 * D, T - 10 * D]);
-steps.push({ store: "thread", sql: steps.find((s) => s.id === "T-01").sql, params: [1, null, null, null, null, null, null, null, null, null, T, T + 1], expect: fails(/UNIQUE|PRIMARY KEY/) });
-q("T-02", "thread", "レス番号から投稿者情報取得",
-  `SELECT res_no, accounts_id, sessions_id, devices_id, ip, user_agent, asn, country, region, actor_id, created_at
-FROM poster_logs WHERE res_no = ?1`,
-  [1], first({ accounts_id: "acc_alice" }));
-q("T-03", "thread", "レス番号範囲の投稿者情報",
-  `SELECT res_no, accounts_id, ip, asn, country FROM poster_logs WHERE res_no BETWEEN ?1 AND ?2 ORDER BY res_no`,
-  [1, 3], rows(3));
-q("T-04", "thread", "スレ内の同一Accountの投稿",
-  `SELECT res_no, ip, created_at FROM poster_logs WHERE accounts_id = ?1 ORDER BY res_no`,
-  ["acc_alice"], rows(2));
-q("T-05", "thread", "スレ内の同一IPの投稿",
-  `SELECT res_no, accounts_id, created_at FROM poster_logs WHERE ip = ?1 ORDER BY res_no`,
-  ["198.51.100.7"], rows(1));
-q("T-06", "thread", "保存期限切れの削除（アラーム、バッチ）",
-  `DELETE FROM poster_logs WHERE res_no IN (SELECT res_no FROM poster_logs WHERE expires_at <= ?1 LIMIT ?2)`,
-  [T, 500], changes(1));
-q("T-07", "thread", "次回期限（アラーム再設定）",
-  `SELECT min(expires_at) AS next_at FROM poster_logs`, [], first({ next_at: T + 90 * D }));
-
 // ---- 実行 ---------------------------------------------------------------------
 
-const storeLabel = {
-  phoebe: "PHOEBE D1",
-  activitypub: "ACTIVITYPUB D1",
-  logging: "LOGGING D1",
-  account: "Account DO（SQLite）",
-  thread: "Thread DO（SQLite）",
-};
+const keys = ["phoebe", "activitypub", "logging", "account"];
+const env = await start(keys, loadDdl(ddlArg ?? defaultDdlPath));
+const { results, failures } = await runSteps(env, steps);
+await env.close();
 
-// DDL 適用
-const ddlErrors = [];
-for (const [store, stmts] of Object.entries(ddlOf)) {
-  for (const sql of stmts) {
-    const r = await run(store, sql);
-    if (r.error) ddlErrors.push(`${store}: ${r.error}\n${sql}`);
-  }
-}
-if (ddlErrors.length > 0) {
-  console.error(ddlErrors.join("\n\n"));
-  process.exit(1);
-}
-
-// sqlite_version() は D1・DO とも認可されないため、ランタイムのパッケージ版を記録する
-const requireFromHere = createRequire(import.meta.url);
-const versionOf = (name) => {
-  try {
-    return requireFromHere(`${name}/package.json`).version;
-  } catch {
-    return "不明";
-  }
-};
-
-const results = [];
-const failures = [];
-for (const step of steps) {
-  const plan = step.id ? await run(step.store, step.sql, step.params, true) : undefined;
-  const r = await run(step.store, step.sql, step.params);
-  const verdict = r.error && !step.expect.acceptsError ? r.error : step.expect(r);
-  const ok = verdict === true;
-  if (!ok) failures.push(`${step.id ?? "(seed)"} ${step.store}: ${verdict}\n${step.sql}\n${JSON.stringify(step.params)}`);
-  if (step.id) results.push({ ...step, ok, result: r, plan: plan.rows ?? [], planError: plan.error });
-}
-await server.close();
-rmSync(workDir, { recursive: true, force: true });
-
-// ---- 出力 ---------------------------------------------------------------------
-
-/** EXPLAIN QUERY PLAN の行をツリー表示する */
-function planTree(planRows) {
-  if (planRows.length === 0) return "(実行計画なし: テーブル走査を伴わないINSERT/式のみ)";
-  const depth = new Map([[0, -1]]);
-  return planRows
-    .map((r) => {
-      const d = (depth.get(r.parent) ?? -1) + 1;
-      depth.set(r.id, d);
-      return "  ".repeat(d) + (d === 0 ? "" : "`-- ") + r.detail;
-    })
-    .join("\n");
-}
-
-function planSummary(planRows) {
-  const details = planRows.map((r) => r.detail);
-  // インデックス名の付かない「SEARCH t」も表全体を読む（min/max や索引のない条件）
-  const scans = details
-    .filter((d) => /^SCAN (?!CONSTANT)/.test(d) || /^SEARCH \S+$/.test(d))
-    .map((d) => d.replace(/^(SCAN|SEARCH) /, ""));
-  const temp = details.some((d) => d.startsWith("USE TEMP B-TREE"));
-  if (details.length === 0) return "—";
-  const parts = [];
-  if (scans.length) parts.push("SCAN " + scans.join(", "));
-  else parts.push("INDEX/PK");
-  if (temp) parts.push("TEMP B-TREE");
-  return parts.join(" / ");
-}
-
-const BEGIN = "<!-- BEGIN phoebe-sql-check: node scripts/phoebe-sql-check.mjs の出力。手で編集しない -->";
-const END = "<!-- END phoebe-sql-check -->";
-const out = [];
-out.push(`検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object ×2（Account / Thread）。` +
-  `wrangler ${versionOf("wrangler")}、workerd ${versionOf("workerd")}。DDLは docs/bd/PHOEBE_DDL.sql をセクションごとに各ストレージへ適用した（BBS D1 セクションは空のため対象外）。` +
-  `インデックスは DDL に定義されたもの（PK・UNIQUE・部分UNIQUE）のみで、ANALYZE は実行していない。`);
-out.push("");
-out.push(`結果: 想定クエリ ${results.length} 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め ${steps.length} ステップ中 ${steps.length - failures.length} 件が期待どおり。`);
-out.push("");
-
-for (const store of Object.keys(storeLabel)) {
-  const rs = results.filter((r) => r.store === store);
-  out.push(`#### ${storeLabel[store]}`);
-  out.push("");
-  out.push("| ID | 用途 | 結果 | 実行計画の要約 |");
-  out.push("| --- | --- | --- | --- |");
-  for (const r of rs) {
-    out.push(`| ${r.id} | ${r.title} | ${r.ok ? "OK" : "NG"} | ${planSummary(r.plan)} |`);
-  }
-  out.push("");
-  for (const r of rs) {
-    out.push(`##### ${r.id} ${r.title}`);
-    out.push("");
-    out.push("```sql");
-    out.push(r.sql + ";");
-    out.push("```");
-    out.push("");
-    out.push("```text");
-    out.push(r.planError ? `EXPLAIN QUERY PLAN error: ${r.planError}` : planTree(r.plan));
-    out.push("```");
-    out.push("");
-  }
-}
-
-const generated = out.join("\n").trimEnd();
-const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : "";
-const begin = current.indexOf(BEGIN);
-const end = current.indexOf(END);
-writeFileSync(
-  outPath,
-  begin >= 0 && end > begin
-    ? current.slice(0, begin + BEGIN.length) + "\n\n" + generated + "\n\n" + current.slice(end)
-    : BEGIN + "\n\n" + generated + "\n\n" + END + "\n",
-);
+writeSection(outPath, "phoebe-sql-check", [
+  `検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object（Account）。` +
+    `wrangler ${versionOf("wrangler")}、workerd ${versionOf("workerd")}。DDLは docs/bd/DDL.sql をセクションごとに各ストレージへ適用した。` +
+    `ANALYZE は実行していない。`,
+  "",
+  `結果: 想定クエリ ${results.length} 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め ${steps.length} ステップ中 ${steps.length - failures.length} 件が期待どおり。`,
+  "",
+  ...renderResults(keys, results),
+]);
 if (failures.length > 0) {
   console.error(`\n${failures.length} failure(s):\n\n` + failures.join("\n\n"));
   process.exit(1);
