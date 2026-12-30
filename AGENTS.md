@@ -94,9 +94,18 @@ Dates are planning targets, not release guarantees. Issue requirements and depen
 
 Prefer FP > OOP > DDD. Use functional programming for domain rules, object-oriented encapsulation where useful, and DDD to establish meaningful boundaries. Avoid mechanical layering, speculative abstractions and large procedural services.
 
-- HTTP flow: Router -> Handler -> Service/use case. Services apply domain rules and depend on typed ports; repositories implement those ports and adapt DOs, databases and other storage. Domain models must not depend on transport or storage implementations. Lower layers must not import upper layers except to implement explicitly defined ports.
+- Call in one direction, top to bottom:
+
+  ```text
+  (routes) -> handler/ -> Application Service (service/) -> Domain Model (entities, value objects and rules in model/)
+                                                         -> Repository (repository/) -> D1, KV, R2 and other data stores
+                                                                                     -> DO (do/) -> its own SQLite and in-memory state
+  ```
+
+  A handler calls Application Services, which in turn use the domain model and repositories, and returns the rendered view as the response. It must not call repository operations itself; constructing repositories to assemble a service's dependencies is allowed. A DO must not depend on repository/ or query D1; it issues the SQL for its own storage itself. When a DO caches D1 data, the repository reads D1 and hands the rows to the DO.
+- Services apply domain rules and depend on typed ports; repositories implement those ports and adapt DOs, databases and other storage. Domain models must not depend on transport or storage implementations. Lower layers must not import upper layers except to implement explicitly defined ports.
 - Default to Reader-based DI for new or redesigned server use cases, including PHOEBE (#122). Use `cats.data.Reader[Env, A]` for synchronous reads and `cats.data.Kleisli[Future, Env, A]` for asynchronous operations. Keep `cats-core` in `bbs` only. Assemble narrow typed environments at runtime boundaries, e.g. `BoardHandler.load(board, query, sort).run(env)` for board page props. Keep request dependencies local, pure functions plain and adapter constructors explicit. See docs/reader-di.md.
-- For new or revised SSR pages, name the entry method after the view or endpoint (e.g. `index` for a board top, `bbscgi` for bbs.cgi). Follow `BoardHandler.index` from input validation through dependency assembly, execution, rendering and response headers. Keep the page-specific `Env` and props builder in the handler file. Name the builder by purpose (e.g. `load` or `resolve`) and return `Kleisli[Future, Env, Props]` so running it produces the view's props directly. Keep reusable use cases in `service/` and business rules in the domain.
+- For new or revised SSR pages, name the entry method after the view or endpoint (e.g. `index` for a board top, `bbscgi` for bbs.cgi). Follow `BoardHandler.index` from input validation through dependency assembly, execution, rendering and response headers. Keep the page-specific `Env` and props builder in the handler file; the `Env` supplies Application Service operations, not repository ones (`BoardHandler` still passes repository operations directly; do not copy that part). Name the builder by purpose (e.g. `load` or `resolve`) and return `Kleisli[Future, Env, Props]` so running it produces the view's props directly. Keep reusable use cases in `service/` and business rules in the domain.
 - Use the existing service/ package for use cases rather than introducing a parallel application/ layer. Keep existing package names unless carrying out the deliberate migration in #73. As the application grows, separate handlers, views, reusable components/layouts, services, domain and repositories; cohesive vertical slices are acceptable when justified.
 - Handlers parse and validate transport input, perform HTTP-level authorization and map typed outcomes to responses. Services coordinate work; domain logic makes business decisions. Keep user-facing messages out of the persistence layer.
 - Use immutable values and collections, case classes, enums, Option, Either, pattern matching and standard Scala combinators. Represent expected business rejection as a value instead of an exception. Pass clocks, randomness and external effects through explicit boundaries. Do not read the current time inside a pure domain rule.
@@ -111,7 +120,6 @@ Prefer FP > OOP > DDD. Use functional programming for domain rules, object-orien
 
 DOs are infrastructure boundaries, not the home of business rules.
 
-- Call in one direction: service -> repository -> D1 or DO -> the DO's own storage and in-memory state. A DO must not depend on repository/ or query D1; it issues the SQL for its own storage itself. When a DO caches D1 data, the repository reads D1 and hands the rows to the DO.
 - Keep storage layout, serialization, RPC conversion, concurrency control and external infrastructure access in DOs. Put state transitions, retention decisions, restriction checks and expiry calculations into pure typed domain code.
 - A typical operation reads the clock once, serializes/locks as required, loads and decodes state, invokes domain logic, encodes and persists the result. Keep transactions within their actual storage boundary; do not assume cross-DO atomicity. Use idempotency and reconciliation where multiple stores are involved.
 - Do not manipulate business state as js.Dynamic in the DO. Keep codec and infrastructure helpers separate from domain models. Return typed outcomes or stable RPC codes, not HTML/user-facing text.

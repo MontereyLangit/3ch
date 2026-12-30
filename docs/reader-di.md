@@ -33,7 +33,7 @@ BoardIndexEnv → Kleisli[Future, BoardIndexEnv, BoardIndexProps] → BoardIndex
 Props を組み立てる関数は役割に合わせて命名する。データ取得が中心なら `load`、入力や取得結果から表示内容を決めるなら `resolve` が目安になる。両方を用意する必要はない。
 
 1. 入口の関数が入力を検証し、無効なら読み取りを始めずに応答する。板 ID、検索語、並び順などの入力は `load` や `resolve` の引数にする。
-2. 同じメソッドで画面専用の `Env` を組み立てる。必要な取得関数、時計、表示用の設定だけを渡す。Hono Context やバインディングの解決はここで済ませ、セッションは表示に必要な項目に絞る。
+2. 同じメソッドで画面専用の `Env` を組み立てる。必要な取得関数、時計、表示用の設定だけを渡す。Hono Context やバインディングの解決はここで済ませ、セッションは表示に必要な項目に絞る。取得関数には Application Service（`service/`）の処理を渡し、Repository の処理を直接渡さない（呼び出しの向きは [AGENTS.md](../AGENTS.md) の Design principles）。現行の `BoardHandler` は Repository を直接渡しているので、この点は手本にしない。
 3. ハンドラと同じファイルに `Env` と Props を組み立てる関数を置き、テストから参照する場合は `private[handler]` にする。戻り値の型は `Kleisli[Future, Env, Props]` とし、実行時に依存を受け取ってビュー用の `Props` を直接組み立てる。取得結果を詰め替えるだけの中間モデルや ViewModel は作らない。
 4. ルートメソッド内で `.run(env)` し、得られた `Props` をビューに渡す。レイアウト用の `RenderProps`、描画、キャッシュ制御などの HTTP 処理もここにまとめる。描画だけを別の `render` 関数に切り出す必要はない。
 
