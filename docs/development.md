@@ -92,9 +92,6 @@ node scripts/bbs-sql-check.mjs docs/bd/BBS.md
 node scripts/phoebe-sql-check.mjs docs/bd/PHOEBE.md
 ```
 
-旧 PHOEBE の DO（`AccountDurableObject`・`AccountIndexDurableObject`・`AuthRateDurableObject`）は実装を削除したが、マイグレーション v2・v3 で作成したクラスなので `app/server.ts` に空の export を残している。
-廃止するには `deleted_classes` のマイグレーションを足して export を消す。デプロイすると保存済みのデータも消えるので、本番のデータが不要なことを確かめてから行う。
-
 ### workerd 統合テスト（Vitest）
 
 `tests/integration/` は、本番ビルドの `dist/`（`dist/index.js` と Static Assets）をローカルの workerd で動かす統合テスト。

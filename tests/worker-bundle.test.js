@@ -13,7 +13,7 @@ test('Worker ビルドが全 Durable Object クラスを公開する', {
   const names = declaration[1].split(',').map(entry => entry.trim().split(/\s+as\s+/).at(-1));
   for (const name of [
     'AccountV2DurableObject', 'BoardDurableObject', 'BoardV2DurableObject', 'ThreadDurableObject', 'ThreadV2DurableObject',
-    'AccountDurableObject', 'AccountIndexDurableObject', 'AuthRateDurableObject', 'default',
+    'default',
   ]) {
     assert.ok(names.includes(name), `Worker ビルドに ${name} の export がない`);
   }

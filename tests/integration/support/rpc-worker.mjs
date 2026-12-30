@@ -3,7 +3,6 @@
 // 設定は wrangler.jsonc から作るため、そこにある DO クラスはすべて再 export する。
 export {
   AccountV2DurableObject, BoardDurableObject, BoardV2DurableObject, ThreadDurableObject, ThreadV2DurableObject,
-  AccountDurableObject, AccountIndexDurableObject, AuthRateDurableObject,
 } from '../../../dist/index.js';
 
 const bindings = new Set(['THREAD_DO', 'BOARD_DO', 'ACCOUNT_DO', 'THREAD_LEGACY_DO', 'BOARD_LEGACY_DO']);

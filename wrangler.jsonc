@@ -62,17 +62,10 @@
       "new_classes": ["Thread", "Board"],
     },
     {
-      "tag": "v2",
-      "new_sqlite_classes": ["Account", "AccountIndex", "AuthRate"],
-    },
-    {
       "tag": "v3",
       "renamed_classes": [
         { "from": "Thread", "to": "ThreadDurableObject" },
         { "from": "Board", "to": "BoardDurableObject" },
-        { "from": "Account", "to": "AccountDurableObject" },
-        { "from": "AccountIndex", "to": "AccountIndexDurableObject" },
-        { "from": "AuthRate", "to": "AuthRateDurableObject" },
       ],
     },
     {

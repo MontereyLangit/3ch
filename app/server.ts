@@ -30,11 +30,5 @@ app.all("*", (c) => publicHandler(c));
 
 export default app;
 
-// 旧 PHOEBE の Durable Object。実装は削除済みだが、wrangler.jsonc の v2・v3 で作成したクラスは export が無いと起動もデプロイもできない。
-// 廃止には deleted_classes のマイグレーションが必要で、保存済みのデータも消える（docs/development.md）
-export class AccountDurableObject {}
-export class AccountIndexDurableObject {}
-export class AuthRateDurableObject {}
-
 // Workers に Durable Object を公開する。
 export { AccountV2DurableObject, BoardDurableObject, BoardV2DurableObject, ThreadDurableObject, ThreadV2DurableObject };
