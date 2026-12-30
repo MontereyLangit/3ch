@@ -71,7 +71,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       sized = PostFormLimits.check(moderated.form, moderated.settings, moderated.number, moderated.cap.exists(_.strong))
         .fold(reject(_, moderated), form => moderated.copy(form = form))
       creationLimit = threadCreationLimit(sized, request, board.settings, bypass)
-      named <- makeShikibetsu(sized, user)
+      named <- makeShikibetsu(sized, user, board.id)
       marked = markNusi(named, user, board.settings)
       decided = marked.copy(sage =
         SageRule.sage(marked.number, marked.form.mail, marked.form.key, marked.unixtime, marked.settings, ports.random.next())
@@ -225,7 +225,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   private def threadKey(context: PostingContext): ThreadKey =
     ThreadKey.parse(context.form.key).fold(_ => reject(PostingError.InvalidKey, context), identity)
 
-  private def makeShikibetsu(context: PostingContext, user: Option[PostingUser]): Future[PostingContext] = {
+  private def makeShikibetsu(context: PostingContext, user: Option[PostingUser], board: BoardId): Future[PostingContext] = {
     val identity = context.identity
     val date = DateSalt.window(context.unixtime, context.settings.orElse("BBS_ID_RESET", "86400")).toString
     val seeds = ShikibetsuSeeds(
@@ -251,7 +251,8 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       case mode => Future.successful(ShikibetsuFormat.plain(mode, identity.country, identity.region, identity.city, identity.asn))
     }
     shikibetsu.map { value =>
-      val suffix = PostingUser.nameSuffix(user, context.form.showId, context.cap.isDefined)
+      val publicName = PostingUser.nameSuffix(user, context.form.showId, context.cap.isDefined)
+      val suffix = if (publicName.nonEmpty && context.auth.exists(_.rolesOn(board).nonEmpty)) publicName + " ★" else publicName
       context.copy(shikibetsu = value, form = context.form.copy(name = NameField.withIdentity(context.form.name, suffix, value)))
     }
   }
@@ -275,7 +276,9 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     if (context.cap.isDefined) context
     else {
       val poster = ThreadOwner(context.identity.ip.fold("")(KeyIp.of), context.shikibetsu, user.fold("")(_.accountKey))
-      val owner = context.thread.fold(Option(poster))(_.owner)
+      val owner = context.thread.fold(Option(poster)) { thread =>
+        thread.owner.filter(_ => thread.creatorLog.exists(log => log.resNo == 1 && log.expiresAt > ports.clock.nowMillis().toLong))
+      }
       val marked = NusiMark.applies(
         cap = false,
         noNusi = context.form.noNusi,

@@ -278,7 +278,10 @@ class PostingServiceSuite extends FunSuite {
   }
 
   test("返信のスレ主には (主) を付ける") {
-    val fake = Fake(user = Some(PostingUser("a", "alice")), creator = Some(creatorLog("192.0.2.1").copy(accountId = Some("a"))))
+    val fake = Fake(
+      user = Some(PostingUser("a", "alice")),
+      creator = Some(creatorLog("192.0.2.1").copy(accountId = Some("a"), expiresAt = Now.toLong + 1))
+    )
     fake.post(reply()*)().map(outcome => assert(outcome.context.form.name.endsWith(" </b>(主)<b>"), outcome.context.form.name))
   }
 
@@ -679,6 +682,34 @@ class PostingServiceSuite extends FunSuite {
       assert(initialSettings(creation.postings.head).exists(_.contains("BBS_PHOEBE=3")))
       assert(replyByOwner.calls.contains("setting 3"))
       assert(!denied.calls.exists(_.startsWith("setting ")))
+    }
+  }
+
+  test("公開名の星は投稿先のRoleで決まり、キャップや設定変更の権限にはならない") {
+    val kit = new AuthTestKit
+    for {
+      profile <- kit.clientAccount()
+      session <- kit.signIn(profile)
+      role = io._3ch.bbs.model.entity.AccountRole(
+        "r",
+        profile.account.id,
+        io._3ch.bbs.model.entity.Role.Inspector,
+        Vector(BoardId.create("sample").toOption.get),
+        kit.now
+      )
+      context = session.context.copy(profile = profile.copy(roles = Vector(role)))
+      poster = Some(PostingUser(context.accountId, "alice"))
+      fake = Fake(auth = Some(context), user = poster)
+      public <- fake.post("FROM" -> "test!id")()
+      anonymous <- fake.post()()
+      other <- fake.post("FROM" -> "test!id", "bbs" -> "other")()
+      _ <- fake.post(reply("MESSAGE" -> "!バルサン")*)()
+    } yield {
+      assert(public.context.form.name.contains("(@alice)<b> ★"))
+      assert(public.context.cap.isEmpty)
+      assert(!anonymous.context.form.name.contains("★"))
+      assert(!other.context.form.name.contains("★"))
+      assert(!fake.calls.exists(_.startsWith("setting ")))
     }
   }
 }
