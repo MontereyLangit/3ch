@@ -34,9 +34,9 @@ object Posting {
     * @return Promise(成功 -> 投稿結果の画面 | 失敗 -> エラー)
     */
   def bbscgi(request: Request, env: WorkerEnv): js.Promise[Response] =
-    handle(request, env, PostingUserResolver.live(request, env))
+    handle(request, env, PostingUserResolver.live(request, env), Some(PostingDependencies.activity(request, env)))
 
-  private[handler] def handle(request: Request, env: WorkerEnv, users: PostingUserSource): js.Promise[Response] = {
+  private[handler] def handle(request: Request, env: WorkerEnv, users: PostingUserSource, activity: Option[io._3ch.bbs.service.posting.PostingActivity]): js.Promise[Response] = {
     val replyThread = ReplyThreadService.find(ServiceDependencies.replyThread(env))
     val ports = PostingPorts(
       boardSettings = BoardService.board(ServiceDependencies.board(env)).map(_.settingTxt).run,
@@ -51,7 +51,7 @@ object Posting {
       random = Random.system,
       rateLog = PostRateLog.console
     )
-    new PostingService(ports, String.valueOf(env.salt)).createPost(PostingRequest.from(request)).map(respond).toJSPromise
+    new PostingService(ports, String.valueOf(env.salt), activity).createPost(PostingRequest.from(request)).map(respond).toJSPromise
   }
 
   private def archive(env: WorkerEnv): ArchiveIndexStore = new ArchiveIndexStore {

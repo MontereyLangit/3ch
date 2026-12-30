@@ -1,6 +1,9 @@
 package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.model.entity.{Post, PosterLog}
+import io._3ch.bbs.repository.impl.{PostActivityRepository, AccountRepository, AuditLogRepository}
+import io._3ch.bbs.service.auth.AuthTestKit
+import io._3ch.bbs.service.posting.ports.Admission
 import io._3ch.bbs.service.posting.ports.{ArchiveIndexStore, CapStore, Clock, Hasher, PostRateLog, PostingUserSource, Random, RuleStore}
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, FailureClock, FailureSite, ModerationDenial, PostField, PostRateObservation, PostingError, PostingStage,
@@ -52,6 +55,9 @@ class PostingServiceSuite extends FunSuite {
       rules: Map[ModerationRuleFile, String] = Map.empty,
       caps: Map[String, String] = Map.empty,
       user: Option[PostingUser] = None,
+      activity: Option[PostingActivity] = None,
+      auth: Option[io._3ch.bbs.model.auth.AuthContext] = None,
+      confirmation: Boolean = false,
       roll: Double = 0.5,
       write: ThreadPosting => Future[ThreadWriteResult] =
         posting => Future.successful(ThreadWriteResult.Written(posting.post.resNo)),
@@ -99,8 +105,8 @@ class PostingServiceSuite extends FunSuite {
         }
       },
       users = new PostingUserSource {
-        def admit(ctx: io._3ch.bbs.model.posting.PostingContext, board: BbsSettings, token: Option[String], proof: String): Future[io._3ch.bbs.service.posting.ports.Admission] =
-          called("users")(io._3ch.bbs.service.posting.ports.Admission.Allowed(ctx, user))
+        def admit(ctx: io._3ch.bbs.model.posting.PostingContext, board: BbsSettings, token: Option[String], proof: String): Future[Admission] =
+          called("users")(if (confirmation) Admission.Confirm("proof") else Admission.Allowed(ctx.copy(auth = auth), user))
       },
       hasher = new Hasher {
         def sha1Base64(value: String): Future[String] = Future.successful(s"s1($value)")
@@ -147,7 +153,7 @@ class PostingServiceSuite extends FunSuite {
         city = Some("Chiyoda"),
         body = () => { calls += "body"; Future.successful(new TextEncoder().encode(text)) }
       )
-      new PostingService(ports, "salt").createPost(headers(request))
+      new PostingService(ports, "salt", activity).createPost(headers(request))
     }
   }
 
@@ -582,6 +588,55 @@ class PostingServiceSuite extends FunSuite {
       assertEquals(fake.postings.size, 1)
       assertEquals(fake.observations.size, 1)
       assertEquals(fake.writes.map(_._1).toList, List("BandList(sample)", "ThreadIndex(sample,1700000000)", "headline"))
+    }
+  }
+
+  test("確認・拒否は履歴だけを残し、成功したレスで一度だけ昇格する") {
+    val kit = new AuthTestKit
+    val env = kit.env
+    val failures = mutable.Buffer.empty[String]
+    val sink = new PostingActivity(
+      PostActivityRepository.findPostAudit(env), PostActivityRepository.recordPost(env),
+      PostActivityRepository.findExp(env), AccountRepository.updateLv(env), PostActivityRepository.resetExp(env),
+      log => AuditLogRepository.add(env)(log), _ => Future.successful(None), kit.sessions.newId, target => { failures += target; () }
+    )
+    for {
+      profile <- kit.clientAccount()
+      _ <- AccountRepository.updateLv(env)(profile.account.id, 0, 3, kit.now)
+      issued <- kit.signIn(profile.copy(account = profile.account.copy(lv = 3)))
+      id = issued.context.accountId
+      source = Some(PostingUser(id, ""))
+      _ <- PostActivityRepository.findExp(env)(id, Now.toLong - 23 * 3600000L)
+      _ = kit.sqlite.state(id).db.exec("UPDATE account_exps SET post_count = 22")
+      prompt <- Fake(activity = Some(sink), confirmation = true).post("mail" -> "sage!#private")()
+      denied <- Fake(activity = Some(sink), auth = Some(issued.context), user = source,
+        write = _ => Future.successful(ThreadWriteResult.Full)).post()()
+      before <- PostActivityRepository.findExp(env)(id, Now.toLong)
+      accepted = Fake(activity = Some(sink), auth = Some(issued.context), user = source)
+      result <- accepted.post()()
+      _ <- accepted.post()()
+      after <- PostActivityRepository.findExp(env)(id, Now.toLong)
+      account <- AccountRepository.find(env)(id)
+      recent <- PostActivityRepository.listLatestPosts(env)(id, 10, Some(issued.context.session.id))
+      events = kit.column("account_logs", "event")
+      _ = kit.sqlite.state(id).db.exec("DROP TABLE latest_posts")
+      _ = kit.sqlite.logging.exec("DROP TABLE account_logs")
+      saved <- accepted.post(reply()*)()
+      refused <- Fake(activity = Some(sink), confirmation = true).post()()
+    } yield {
+      assert(prompt.isInstanceOf[PostingOutcome.Confirmation])
+      assertEquals(prompt.context.form.mail, "sage")
+      assertEquals(rejected(denied).error, PostingError.ThreadFull)
+      assertEquals(before.postCount, 22)
+      assert(result.isInstanceOf[PostingOutcome.Posted])
+      assertEquals(accepted.postings.head.log.sessionsId, Some(issued.context.session.id))
+      assertEquals(after.postCount, 0)
+      assertEquals(account.map(_.lv), Some(4))
+      assertEquals(recent.map(_.resNo), Vector(1))
+      assertEquals(events.takeRight(3), Vector("post_confirmation", "post_rejected:thread:full", "lv_changed"))
+      assert(saved.isInstanceOf[PostingOutcome.Posted])
+      assert(refused.isInstanceOf[PostingOutcome.Confirmation])
+      assertEquals(failures.toList, List("post_activity", "account_logs"))
     }
   }
 }

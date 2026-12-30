@@ -24,7 +24,7 @@ import scala.util.Try
 import scala.util.control.NonFatal
 
 /** bbs.cgi の書き込み。段の並びはこのクラスの createPost だけで決まる。salt は投稿者の照合値に混ぜる秘密の値 */
-final class PostingService(ports: PostingPorts, salt: String) {
+final class PostingService(ports: PostingPorts, salt: String, activity: Option[PostingActivity] = None) {
   import PostingService.*
 
   /**
@@ -84,6 +84,17 @@ final class PostingService(ports: PostingPorts, salt: String) {
     } yield outcome).recover {
       case Confirm(signature, context) => PostingOutcome.Confirmation(signature, context, Seq("Cache-Control" -> "no-store"))
       case Rejected(error, context) => PostingOutcome.Rejected(error, context, headers(context))
+    }.flatMap { result =>
+      val event = result match {
+        case PostingOutcome.Confirmation(_, _, _) => Some("post_confirmation")
+        case PostingOutcome.Swallowed(_, _) => Some("post_swallowed")
+        case PostingOutcome.Rejected(error, _, _) => Some("post_rejected:" + error.code)
+        case PostingOutcome.Posted(_, _) => None
+      }
+      (for {
+        name <- event
+        sink <- activity
+      } yield sink.event(result.context, name, ports.clock.nowMillis().toLong)).getOrElse(Future.unit).map(_ => result)
     }
 
   private def initial(request: PostingRequest, saltHash: String): PostingContext = {
@@ -353,7 +364,10 @@ final class PostingService(ports: PostingPorts, salt: String) {
       ports.writeThread(posting).flatMap {
         case ThreadWriteResult.Written(number, observed) =>
           val written = spaced.copy(number = number)
-          rateLimit.filter(_ => observed.nonEmpty).fold(Future.unit)(recordRate(written, observed, _)).map(_ => (written, false))
+          for {
+            saved <- activity.fold(Future.successful(written))(_.written(written, posting))
+            _ <- rateLimit.filter(_ => observed.nonEmpty).fold(Future.unit)(recordRate(saved, observed, _))
+          } yield (saved, false)
         case ThreadWriteResult.Swallowed(number)  => Future.successful((spaced.copy(number = number), true))
         case ThreadWriteResult.Refused(rejection) =>
           reject(PostingError.ThreadRefused(rejection, site(spaced, FailureClock.Unixtime, spaced.time)), spaced)
