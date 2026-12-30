@@ -578,7 +578,10 @@ const LEAVE_TIMEOUT_MS = 10000;
 /** 応答を手で返す fetch。release(html) で直近の要求に応答する */
 function holdPost() {
   const pending = [];
-  globalThis.fetch = (url, init) => new Promise(resolve => { pending.push({ url, init, resolve }); });
+  // 拒否された後の認証の状態の問い合わせは、投稿に数えない
+  globalThis.fetch = async (url, init) => (url === '/test/bbs.cgi'
+    ? new Promise(resolve => { pending.push({ url, init, resolve }); })
+    : { ok: true, status: 200, text: async () => '{"enabled":false}' });
   return {
     requests: pending,
     release: html => act(async () => { pending.at(-1).resolve(postResponse(html)); await new Promise(resolve => setTimeout(resolve, 20)); }),

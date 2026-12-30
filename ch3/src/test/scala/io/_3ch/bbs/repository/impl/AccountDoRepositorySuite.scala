@@ -7,6 +7,7 @@ import munit.FunSuite
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.scalajs.js
 
 /** AccountV2DurableObject を、Worker 側のリポジトリから node:sqlite 上で確かめる */
 class AccountDoRepositorySuite extends FunSuite {
@@ -119,9 +120,12 @@ class AccountDoRepositorySuite extends FunSuite {
     } yield assertEquals((state, posts), (None, Vector.empty))
   }
 
-  test("アラームは期限切れのセッションとトークンを消し、最新投稿は残す") {
+  test("アラームは期限切れのセッションと、期限から7日たったトークンを消し、最新投稿は残す") {
     val env = new SqliteTestKit.Env()
+    val now = js.Date.now().toLong
+    val week = 7 * 86400000L
     for {
+      _ <- SessionRepository.issueClientToken(env.worker)("a", token("t0", 0).copy(expiresAt = now - 1000), "th0", 5)
       _ <- SessionRepository.issueClientToken(env.worker)("a", token("t1", 1).copy(expiresAt = 100), "th1", 5)
       _ <- SessionRepository.bindClientToken(env.worker)("a", clientSession("s1", "t1", 2).copy(expiresAt = 100), "h1", 5, 2)
       _ <- SessionRepository.issueSession(env.worker)("a", session("s2", T), "h2", 5, 5, None)
@@ -133,9 +137,9 @@ class AccountDoRepositorySuite extends FunSuite {
       tokens <- SessionRepository.listClientTokens(env.worker)("a")
       posts <- PostActivityRepository.listLatestPosts(env.worker)("a", 10, None)
     } yield {
-      assertEquals(scheduled, Some(end.toDouble))
-      assertEquals(env.state("a").alarm, Some(end.toDouble))
-      assertEquals((sessions.map(_.id), tokens), (Vector("s2"), Vector.empty))
+      assertEquals(scheduled, Some((now - 1000 + week).toDouble))
+      assertEquals(env.state("a").alarm, Some((now - 1000 + week).toDouble))
+      assertEquals((sessions.map(_.id), tokens.map(_.id)), (Vector("s2"), Vector("t0")))
       assertEquals(posts, Vector(latest(1, None)))
     }
   }

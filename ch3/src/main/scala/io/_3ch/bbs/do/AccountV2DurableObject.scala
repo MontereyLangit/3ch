@@ -47,6 +47,9 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
   /** 最新投稿に残す件数 */
   private val latestPostLimit = 100
 
+  /** 期限の過ぎた専ブラトークンを、本人が確かめられるように残す時間（ミリ秒。7日） */
+  private val tokenRetention = 604800000L
+
   DurableSchema.migrate(sql, AccountSchema.migrations)
 
   /**
@@ -354,6 +357,8 @@ ON CONFLICT(id) DO UPDATE SET post_count = 0, lv_started_at = excluded.lv_starte
 
   /**
     * 期限切れのセッションと専ブラトークンを削除し、次の期限にアラームを設定します
+    *
+    * 専ブラトークンは、期限から7日たってから削除する
     */
   def alarm(): js.Promise[Unit] = {
     val now = js.Date.now().toLong
@@ -362,7 +367,7 @@ ON CONFLICT(id) DO UPDATE SET post_count = 0, lv_started_at = excluded.lv_starte
       sql.execute(
         """DELETE FROM client_tokens
 WHERE expires_at <= ?1 AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.client_tokens_id = client_tokens.id)""",
-        now
+        now - tokenRetention
       )
     }
     // セッションが残っている間はトークンを消せないので、過ぎた期限でアラームを繰り返さないように先の期限だけを見る
@@ -477,13 +482,14 @@ WHERE revoked_at IS NULL
   )
 
   /**
-    * セッションと専ブラトークンの期限のうち、now より後で最も早いもの
+    * セッションの期限と専ブラトークンを削除する時刻のうち、now より後で最も早いもの
     */
   private def nextExpiry(now: Long): Option[Long] = sql.values[Option[Long]](
     """SELECT min(expires_at) AS expires_at FROM (
-  SELECT expires_at FROM sessions UNION ALL SELECT expires_at FROM client_tokens
+  SELECT expires_at FROM sessions UNION ALL SELECT expires_at + ?2 FROM client_tokens
 ) WHERE expires_at > ?1""",
-    now
+    now,
+    tokenRetention
   ).headOption.flatten
 
   private def savePostAudit(audit: AccountPostAuditRow): Unit = {

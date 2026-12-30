@@ -202,9 +202,18 @@ private[bbsclient] object ClientLinkPanel {
         ),
         section("発行済みのトークン")(
           errorView(tokens.error),
-          tokens.value.fold[VdomNode](if (tokens.error.isEmpty) <.p("読み込み中…") else EmptyVdom)(list =>
-            if (list.tokens.isEmpty) <.p(^.className := NoteClass, "発行したトークンはありません。") else <.ul(list.tokens.toVdomArray(tokenItem))
-          )
+          tokens.value.fold[VdomNode](if (tokens.error.isEmpty) <.p("読み込み中…") else EmptyVdom) { list =>
+            val (usable, ended) = list.tokens.partition(_.isActive)
+            React.Fragment(
+              if (usable.isEmpty) <.p(^.className := NoteClass, "有効なトークンはありません。") else <.ul(usable.toVdomArray(tokenItem)),
+              if (ended.isEmpty) EmptyVdom
+              else <.details(
+                ^.className := "mt-2",
+                <.summary(^.className := "cursor-pointer", s"使えなくなったトークン（${ended.size}件）"),
+                <.ul(ended.toVdomArray(tokenItem))
+              )
+            )
+          }
         ),
         section("連携中の専ブラ")(
           errorView(sessions.error),
