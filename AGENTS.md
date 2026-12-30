@@ -26,13 +26,13 @@ Instructions for contributors and coding agents (Codex, Claude Code and Gemini C
 
 ### Repository layout
 
-Scala packages use `io._3ch.*`.
+Scala packages use `io._3ch.*`. The directory layout preserves existing package declarations and sbt project IDs (`bbs`, `bbsClient`, `commonJS`, `commonJVM`).
 
 | Path | Responsibility |
 | --- | --- |
-| common/ | Shared JVM/JS cross-project: pure domain logic, value objects, route compatibility rules; JS-specific shared island props under src/main/scala-js/. No production I/O in the pure shared code. |
-| bbs/ | Scala.js server, Workers handlers, services, domain, persistence adapters, SSR components and DOs. |
-| bbs-client/ | Scala.js browser islands and client-side behavior. |
+| ch3-common/ | Shared JVM/JS cross-project: pure domain logic, value objects, route compatibility rules; JS-specific shared island props under src/main/scala-js/. No production I/O in the pure shared code. |
+| ch3/ | Scala.js server, Workers handlers, services, domain, persistence adapters, SSR components and DOs. |
+| ch3-client/ | Scala.js browser islands and client-side behavior. |
 | codegen/ | JVM-only 3ch-specific generation of DO TypeScript declarations and Scala RPC stubs. |
 | app/ | HonoX/Vite integration. Only the handwritten files are tracked; generated route/island files and DO TS types are untracked (see section 4, hx4s and generated code). |
 | public/ | Static assets, including the remaining legacy 3chiko.html. |
@@ -41,16 +41,16 @@ Scala packages use `io._3ch.*`.
 | .github/workflows/ci.yml | CI build, type checking, integration tests and startup smoke checks. |
 | wrangler.jsonc | Worker bindings, migrations, assets and deployment configuration (dist/index.js). |
 
-Within `bbs/src/main/scala/io/_3ch/bbs/`:
+Within `ch3/src/main/scala/io/_3ch/bbs/`:
 
 - Main.scala: Scala.js server exports used by handwritten wiring and diagnostics.
 - handler/: HTTP/protocol adapters and their @route declarations, including auth/ and monazilla/. PublicRoutes handles requests that match no file route.
-- views/, components/, rendering/: page and protocol views, reusable UI and layouts, and the renderer for Shift_JIS/UTF-8 protocol responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in bbs-client).
+- views/, views/components/, MonazillaRenderer.scala: page and protocol views, reusable UI and layouts, and the renderer for Shift_JIS/UTF-8 protocol responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in ch3-client).
 - service/: use-case orchestration; service/*/ports defines external capabilities.
-- domain/: typed domain models and rules, including posting-specific rules; platform-independent rules belong in common/.
+- model/: typed domain models and rules, including posting-specific rules; platform-independent rules belong in ch3-common/.
 - repository/: persistence and external service adapters implementing ports.
-- durable/: Board, Thread, Account, AccountIndex and AuthRate; codecs in durable/codec/ and infrastructure helpers in durable/support/.
-- external/cloudflare/: Cloudflare facades and generated RPC interfaces; hash/ and util/ contain hashing and encoding utilities.
+- do/: BoardDurableObject, ThreadDurableObject, AccountDurableObject, AccountIndexDurableObject and AuthRateDurableObject; codecs in do/codec/ and infrastructure helpers in do/support/.
+- external/cloudflare/: Cloudflare facades and generated RPC interfaces; util/ contains hashing and encoding utilities.
 
 The server and browser Scala.js projects link separately. Do not introduce dependencies from bbsClient to bbs or vice versa, or ship server logic and secrets to browsers.
 
@@ -94,13 +94,15 @@ Dates are planning targets, not release guarantees. Issue requirements and depen
 Prefer FP > OOP > DDD. Use functional programming for domain rules, object-oriented encapsulation where useful, and DDD to establish meaningful boundaries. Avoid mechanical layering, speculative abstractions and large procedural services.
 
 - HTTP flow: Router -> Handler -> Service/use case. Services apply domain rules and depend on typed ports; repositories implement those ports and adapt DOs, databases and other storage. Domain models must not depend on transport or storage implementations. Lower layers must not import upper layers except to implement explicitly defined ports.
+- Default to Reader-based DI for new or redesigned server use cases, including PHOEBE (#122). Use `cats.data.Reader[Env, A]` for synchronous reads and `cats.data.Kleisli[Future, Env, A]` for asynchronous operations. Keep `cats-core` in `bbs` only. Assemble narrow typed environments at runtime boundaries, e.g. `BoardHandler.load(board, query, sort).run(env)` for board page props. Keep request dependencies local, pure functions plain and adapter constructors explicit. See docs/reader-di.md.
+- For new or revised SSR pages, name the entry method after the view or endpoint (e.g. `index` for a board top, `bbscgi` for bbs.cgi). Follow `BoardHandler.index` from input validation through dependency assembly, execution, rendering and response headers. Keep the page-specific `Env` and props builder in the handler file. Name the builder by purpose (e.g. `load` or `resolve`) and return `Kleisli[Future, Env, Props]` so running it produces the view's props directly. Keep reusable use cases in `service/` and business rules in the domain.
 - Use the existing service/ package for use cases rather than introducing a parallel application/ layer. Keep existing package names unless carrying out the deliberate migration in #73. As the application grows, separate handlers, views, reusable components/layouts, services, domain and repositories; cohesive vertical slices are acceptable when justified.
 - Handlers parse and validate transport input, perform HTTP-level authorization and map typed outcomes to responses. Services coordinate work; domain logic makes business decisions. Keep user-facing messages out of the persistence layer.
 - Use immutable values and collections, case classes, enums, Option, Either, pattern matching and standard Scala combinators. Represent expected business rejection as a value instead of an exception. Pass clocks, randomness and external effects through explicit boundaries. Do not read the current time inside a pure domain rule.
 - Prefer Scala.js libraries over equivalent npm packages when a suitable Scala.js library exists. Use TypeScript/JavaScript for necessary integration and tooling, not for logic that can be expressed in Scala.
 - Use explicit types at external boundaries. Avoid TypeScript any, untyped Scala structures, unchecked casts and spreading js.Dynamic through the application. Decode dynamic inputs into typed models at the boundary.
 - Use braces for multiline Scala blocks by default. Scala 3 if/then and while/do are allowed; optional-braces indentation syntax is reserved for clearly more readable cases. Ordinary match case bodies need not be braced. Do not enforce -no-indent globally; the previous migration check was `sbt 'set ThisBuild / scalacOptions += "-no-indent"' Test/compile`.
-- Keep comments and Scaladoc/JSDoc concise and useful, normally in Japanese to match existing code, without a final Japanese full stop in Scaladoc. Document public APIs and constraints; put rationale, benchmarks and migration history in docs/ rather than lengthy code comments or task-number annotations. Avoid unnatural generated prose.
+- Keep comments and Scaladoc/JSDoc concise and useful, normally in Japanese to match existing code, without a final Japanese full stop in Scaladoc. Follow docs/scaladoc.md for Scaladoc coverage, wording and tags; `BoardHandler.index` is the reference implementation. Document public APIs and constraints; put rationale, benchmarks and migration history in docs/ rather than lengthy code comments or task-number annotations. Avoid unnatural generated prose.
 - Write only code that the current task uses. Do not add unused or speculative code: components, exports, routes, props, parameters, configuration, placeholder screens or "for later" hooks for features that are not implemented yet. Record designs, ideas and TODOs for unimplemented features in a GitHub issue and, where the design needs detail, in docs/ (linking the issue), not as dormant code or TODO comments. Remove code that becomes unused in the same change, after confirming it is not referenced through generated code, RPC, exports or tests.
 - Fix compiler/typecheck/lint warnings at their source; do not hide them or weaken compiler/test settings merely to pass. Scalafmt/WartRemover adoption is tracked in #68; follow the actual configured tools.
 
@@ -118,8 +120,8 @@ DOs are infrastructure boundaries, not the home of business rules.
 
 - build.sbt scans handler/ recursively for @route declarations and the client Main.scala for @islands declarations. Authentication API dispatch is handled in app/server.ts and AuthHandler (#76).
 - Use supported @route / @islands[P] declarations and @JSExportTopLevel exports. Route/island extensions are optional in current hx4s. Preserve public paths, HTTP methods, trailing-slash and fallback semantics during migration.
-- Declare island props as shared typed JS traits in common/src/main/scala-js/io/_3ch/common/islands/. Use the shared fields/validation contract, typed IslandExport[P] and generated IslandComponents. Props must be serializable; use js.UndefOr only for truly optional fields, and do not pass functions, Scala collections or private server data across hydration. Verify SSR and hydration compatibility. Do not claim that runtime descriptors remove every possible schema drift.
-- Generated app/routes/, app/islands/, app/scalajs-durable-objects.generated.d.ts and managed Scala sources must never be edited by hand. Modify source declarations and regenerate instead. These files are not tracked by Git: .gitignore excludes app/* except the handwritten files (app/client.ts, renderer.d.ts, scalajs-server.d.ts, server.ts, style.css, routes/_renderer.tsx, routes/index.ts, routes/auth.js.ts, routes/admin/index.ts). On a fresh clone run npm run v6:generate (or v6:build) first; typecheck and test scripts also generate. When adding a handwritten file under app/, add a ! exception to .gitignore and to the handwritten lists in tests/generated-app.test.js, otherwise it is silently ignored.
+- Declare island props as shared typed JS traits in ch3-common/src/main/scala-js/io/_3ch/common/islands/. Use the shared fields/validation contract, typed IslandExport[P] and generated IslandComponents. Props must be serializable; use js.UndefOr only for truly optional fields, and do not pass functions, Scala collections or private server data across hydration. Verify SSR and hydration compatibility. Do not claim that runtime descriptors remove every possible schema drift.
+- Generated app/routes/, app/islands/, app/scalajs-durable-objects.generated.d.ts and managed Scala sources must never be edited by hand. Modify source declarations and regenerate instead. These files are not tracked by Git: .gitignore excludes app/* except the handwritten files (app/client.ts, renderer.d.ts, scalajs-server.d.ts, server.ts, style.css, routes/_renderer.tsx, routes/index.ts, routes/auth.js.ts, routes/admin/index.ts, islands/.gitkeep). On a fresh clone run npm run v6:generate (or v6:build) first; typecheck and test scripts also generate. When adding a handwritten file under app/, add a ! exception to .gitignore and to the handwritten lists in tests/generated-app.test.js, otherwise it is silently ignored.
 - Keep app/server.ts, app/client.ts, renderer, CSS and handwritten routes intact unless the task requires a verified migration. Check generation markers before deleting anything.
 - Framework-general changes belong in hx4s; 3ch-specific DO generation remains in codegen/. Update the pinned hx4s dependency deliberately and verify both sides when changing a framework contract.
 
@@ -144,7 +146,7 @@ DOs are infrastructure boundaries, not the home of business rules.
 
 ## 6. Development and verification
 
-CI currently uses JDK 21, Node.js 22 and sbt on Ubuntu and Windows. Use a Node.js version compatible with the pinned Vite release. Read docs/development.md and the actual build files before setup.
+CI currently uses JDK 21, Node.js 22 and sbt on Ubuntu. CI no longer checks Windows; Windows-specific handling in scripts and tests is kept for local development but is not verified by CI. Use a Node.js version compatible with the pinned Vite release. Read docs/development.md and the actual build files before setup.
 
 hx4s is currently consumed from a pinned local publication, not a registry release. Clone MontereyLangit/hx4s next to this repository (or specify HX4S_DIR), check out the exact commit in hx4s.lock with a clean worktree, then run:
 
@@ -165,7 +167,7 @@ sbt scalafmtAll scalafmtSbt   # Scala と sbt ファイルの整形（CI は sca
 - npm test runs pretest (generation, Scala.js test/client linking and generatedAppCheck), then test:node (Node tests for SSR, hydration and generated files) and test:integration. test:prepare is pretest without the generation step.
 - Workerd integration tests live in tests/integration/ and run with Vitest and Wrangler's createTestHarness against the built dist/; they cover HTTP, DO RPC, posting, auth and storage atomicity. test:integration builds first; test:integration:run uses the existing dist/ and fails if it is missing. See docs/development.md.
 - generatedAppCheck regenerates routes/islands under target/generated-app-check, not app/; tests/generated-app.test.js compares that with the generated files in app/ (reproducibility, no stale generated files, handwritten files untouched and tracked). It changes sbt session settings, so keep it last in that invocation.
-- CI checks formatting (scalafmtCheckAll / scalafmtSbtCheck), generates once from a clean checkout, then builds, typechecks, runs test:prepare, Node tests and workerd integration tests (test:integration:run), checks development startup and finally verifies that the working tree has no diff or untracked files, on Ubuntu/Windows. Do not assume it runs the full sbt test task or Playwright; E2E coverage is tracked in #53.
+- CI checks formatting (scalafmtCheckAll / scalafmtSbtCheck), generates once from a clean checkout, then builds, typechecks, runs test:prepare, sbt test, Node tests and workerd integration tests (test:integration:run), checks development startup and finally verifies that the working tree has no diff or untracked files, on Ubuntu. Do not assume it runs Playwright; E2E coverage is tracked in #53.
 - npm run deploy builds and deploys via Wrangler; use it only with explicit deployment authorization.
 
 Use focused checks while iterating, then relevant full verification before handoff. For code affecting generated wiring, run generation and review the diff, including preservation of handwritten files. Keep line endings stable across platforms. Report commands actually run, results and any unverified behavior. Do not mark tests as passed based on old reports.
@@ -189,6 +191,7 @@ Read only the task-relevant documents, then verify against source, tests and new
 | docs/bbs-cgi-ddd-refactoring-plan.md, docs/bbs-cgi-fp-refactoring-plan.md | Posting pipeline refactoring and domain/service boundaries. |
 | docs/thread-creation-regulation.md, docs/global-thread.md, docs/post-rate-limit.md | Thread creation, global threads and rate limits. |
 | docs/development.md, docs/codegen.md, docs/islands-ssr.md | Setup, generation, shared props and rendering conventions. |
+| docs/scaladoc.md | Scaladoc conventions, examples and review points. |
 | docs/durable-object-stubs.md, docs/hx4s-foundation-review.md | DO RPC generation and framework extraction background. |
 | docs/ui/ | UI prototypes and design references, not necessarily shipped functionality. |
 
@@ -197,7 +200,7 @@ Read only the task-relevant documents, then verify against source, tests and new
 1. Inspect the relevant issue, requirements, existing code, tests and git status. Identify compatibility constraints and proposed versus confirmed decisions.
 2. Break implementation into reviewable tasks. Delegate implementation to subagents when supported, unless instructed otherwise; provide self-contained scope, file paths, specifications and acceptance criteria. The orchestrator owns integration and review. If delegation is unavailable, perform the work directly and report that limitation when relevant.
 3. Make the smallest coherent change that meets the requirements. Preserve unrelated changes. Avoid scope creep and do not add features merely because they appear in the roadmap.
-4. Verify the design and implementation, including UI design before coding. Review layer boundaries, Scala idioms, immutability, typed interfaces, auth/privacy, storage invariants, Monazilla compatibility, SSR/hydration, UI consistency, unused or speculative code (including exports and TODOs for unimplemented features, which belong in issues and docs/) and test coverage.
+4. Verify the design and implementation, including UI design before coding. Review layer boundaries, Scala idioms, immutability, typed interfaces, auth/privacy, storage invariants, Monazilla compatibility, SSR/hydration, UI consistency, unused or speculative code (including exports and TODOs for unimplemented features, which belong in issues and docs/), Scaladoc coverage and accuracy for new or modified public APIs and member fields (docs/scaladoc.md) and test coverage.
 5. Run appropriate checks, inspect the final diff, and update relevant docs and issue references. Report outstanding risks, decisions and unrun tests. Use reviewable commits/PRs; do not merge or deploy unless authorized.
 
 6. Do not add AI `Co-authored-by` trailers to commits, and do not add boilerplate AI-generated credits (such as "Generated with ...") to commit messages, pull requests or issues. Design decisions, review, testing and maintenance responsibility rest with the developer. Keep attribution for human co-authors, third-party license and copyright notices, and any AI-use disclosure that is actually required. Do not rewrite existing history.

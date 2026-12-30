@@ -2,6 +2,8 @@
 
 ## hx4s（Scala.js × HonoX の基盤）
 
+開発とテストには Node.js 22.12 以上を使う。HonoX 0.1.64 の開発サーバーが要求する `@hono/node-server` 1.x は Hono 4 専用のため、hx4s に合わせて `@hono/vite-dev-server` 配下だけ 2.2.0 に固定している。開発サーバーが 2.x に対応したら、この override を外して `npm ls hono` と起動テストで確認する。
+
 `@route` / `@islands` の配線生成、island の境界と props の検証、Vite の設定は別リポジトリの hx4s が持つ（`docs/codegen.md`、`docs/islands-ssr.md`）。
 hx4s はまだ Maven Central / npm に公開していないので、hx4s の checkout からローカルに公開したものを使う。
 
@@ -48,7 +50,7 @@ hx4s を更新するときは、hx4s 側で commit してから `hx4s.lock` の 
 clone 直後には無いので、先に `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`）で作る。`v6:build`・`v6:typecheck`・`dev`・`deploy`・`npm test`（pretest）は、生成を含む。
 生成を含まない個別の script は `v6:build:client`・`v6:build:server`・`v6:tsc`・`test:prepare`（CI が使う）。
 
-- 生成物は直接編集しない。`bbs/Main.scala` の `@route`、`bbs-client/Main.scala` の `@islands`、DO の宣言を直して生成し直す。
+- 生成物は直接編集しない。`ch3/.../handler/**/*.scala` の `@route`、`ch3-client/Main.scala` の `@islands`、DO の宣言を直して生成し直す。
 - `app/` の手書きファイル（`client.ts`・`renderer.d.ts`・`scalajs-server.d.ts`・`server.ts`・`style.css`・`routes/_renderer.tsx`・`routes/index.ts`・`routes/auth.js.ts`・`routes/admin/index.ts`）だけを追跡する。
   `.gitignore` は `app/*` を除外し、これらを例外にしている。手書きファイルを足すときは `.gitignore` に `!` の例外を足し、`tests/generated-app.test.js` の手書き一覧にも足す（足さないと無視されて追跡されない）。
 - 古い生成物（宣言を消した route・island）が `app/` に残ると失敗する。`git clean -xdf app` で生成物を消してから `npm run v6:generate` で作り直す。
@@ -88,31 +90,7 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 
 本番デプロイ（`npm run deploy`）も、ローカル依存の間は hx4s を公開した手元の環境からだけ行える。
 
-### CI への組み込み案（未適用）
-
-3ch には現在 `.github/workflows/` が無い。hx4s のリポジトリが GitHub に push され、CI から読めるようになったら、次の形で組み込む。
-
-```yaml
-- uses: actions/checkout@v4
-- uses: actions/checkout@v4
-  with:
-    repository: <owner>/hx4s
-    ref: ${{ steps.lock.outputs.commit }}   # hx4s.lock の commit 行から読んだ値
-    path: hx4s
-- uses: actions/setup-java@v4   # JDK 17 以上、sbt 1.13
-- uses: actions/setup-node@v4   # Node.js 22.12 以上
-- run: node scripts/setup-hx4s.mjs
-  env:
-    HX4S_DIR: ${{ github.workspace }}/hx4s
-- run: npm run v6:build
-- run: test -z "$(git status --porcelain --untracked-files=all)"   # 生成物がコミット済みと一致する
-- run: sbt test
-- run: npm test
-```
-
-- `~/.ivy2/local` と `node_modules` はキャッシュしない（毎回 hx4s の固定した commit から公開する。手元に残った成果物に頼って通ることを避ける）。
-  coursier のキャッシュ（`~/.cache/coursier`）は Maven Central の依存だけなのでキャッシュしてよい。
-- 公開を伴う解決方式（Maven Central / npm）は hx4s の Phase 5 で決める。そうなったら setup の手順は通常の依存解決に置き換える。
+CI の手順は `.github/workflows/ci.yml` を参照する。
 
 ## Scalafmt
 
@@ -125,6 +103,10 @@ CI は `sbt scalafmtCheckAll scalafmtSbtCheck` で整形漏れを落とす。
 - `stripMargin` の中身は整形しない（`assumeStandardLibraryStripMargin` は既定の false のまま）。Tailwind のクラスを `| ` の後ろに書く都合
 
 整形だけのコミットは `.git-blame-ignore-revs` に載せる。`git config blame.ignoreRevsFile .git-blame-ignore-revs` を設定すると `git blame` がそれを飛ばす（GitHub の blame は設定なしで読む）。
+
+## Scaladoc
+
+公開 API の Scaladoc の対象、書式、例、レビューの観点は [scaladoc.md](scaladoc.md) にまとめている。
 
 ## WartRemover
 

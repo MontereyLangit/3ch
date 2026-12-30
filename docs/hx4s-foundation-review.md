@@ -1,5 +1,7 @@
 # codegen の framework 分離・型付き island props のレビュー
 
+> 本文の `RendererShell` は、現在の `components/layout/Layout.scala` の `Layout`（#115）。
+
 2026-11-16。
 
 ## 対象と手段

@@ -5,8 +5,8 @@
 > 2026-09-23、「案A: `encoding-japanese` + NEC重複符号の双方向互換マッピング」を破棄し、
 > 「v5と同じ構築手順（`TextDecoder`ランタイム構築）+ KB-17/KB-18の2件のみ意図的差異」へ
 > 差し戻した。本ファイルはこの最終実装に基づく差異一覧で、案A時代の版を完全に置き換える。
-> 実装は `bbs/src/main/scala/io/_3ch/bbs/util/SjisEncoding.scala`、検証は
-> `bbs/src/test/scala/io/_3ch/bbs/util/SjisEncodingSuite.scala`。
+> 実装は `ch3/src/main/scala/io/_3ch/bbs/util/SjisEncoding.scala`、検証は
+> `ch3/src/test/scala/io/_3ch/bbs/util/SjisEncodingSuite.scala`。
 > 案A時代の記録（NEC重複符号11件の機械抽出等）は git 履歴
 > （`fc42b56` 〜 `b9ea910` の間のこのファイルの版）を参照。
 

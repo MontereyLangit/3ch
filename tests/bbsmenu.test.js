@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 // /bbsmenu.html の island（BbsMenuJs）を、リンク済みの実モジュールのままjsdom上で hydrate して動かす
 // npm pretest が bbsClient/fastLinkJS を実行する
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-const clientOutput = path.join(root, 'bbs-client/target/scala-3.3.8/bbsclient-fastopt');
+const clientOutput = path.join(root, 'ch3-client/target/scala-3.3.8/bbsclient-fastopt');
 
 // サーバーが返す BBSMENU の body（BbsMenuView の出力。専ブラが読むのと同じ並び）
 const island = '<honox-island component-name="/app/islands/bbs-menu.tsx" data-serialized-props="{}"></honox-island>';

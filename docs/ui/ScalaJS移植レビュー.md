@@ -1,5 +1,7 @@
 # 板トップ UI の Scala.js 移植レビュー
 
+> 本文の `RendererShell` は、現在の `components/layout/Layout.scala` の `Layout`（#115）。
+
 2026-10-30。対象モック: `board.html` / `thread-list.html`。
 
 ## セルフレビュー

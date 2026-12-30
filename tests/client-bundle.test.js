@@ -20,7 +20,7 @@ test('KB-27: ブラウザ向け JS にサーバ処理を含めない', {
       /io\._3ch\.bbs\.|cloudflare:workers|ADMIN_PASSWORD|deny\.cgi|ngwords\.cgi/,
       `${file} にサーバ専用の処理が含まれています`);
   }
-  assert.ok(islandsBundled, 'ブラウザ向け JS に bbs-client の island が含まれていません');
+  assert.ok(islandsBundled, 'ブラウザ向け JS に ch3-client の island が含まれていません');
 });
 
 test('BBSMENU の island は client.js から読み込まれ、Tailwind が Scala のクラスを検出している', {

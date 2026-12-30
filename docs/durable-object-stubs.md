@@ -7,8 +7,8 @@
 
 - 生成器: `codegen/src/main/scala/io/_3ch/codegen/GenerateDurableObjectStubs.scala`
   （入口 `GenerateDurableObjectStubsMain`。`build.sbt` の `bbs` 設定から `codegen / Compile / runMain` で呼ぶ）。
-- 入力: `bbs/src/main/scala/io/_3ch/bbs/durable/` 配下の `.scala`（Scalameta の Scala 3 パーサで構文解析）。
-- 出力: `bbs/target/scala-*/src_managed/main/io/_3ch/bbs/external/cloudflare/DurableObjectStubs.scala`。
+- 入力: `ch3/src/main/scala/io/_3ch/bbs/do/` 配下の `.scala`（Scalameta の Scala 3 パーサで構文解析）。
+- 出力: `ch3/target/scala-*/src_managed/main/io/_3ch/bbs/external/cloudflare/DurableObjectStubs.scala`。
   Git 管理しない。手編集しない。内容が同じなら書き直さない（Zinc の再コンパイルを避ける）。
 - 利用側: `WorkerEnv` の `THREAD_DO: DurableObjectNamespace[ThreadDoStub]` 等（`Bindings.scala`）。
   `get` が型付きスタブを返すので、呼び出し側の `asInstanceOf[...DoStub]` は不要。

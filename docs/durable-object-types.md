@@ -3,11 +3,11 @@
 `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`）の `codegen/run` で、ルートとともに
 `app/scalajs-durable-objects.generated.d.ts` を生成する。`npm run v6:build` からも実行される。
 生成ファイルは Git に含める。手編集せず、DO の変更時に再生成する。
-`app/scalajs-server.d.ts` は `renderShell` の手書き宣言を保持する。
+`app/scalajs-server.d.ts` は `renderLayout` の手書き宣言を保持する。
 
 ## 生成元と対応範囲
 
-`bbs/src/main/scala/io/_3ch/bbs/durable/` 以下の Scala ファイルを Scalameta の Scala 3
+`ch3/src/main/scala/io/_3ch/bbs/do/` 以下の Scala ファイルを Scalameta の Scala 3
 パーサで構文解析し、`@JSExportTopLevel("名前", "server")` を持つクラスを抽出する。
 annotation の export 名と、コンストラクタの引数名・型を使用する。
 コメント・文字列内の疑似宣言は対象にしない。出力は export 名順で固定し、
