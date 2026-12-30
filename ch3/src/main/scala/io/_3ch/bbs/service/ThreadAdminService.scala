@@ -1,0 +1,168 @@
+package io._3ch.bbs.service
+
+import cats.data.{EitherT, Kleisli}
+import cats.instances.future.*
+import io._3ch.bbs.model.entity.{Board, Post, PosterLog, Thread, ThreadSettings, ThreadStatus}
+import io._3ch.bbs.model.posting.moderation.{ThreadModeration, ThreadModerationError}
+import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey}
+
+import scala.concurrent.Future
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+
+/**
+  * 管理画面からのスレッド操作サービス
+  */
+object ThreadAdminService {
+
+  /**
+    * 依存関係
+    *
+    * @param findThread スレッドの取得処理
+    * @param findSettings 板設定とスレッド設定の取得処理
+    * @param findPosts レス番号順のレスの取得処理
+    * @param findPosterLogs すべてのレスの投稿者情報の取得処理
+    * @param replacePost レスの表示内容の差し替え処理
+    * @param updateListedStatus 一覧情報の状態の更新処理
+    * @param updateWriteStatus 書き込みの可否を決めるスレッド本体の状態の更新処理
+    * @param insertBoard 板の追加処理（既にあれば何もしない）
+    * @param insertThread スレッドの追加処理
+    * @param importPosts 別のスレッドのレスと投稿者情報の取り込み処理
+    * @param updateList 板のスレッド一覧のキャッシュへの反映処理
+    * @param nowMillis 現在時刻（Unixミリ秒）の取得処理
+    */
+  final case class Dependencies(
+      findThread: (BoardId, ThreadKey) => Future[Option[Thread]],
+      findSettings: (BoardId, ThreadKey) => Future[Option[ThreadSettings]],
+      findPosts: (BoardId, ThreadKey) => Future[Vector[Post]],
+      findPosterLogs: (BoardId, ThreadKey) => Future[Vector[PosterLog]],
+      replacePost: (BoardId, ThreadKey, Post) => Future[Boolean],
+      updateListedStatus: (BoardId, ThreadKey, ThreadStatus) => Future[Boolean],
+      updateWriteStatus: (BoardId, ThreadKey, ThreadStatus) => Future[Unit],
+      insertBoard: Board => Future[Boolean],
+      insertThread: (Thread, BbsSettings) => Future[Boolean],
+      importPosts: (BoardId, ThreadKey, Vector[Post], Vector[PosterLog]) => Future[Boolean],
+      updateList: Thread => Future[Unit],
+      nowMillis: () => Double
+  )
+
+  /**
+    * 管理画面に出すスレッドの内容
+    *
+    * @param thread スレッド
+    * @param posts レス番号順のレス
+    * @param logs レス番号順の投稿者情報
+    */
+  final case class Inspection(thread: Thread, posts: Vector[Post], logs: Vector[PosterLog])
+
+  /**
+    * スレッドへの操作の入力
+    *
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param action 操作
+    */
+  final case class ModerationInput(board: BoardId, key: ThreadKey, action: ThreadModeration)
+
+  /**
+    * スレッドの内容を取得します
+    *
+    * 停止済みと削除済みのスレッドも取得する
+    *
+    * @param deps 依存関係
+    * @return 板IDとスレッドキーからスレッドの内容へのKleisli射
+    */
+  def inspect(deps: Dependencies): Kleisli[Future, (BoardId, ThreadKey), Option[Inspection]] = Kleisli { (board, key) =>
+    deps.findThread(board, key).flatMap(_.fold(Future.successful(Option.empty[Inspection])) { thread =>
+      for {
+        posts <- deps.findPosts(board, key)
+        logs <- deps.findPosterLogs(board, key)
+      } yield Some(Inspection(thread, posts, logs))
+    })
+  }
+
+  /**
+    * スレッドを操作します
+    *
+    * @param deps 依存関係
+    * @return 入力から操作の結果へのKleisli射
+    */
+  def moderate(deps: Dependencies): Kleisli[Future, ModerationInput, Either[ThreadModerationError, Unit]] = Kleisli { input =>
+    deps.findThread(input.board, input.key).flatMap(_.fold(rejected(ThreadModerationError.ThreadMissing)) { thread =>
+      input.action match {
+        case ThreadModeration.Delete => updateStatus(deps, thread, ThreadStatus.Deleted).map(Right(_))
+        // 削除済みのスレッドを停止・解除しても、一覧には戻さない
+        case ThreadModeration.Stop | ThreadModeration.Resume if !thread.isListed => Future.successful(Right(()))
+        case ThreadModeration.Stop                                  => updateStatus(deps, thread, ThreadStatus.Stopped).map(Right(_))
+        case ThreadModeration.Resume                                => updateStatus(deps, thread, ThreadStatus.Active).map(Right(_))
+        case ThreadModeration.EditPost(number, name, mail, message) =>
+          replacePost(deps, thread, number)(_.copy(name = name, mail = mail, message = message))
+        case ThreadModeration.DeletePost(number) => replacePost(deps, thread, number)(_.aboned)
+        case ThreadModeration.Move(board, key)   => move(deps, thread, board, key)
+      }
+    })
+  }
+
+  private def rejected(error: ThreadModerationError): Future[Either[ThreadModerationError, Unit]] = Future.successful(Left(error))
+
+  /** 一覧情報を先に更新する。途中で失敗しても、削除したスレッドが一覧に戻らないようにする */
+  private def updateStatus(deps: Dependencies, thread: Thread, status: ThreadStatus): Future[Unit] = for {
+    _ <- deps.updateListedStatus(thread.boardId, thread.threadKey, status)
+    _ <- deps.updateWriteStatus(thread.boardId, thread.threadKey, status)
+    _ <- deps.updateList(thread.copy(status = status))
+  } yield ()
+
+  private def replacePost(deps: Dependencies, thread: Thread, number: Int)(change: Post => Post): Future[Either[
+    ThreadModerationError,
+    Unit
+  ]] = (for {
+    posts <- EitherT.liftF(deps.findPosts(thread.boardId, thread.threadKey))
+    post <- EitherT.fromOption[Future](posts.find(_.resNo == number), ThreadModerationError.PostMissing)
+    _ <- EitherT.liftF[Future, ThreadModerationError, Boolean](deps.replacePost(thread.boardId, thread.threadKey, change(post)))
+  } yield ()).value
+
+  /**
+    * 移動先に内容を写してから移動元を削除済みにする
+    *
+    * 写している間の書き込みを失わないように、先に移動元の書き込みだけを止める
+    * 途中で失敗しても、同じ移動先で再実行すれば続きから完了する
+    */
+  private def move(
+      deps: Dependencies,
+      source: Thread,
+      board: BoardId,
+      key: ThreadKey
+  ): Future[Either[ThreadModerationError, Unit]] = {
+    val target = source.copy(boardId = board, threadKey = key, lastPostedAt = deps.nowMillis().toLong)
+    if (source.boardId == board && source.threadKey == key) rejected(ThreadModerationError.SameThread)
+    else if (!source.isListed) rejected(ThreadModerationError.AlreadyRemoved)
+    else deps.findThread(board, key).flatMap {
+      // 移動元へ戻す操作は、写した内容が同じでも再実行ではない
+      case Some(used) if !used.isListed => rejected(ThreadModerationError.TargetUsed)
+      case _                            => copyAndRemove(deps, source, target)
+    }
+  }
+
+  private def copyAndRemove(deps: Dependencies, source: Thread, target: Thread): Future[Either[ThreadModerationError, Unit]] = {
+    val (board, key) = (target.boardId, target.threadKey)
+    (for {
+      settings <- deps.findSettings(source.boardId, source.threadKey)
+      _ <- deps.updateWriteStatus(source.boardId, source.threadKey, ThreadStatus.Stopped)
+      posts <- deps.findPosts(source.boardId, source.threadKey)
+      logs <- deps.findPosterLogs(source.boardId, source.threadKey)
+      imported <- deps.importPosts(board, key, posts, logs)
+      ready <- if (imported) Future.successful(true) else deps.findPosts(board, key).map(_ == posts)
+    } yield (settings, posts, ready)).flatMap {
+      case (_, _, false) =>
+        deps.updateWriteStatus(source.boardId, source.threadKey, source.status).map(_ => Left(ThreadModerationError.TargetUsed))
+      case (settings, posts, true) =>
+        val moved = target.copy(resnum = posts.lastOption.fold(source.resnum)(_.resNo))
+        for {
+          _ <- deps.updateWriteStatus(board, key, source.status)
+          _ <- deps.insertBoard(Board.initial(board, moved.lastPostedAt))
+          _ <- deps.insertThread(moved, settings.fold(BbsSettings.parse("", "\n"))(_.threadSettingTxt))
+          _ <- deps.updateList(moved)
+          _ <- updateStatus(deps, source, ThreadStatus.Deleted)
+        } yield Right(())
+    }
+  }
+}

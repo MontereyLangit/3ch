@@ -4,8 +4,10 @@ import hx4s.annotation.route
 import io._3ch.bbs.model.posting.GlobalThread
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.external.hono.HonoContextFacade
-import io._3ch.bbs.handler.{DomainMigration, PublicRequest, Responses}
+import io._3ch.bbs.handler.{DomainMigration, PublicRequest, Responses, ServiceDependencies}
 import io._3ch.bbs.handler.PublicSupport.*
+import io._3ch.bbs.service.DatService
+import io._3ch.common.model.{BoardId, ThreadKey}
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.*
@@ -23,7 +25,7 @@ private[bbs] object DatHandler {
     * スレッドのdat（/板ID/dat/スレッドキー.dat）をShift_JISで返します
     * 全板共通スレは、どの板のURLでも共通スレ用の板から取得
     * 旧ドメイン宛てのリクエストには、datに移行案内を付加
-    * 編集済みのdatと移行案内を付加したdatでは、RangeとIf-Modified-Sinceを無視
+    * あぼーんしたレスのあるdatと移行案内を付加したdatでは、RangeとIf-Modified-Sinceを無視
     * 板ID or ファイル名が不正 -> 404
     * datが存在しない -> 404
     * 取得失敗 -> 500
@@ -39,13 +41,15 @@ private[bbs] object DatHandler {
 
   private def serve(req: PublicRequest, bbs: String, key: String): Future[Response] = {
     val canonical = s"/$bbs/dat/$key.dat"
-    // 全板共通スレ(924/900始まり)はどの板のURLからでも板924のThread DOを読む。
+    // 全板共通スレ(924/900始まり)はどの板のURLからでも板924のスレを読む。
     val owner = if GlobalThread.kindOf(key).isDefined then GlobalThread.board else bbs
+    val target = for {
+      boardId <- BoardId.create(owner)
+      threadKey <- ThreadKey.parse(key)
+    } yield (boardId, threadKey)
     guard(canonical) {
-      val stub = req.env.THREAD_LEGACY_DO.get(req.env.THREAD_LEGACY_DO.idFromName(s"$owner/$key"))
-      stub.getPublicData(owner, key).toFuture.map { data =>
-        val dat = str(data.dat)
-        if !truth(data.dat) then {
+      target.fold(_ => Future.successful(None), DatService.show(ServiceDependencies.dat(req.env)).run).map {
+        case None =>
           if req.oldDomain && key == DomainMigration.key then
             Responses.plain(
               DomainMigration.dat(bbs),
@@ -57,24 +61,18 @@ private[bbs] object DatHandler {
               Seq("cache-control" -> "no-store")
             )
           else notFound(canonical)
-        } else {
-          var modified: js.Date = if truth(data.modifiedAt) then new js.Date(data.modifiedAt.asInstanceOf[Double]) else null
-          val last = trim(dat).split("\n", -1).last.split("<>", -1).lift(2).getOrElse("")
-          val dateMatch = new js.RegExp("(\\d{4}/\\d{2}/\\d{2}\\([日月火水木金土]\\) \\d{2}:\\d{2}:\\d{2})").exec(last)
-          if dateMatch != null && modified == null then modified = new js.Date(dateMatch(1).get)
-          val edited = truth(data.edited)
-          // Last-Modified は秒精度なので、If-Modified-Since との比較も秒に切り捨てた値で行う。
-          val lastModified = if modified == null then new js.Date() else new js.Date(js.Math.floor(modified.getTime() / 1000) * 1000)
+        case Some(dat) =>
+          val full = dat.rewritten || req.oldDomain
           Responses.plain(
-            if req.oldDomain then DomainMigration.annotateDat(dat, bbs, key) else dat,
+            if req.oldDomain then DomainMigration.annotateDat(dat.text, bbs, key) else dat.text,
             "plain",
             "Shift_JIS",
-            if edited || req.oldDomain then "" else req.header("range"),
-            lastModified,
-            if edited || req.oldDomain then "" else req.header("if-modified-since"),
+            if full then "" else req.header("range"),
+            // Last-Modified は秒精度なので、If-Modified-Since との比較も秒に切り捨てた値で行う。
+            new js.Date((dat.postedAt / 1000 * 1000).toDouble),
+            if full then "" else req.header("if-modified-since"),
             Seq("cache-control" -> "no-store", "s-maxage" -> "1", "Accept-Ranges" -> (if req.oldDomain then "none" else "bytes"))
           )
-        }
       }
     }
   }

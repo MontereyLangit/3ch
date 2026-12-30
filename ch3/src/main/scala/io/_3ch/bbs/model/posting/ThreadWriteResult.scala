@@ -3,7 +3,7 @@ package io._3ch.bbs.model.posting
 import io._3ch.bbs.model.posting.moderation.{PostRateFinding, PostRateRejection, ThreadCreationRejection}
 import io._3ch.common.model.posting.ThreadWriteRejection
 
-/** Thread DO にレスを追記した結果 */
+/** スレッドにレスを追記した結果 */
 enum ThreadWriteResult {
 
   /** 書けた。number は確定したレス番号、observed は連投規制の試行モードで記録だけした判定 */

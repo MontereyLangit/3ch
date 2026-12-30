@@ -153,6 +153,37 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
   )
 
   /**
+    * すべてのレスの投稿者情報をレス番号順に返します
+    *
+    * @return Promise(投稿者情報の行)
+    */
+  def getAllPosterLogs(): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
+    sql.all[PosterLogRow](s"SELECT $logColumns FROM logs ORDER BY res_no")
+  )
+
+  /**
+    * レスが1つも無い場合だけ、別のスレッドのレスと投稿者情報を渡されたレス番号のまま保存します
+    *
+    * @param posts レスの行
+    * @param logs 投稿者情報の行
+    * @return Promise(保存したか)
+    */
+  def importPosts(posts: js.Array[js.Dictionary[js.Any]], logs: js.Array[js.Dictionary[js.Any]]): js.Promise[Boolean] = {
+    val postRows = posts.toVector.map(SqlRow[PostRow].decode)
+    val logRows = logs.toVector.map(SqlRow[PosterLogRow].decode)
+    val imported = sql.transaction {
+      val empty = sql.values[Int]("SELECT count(*) AS posts FROM posts").headOption.contains(0)
+      if (empty) {
+        postRows.foreach(sql.insert("posts", _))
+        logRows.foreach(sql.insert("logs", _))
+      }
+      empty
+    }
+    val scheduled = if (imported) DurableAlarm.schedule(state, nextLogExpiry()) else Future.unit
+    scheduled.map(_ => imported).toJSPromise
+  }
+
+  /**
     * since より後の書き込みのうち最新 limit 件を数え、ThreadPostCount の行を返します
     *
     * @param since この時刻より後を対象にする（Unixミリ秒）

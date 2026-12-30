@@ -168,15 +168,15 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
       message: 'edited message'
     })).status, 303);
     assert.match(await publicText(`/sandbox/dat/${key}.dat`), /&lt;script&gt;.*edited message/);
-    const editedResponse = await fetch(origin + `/sandbox/dat/${key}.dat`, {
+    assert.equal((await save(path, {action: 'deleteRes', number: '1'})).status, 303);
+    assert.match(await publicText(`/sandbox/dat/${key}.dat`), /^あぼーん<>あぼーん<>あぼーん<>あぼーん<>thread title/);
+    const abonedResponse = await fetch(origin + `/sandbox/dat/${key}.dat`, {
       headers: {
         range: 'bytes=10-',
         'if-modified-since': new Date(Date.now() + 86400000).toUTCString()
       }
     });
-    assert.equal(editedResponse.status, 200, '編集後は古い差分キャッシュを使わず全文を返す');
-    assert.equal((await save(path, {action: 'deleteRes', number: '1'})).status, 303);
-    assert.match(await publicText(`/sandbox/dat/${key}.dat`), /^あぼーん<>あぼーん<>あぼーん<>あぼーん<>thread title/);
+    assert.equal(abonedResponse.status, 200, 'あぼーん後は古い差分キャッシュを使わず全文を返す');
     assert.equal((await save(path, {action: 'deleteRes', number: '999'})).status, 400);
     assert.equal((await save(path, {action: 'move', targetBoard: 'destination', targetKey: '1800000001'})).status, 303);
     assert.equal((await fetch(origin + `/sandbox/dat/${key}.dat`)).status, 404);

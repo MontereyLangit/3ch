@@ -1,15 +1,19 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.service.posting.{PostingOutcome, PostingPorts, PostingRequest, PostingService}
-import io._3ch.bbs.service.posting.ports.{Clock, PostRateLog, Random}
+import io._3ch.bbs.model.posting.{ArchiveIndexFile, StoredIndex}
+import io._3ch.bbs.service.BoardService
+import io._3ch.bbs.service.posting.{PostingOutcome, PostingPorts, PostingRequest, PostingService, ReplyThreadService, ThreadWriteService}
+import io._3ch.bbs.service.posting.ports.{ArchiveIndexStore, Clock, PostRateLog, Random}
+import cats.instances.future.*
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.{Request, Response}
 import io._3ch.bbs.util.WebHasher
 import io._3ch.bbs.MonazillaRenderer
 import io._3ch.bbs.views.monazilla.{PostingErrorView, PostingSuccessView}
 import japgolly.scalajs.react.vdom.html_<^.VdomElement
-import io._3ch.bbs.repository.{ArchiveIndexRepository, BoardRepository, CapRepository, ModerationRuleRepository, ThreadRepository}
+import io._3ch.bbs.repository.impl.{ArchiveIndexRepository, CapRepository, ModerationRuleRepository}
 
+import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
@@ -21,12 +25,14 @@ object Posting {
       env: WorkerEnv,
       resolveUser: PostingUserResolver.Resolver = PostingUserResolver.unresolved
   ): js.Promise[Response] = {
+    val replyThread = ReplyThreadService.find(ServiceDependencies.replyThread(env))
     val ports = PostingPorts(
-      threads = ThreadRepository.store(env),
-      settings = BoardRepository.settingsStore(env),
-      rules = ModerationRuleRepository.store(env),
-      caps = CapRepository.store(env),
-      archive = ArchiveIndexRepository.store(env),
+      boardSettings = BoardService.board(ServiceDependencies.board(env)).map(_.settingTxt).run,
+      findThread = (board, key) => replyThread.run((board, key)),
+      writeThread = ThreadWriteService.write(ServiceDependencies.threadWrite(env)).run,
+      rules = ModerationRuleRepository.find(env)(_),
+      caps = CapRepository.find(env)(_),
+      archive = archive(env),
       users = () => resolveUser(request, env),
       hasher = WebHasher,
       clock = Clock.system,
@@ -34,6 +40,14 @@ object Posting {
       rateLog = PostRateLog.console
     )
     new PostingService(ports, String.valueOf(env.salt)).post(PostingRequest.from(request)).map(respond).toJSPromise
+  }
+
+  private def archive(env: WorkerEnv): ArchiveIndexStore = new ArchiveIndexStore {
+    def read(file: ArchiveIndexFile): Future[Option[StoredIndex]] = ArchiveIndexRepository.find(env)(file)
+    def write(file: ArchiveIndexFile, value: String, etag: Option[String]): Future[Boolean] =
+      ArchiveIndexRepository.save(env)(file, value, etag)
+    def readHeadline(): Future[Option[StoredIndex]] = ArchiveIndexRepository.findHeadline(env)()
+    def writeHeadline(value: String, etag: Option[String]): Future[Unit] = ArchiveIndexRepository.saveHeadline(env)(value, etag)
   }
 
   private def respond(outcome: PostingOutcome): Response = {

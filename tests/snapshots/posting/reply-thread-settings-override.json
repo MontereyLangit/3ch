@@ -35,8 +35,8 @@
     },
     "sample/1699990000": {
       "dat": "名無しさん＠３ちゃんねる </b>(JP.ab.cd ef-0123456789abcdef)<b><><>2023/11/14(火) 19:26:40<> 最初の本文 <>既存スレ\na=b </b>(JP.Tokyo 2516)<b><><>2023/11/15(水) 07:13:20<> 返信本文 <>\n",
-      "log": "1<>UID: IP:192.0.2.100 AS2516-JP,Tokyo,ChiyodaDevice: UA:Mozilla/5.0\n2<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,ChiyodaDevice: UA:Mozilla/5.0 (TestBrowser)\n",
-      "settings": "BBS_NONAME_NAME=a=b<> BBS_ID = off <>BBS_ID_SHIKIBETSU=raw<>"
+      "log": "1<>UID: IP:192.0.2.100 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0\n2<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n",
+      "settings": "BBS_NONAME_NAME=a=b\nBBS_ID =off\nBBS_ID_SHIKIBETSU=raw\n"
     }
   },
   "boards": {

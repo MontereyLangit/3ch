@@ -37,14 +37,13 @@ class PostRateSettingsSuite extends FunSuite {
     }
   }
 
-  test("板の履歴の件数・秒数は板設定だけで決まり、広域連投規制を判定しない段階でも fr を保持する") {
+  test("板単位の件数・秒数は板設定だけで決まり、広域連投規制を判定しない段階でも fr を保持する") {
     val board = parse("BBS_FR_SECOND=3600\n")
     val merged = parse("BBS_FR_SECOND=1\nBBS_FR_LEVEL=0\ntimecount=1\n")
     val settings = PostRateSettings.from(board, merged)
-    val check = PostRateCheck(settings.level, PostRateIdentity(), settings.board, settings.thread)
+    val check = PostRateCheck(settings.level, settings.pass, PostRateIdentity(), settings.board, settings.thread)
     assertEquals(settings.level, PostRateLevel.Enforce(None))
     assertEquals((check.boardSettings.fr, check.boardSettings.timecount, check.boardSettings.checksFr), (3600, 18, false))
-    assertEquals(check.boardSettings.windowSeconds, 3600)
   }
 
   test("不正な値は既定値で動き、上限を超えた値も既定値にする") {
@@ -116,18 +115,15 @@ class PostRateSettingsSuite extends FunSuite {
     cases.foreach { case (text, expected) => assertEquals(level(text), expected, text) }
   }
 
-  test("規制するのは Enforce だけ、広域連投規制を判定するのは Log と 1 以上の Enforce で、設定の値の形で往復する") {
+  test("規制するのは Enforce だけ、広域連投規制を判定するのは Log と 1 以上の Enforce ") {
     val levels = Seq(PostRateLevel.Off, PostRateLevel.Log, PostRateLevel.Enforce(None), PostRateLevel.Enforce(Some(3)))
-    assertEquals(levels.map(_.value), Seq("off", "log", "0", "3"))
-    assertEquals(levels.map(level => PostRateLevel.parse(Some(level.value))), levels)
     assertEquals(levels.map(_.checksFlyRibbon), Seq(false, true, false, true))
     val identity = PostRateIdentity("ip", "shiki", "")
     val defaults = PostRateSettings.from(none, none)
-    val checks = levels.map(level => PostRateCheck(level, identity, defaults.board, defaults.thread))
-    assertEquals(checks.map(_.enabled), Seq(false, true, true, true))
+    val checks = levels.map(level => PostRateCheck(level, defaults.pass, identity, defaults.board, defaults.thread))
     assertEquals(checks.map(_.enforce), Seq(false, false, true, true))
     assertEquals(checks.map(_.boardSettings.checksFr), Seq(false, true, false, true))
-    assertEquals(checks.map(_.boardSettings.fr), Seq(1, 1, 1, 1), "履歴の保持のため fr は板設定のまま")
+    assertEquals(checks.map(_.boardSettings.fr), Seq(1, 1, 1, 1), "fr は板設定のまま")
     assertEquals(checks.map(_.boardSettings.copy(checksFr = true)), Seq.fill(levels.size)(defaults.board), "checksFr のほかは変えない")
   }
 

@@ -28,10 +28,11 @@ const { steps, seed, q, again } = createSteps();
 q("B-01", "bbs", "カテゴリ登録",
   `INSERT INTO categories(name, sort_order) VALUES (?1, ?2) RETURNING id`, ["ニュース", 1], first({ id: 1 }));
 seed("bbs", `INSERT INTO categories(name, sort_order) VALUES ('実況', 0)`);
-q("B-02", "bbs", "板登録",
+q("B-02", "bbs", "板登録（登録済みの板は変えない）",
   `INSERT INTO boards(board_id, title, setting_txt, head_txt, categories_id, sort_order, created_at, updated_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)`,
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7) ON CONFLICT(board_id) DO NOTHING`,
   ["news", "ニュース速報", "BBS_TITLE=ニュース速報", "", 1, 0, T], changes(1));
+again("B-02", ["news", "別の板名", "", "", null, 0, T], changes(0));
 seed("bbs", `INSERT INTO boards(board_id, title, categories_id, sort_order, created_at, updated_at)
 VALUES ('livegalileo', 'なんでも実況（ガリレオ）', 2, 0, ?1, ?1), ('newsplus', 'ニュース速報+', 1, 1, ?1, ?1), ('924', '全板共通', NULL, 0, ?1, ?1)`, [T], changes(3));
 seed("bbs", `INSERT INTO boards(board_id, title, categories_id, created_at, updated_at) VALUES ('bad', 'x', 99, ?1, ?1)`, [T], fails(/FOREIGN KEY/));
@@ -44,7 +45,7 @@ q("B-04", "bbs", "板の取得（SETTING.TXT・head.txt・板タイトル）",
   `SELECT board_id, title, setting_txt, head_txt, categories_id, sort_order, created_at, updated_at FROM boards WHERE board_id = ?1`,
   ["news"], first({ title: "ニュース速報" }));
 q("B-05", "bbs", "板設定の更新",
-  `UPDATE boards SET title = ?2, setting_txt = ?3, head_txt = ?4, updated_at = ?5 WHERE board_id = ?1`,
+  `UPDATE boards SET title = ?2, setting_txt = ?3, head_txt = ?4, updated_at = max(?5, updated_at + 1) WHERE board_id = ?1`,
   ["news", "ニュース速報", "BBS_TITLE=ニュース速報\nBBS_SLIP=vvv", "ローカルルール", T + 1], changes(1));
 q("B-06", "bbs", "スレッド登録（スレ立て。同じ秒のキーは拒否）",
   `INSERT INTO threads(board_id, thread_key, subject, creater_id, setting_txt, last_posted_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -54,7 +55,7 @@ again("B-06", ["news", KEY, "同時刻のスレ", null, "", T], changes(0));
 again("B-06", ["livegalileo", KEY, "実況スレ #3ch", null, "BBS_SLIP=vvvv", T + 5 * S], changes(1));
 again("B-06", ["news", T / S - 90000, "古いスレ", "123456789", "", T - 90000 * S], changes(1));
 q("B-07", "bbs", "書き込みの反映（遅れて届いた古い更新は無視）",
-  `UPDATE threads SET resnum = ?3, pv = ?4, ccu = ?5, last_posted_at = ?6 WHERE board_id = ?1 AND thread_key = ?2 AND resnum < ?3`,
+  `UPDATE threads SET resnum = ?3, pv = ?4, ccu = ?5, last_posted_at = max(last_posted_at, ?6) WHERE board_id = ?1 AND thread_key = ?2 AND resnum < ?3`,
   ["news", KEY, 3, 120, 4, T + 60 * S], changes(1));
 again("B-07", ["news", KEY, 2, 100, 4, T + 50 * S], changes(0));
 q("B-08", "bbs", "板の最新N件（subject.txt・subback・Board DO のキャッシュ）",
@@ -105,6 +106,13 @@ again("B-08", ["news", 300], rows(1));
 q("B-19", "bbs", "スレッドの取得",
   `SELECT board_id, thread_key, subject, creater_id, resnum, pv, ccu, status, last_posted_at FROM threads WHERE board_id = ?1 AND thread_key = ?2`,
   ["news", KEY], first({ resnum: 3, ccu: 4 }));
+q("B-20", "bbs", "読み込んだ後に更新されていない場合だけの板設定の更新（スレ立て規制の設定）",
+  `UPDATE boards SET title = ?2, setting_txt = ?3, updated_at = max(?4, updated_at + 1) WHERE board_id = ?1 AND updated_at = ?5`,
+  ["news", "ニュース速報", "BBS_TITLE=ニュース速報\nBBS_THREAD_TATESUGI=2", T + 1, T + 1], changes(1));
+again("B-20", ["news", "ニュース速報", "", T + 9, T + 1], changes(0));
+q("B-21", "bbs", "板の削除済みスレッドのキー（過去ログ一覧・管理画面）",
+  `SELECT thread_key FROM threads WHERE board_id = ?1 AND status = 'deleted' ORDER BY thread_key`,
+  ["news"], all(rows(1), first({ thread_key: T / S - 90000 })));
 
 // ===== LOGGING D1（掲示板側） ====================================================
 
@@ -135,6 +143,15 @@ q("R-04", "logging", "広域の連投判定（直近 timecount 件に占める�
        coalesce(sum(copipe_hash = ?5), 0) AS by_message
 FROM (SELECT account_id, ip, copipe_hash FROM recent_posts WHERE created_at > ?1 ORDER BY created_at DESC LIMIT ?2)`,
   [T - D, 200, "acc_a", "203.0.113.1", "md5-a"], first({ total: 6, by_account: 3, by_ip: 3, by_message: 3 }));
+const POSTER_COLUMNS = "name, subject, account_id, ip, asn, country, region, user_agent, created_at";
+q("R-07", "logging", "板の直近の投稿者（板単位の連投規制）",
+  `SELECT ${POSTER_COLUMNS} FROM recent_posts
+WHERE board_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC LIMIT ?3`,
+  ["news", T + 60 * S, 1000], all(rows(5), first({ created_at: T + 6 * 60 * S })));
+q("R-08", "logging", "板の直近のスレ立ての投稿者（スレ立て規制）",
+  `SELECT ${POSTER_COLUMNS} FROM recent_posts
+WHERE board_id = ?1 AND created_at >= ?2 AND res_no = 1 ORDER BY created_at DESC LIMIT ?3`,
+  ["news", T, 1000], all(rows(1), first({ subject: "テストスレ" })));
 q("R-05", "logging", "保持対象から外れた書き込みの削除（直近3600秒と最新N件の外）",
   `DELETE FROM recent_posts WHERE created_at <= ?1 - 3600000
   AND created_at < (SELECT created_at FROM recent_posts ORDER BY created_at DESC LIMIT 1 OFFSET ?2 - 1)`,
@@ -227,6 +244,11 @@ q("T-14", "thread", "PV の加算", `UPDATE meta SET pv_count = pv_count + ?1 WH
 q("T-15", "thread", "PV・状態の取得", `SELECT pv_count, status FROM meta WHERE id = 1`, [], first({ pv_count: 5, status: "active" }));
 q("T-16", "thread", "停止・削除の設定", `UPDATE meta SET status = ?1 WHERE id = 1`, ["stopped"], changes(1));
 
+q("T-17", "thread", "スレの全投稿者情報（規制の判定・管理画面・移動）",
+  `SELECT res_no, account_id, sessions_id, actor_id, ip, client_port, server_ip, server_port, asn, country, region, devices_id, user_agent, created_at, expires_at
+FROM logs ORDER BY res_no`, [], rows(5));
+q("T-18", "thread", "移動の取り込み先が空か", `SELECT count(*) AS posts FROM posts`, [], first({ posts: 6 }));
+
 // ===== ダミーデータでの比較 =====================================================
 
 /** 0 以上 n 未満の整数。小さい値ほど多く出る（勢いの偏りの再現） */
@@ -279,6 +301,7 @@ const benchQueries = {
     ["B-14", () => ["b0", T / S - 86400, "該当なし"]],
     ["B-15", () => ["b0"]],
     ["B-16", () => ["b0", T / S - 3600, "ID:1"]],
+    ["B-21", () => ["b0"]],
     ["B-17", () => ["スレッドタイトル 9999", NOW + D, "", 0, 50]],
   ],
   logging: [
@@ -286,6 +309,8 @@ const benchQueries = {
     ["R-02", () => [30]],
     ["R-03", () => ["h1", 1, NOW]],
     ["R-04", () => [T - D, 200, "a1", "ip1", "h1"]],
+    ["R-07", () => ["b1", NOW - H, 1000]],
+    ["R-08", () => ["b1", NOW - H, 1000]],
     ["R-05", (i) => [NOW + i, 500]],
     ["R-06", () => [T]],
   ],

@@ -128,6 +128,32 @@ object PostRepository {
     stub(env, board, key).getPosterLogs(accountId.orUndefined, ip.orUndefined).toFuture.map(_.toVector.map(SqlRow[PosterLog].decode))
 
   /**
+    * すべてのレスの投稿者情報を取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @return レス番号順の投稿者情報
+    */
+  def findAllPosterLogs(env: WorkerEnv)(board: BoardId, key: ThreadKey): Future[Vector[PosterLog]] =
+    stub(env, board, key).getAllPosterLogs().toFuture.map(_.toVector.map(SqlRow[PosterLog].decode))
+
+  /**
+    * 別のスレッドのレスと投稿者情報を、レス番号を変えずに取り込みます
+    *
+    * レスが1つでもあれば取り込まない
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param posts レス
+    * @param logs 投稿者情報
+    * @return 取り込んだか
+    */
+  def importPosts(env: WorkerEnv)(board: BoardId, key: ThreadKey, posts: Vector[Post], logs: Vector[PosterLog]): Future[Boolean] =
+    stub(env, board, key).importPosts(posts.map(SqlRow[Post].encode).toJSArray, logs.map(SqlRow[PosterLog].encode).toJSArray).toFuture
+
+  /**
     * スレッド内の直近の書き込みを数えます
     *
     * @param env Workersの実行環境

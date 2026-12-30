@@ -34,6 +34,41 @@ final case class Board(
     updatedAt: Long
 )
 
+object Board {
+
+  /**
+    * BBSMENUに載せない板を作ります
+    *
+    * @param id 板ID
+    * @param settings 板設定
+    * @param headTxt head.txtの本文
+    * @param now 現在時刻（Unixミリ秒）
+    * @return 板
+    */
+  def create(id: BoardId, settings: BbsSettings, headTxt: String, now: Long): Board =
+    Board(id, titleOf(id, settings), settings, headTxt, None, 0, now, now)
+
+  /**
+    * 既定の設定の板を作ります
+    *
+    * 登録されていない板も、この内容で表示と書き込みができる
+    *
+    * @param id 板ID
+    * @param now 現在時刻（Unixミリ秒）
+    * @return 板
+    */
+  def initial(id: BoardId, now: Long): Board = create(id, BbsSettings.create(BbsSettings.defaultText, id), "", now)
+
+  /**
+    * 板設定から板名を求めます
+    *
+    * @param id 板ID
+    * @param settings 板設定
+    * @return 板名（BBS_TITLEが無ければ板ID）
+    */
+  def titleOf(id: BoardId, settings: BbsSettings): String = settings.get("BBS_TITLE").getOrElse(id.value)
+}
+
 /**
   * BBSMENUの1行
   *

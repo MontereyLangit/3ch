@@ -18,13 +18,6 @@ enum PostRateLevel {
     case Log             => true
     case Enforce(number) => number.isDefined
   }
-
-  /** 設定に書く形の値。RPC でもこの形で渡す */
-  def value: String = this match {
-    case Off             => "off"
-    case Log             => "log"
-    case Enforce(number) => number.fold("0")(_.toString)
-  }
 }
 
 object PostRateLevel {
@@ -46,11 +39,22 @@ object PostRateLevel {
   }
 }
 
-/** Thread.addRes に渡す、連投規制の判定に使う値と設定。identity はハッシュ済み */
-final case class PostRateCheck(level: PostRateLevel, identity: PostRateIdentity, board: BoardSettings, thread: ThreadSettings) {
-
-  /** 判定と履歴の記録をするか */
-  def enabled: Boolean = level != PostRateLevel.Off
+/**
+  * 連投規制の判定に使う値と設定
+  *
+  * @param level 規制の段階
+  * @param pass 規制を免除する投稿者の段階（免除した投稿者の書き込みは履歴に数えない）
+  * @param identity 投稿者の照合値
+  * @param board 板単位の設定
+  * @param thread スレ単位の設定
+  */
+final case class PostRateCheck(
+    level: PostRateLevel,
+    pass: BypassLevel,
+    identity: PostRateIdentity,
+    board: BoardSettings,
+    thread: ThreadSettings
+) {
 
   /** 判定で拒否するか。偽なら記録だけする */
   def enforce: Boolean = level match {
@@ -58,7 +62,7 @@ final case class PostRateCheck(level: PostRateLevel, identity: PostRateIdentity,
     case PostRateLevel.Off | PostRateLevel.Log => false
   }
 
-  /** Board.reservePost に渡す板単位の設定。広域連投規制を判定しない段階では checksFr を偽にする（fr は履歴の保持のため板設定のまま） */
+  /** 板単位の判定に使う設定。広域連投規制を判定しない段階では checksFr を偽にする */
   def boardSettings: BoardSettings = board.copy(checksFr = level.checksFlyRibbon)
 }
 

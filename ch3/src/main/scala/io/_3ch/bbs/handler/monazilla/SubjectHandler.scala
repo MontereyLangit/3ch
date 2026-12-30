@@ -3,9 +3,9 @@ package io._3ch.bbs.handler.monazilla
 import hx4s.annotation.route
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.web.Response
-import io._3ch.bbs.handler.{DomainMigration, PublicRequest, PublicSupport, Responses}
+import io._3ch.bbs.handler.{DomainMigration, PublicRequest, Responses, ServiceDependencies}
 import io._3ch.bbs.handler.PublicSupport.*
-import io._3ch.bbs.repository.BoardRepository
+import io._3ch.bbs.service.BoardService
 import io._3ch.common.model.BoardId
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
@@ -37,7 +37,7 @@ private[bbs] object SubjectHandler {
     BoardId.create(bbs).fold(
       _ => Future.successful(notFound(req.path)),
       boardId =>
-        BoardRepository.getMergedSubjects(boardId, req.env).map { subjects =>
+        BoardService.mergedSubjects(ServiceDependencies.board(req.env)).run(boardId).map { subjects =>
           val body = if subjects.value.isEmpty then "" else subjects.toString
           Responses.plain(
             if req.oldDomain then DomainMigration.subject(body) else body,
@@ -74,7 +74,7 @@ private[bbs] object SubjectHandler {
         val lines = rows.drop(1).map(row => trim(row).split("<>", -1)).filter(validHead)
         lines.foldLeft(Future.successful("")) { (acc, f) =>
           acc.flatMap(s =>
-            PublicSupport.board(req.env, f(0)).getRemoved().toFuture.map(removed =>
+            removedKeys(req.env, f(0)).map(removed =>
               s"$s${if removed.contains(f(3)) then "" else s"${f.take(5).mkString("<>")}\n"}"
             )
           )

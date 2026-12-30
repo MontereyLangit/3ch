@@ -216,4 +216,56 @@ class BbsRepositorySuite extends FunSuite {
       assertEquals(purged, 2)
     }
   }
+
+  test("板の投稿者とスレ立ては、その板の期間内の書き込みを新しい順に件数まで読む") {
+    val env = SqliteTestKit.databaseEnv("logging")
+    val posts = RecentPostRepository
+    for {
+      _ <- posts.insert(env)(recent(1, T, "a", Some("ip1"), "h1"))
+      _ <- posts.insert(env)(recent(2, T + 1000, "b", Some("ip2"), "h2"))
+      _ <- posts.insert(env)(recent(3, T + 2000, "c", None, "h3"))
+      _ <- posts.insert(env)(recent(4, T + 3000, "d", None, "h4").copy(boardId = live))
+      all <- posts.findPosters(env)(news, T, 10)
+      limited <- posts.findPosters(env)(news, T, 1)
+      since <- posts.findPosters(env)(news, T + 1, 10)
+      creators <- posts.findThreadCreators(env)(news, T, 10)
+      old <- posts.findThreadCreators(env)(news, T + 1, 10)
+    } yield {
+      assertEquals(all.map(_.accountId), Vector(Some("c"), Some("b"), Some("a")))
+      assertEquals(limited.map(_.accountId), Vector(Some("c")))
+      assertEquals(since.map(_.ip), Vector(None, Some("ip2")))
+      assertEquals(creators.map(_.createdAt), Vector(T))
+      assertEquals(old, Vector.empty)
+    }
+  }
+
+  test("板の追加は既存の板を変えず、設定の差し替えは読み込んだ後の更新と競合したら書かない") {
+    val board = Board(news, "先客", settings("A=1"), "案内", None, 0, T, T)
+    for {
+      env <- catalogs()
+      duplicated <- BoardRepository.insert(env)(board)
+      loaded <- BoardRepository.find(env)(news).map(_.get)
+      // 同じ時刻の更新でも updated_at は進む
+      replaced <- BoardRepository.replaceSettings(env)(loaded, "新", settings("A=2"), T)
+      stale <- BoardRepository.replaceSettings(env)(loaded, "旧", settings("A=3"), T + 5)
+      found <- BoardRepository.find(env)(news)
+    } yield {
+      assertEquals((duplicated, loaded.title), (false, "ニュース速報"))
+      assertEquals((replaced, stale), (true, false))
+      assertEquals(found, Some(loaded.copy(title = "新", settingTxt = settings("A=2"), updatedAt = T + 1)))
+    }
+  }
+
+  test("削除したスレッドのキーだけを板ごとに読む") {
+    val removed = key(T / 1000 - 1)
+    for {
+      env <- catalogs()
+      _ <- ThreadRepository.insert(env)(thread(news, now, "残す", T), settings(""))
+      _ <- ThreadRepository.insert(env)(thread(news, removed, "消す", T), settings(""))
+      _ <- ThreadRepository.insert(env)(thread(live, now, "別の板", T), settings(""))
+      _ <- ThreadRepository.updateStatus(env)(news, removed, ThreadStatus.Deleted)
+      _ <- ThreadRepository.updateStatus(env)(live, now, ThreadStatus.Deleted)
+      keys <- ThreadRepository.findRemovedKeys(env)(news)
+    } yield assertEquals(keys, Vector(removed))
+  }
 }

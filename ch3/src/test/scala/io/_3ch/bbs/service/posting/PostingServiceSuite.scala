@@ -1,20 +1,18 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.model.posting.{StoredIndex, ArchiveIndexFile, PostRateObservation, ThreadSnapshot}
-import io._3ch.bbs.service.posting.ports.{
-  ArchiveIndexStore, CapStore, Clock, Hasher, PostRateLog, PostingUserSource, Random, RuleStore, SettingsStore, ThreadStore
-}
+import io._3ch.bbs.model.entity.{Post, PosterLog}
+import io._3ch.bbs.service.posting.ports.{ArchiveIndexStore, CapStore, Clock, Hasher, PostRateLog, PostingUserSource, Random, RuleStore}
 import io._3ch.bbs.model.posting.{
-  BrokenLogKind, FailureClock, FailureSite, ModerationDenial, PostField, PostingError, PostingStage, PostingUser, ThreadOwner,
-  ThreadPosting, ThreadWriteResult
+  ArchiveIndexFile, FailureClock, FailureSite, ModerationDenial, PostField, PostRateObservation, PostingError, PostingStage,
+  PostingUser, StoredIndex, ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult
 }
 import io._3ch.bbs.model.posting.moderation.{
   ModerationRuleFile, ModerationRuleSet, ModerationRuleSource, PostRateFinding, PostRateIdentity, PostRateLevel,
-  PostRateRejection, ThreadCreationRejection, ThreadCreationRateLimit
+  PostRateRejection, ThreadCreationLimit, ThreadCreationRejection, ThreadCreationRateLimit
 }
 import io._3ch.bbs.handler.PostingText
 import io._3ch.bbs.external.web.TextEncoder
-import io._3ch.common.model.{BbsSettings, BoardId}
+import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 import io._3ch.common.model.posting.CapHandle
 import munit.FunSuite
 
@@ -28,48 +26,55 @@ import scala.scalajs.js.typedarray.Uint8Array
 /** メモリ上のポートで、段の順序・拒否後に後段を呼ばないこと・copy で埋まる内容を確かめる */
 class PostingServiceSuite extends FunSuite {
   private val Now = 1700000000000d
-  private val ExistingDat = "名前<><>日付<> 本文 <>既存スレ\n"
+  private val ExistingTitle = ThreadTitle.create("既存スレ").toOption.get
+
+  private def post(resNo: Int): Post = Post(resNo, "名前", "", "日付", "", "本文", Option.when(resNo == 1)(ExistingTitle), 0)
+
+  private def creatorLog(ip: String): PosterLog =
+    PosterLog(1, None, None, None, Some(ip), None, None, None, None, None, None, None, None, 0, 1)
+
+  private def limitOf(posting: ThreadPosting): Option[ThreadCreationLimit] = posting.kind match {
+    case ThreadPostingKind.Create(_, limit) => limit
+    case ThreadPostingKind.Reply(_)         => None
+  }
+
+  private def initialSettings(posting: ThreadPosting): Option[String] = posting.kind match {
+    case ThreadPostingKind.Create(settings, _) => Some(settings.toString)
+    case ThreadPostingKind.Reply(_)            => None
+  }
 
   /** 呼ばれた順に記録するメモリ上のポート */
   private final class Fake(
       boardSettings: String = "BBS_TITLE=看板\n",
-      threadDat: String = ExistingDat,
+      existing: Vector[Post] = Vector(post(1)),
       threadSettings: String = "",
-      owner: Option[ThreadOwner] = None,
+      creator: Option[PosterLog] = None,
       rules: Map[ModerationRuleFile, String] = Map.empty,
       caps: Map[String, String] = Map.empty,
       user: Option[PostingUser] = None,
       roll: Double = 0.5,
       write: ThreadPosting => Future[ThreadWriteResult] =
-        posting => Future.successful(ThreadWriteResult.Written(if (posting.create) 1 else 2)),
+        posting => Future.successful(ThreadWriteResult.Written(posting.post.resNo)),
       indexWritten: Boolean = true,
       record: PostRateObservation => Unit = _ => ()
   ) {
     val calls: mutable.Buffer[String] = mutable.Buffer.empty
-    val postings: mutable.Buffer[(String, String, ThreadPosting)] = mutable.Buffer.empty
+    val postings: mutable.Buffer[ThreadPosting] = mutable.Buffer.empty
     val writes: mutable.Buffer[(String, String)] = mutable.Buffer.empty
     val sha256Inputs: mutable.Buffer[String] = mutable.Buffer.empty
     val observations: mutable.Buffer[PostRateObservation] = mutable.Buffer.empty
     private def called[A](name: String)(value: => A): Future[A] = { calls += name; Future(value) }
 
     val ports: PostingPorts = PostingPorts(
-      threads = new ThreadStore {
-        def datBeforeCreation(board: BoardId, key: String): Future[String] = called(s"threads.datBeforeCreation ${board.value}/$key")("")
-        def readForReply(board: BoardId, key: String): Future[ThreadSnapshot] =
-          called(s"threads.readForReply ${board.value}/$key")(ThreadSnapshot(
-            threadDat,
-            BbsSettings.parse(threadSettings, "<>"),
-            () => { calls += "owner"; owner }
-          ))
-        def addRes(board: BoardId, key: String, datLine: String, logLine: String, posting: ThreadPosting): Future[ThreadWriteResult] = {
-          calls += s"threads.addRes ${board.value}/$key"
-          postings += ((datLine, logLine, posting))
-          write(posting)
-        }
-      },
-      settings = new SettingsStore {
-        def boardSettings(board: BoardId): Future[BbsSettings] =
-          called(s"settings ${board.value}")(BbsSettings.create(Fake.this.boardSettings, board))
+      boardSettings = board => called(s"settings ${board.value}")(BbsSettings.create(Fake.this.boardSettings, board)),
+      findThread = (board, key) =>
+        called(s"thread ${board.value}/${key.value}")(Option.when(key.value == 1699990000L)(
+          ThreadSnapshot(ExistingTitle, existing, BbsSettings.parse(threadSettings, "<>"), creator)
+        )),
+      writeThread = posting => {
+        calls += s"write ${posting.boardId.value}/${posting.threadKey.value}"
+        postings += posting
+        write(posting)
       },
       rules = new RuleStore {
         def load(file: ModerationRuleFile): Future[ModerationRuleSource] = called(s"rules ${file.path}") {
@@ -170,14 +175,6 @@ class PostingServiceSuite extends FunSuite {
     }.map(_ => ())
   }
 
-  test("認証未設定の既存利用者ポートは UID ログの互換性を保つ") {
-    val fake = Fake(user = Some(PostingUser("account-a", "user_a")))
-    fake.post()().map { _ =>
-      assert(fake.postings.head._2.contains("UID: IP:"))
-      assert(!fake.postings.head._2.contains("UID:user_a"))
-    }
-  }
-
   test("スレ立ては段の順にポートを呼び、確定したレス番号と Set-Cookie を返す") {
     val fake = Fake()
     fake.post()().map { outcome =>
@@ -186,11 +183,11 @@ class PostingServiceSuite extends FunSuite {
         List(
           "body",
           "settings sample",
-          "threads.datBeforeCreation sample/1700000000",
+          "thread sample/1700000000",
           "users",
           "rules deny.cgi",
           "rules ngwords.cgi",
-          "threads.addRes sample/1700000000",
+          "write sample/1700000000",
           "archive.read ThreadIndex(sample,1700000000)",
           "archive.read BandList(sample)",
           "archive.write BandList(sample)",
@@ -219,40 +216,41 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("スレ立ての addRes には dat・log と、初期スレ設定・スレ立て規制・スレ主を渡す") {
+  test("スレ立ての書き込みには、レス・投稿者情報と、初期スレ設定・スレ立て規制を渡す") {
     val fake = Fake()
-    fake.post()().map { _ =>
-      val (dat, log, posting) = fake.postings.head
-      assert(dat.startsWith("名無しさん＠３ちゃんねる </b>(JP."), dat)
-      assert(dat.endsWith("<>date(1700000000)<> 本文 <>題名"), dat)
-      assert(log.startsWith("1<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Chiyoda"), log)
-      assertEquals(posting.create, true)
-      assertEquals(posting.title, Some("題名"))
-      assertEquals(posting.maxThreads, Some(700d))
-      assertEquals(posting.initialSettings, Some("BBS_TITLE=看板<>BBS_SHIKIBETSU=off<>"))
-      assertEquals(posting.creationLimit.map(_.request.identity.ip), Some(s"s2(192.0.2.1:$salt)"))
-      assertEquals(posting.creationLimit.map(_.request.identity.networkGroup), Some(s"s2(AS:2516:JP:Tokyo:$salt)"))
-      assertEquals(posting.owner.map(_.ip), Some(s"s2(192.0.2.1:$salt)"))
+    fake.post()().map { outcome =>
+      val posting = fake.postings.head
+      assertEquals(posting.title.value, "題名")
+      assertEquals(
+        posting.post,
+        Post(1, outcome.context.form.name, "", "date(1700000000)", "", "本文", ThreadTitle.create("題名").toOption, Now.toLong)
+      )
+      assertEquals(
+        (posting.log.ip, posting.log.asn, posting.log.country, posting.log.region, posting.log.accountId),
+        (Some("192.0.2.1"), Some(2516L), Some("JP"), Some("Tokyo"), None)
+      )
+      assertEquals(posting.userAgent, "Mozilla/5.0 (Test)")
+      assertEquals(initialSettings(posting), Some("BBS_TITLE=看板\nBBS_SHIKIBETSU=off\n"))
+      assertEquals(limitOf(posting).map(_.identity.ip), Some("192.0.2.1"))
+      assertEquals(limitOf(posting).map(_.identity.networkGroup), Some("AS:2516:JP:Tokyo"))
       assertEquals(fake.writes.map(_._1).toList, List("BandList(sample)", "ThreadIndex(sample,1700000000)", "headline"))
       assert(fake.writes.last._2.startsWith("1700000000\nsample<>看板<>1700000000<>1700000000<>本文\n"), fake.writes.last._2)
     }
   }
 
-  test("返信はスレ設定を板設定に重ね、スレ主の照合をしてから書き、過去ログ目次は触らない") {
-    val owner = ThreadOwner("other", "", "")
-    val fake = Fake(threadSettings = "BBS_TITLE=スレ<>X=1<>", owner = Some(owner))
+  test("返信はスレ設定を板設定に重ねて書き、過去ログ目次は触らない") {
+    val fake = Fake(threadSettings = "BBS_TITLE=スレ<>X=1<>", creator = Some(creatorLog("203.0.113.9")))
     fake.post(reply()*)().map { outcome =>
       assertEquals(
         fake.calls.toList,
         List(
           "body",
           "settings sample",
-          "threads.readForReply sample/1699990000",
+          "thread sample/1699990000",
           "users",
           "rules deny.cgi",
           "rules ngwords.cgi",
-          "owner",
-          "threads.addRes sample/1699990000",
+          "write sample/1699990000",
           "archive.readHeadline",
           "archive.writeHeadline"
         )
@@ -261,13 +259,13 @@ class PostingServiceSuite extends FunSuite {
       assertEquals(context.number, 2)
       assertEquals(context.title, "既存スレ")
       assertEquals(context.settings.value.toList, List("BBS_TITLE" -> "スレ", "X" -> "1", "BBS_SHIKIBETSU" -> "off"))
-      val posting = fake.postings.head._3
-      assertEquals((posting.create, posting.initialSettings, posting.owner, posting.creationLimit), (false, None, None, None))
+      val posting = fake.postings.head
+      assertEquals((initialSettings(posting), limitOf(posting), posting.post.subject), (None, None, None))
     }
   }
 
   test("返信のスレ主には (主) を付ける") {
-    val fake = Fake(owner = Some(ThreadOwner(s"s2(192.0.2.1:$salt)", "", "")))
+    val fake = Fake(creator = Some(creatorLog("192.0.2.1")))
     fake.post(reply()*)().map(outcome => assert(outcome.context.form.name.endsWith(" </b>(主)<b>"), outcome.context.form.name))
   }
 
@@ -286,7 +284,7 @@ class PostingServiceSuite extends FunSuite {
       assertEquals(liveOutcome.context.sage, true)
       assert(live.calls.contains("random"))
       assert(!live.calls.exists(_.startsWith("archive")))
-      assertEquals(live.postings.head._3.sage, true)
+      assertEquals(live.postings.head.sage, true)
       assertEquals(plainOutcome.context.sage, false)
       assert(!plain.calls.contains("random"))
     }
@@ -313,15 +311,14 @@ class PostingServiceSuite extends FunSuite {
   }
 
   test("スレの検査はスレ設定を重ねる前の拒否を優先し、満杯は閉鎖より先") {
-    val full = Fake(threadDat = ExistingDat * 999, threadSettings = "BBS_HEISA=checked<>")
-    val broken = Fake(threadDat = "\n")
+    val full = Fake(existing = Vector.tabulate(999)(index => post(index + 1)), threadSettings = "BBS_HEISA=checked<>")
+    val empty = Fake(existing = Vector.empty)
     for {
       fullOutcome <- full.post(reply()*)()
-      brokenOutcome <- broken.post(reply()*)()
+      emptyOutcome <- empty.post(reply()*)()
     } yield {
       assertEquals(rejected(fullOutcome).error, PostingError.ThreadFull)
-      assertEquals(rejected(brokenOutcome).error, PostingError.BrokenLog(BrokenLogKind.Empty))
-      assert(!full.calls.contains("owner"))
+      assertEquals(rejected(emptyOutcome).error, PostingError.ThreadMissing("sample/thread/1699/1699990000.cgi"))
       assert(!full.calls.contains("users"))
     }
   }
@@ -332,19 +329,19 @@ class PostingServiceSuite extends FunSuite {
       val r = rejected(outcome)
       assertEquals(r.error, PostingError.Moderated(ModerationDenial.NgWord))
       assertEquals(r.headers, Seq("Set-Cookie" -> pon))
-      assert(!fake.calls.exists(_.startsWith("threads.addRes")))
+      assert(!fake.calls.exists(_.startsWith("write")))
     }
   }
 
-  test("キャップは照合した表示名を名前にし、識別子を ★ にしてスレ主もスレ立て規制も付けない") {
+  test("キャップは照合した表示名を名前にし、識別子を ★ にして(主) もスレ立て規制も付けない") {
     val fake = Fake(caps = Map("pass" -> "管理人"))
     fake.post("FROM" -> "名前", "mail" -> "#!pass")().map { outcome =>
       assertEquals(fake.calls.head, "body")
       assertEquals(fake.calls(1), "caps pass")
       assertEquals(outcome.context.cap, Some(CapHandle("管理人", strong = false)))
       assertEquals(outcome.context.form.name, "名前＠管理人 ★ </b>(★)<b>")
-      val posting = fake.postings.head._3
-      assertEquals((posting.owner, posting.creationLimit), (None, None))
+      val posting = fake.postings.head
+      assertEquals(limitOf(posting), None)
     }
   }
 
@@ -389,7 +386,7 @@ class PostingServiceSuite extends FunSuite {
     val fake = Fake(user = Some(PostingUser("account", "alice")))
     fake.post("FROM" -> "名前!id")().map { outcome =>
       assert(outcome.context.form.name.startsWith("名前 </b>(@alice)<b> </b>("), outcome.context.form.name)
-      assertEquals(fake.postings.head._3.owner.map(_.account), Some(s"s2(account:$salt)"))
+      assertEquals(fake.postings.head.log.accountId, Some("account"))
     }
   }
 
@@ -420,12 +417,12 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("連投規制の材料は識別子の後に作り、IP と識別子をハッシュにして addRes に渡す") {
+  test("連投規制の材料は識別子の後に作り、IP と識別子を書き込みに渡す") {
     val fake = Fake(boardSettings = "BBS_TITLE=看板\nBBS_SAMBA24=30\ntimecount=5\n")
     fake.post(reply()*)().map { outcome =>
-      val check = fake.postings.head._3.rateLimit.getOrElse(fail("rateLimit が無い"))
+      val check = fake.postings.head.rateLimit.getOrElse(fail("rateLimit が無い"))
       assertEquals(check.level, PostRateLevel.Enforce(Some(1)))
-      assertEquals(check.identity, PostRateIdentity(s"s2(192.0.2.1:$salt)", s"s2(${outcome.context.shikibetsu}:$salt)", ""))
+      assertEquals(check.identity, PostRateIdentity("192.0.2.1", outcome.context.shikibetsu, ""))
       assertEquals((check.board.timecount, check.board.timeclose, check.board.samba24, check.board.fr), (5, 10, 30, 1))
       assertEquals((check.thread.count, check.thread.resetSeconds), (40, 3600d))
       assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
@@ -434,7 +431,7 @@ class PostingServiceSuite extends FunSuite {
 
   test("認証済の投稿者は aid を照合値にする") {
     val fake = Fake(user = Some(PostingUser("account", "alice")))
-    fake.post()().map(_ => assertEquals(fake.postings.head._3.rateLimit.map(_.identity.aid), Some(s"s2(account:$salt)")))
+    fake.post()().map(_ => assertEquals(fake.postings.head.rateLimit.map(_.identity.aid), Some("account")))
   }
 
   test("板単位の件数と秒数は板設定だけ、スレ単位はスレ設定を優先して読む") {
@@ -443,7 +440,7 @@ class PostingServiceSuite extends FunSuite {
       threadSettings = "BBS_SAMBA24=0<>BBS_FR_SECOND=0<>timecount=1<>BBS_THREAD_RENTOU=7<>"
     )
     fake.post(reply()*)().map { _ =>
-      val check = fake.postings.head._3.rateLimit.get
+      val check = fake.postings.head.rateLimit.get
       assertEquals((check.board.samba24, check.board.fr, check.board.timecount, check.thread.count), (20, 4, 18, 7))
     }
   }
@@ -452,7 +449,7 @@ class PostingServiceSuite extends FunSuite {
     val fake = Fake(boardSettings = "BBS_SAMBA24=abc\ntimecount=-3\nBBS_FR_LEVEL=yes\nBBS_RENTOU_KEYS=id\n")
     fake.post()().map { outcome =>
       assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
-      val check = fake.postings.head._3.rateLimit.get
+      val check = fake.postings.head.rateLimit.get
       assertEquals((check.level, check.board.samba24, check.board.timecount), (PostRateLevel.Enforce(Some(1)), 10, 18))
     }
   }
@@ -467,7 +464,7 @@ class PostingServiceSuite extends FunSuite {
     Future.traverse(cases) { case (text, _) =>
       val fake = Fake(boardSettings = text + "BBS_FR_SECOND=4\n")
       fake.post(reply()*)().map { _ =>
-        val check = fake.postings.head._3.rateLimit.get
+        val check = fake.postings.head.rateLimit.get
         (check.level, (check.boardSettings.fr, check.boardSettings.checksFr))
       }
     }.map(results => assertEquals(results, cases.map(_._2)))
@@ -476,7 +473,7 @@ class PostingServiceSuite extends FunSuite {
   test("識別子が checked 以外の板では shiki を照合値にしない（県・市・AS 単位で別人が一致するため）") {
     Future.traverse(Seq("checked", "raw", "ken", "city", "as", "hidden")) { mode =>
       val fake = Fake(boardSettings = s"BBS_ID_SHIKIBETSU=$mode\n")
-      fake.post(reply()*)().map(_ => mode -> fake.postings.head._3.rateLimit.map(_.identity.shiki.nonEmpty))
+      fake.post(reply()*)().map(_ => mode -> fake.postings.head.rateLimit.map(_.identity.shiki.nonEmpty))
     }.map(results =>
       assertEquals(
         results,
@@ -496,7 +493,7 @@ class PostingServiceSuite extends FunSuite {
     val fake = Fake(boardSettings = "BBS_RENTOU_PASS=admin\n", caps = Map("pass" -> "管理人"))
     fake.post("mail" -> "#!pass")().map { outcome =>
       assertEquals(outcome.context.shikibetsu, "★")
-      assertEquals(fake.postings.head._3.rateLimit.map(_.identity), Some(PostRateIdentity(s"s2(192.0.2.1:$salt)", "", "")))
+      assertEquals(fake.postings.head.rateLimit.map(_.identity), Some(PostRateIdentity("192.0.2.1", "", "")))
     }
   }
 
@@ -507,7 +504,7 @@ class PostingServiceSuite extends FunSuite {
       Fake(boardSettings = "BBS_LIVE=1\n") -> Seq.empty[(String, String)],
       Fake(caps = Map("pass" -> "管理人")) -> Seq("mail" -> "#!pass")
     )
-    Future.traverse(cases) { case (fake, fields) => fake.post(fields*)().map(_ => fake.postings.head._3.rateLimit) }
+    Future.traverse(cases) { case (fake, fields) => fake.post(fields*)().map(_ => fake.postings.head.rateLimit) }
       .map(results => assertEquals(results, Seq.fill(cases.size)(None)))
   }
 
@@ -518,14 +515,14 @@ class PostingServiceSuite extends FunSuite {
       Fake(boardSettings = "BBS_THREAD_PASS=admin\n", caps = Map("pass" -> "管理人")) -> true
     )
     Future.traverse(cases) { case (fake, _) =>
-      fake.post("mail" -> "#!pass")().map(_ => fake.postings.headOption.map(_._3.creationLimit.isDefined))
+      fake.post("mail" -> "#!pass")().map(_ => fake.postings.headOption.map(limitOf(_).isDefined))
     }
       .map(results => assertEquals(results, cases.map(c => Some(c._2))))
   }
 
   test("スレ立て時のスレ設定に連投規制の新しいキーを書き写さない") {
     val fake = Fake(boardSettings = "BBS_TITLE=看板\nBBS_SAMBA24=5\nBBS_FR_SECOND=2\nBBS_FR_LEVEL=log\ntimecount=3\n")
-    fake.post()().map(_ => assertEquals(fake.postings.head._3.initialSettings, Some("BBS_TITLE=看板<>timecount=3<>BBS_SHIKIBETSU=off<>")))
+    fake.post()().map(_ => assertEquals(initialSettings(fake.postings.head), Some("BBS_TITLE=看板\ntimecount=3\nBBS_SHIKIBETSU=off\n")))
   }
 
   test("連投規制の拒否は PostRate にし、文言は待ち秒数を出し、過去ログ目次と headline を書かない") {

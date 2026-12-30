@@ -193,4 +193,23 @@ class PostRepositorySuite extends FunSuite {
       assertEquals(posts, Vector(post(1)))
     }
   }
+
+  test("取り込みは番号と投稿者情報を保ち、レスのあるスレには取り込まない") {
+    val target = ThreadKey.create(T / 1000 + 1).toOption.get
+    val logs = Vector(log(2))
+    val posts = Vector(post(1), post(2))
+    for {
+      env <- withThread(0)
+      imported <- PostRepository.importPosts(env.worker)(board, target, posts, logs)
+      again <- PostRepository.importPosts(env.worker)(board, target, Vector(post(1)), Vector.empty)
+      stored <- PostRepository.findPosts(env.worker)(board, target)
+      storedLogs <- PostRepository.findAllPosterLogs(env.worker)(board, target)
+      next <- PostRepository.append(env.worker)(board, target, post(3), log(3), creating = false)
+    } yield {
+      assertEquals((imported, again), (true, false))
+      assertEquals(stored, posts)
+      assertEquals(storedLogs, logs)
+      assertEquals(next, Right(3))
+    }
+  }
 }

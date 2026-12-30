@@ -1,0 +1,90 @@
+package io._3ch.bbs.service
+
+import cats.data.Kleisli
+import cats.instances.future.*
+import cats.syntax.apply.*
+import io._3ch.bbs.model.entity.{Board, Thread}
+import io._3ch.bbs.model.posting.GlobalThread
+import io._3ch.common.model.{BbsSettings, BbsSubject, BbsSubjects, BoardId, ThreadKey}
+
+import scala.concurrent.Future
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+
+/**
+  * 板の設定とスレッド一覧の取得サービス
+  */
+object BoardService {
+
+  /**
+    * 依存関係
+    *
+    * @param findBoard 板の取得処理
+    * @param findThreads 削除済みを除く、更新の新しい順のスレッドの取得処理
+    * @param findRemovedKeys 削除済みのスレッドキーの取得処理
+    * @param nowMillis 現在時刻（Unixミリ秒）の取得処理
+    */
+  final case class Dependencies(
+      findBoard: BoardId => Future[Option[Board]],
+      findThreads: BoardId => Future[Vector[Thread]],
+      findRemovedKeys: BoardId => Future[Vector[ThreadKey]],
+      nowMillis: () => Double
+  )
+
+  /**
+    * 板を取得します
+    *
+    * 登録されていない板は、既定の設定の板として扱う
+    *
+    * @param deps 依存関係
+    * @return 板IDから板へのKleisli射
+    */
+  def board(deps: Dependencies): Kleisli[Future, BoardId, Board] =
+    Kleisli(id => deps.findBoard(id).map(_.getOrElse(Board.initial(id, deps.nowMillis().toLong))))
+
+  /**
+    * 板に立ったスレッドの一覧を取得します
+    *
+    * @param deps 依存関係
+    * @return 板IDからスレッド一覧へのKleisli射
+    */
+  def subjects(deps: Dependencies): Kleisli[Future, BoardId, BbsSubjects] = Kleisli { id =>
+    (deps.findThreads(id), board(deps).run(id)).mapN { (threads, found) =>
+      BbsSubjects(listed(threads, found.settingTxt).toList.flatMap(thread =>
+        BbsSubject.create(thread.threadKey, thread.subject, thread.resnum).toOption
+      ))
+    }
+  }
+
+  /**
+    * 全板共通スレッドを先頭に加えたスレッド一覧を取得します
+    *
+    * @param deps 依存関係
+    * @return 板IDからスレッド一覧へのKleisli射
+    */
+  def mergedSubjects(deps: Dependencies): Kleisli[Future, BoardId, BbsSubjects] = Kleisli { id =>
+    val own = subjects(deps).run(id)
+    val global = BoardId.create(GlobalThread.board).fold(
+      message => Future.failed(new IllegalStateException(message)),
+      globalBoard => if (id == globalBoard) own else subjects(deps).run(globalBoard)
+    )
+    (own, global).mapN { (ownSubjects, globalSubjects) =>
+      GlobalThread.mergeSubject(globalSubjects, if (id.value == GlobalThread.board) BbsSubjects(Nil) else ownSubjects)
+    }
+  }
+
+  /**
+    * 板の削除済みのスレッドキーを取得します
+    *
+    * @param deps 依存関係
+    * @return 板IDからスレッドキーへのKleisli射
+    */
+  def removedKeys(deps: Dependencies): Kleisli[Future, BoardId, Vector[ThreadKey]] = Kleisli(deps.findRemovedKeys)
+
+  /** BBS_MAX_MENU_THREAD の件数までに絞る。負数は末尾から除く件数、数値でなければ絞らない */
+  private def listed(threads: Vector[Thread], settings: BbsSettings): Vector[Thread] = {
+    val limit = settings.int("BBS_MAX_MENU_THREAD", "700")
+    if (threads.length > limit) {
+      if (limit < 0) threads.dropRight(-limit.toInt) else threads.take(limit.toInt)
+    } else threads
+  }
+}

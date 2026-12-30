@@ -1,0 +1,66 @@
+package io._3ch.bbs.model.posting.moderation
+
+import io._3ch.bbs.model.entity.RecentPoster
+import io._3ch.bbs.model.posting.{ClientIdentity, PosterName}
+import io._3ch.bbs.model.posting.moderation.ThreadCreationRateLimit.{Entry, Reason}
+
+/**
+  * スレ立て規制の設定と、このスレ立ての照合値
+  *
+  * @param settings スレ立て規制の設定
+  * @param pass 規制を免除する投稿者の段階（免除した投稿者のスレ立ては履歴に数えない）
+  * @param identity 投稿者の識別情報
+  * @param title スレッドタイトル
+  */
+final case class ThreadCreationLimit(settings: ThreadCreationSettings.Parsed, pass: BypassLevel, identity: ClientIdentity, title: String) {
+
+  /** 判定に使う期間（秒） */
+  def windowSeconds: Double = math.max(settings.limits.threadTatesugiResetSeconds, settings.limits.threadJunbanResetSeconds)
+
+  /**
+    * 直近のスレ立てと照合します
+    *
+    * @param creators 新しい順に並べた、同じ板の直近の>>1の投稿者
+    * @param now 現在時刻（UNIX秒）
+    * @return 拒否の理由（立ててよければNone）
+    */
+  def check(creators: Seq[RecentPoster], now: Double): Option[ThreadCreationRejection] = {
+    val history = creators.filterNot(creator => pass.exempts(PosterName.bypass(creator.name))).map { creator =>
+      val network = ThreadCreationNetwork.group(creator.country, creator.asn.map(_.toString), creator.region, settings.asOnly)
+      Entry(
+        creator.createdAt / 1000.0,
+        creator.subject.fold("")(_.value),
+        ClientIdentity(creator.ip.getOrElse(""), creator.userAgent.getOrElse(""), network)
+      )
+    }
+    ThreadCreationRateLimit.check(settings.limits, history, identity, title, now).map {
+      case reason @ (Reason.Ip | Reason.Title) => ThreadCreationRejection.Narrow(reason)
+      case reason                              => ThreadCreationRejection.Broad(reason)
+    }
+  }
+}
+
+/** スレ立て規制の拒否理由 */
+enum ThreadCreationRejection {
+
+  /** 同一 IP と同一スレタイによる規制 */
+  case Narrow(reason: Reason)
+
+  /** 同一 UA と同一ネットワークグループによる規制 */
+  case Broad(reason: Reason)
+
+  /** 拒否理由の識別子 */
+  def code: String = this match {
+    case Narrow(reason) => s"thread-creation:narrow:${ThreadCreationRejection.reasonCode(reason)}"
+    case Broad(reason)  => s"thread-creation:broad:${ThreadCreationRejection.reasonCode(reason)}"
+  }
+}
+
+object ThreadCreationRejection {
+  private def reasonCode(reason: Reason): String = reason match {
+    case Reason.Ip           => "ip"
+    case Reason.Title        => "title"
+    case Reason.UserAgent    => "user-agent"
+    case Reason.NetworkGroup => "network-group"
+  }
+}

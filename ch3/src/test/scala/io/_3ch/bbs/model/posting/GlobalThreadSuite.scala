@@ -1,5 +1,7 @@
 package io._3ch.bbs.model.posting
 
+import io._3ch.common.model.BbsSubjects
+
 import munit.FunSuite
 import io._3ch.bbs.model.posting.GlobalThread.Kind
 
@@ -43,20 +45,12 @@ class GlobalThreadSuite extends FunSuite {
   }
 
   test("mergeSubject: 924 → 900 → 板固有の順で、各群の並びは保つ") {
-    val global = Seq("9000000003.dat<>c (1)", "9240000002.dat<>b (5)", "9000000001.dat<>a (2)", "9240000000.dat<>z (1)")
-    val own = Seq("1800000010.dat<>own1 (3)", "9240000002.dat<>dup (1)", "1700000000.dat<>own2 (1)")
-    assertEquals(
-      GlobalThread.mergeSubject(global, own),
-      Seq(
-        "9240000002.dat<>b (5)",
-        "9240000000.dat<>z (1)",
-        "9000000003.dat<>c (1)",
-        "9000000001.dat<>a (2)",
-        "1800000010.dat<>own1 (3)",
-        "1700000000.dat<>own2 (1)"
-      )
-    )
-    assertEquals(GlobalThread.mergeSubject(Nil, own), Seq("1800000010.dat<>own1 (3)", "1700000000.dat<>own2 (1)"))
-    assertEquals(GlobalThread.mergeSubject(global, Nil).size, 4)
+    val global = BbsSubjects.create("9000000003.dat<>c (1)\n9240000002.dat<>b (5)\n9000000001.dat<>a (2)\n9240000000.dat<>z (1)")
+    val own = BbsSubjects.create("1800000010.dat<>own1 (3)\n9240000002.dat<>dup (1)\n1700000000.dat<>own2 (1)")
+    val none = BbsSubjects(Nil)
+    def titles(subjects: BbsSubjects): List[String] = subjects.value.map(_.title.value)
+    assertEquals(titles(GlobalThread.mergeSubject(global, own)), List("b", "z", "c", "a", "own1", "own2"))
+    assertEquals(titles(GlobalThread.mergeSubject(none, own)), List("own1", "own2"))
+    assertEquals(titles(GlobalThread.mergeSubject(global, none)), List("b", "z", "c", "a"))
   }
 }

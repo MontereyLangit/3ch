@@ -26,15 +26,6 @@ object ThreadCreationSettings {
     }
   }
 
-  /** SETTING.TXT 本文を読む。値は最初の = 以降すべて、キーと値は前後の空白を除き、重複キーは後に書かれたものが優先される */
-  def settingsMap(text: String): Map[String, String] = text.split("\\r?\\n", -1).flatMap { line =>
-    val parts = line.split("=", 2)
-    if (parts.length == 2) Some(parts(0).trim -> parts(1).trim) else None
-  }.toMap
-
-  /** SETTING.TXT 本文から検証する。管理画面の保存時に使う */
-  def parseText(text: String): Either[ThreadCreationSettingError, Parsed] = parse(settingsMap(text))
-
   /** 規制を免除する段階（BBS_THREAD_PASS）。無いか知らない値なら既定の privileged */
   def pass(settings: BbsSettings): BypassLevel =
     settings.value.foldLeft(Option.empty[String]) { case (acc, (k, v)) => if (k.trim == "BBS_THREAD_PASS") Some(v) else acc }

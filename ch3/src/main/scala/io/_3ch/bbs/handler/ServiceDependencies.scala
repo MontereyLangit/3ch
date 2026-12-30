@@ -1,0 +1,69 @@
+package io._3ch.bbs.handler
+
+import io._3ch.bbs.external.cloudflare.WorkerEnv
+import io._3ch.bbs.repository.impl.{BoardRepository, PostRepository, RecentPostRepository, ThreadRepository}
+import io._3ch.bbs.service.{BoardAdminService, BoardService, DatService, ThreadAdminService}
+import io._3ch.bbs.service.posting.{ReplyThreadService, ThreadWriteService}
+
+import scala.scalajs.js
+
+/**
+  * Application Service の依存の組み立て
+  *
+  * 複数のハンドラで使う組をまとめる
+  */
+private[handler] object ServiceDependencies {
+
+  def board(env: WorkerEnv): BoardService.Dependencies = BoardService.Dependencies(
+    findBoard = BoardRepository.find(env),
+    findThreads = ThreadRepository.findList(env),
+    findRemovedKeys = ThreadRepository.findRemovedKeys(env),
+    nowMillis = () => js.Date.now()
+  )
+
+  def boardAdmin(env: WorkerEnv): BoardAdminService.Dependencies = BoardAdminService.Dependencies(
+    findBoard = BoardRepository.find(env),
+    insertBoard = BoardRepository.insert(env),
+    updateSettings = BoardRepository.updateSettings(env),
+    replaceSettings = BoardRepository.replaceSettings(env),
+    nowMillis = () => js.Date.now()
+  )
+
+  def dat(env: WorkerEnv): DatService.Dependencies =
+    DatService.Dependencies(findThread = ThreadRepository.find(env), findPosts = PostRepository.findPosts(env))
+
+  def threadAdmin(env: WorkerEnv): ThreadAdminService.Dependencies = ThreadAdminService.Dependencies(
+    findThread = ThreadRepository.find(env),
+    findSettings = ThreadRepository.findSettings(env),
+    findPosts = PostRepository.findPosts(env),
+    findPosterLogs = PostRepository.findAllPosterLogs(env),
+    replacePost = PostRepository.replacePost(env),
+    updateListedStatus = ThreadRepository.updateStatus(env),
+    updateWriteStatus = PostRepository.updateStatus(env),
+    insertBoard = BoardRepository.insert(env),
+    insertThread = ThreadRepository.insert(env),
+    importPosts = PostRepository.importPosts(env),
+    updateList = ThreadRepository.updateList(env),
+    nowMillis = () => js.Date.now()
+  )
+
+  def replyThread(env: WorkerEnv): ReplyThreadService.Dependencies = ReplyThreadService.Dependencies(
+    findSettings = ThreadRepository.findSettings(env),
+    findPosts = PostRepository.findPosts(env),
+    findPosterLog = PostRepository.findPosterLog(env)
+  )
+
+  def threadWrite(env: WorkerEnv): ThreadWriteService.Dependencies = ThreadWriteService.Dependencies(
+    findPosters = RecentPostRepository.findPosters(env),
+    findThreadCreators = RecentPostRepository.findThreadCreators(env),
+    findPosterLogs = PostRepository.findPosterLogs(env),
+    insertBoard = BoardRepository.insert(env),
+    appendPost = PostRepository.append(env),
+    insertThread = ThreadRepository.insert(env),
+    updatePosted = ThreadRepository.updatePosted(env),
+    findThread = ThreadRepository.find(env),
+    updateList = ThreadRepository.updateList(env),
+    insertRecentPost = RecentPostRepository.insert(env),
+    deleteOldRecentPosts = RecentPostRepository.deleteOld(env)
+  )
+}

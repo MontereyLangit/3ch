@@ -1,5 +1,7 @@
 package io._3ch.bbs.model.posting
 
+import io._3ch.common.model.{BbsSubject, BbsSubjects}
+
 /**
  * 全板共通スレ（スレキー先頭3桁が `924` / `900`）の純粋な規則。背景は `docs/global-thread.md`。
  * 共通スレは板 `924` の Thread / Board DO に保存し、全板の subject.txt の先頭に 924 → 900 の順で載せる
@@ -49,9 +51,9 @@ object GlobalThread {
     else None
   }
 
-  /** subject.txt の行（`key.dat<>...`）を結合する。共通スレの行を 924 → 900 の順に先頭へ置き、板固有の行を続ける。それぞれの群の中では元の並びを保つ */
-  def mergeSubject(global: Seq[String], own: Seq[String]): Seq[String] = {
-    def kindOfLine(line: String): Option[Kind] = kindOf(line.takeWhile(_ != '.'))
-    kinds.flatMap(kind => global.filter(line => kindOfLine(line).contains(kind))) ++ own.filter(line => kindOfLine(line).isEmpty)
+  /** スレッド一覧を結合する。共通スレを 924 → 900 の順に先頭へ置き、板固有のスレを続ける。それぞれの群の中では元の並びを保つ */
+  def mergeSubject(global: BbsSubjects, own: BbsSubjects): BbsSubjects = {
+    def kindOfSubject(subject: BbsSubject): Option[Kind] = kindOf(subject.key.value.toString)
+    BbsSubjects(kinds.flatMap(kind => global.value.filter(kindOfSubject(_).contains(kind))) ++ own.value.filter(kindOfSubject(_).isEmpty))
   }
 }

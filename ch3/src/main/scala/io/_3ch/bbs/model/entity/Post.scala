@@ -1,6 +1,7 @@
 package io._3ch.bbs.model.entity
 
 import io._3ch.common.model.{BoardId, ThreadKey, ThreadTitle}
+import io._3ch.common.model.posting.DatLineFormatter
 
 /**
   * レス
@@ -23,7 +24,43 @@ final case class Post(
     message: String,
     subject: Option[ThreadTitle],
     createdAt: Long
-)
+) {
+
+  /**
+    * datの1行にします
+    *
+    * あぼーんしたレスは、専用ブラウザが判別できるように本文の前後に空白を付けない
+    *
+    * @return 改行を含まないdatの行
+    */
+  def datLine: String = {
+    val title = subject.fold("")(_.value)
+    if (isAboned) s"$name<>$mail<>$date<>$message<>$title"
+    else DatLineFormatter.datLine(name, mail, Seq(date, id).filter(_.nonEmpty).mkString(" "), message, title)
+  }
+
+  /**
+    * あぼーんしたレスを返します
+    *
+    * スレッドタイトルと書き込み時刻は残す
+    *
+    * @return あぼーんしたレス
+    */
+  def aboned: Post = copy(name = Post.Abone, mail = Post.Abone, date = Post.Abone, id = "", message = Post.Abone)
+
+  /**
+    * あぼーんしたレスかを判定します
+    *
+    * @return あぼーんしたレスか
+    */
+  def isAboned: Boolean = this == aboned
+}
+
+object Post {
+
+  /** あぼーんしたレスの各欄に入れる文字列 */
+  private val Abone = "あぼーん"
+}
 
 /**
   * 投稿者情報
@@ -124,6 +161,31 @@ final case class RecentPost(
     userAgent: Option[String],
     createdAt: Long,
     expiresAt: Long
+)
+
+/**
+  * 連投規制とスレ立て規制で照合する、直近の書き込みの投稿者
+  *
+  * @param name 名前欄
+  * @param subject スレッドタイトル（>>1のみ）
+  * @param accountId 内部アカウントID
+  * @param ip 接続元IP（連合からの投稿はNone）
+  * @param asn 自律システム番号
+  * @param country 国
+  * @param region 都道府県
+  * @param userAgent User-Agent
+  * @param createdAt 書き込み時刻（Unixミリ秒）
+  */
+final case class RecentPoster(
+    name: String,
+    subject: Option[ThreadTitle],
+    accountId: Option[String],
+    ip: Option[String],
+    asn: Option[Long],
+    country: Option[String],
+    region: Option[String],
+    userAgent: Option[String],
+    createdAt: Long
 )
 
 /**

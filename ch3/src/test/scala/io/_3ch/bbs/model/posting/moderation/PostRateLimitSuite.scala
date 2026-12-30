@@ -1,6 +1,7 @@
 package io._3ch.bbs.model.posting.moderation
 
 import io._3ch.bbs.model.posting.moderation.PostRateLimit.{BoardSettings, Entry, ThreadSettings}
+import io._3ch.bbs.model.entity.{Post, PosterLog, RecentPoster}
 import io._3ch.common.model.BbsSettings
 import munit.FunSuite
 
@@ -85,7 +86,7 @@ class PostRateLimitSuite extends FunSuite {
     def check(text: String): Option[PostRateRejection] = {
       val settings = BbsSettings.parse(text, "\n")
       val rate = PostRateSettings.from(settings, settings)
-      PostRateLimit.checkBoard(PostRateCheck(rate.level, who("a"), rate.board, rate.thread).boardSettings, history, who("a"), t0)
+      PostRateLimit.checkBoard(PostRateCheck(rate.level, rate.pass, who("a"), rate.board, rate.thread).boardSettings, history, who("a"), t0)
     }
     assertEquals(check("BBS_FR_LEVEL=0\nBBS_FR_SECOND=10\n"), None)
     assertEquals(check("BBS_FR_LEVEL=\nBBS_FR_SECOND=10\n"), None)
@@ -141,55 +142,49 @@ class PostRateLimitSuite extends FunSuite {
     assertEquals(PostRateLimit.checkThread(settings.copy(resetSeconds = 0), recent, who("a"), t0), None, "RESET 0 は同じ秒だけ")
   }
 
-  test("コピペは dat の末尾 2 行の本文フィールドと完全一致を見る") {
-    val dat = "n<><>d<> 1行目 <>題\nn<><>d<> 二 <>\nn<><>d<> 三 <>\n"
-    assert(PostRateLimit.copipe(dat, "x<>m<>e<> 三 <>"))
-    assert(PostRateLimit.copipe(dat, "x<>m<>e<> 二 <>"))
-    assert(!PostRateLimit.copipe(dat, "x<>m<>e<> 1行目 <>"), "3 行前は見ない")
-    assert(!PostRateLimit.copipe(dat, "x<>m<>e<> 三  <>"), "前後の空白も含めて比べる")
-    assert(!PostRateLimit.copipe("", "x<>m<>e<> 三 <>"))
+  private def post(resNo: Int, message: String): Post = Post(resNo, "n", "", "d", "", message, None, 0)
+
+  test("コピペは最後の 2 レスの本文との完全一致を見る") {
+    val posts = Seq(post(1, "1行目"), post(2, "二"), post(3, "三"))
+    assert(PostRateLimit.copipe(posts, "三"))
+    assert(PostRateLimit.copipe(posts, "二"))
+    assert(!PostRateLimit.copipe(posts, "1行目"), "3 レス前は見ない")
+    assert(!PostRateLimit.copipe(posts, "三 "), "空白も含めて比べる")
+    assert(!PostRateLimit.copipe(Nil, "三"))
   }
 
-  test("コピペの照合からあぼーん行を除く") {
-    val dat = "n<><>d<> 一 <>題\nあぼーん<>あぼーん<>あぼーん<>あぼーん<>あぼーん\n"
-    assert(!PostRateLimit.copipe(dat, "x<>m<>e<>あぼーん<>"))
-    assert(PostRateLimit.copipe(dat, "x<>m<>e<> 一 <>"))
-    assert(PostRateLimit.copipe("n<>あぼーん<>あぼーん<>あぼーん<>\n", "x<>m<>e<>あぼーん<>"), "4 つともあぼーんでなければ通常の行")
+  test("コピペの照合からあぼーんしたレスを除く") {
+    val posts = Seq(post(1, "一"), post(2, "消す").aboned)
+    assert(!PostRateLimit.copipe(posts, "あぼーん"))
+    assert(PostRateLimit.copipe(posts, "一"))
+    assert(PostRateLimit.copipe(Seq(post(1, "あぼーん")), "あぼーん"), "ほかの欄もあぼーんでなければ通常のレス")
   }
 
-  test("拒否コードは文字列と往復する") {
+  test("拒否コード") {
     val all = Seq(PostRateRejection.Gontakure, PostRateRejection.Samba24(7), PostRateRejection.Fr(3), PostRateRejection.ThreadRentou)
     assertEquals(
       all.map(_.code),
       Seq("post-rate:board:gontakure", "post-rate:board:samba24:7", "post-rate:board:fr:3", "post-rate:thread:rentou")
     )
-    all.foreach(rejection => assertEquals(PostRateRejection.fromCode(rejection.code), Some(rejection)))
-    assertEquals(PostRateRejection.fromCode("post-rate:board:samba24:x"), None)
-    assertEquals(PostRateRejection.fromCode("post-rate:board:fr:0"), None)
-    assertEquals(PostRateFinding.fromCode("post-rate:thread:copipe"), Some(PostRateFinding.Copipe))
-    assertEquals(PostRateFinding.fromCode("post-rate:thread:rentou"), Some(PostRateFinding.Rejected(PostRateRejection.ThreadRentou)))
-    assertEquals(PostRateFinding.fromCode("thread-write:full"), None)
   }
 
-  test("スレの直近の投稿は RESET 秒より古いものと上限を超えた分を捨てる") {
-    val settings = ThreadSettings(40, 10, keys)
-    val recent = ThreadRecentPosts(Vector(entry("a", t0 - 5), entry("b", t0 - 11)))
-    assertEquals(recent.appended(entry("c"), settings, t0).posts, Vector(entry("c"), entry("a", t0 - 5)))
-    val full = ThreadRecentPosts(Vector.fill(ThreadRecentPosts.MaxPosts)(entry("a")))
-    assertEquals(full.appended(entry("b"), settings, t0).posts.size, ThreadRecentPosts.MaxPosts)
-    assertEquals(full.appended(entry("b"), settings, t0).posts.head, entry("b").copy(identity = entry("b").identity.shortened))
+  private val shown = "名前 </b>(JP.a)<b> </b>(主)<b>"
+  private val capped = "管理人 ★ </b>(★)<b>"
+
+  test("板の履歴は名前欄の識別子と、IP・アカウントから作り、免除される投稿者を除く") {
+    def poster(name: String, ip: Option[String]) =
+      RecentPoster(name, None, Some("a"), ip, None, None, None, None, 2500)
+    val posters = Seq(poster(shown, Some("ip")), poster(capped, None))
+    assertEquals(PostRateLimit.boardHistory(posters, BypassLevel.Default), Seq(Entry(2.5, PostRateIdentity("ip", "JP.a", "a"))))
+    assertEquals(PostRateLimit.boardHistory(posters, BypassLevel.Admin).size, 2)
   }
 
-  test("スレの直近の投稿は照合値を短縮して持ち、全長の照合値とも短縮した値とも照合できる") {
-    val full = PostRateIdentity("a" * 64, "b" * 64, "c" * 64)
-    val settings = ThreadSettings(1, 3600, keys)
-    val recent = ThreadRecentPosts.empty.appended(Entry(t0, full), settings, t0)
-    assertEquals(recent.posts.head.identity, PostRateIdentity("a" * 12, "b" * 12, "c" * 12))
-    assertEquals(recent.check(settings, full, t0), Some(PostRateRejection.ThreadRentou))
-    assertEquals(recent.check(settings, full.shortened, t0), Some(PostRateRejection.ThreadRentou))
-    assertEquals(recent.check(settings, PostRateIdentity("a" * 11 + "x" + "a" * 52), t0), None, "短縮した範囲が違えば別人")
-    val legacy = ThreadRecentPosts(Vector(Entry(t0, full)))
-    assertEquals(legacy.check(settings, full, t0), None, "短縮前の値のままでは照合しない")
-    assertEquals(legacy.normalized.check(settings, full, t0), Some(PostRateRejection.ThreadRentou), "読み込み時に短縮すれば保存済みの全長の値とも照合できる")
+  test("スレの履歴はレスに投稿者情報を番号で合わせ、無ければ識別子だけにする") {
+    val posts = Seq(post(1, "a").copy(name = shown, createdAt = 1000), post(2, "b").copy(name = shown, createdAt = 2000))
+    val log = PosterLog(2, Some("a"), None, None, Some("ip"), None, None, None, None, None, None, None, None, 2000, 9000)
+    assertEquals(
+      PostRateLimit.threadHistory(posts, Seq(log), BypassLevel.Default),
+      Seq(Entry(1, PostRateIdentity("", "JP.a", "")), Entry(2, PostRateIdentity("ip", "JP.a", "a")))
+    )
   }
 }

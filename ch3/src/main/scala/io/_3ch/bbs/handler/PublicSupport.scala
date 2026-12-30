@@ -2,6 +2,8 @@ package io._3ch.bbs.handler
 
 import io._3ch.bbs.external.cloudflare.*
 import io._3ch.bbs.external.web.Response
+import io._3ch.bbs.service.BoardService
+import io._3ch.common.model.BoardId
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -25,7 +27,12 @@ private[handler] object PublicSupport {
   def guard(path: String)(f: => Future[Response]): Future[Response] = Future.unit.flatMap(_ => f).recover { case e =>
     failed(s"$path Error -> ${error(e)}")
   }
-  def board(e: WorkerEnv, bbs: String): BoardDoStub = e.BOARD_LEGACY_DO.get(e.BOARD_LEGACY_DO.idFromName(bbs))
+
+  /** 削除済みのスレッドキー。板 ID の形式でない板には無い */
+  def removedKeys(e: WorkerEnv, bbs: String): Future[Set[String]] = BoardId.create(bbs).fold(
+    _ => Future.successful(Set.empty),
+    BoardService.removedKeys(ServiceDependencies.board(e)).run(_).map(_.map(_.value.toString).toSet)
+  )
 
   /** headline.txt の 1 行として使えるか（5 項目以上で、板 ID の形式と板名の有無を見る） */
   def validHead(f: Array[String]): Boolean = f.length >= 5 && f(0).matches("^[a-zA-Z0-9\\-_]+$") && f(1).nonEmpty

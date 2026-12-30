@@ -27,9 +27,6 @@
       { "name": "THREAD_DO", "class_name": "ThreadV2DurableObject" },
       { "name": "BOARD_DO", "class_name": "BoardV2DurableObject" },
       { "name": "ACCOUNT_DO", "class_name": "AccountV2DurableObject" },
-      // KV 形式の旧 DO。現行の画面・投稿処理が V2 へ移るまで残す
-      { "name": "THREAD_LEGACY_DO", "class_name": "ThreadDurableObject" },
-      { "name": "BOARD_LEGACY_DO", "class_name": "BoardDurableObject" },
     ],
   },
   // D1 Database bindings。設計は docs/bd/BBS.md・PHOEBE.md。作成とマイグレーションの手順は docs/development.md

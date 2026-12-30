@@ -1,9 +1,10 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.model.entity.{RecentPost, RecentPostCount}
+import io._3ch.bbs.model.entity.{RecentPost, RecentPostCount, RecentPoster}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.sql.SqlText
 import EntityRows.given
+import io._3ch.common.model.BoardId
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -34,6 +35,41 @@ object RecentPostRepository {
     */
   def findLatest(env: WorkerEnv)(limit: Int): Future[Vector[RecentPost]] =
     sql(env).all[RecentPost](s"SELECT ${SqlText.columns[RecentPost]()} FROM recent_posts ORDER BY created_at DESC LIMIT ?1", limit)
+
+  /**
+    * 板の直近の書き込みの投稿者を新しい順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param since この時刻以降を対象にする（Unixミリ秒）
+    * @param limit 件数
+    * @return 投稿者
+    */
+  def findPosters(env: WorkerEnv)(board: BoardId, since: Long, limit: Int): Future[Vector[RecentPoster]] = sql(env).all[RecentPoster](
+    s"""SELECT ${SqlText.columns[RecentPoster]()} FROM recent_posts
+WHERE board_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC LIMIT ?3""",
+    board.value,
+    since,
+    limit
+  )
+
+  /**
+    * 板の直近のスレ立ての投稿者を新しい順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param since この時刻以降を対象にする（Unixミリ秒）
+    * @param limit 件数
+    * @return >>1の投稿者
+    */
+  def findThreadCreators(env: WorkerEnv)(board: BoardId, since: Long, limit: Int): Future[Vector[RecentPoster]] =
+    sql(env).all[RecentPoster](
+      s"""SELECT ${SqlText.columns[RecentPoster]()} FROM recent_posts
+WHERE board_id = ?1 AND created_at >= ?2 AND res_no = 1 ORDER BY created_at DESC LIMIT ?3""",
+      board.value,
+      since,
+      limit
+    )
 
   /**
     * 同じ本文の書き込みの最終時刻を取得します（CoPiPe）

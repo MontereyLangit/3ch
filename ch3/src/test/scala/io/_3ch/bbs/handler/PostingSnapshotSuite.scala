@@ -3,6 +3,7 @@ package io._3ch.bbs.handler
 import munit.FunSuite
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.`do`.DurableTestKit.Env
+import io._3ch.bbs.model.entity.{PosterLog, ThreadStatus}
 import io._3ch.bbs.model.posting.PostingUser
 import io._3ch.bbs.external.web.{Request, TextEncoder}
 import io._3ch.bbs.util.SjisEncoding
@@ -107,26 +108,38 @@ class PostingSnapshotSuite extends FunSuite {
 
   private val ThreadSettings = "BBS_TITLE=sample＠3ch掲示板<>BBS_NONAME_NAME=名無しさん＠３ちゃんねる<>BBS_SHIKIBETSU=off<>"
   private val ExistingDat = "名無しさん＠３ちゃんねる </b>(JP.ab.cd ef-0123456789abcdef)<b><><>2023/11/14(火) 19:26:40<> 最初の本文 <>既存スレ\n"
-  private val ExistingLog = "1<>UID: IP:192.0.2.100 AS2516-JP,Tokyo,ChiyodaDevice: UA:Mozilla/5.0\n"
-
-  private def seedThread(env: Env, name: String, entries: (String, js.Any)*): Future[Unit] =
-    DurableTestKit.seed(env.threadInstance(name), entries*)
+  private val ExistingLog = PosterLog(
+    resNo = 1,
+    accountId = None,
+    sessionsId = None,
+    actorId = None,
+    ip = Some("192.0.2.100"),
+    clientPort = None,
+    serverIp = None,
+    serverPort = None,
+    asn = Some(2516),
+    country = Some("JP"),
+    region = Some("Tokyo"),
+    devicesId = None,
+    userAgent = Some("Mozilla/5.0"),
+    createdAt = 1699990000000L,
+    expiresAt = 1707766000000L
+  )
 
   private def existing(
       settings: String = ThreadSettings,
       dat: String = ExistingDat,
       bbs: String = "sample",
-      extra: Seq[(String, js.Any)] = Nil,
+      status: ThreadStatus = ThreadStatus.Active,
       key: String = ExistingKey
   ): Env => Future[Unit] = env =>
     for {
-      _ <- seedThread(env, s"$bbs/$key", (Seq[(String, js.Any)]("dat" -> dat, "log" -> ExistingLog, "settings" -> settings) ++ extra)*)
-      _ <- env.board(bbs).updateThread(js.Dynamic.literal(key = key, title = "既存スレ", resNum = 1)).toFuture
-      _ <- env.board(bbs).updateThread(js.Dynamic.literal(key = OtherKey, title = "別スレ", resNum = 5)).toFuture
+      _ <- env.putThread(bbs, key, "既存スレ", dat, Seq(ExistingLog), settings, status)
+      _ <- env.putThread(bbs, OtherKey, "別スレ", resnum = Some(5))
     } yield ()
 
   private def boardSetting(text: String, bbs: String = "sample"): Env => Future[Unit] =
-    env => Future.successful(env.putR2(s"$bbs/SETTING.TXT", text))
+    env => Future.successful(env.putSettings(bbs, text))
 
   private def r2(key: String, text: String): Env => Future[Unit] = env => Future.successful(env.putR2(key, text))
 
@@ -144,20 +157,12 @@ class PostingSnapshotSuite extends FunSuite {
   private def priorPost(at: Double, c: Case): Env => Future[Unit] = env =>
     withFixedTime(at * 1000)(fut[js.Dynamic](Posting.entry(makeRequest(c), env.worker, resolver(c)))).map(_ => ())
 
-  /** 以後の THREAD_LEGACY_DO.get(...) が返すスタブの method を失敗させる */
-  private def failThread(method: String, message: String): Env => Future[Unit] = env =>
-    Future.successful {
-      val worker = env.worker.asInstanceOf[js.Dynamic]
-      val original = worker.THREAD_LEGACY_DO
-      worker.THREAD_LEGACY_DO = js.Dynamic.literal(
-        idFromName = ((name: String) => original.idFromName(name)): js.Function1[String, js.Any],
-        get = ((id: js.Any) => {
-          val proxy = js.Object.create(original.get(id).asInstanceOf[js.Object]).asInstanceOf[js.Dynamic]
-          proxy.updateDynamic(method)((() => js.Promise.reject(new js.Error(message))): js.Function0[js.Promise[js.Any]])
-          proxy
-        }): js.Function1[js.Any, js.Any]
-      )
-    }
+  /** 以後、Thread DO の method の呼び出しを失敗させる */
+  private def failThread(method: String, message: String): Env => Future[Unit] =
+    env => Future.successful(env.failThread(method, message))
+
+  /** 以後、text を含む SQL を BBS D1 で実行すると失敗させる */
+  private def failSql(text: String, message: String): Env => Future[Unit] = env => Future.successful(env.failSql(text, message))
 
   private def failR2Get(key: String): Env => Future[Unit] = env =>
     Future.successful {
@@ -306,7 +311,7 @@ class PostingSnapshotSuite extends FunSuite {
       "reply-nusi-thread-disabled",
       c =>
         c.copy(setup =
-          all(ownThread(), env => env.threadInstance(s"sample/$ExistingKey").setSettings("BBS_DISABLE_NUSI=checked<>").toFuture)
+          all(ownThread(), _.setThreadSettings("sample", ExistingKey, "BBS_DISABLE_NUSI=checked<>"))
         )
     ),
     create("create-nusi-cap-owner", c => withFields(c.copy(setup = caps), "mail" -> "#!weakpass")),
@@ -442,29 +447,6 @@ class PostingSnapshotSuite extends FunSuite {
     reply("reply-heisa-thread-key-trailing-space", _.copy(setup = existing(settings = "BBS_HEISA =checked<>"))),
     reply("reply-heisa-thread-later-checked", _.copy(setup = existing(settings = "BBS_HEISA=<>BBS_HEISA=checked<>"))),
     reply("reply-heisa-thread-angle-overridden", _.copy(setup = existing(settings = "X=<<>BBS_HEISA=checked<>>Y=<>BBS_HEISA=<>"))),
-    create(
-      "create-heisa-thread-settings-only",
-      _.copy(setup = env => seedThread(env, s"sample/$NowKey", "settings" -> "BBS_HEISA=checked<>"))
-    ),
-    create(
-      "error-internal-update-thread-duplicate-legacy",
-      _.copy(setup = r2(s"sample/thread/1700/$NowKey.cgi", "過去スレ\n\n1<>名前<>識別<>1700000000<>ID:old<>過去本文<>HOST\n"))
-    ),
-    reply(
-      "error-internal-update-thread-full-no-newline",
-      _.copy(setup = existing(dat = ExistingDat + "x<><>d<> m <>\n" * 997 + "x<><>d<> m <>"))
-    ),
-    reply(
-      "reply-legacy-import",
-      c =>
-        c.copy(
-          fields = merge(c.fields, Seq("key" -> "1600000000")),
-          setup = r2(
-            "sample/thread/1600/1600000000.cgi",
-            "過去スレ\nBBS_NONAME_NAME=過去の名無し<>\n1<>名前<>識別<>1600000000<>ID:old<>過去本文<>HOST\n3<><><>1600000100<><>三番目<>HOST\n"
-          )
-        )
-    ),
     reply("reply-moderation-tatedame", _.copy(setup = all(existing(), r2("deny.cgi", "<>IP:192\\.0\\.2\\.1 <><>TateDame\n")))),
     reply(
       "reply-moderation-mark-sjis",
@@ -519,11 +501,9 @@ class PostingSnapshotSuite extends FunSuite {
     create("create-heisa-board-uppercase", _.copy(setup = boardSetting("BBS_HEISA=CHECKED\n"))),
     reply("error-heisa-board-reply", _.copy(setup = all(existing(), boardSetting("BBS_HEISA=checked\n")))),
     reply("error-thread-missing", withFields(_, "key" -> "1699000000")),
-    reply("error-thread-hidden", _.copy(setup = existing(extra = Seq("hidden" -> true)))),
-    reply("error-log-empty-line", _.copy(setup = existing(dat = "\nabc\n"))),
-    reply("error-log-no-title", _.copy(setup = existing(dat = "a<>b<>c<>d<>\n"))),
+    reply("error-thread-hidden", _.copy(setup = existing(status = ThreadStatus.Deleted))),
     reply("error-thread-full", _.copy(setup = existing(dat = ExistingDat + "x<><>d<> m <>\n" * 998))),
-    create("error-concurrent-creation", _.copy(setup = env => seedThread(env, s"sample/$NowKey", "dat" -> "x<><>d<> m <>t\n"))),
+    create("error-concurrent-creation", _.copy(setup = _.putThread("sample", NowKey, "t", "x<><>d<> m <>t\n"))),
     // エラー: 規制
     create("error-moderation-deny-host", _.copy(setup = r2("deny.cgi", "<>IP:192\\.0\\.2\\.1 <><>deny\n"))),
     create("error-moderation-deny-md5", _.copy(setup = r2("deny.cgi", "sample<>UA:Mozilla<><>md5\n"))),
@@ -635,11 +615,11 @@ class PostingSnapshotSuite extends FunSuite {
         )
     ),
     // エラー: 内部エラー
-    create("error-internal-board-settings", _.copy(setup = all(boardSetting("BBS_TITLE=x\n"), failR2Get("sample/SETTING.TXT")))),
-    create("error-internal-thread-read-create", _.copy(setup = failThread("getDat", "getDat failed"))),
-    reply("error-internal-thread-read-reply", c => c.copy(setup = all(existing(), failThread("getSettings", "getSettings failed")))),
-    reply("error-internal-update-thread-stopped", _.copy(setup = existing(extra = Seq("stopped" -> true)))),
-    create("error-internal-update-thread-fail", _.copy(setup = failThread("addRes", "addRes failed"))),
+    create("error-internal-board-settings", _.copy(setup = failSql("FROM boards", "D1 read failed"))),
+    create("error-internal-thread-read-create", _.copy(setup = failSql("FROM threads", "D1 read failed"))),
+    reply("error-internal-thread-read-reply", c => c.copy(setup = all(existing(), failThread("getPosts", "getPosts failed")))),
+    reply("error-thread-stopped", _.copy(setup = existing(status = ThreadStatus.Stopped))),
+    create("error-internal-update-thread-fail", _.copy(setup = failThread("append", "append failed"))),
     create(
       "error-internal-subback-conflict",
       _.copy(setup = all(r2("sample/thread/1700/subject.txt", "1699999999\n"), conflictOnR2Get("sample/thread/1700/subject.txt")))
@@ -678,13 +658,12 @@ class PostingSnapshotSuite extends FunSuite {
     }
 
   private def threadJson(env: Env, name: String): Future[(String, js.Any)] = {
-    val stub = env.threadInstance(name)
+    val Array(bbs, key) = name.split("/"): @unchecked
     for {
-      dat <- stub.getDat().toFuture
-      log <- stub.getLog().toFuture
-      settings <- stub.getSettings().toFuture
-      owner <- stub.getOwner().toFuture
-    } yield name -> js.Dynamic.literal(dat = dat, log = log, settings = settings, owner = owner)
+      dat <- env.dat(bbs, key)
+      logs <- env.logs(bbs, key)
+      settings <- env.threadSettings(bbs, key)
+    } yield name -> js.Dynamic.literal(dat = dat, log = logs.map(AdminText.posterLog(_) + "\n").mkString, settings = settings)
   }
 
   private def run(c: Case): Future[String] =
@@ -698,13 +677,14 @@ class PostingSnapshotSuite extends FunSuite {
             case scala.util.Failure(e)   => Future.successful("failure" -> (DurableTestKit.messageOf(e): js.Any))
           }
           _ = env.onR2Get(_ => ())
+          _ = env.restore()
           threadNames = c.boards.flatMap(b =>
             Seq(s"$b/$NowKey", s"$b/$ExistingKey") ++
               (if b == "924" then Seq("924/9240000000", "924/9000000000", s"924/924${NowKey.drop(3)}", s"924/900${NowKey.drop(3)}")
                else Nil)
-          ) ++ (if c.name == "reply-legacy-import" then Seq("sample/1600000000") else Nil)
+          )
           threads <- Future.traverse(threadNames)(threadJson(env, _))
-          subjects <- Future.traverse(c.boards)(b => env.board(b).getSubject().toFuture.map(s => b -> (s: js.Any)))
+          subjects <- Future.traverse(c.boards)(b => env.subject(b).map(s => b -> (s: js.Any)))
         } yield {
           val r2Keys = c.boards.flatMap(b =>
             Seq(s"$b/thread/1700/subject.txt", s"$b/thread/1699/subject.txt", s"$b/thread/subject.txt") ++
