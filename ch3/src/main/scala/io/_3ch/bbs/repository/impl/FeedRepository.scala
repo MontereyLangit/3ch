@@ -1,6 +1,6 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.model.entity.{FeedPost, NewPost}
+import io._3ch.bbs.model.entity.{FeedPost, NewPost, ThreadStatus}
 import io._3ch.bbs.external.cloudflare.{BoardV2DoStub, WorkerEnv}
 import io._3ch.bbs.external.sql.SqlRow
 import EntityRows.given
@@ -26,13 +26,20 @@ object FeedRepository {
     * フィードにレスを追加します
     *
     * 初めて載せるスレッドでは>>1も渡すこと
+    * 削除後に遅れて届いたレスでスレッドが戻らないように、追加した後でBBS D1の状態を調べ、削除済みのスレッドはフィードから除く
+    * 追加の前に調べると、調べてから追加するまでの間の削除を見落とす
     *
     * @param env Workersの実行環境
     * @param feed フィードの板ID（Noneは全板のスレッドを載せる総合フィード）
     * @param posts レス
     */
   def putPosts(env: WorkerEnv)(feed: Option[BoardId], posts: Vector[FeedPost]): Future[Unit] =
-    stub(env, feed).putFeedPosts(posts.map(SqlRow[FeedPost].encode).toJSArray).toFuture
+    for {
+      _ <- stub(env, feed).putFeedPosts(posts.map(SqlRow[FeedPost].encode).toJSArray).toFuture
+      threads <- Future.traverse(posts.map(post => (post.boardId, post.threadKey)).distinct)(ThreadRepository.find(env))
+      deleted = threads.flatten.filter(_.status == ThreadStatus.Deleted)
+      _ <- Future.traverse(deleted)(thread => deleteThread(env)(feed, thread.boardId, thread.threadKey))
+    } yield ()
 
   /**
     * >>1に載せるPV数と同時接続数を更新します
@@ -72,6 +79,8 @@ object FeedRepository {
 
   /**
     * スレッドを削除します
+    *
+    * BBS D1の状態を削除済みにした後に呼ぶこと
     *
     * @param env Workersの実行環境
     * @param feed フィードの板ID（Noneは全板のスレッドを載せる総合フィード）

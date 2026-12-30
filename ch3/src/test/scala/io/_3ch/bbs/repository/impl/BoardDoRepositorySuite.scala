@@ -180,6 +180,36 @@ class BoardDoRepositorySuite extends FunSuite {
     }
   }
 
+  test("スレッドの削除後に遅れて届いたレスは、総合フィードと板のフィードのどちらにも戻さない") {
+    val env = new SqliteTestKit.Env()
+    val feeds = Vector(None, Some(news))
+    val late = Vector(feedPost(news, 1, 1, T), feedPost(news, 1, 2, T + 5), feedPost(news, 2, 1, T + 1))
+    for {
+      _ <- withThreads(env)
+      _ <- Future.traverse(feeds)(FeedRepository.putPosts(env.worker)(_, late))
+      before <- Future.traverse(feeds)(FeedRepository.findThreads(env.worker)(_, 10, 0))
+      _ <- ThreadRepository.updateStatus(env.worker)(news, key(1), ThreadStatus.Deleted)
+      _ <- Future.traverse(feeds)(FeedRepository.deleteThread(env.worker)(_, news, key(1)))
+      _ <- Future.traverse(feeds)(FeedRepository.putPosts(env.worker)(_, late))
+      threads <- Future.traverse(feeds)(FeedRepository.findThreads(env.worker)(_, 10, 0))
+      posts <- Future.traverse(feeds)(FeedRepository.findNewPosts(env.worker)(_, 10))
+    } yield {
+      assertEquals(before.map(_.map(p => (p.threadKey, p.resNo))), feeds.map(_ => Vector((key(1), 1), (key(1), 2), (key(2), 1))))
+      assertEquals(threads.map(_.map(_.threadKey)), feeds.map(_ => Vector(key(2))))
+      assertEquals(posts.map(_.map(_.threadKey)), feeds.map(_ => Vector(key(2))))
+    }
+  }
+
+  test("停止したスレッドのレスはフィードに残す") {
+    val env = new SqliteTestKit.Env()
+    for {
+      _ <- withThreads(env)
+      _ <- ThreadRepository.updateStatus(env.worker)(news, key(1), ThreadStatus.Stopped)
+      _ <- FeedRepository.putPosts(env.worker)(None, Vector(feedPost(news, 1, 1, T)))
+      threads <- FeedRepository.findThreads(env.worker)(None, 10, 0)
+    } yield assertEquals(threads.map(_.threadKey), Vector(key(1)))
+  }
+
   test("フィードは500スレッドを超えると更新の古いものから消す") {
     val env = new SqliteTestKit.Env()
     for {
