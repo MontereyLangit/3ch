@@ -1,36 +1,9 @@
 import { describe, test } from 'vitest';
 import assert from 'node:assert/strict';
+import { browser, device } from './support/browser.js';
 import { useWorker } from './support/harness.js';
 
 const secret = 'local-integration-auth-secret-0123456789';
-const userAgent = 'Mozilla/5.0 Test';
-const device = { os: userAgent, cores: 8, screen: '1920x1080', arch: 'Win32', webgl: 'Intel' };
-
-/** Cookie を持ち回るブラウザ */
-const browser = (origin, address) => {
-  const cookies = new Map();
-  const request = async (path, { method = 'GET', body, headers = {} } = {}) => {
-    const response = await fetch(origin + path, {
-      method,
-      redirect: 'manual',
-      headers: {
-        'User-Agent': userAgent, 'CF-Connecting-IP': address, Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '),
-        ...(method === 'POST' ? { Origin: origin, 'Content-Type': 'application/json' } : {}), ...headers,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    for (const line of response.headers.getSetCookie()) {
-      const [, name, value] = /^([^=]+)=([^;]*)/.exec(line);
-      if (value === '') cookies.delete(name); else cookies.set(name, value);
-    }
-    return response;
-  };
-  const json = async (path, options) => {
-    const response = await request(path, options);
-    return { response, http: response.status, ...(await response.json()) };
-  };
-  return { cookies, request, json, post: (path, body = {}) => json(path, { method: 'POST', body }) };
-};
 
 describe('Wrangler: 認証の API', () => {
   const worker = useWorker({

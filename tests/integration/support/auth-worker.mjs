@@ -22,7 +22,18 @@ globalThis.fetch = async (input, init) => {
 
 export default {
   async fetch(request, env, ctx) {
-    if (new URL(request.url).pathname === '/__test/mails') return Response.json(mails);
+    const { pathname, searchParams } = new URL(request.url);
+    if (pathname === '/__test/mails') return Response.json(mails);
+    // 権限を付与する画面はまだ無いので、ユーザーIDを指定して D1 に直接書く
+    if (pathname === '/__test/grant') {
+      const { meta } = await env.PHOEBE_DB.prepare(
+        "INSERT INTO account_roles(id, accounts_id, roles_id, target_boards, created_at) SELECT ?1, id, ?2, ?3, 1 FROM accounts WHERE username = ?4",
+      ).bind(crypto.randomUUID(), searchParams.get('role'), searchParams.get('boards'), searchParams.get('username')).run();
+      return Response.json({ granted: meta.changes });
+    }
+    if (pathname === '/__test/audits') {
+      return Response.json((await env.LOGGING_DB.prepare('SELECT operation, target_id, roles FROM admin_audits ORDER BY rowid').all()).results);
+    }
     const MAIL_SENDER = { send: async mail => { mails.push({ ...mail }); } };
     return app.fetch(request, { ...env, MAIL_SENDER }, ctx);
   },
