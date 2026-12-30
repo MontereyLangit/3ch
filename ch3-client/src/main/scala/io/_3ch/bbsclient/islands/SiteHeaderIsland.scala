@@ -1,5 +1,6 @@
 package io._3ch.bbsclient.islands
 
+import io._3ch.bbsclient.account.AccountNav
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -47,7 +48,8 @@ object SiteHeaderIsland {
           <.a(^.href := "/bbsmenu.html", "板一覧"),
           <.span("|"),
           <.a(^.href := "#board-search", ^.onClick ==> focusSearch, "検索")
-        )
+        ),
+        AccountNav.Component()
       ).withRef(header.ref)
     }
   }

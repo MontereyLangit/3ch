@@ -1,0 +1,95 @@
+package io._3ch.bbsclient.account
+
+/**
+  * 認証画面の文言
+  */
+private[bbsclient] object AuthText {
+
+  /**
+    * APIの失敗の文言を求めます
+    *
+    * @param error 失敗
+    * @return 文言
+    */
+  def message(error: AuthError): String = error.code match {
+    case "rate_limited"                 => "試行回数が多すぎます。しばらく待ってからやり直してください。"
+    case "user_agent_missing"           => "ブラウザの情報を確認できません。別のブラウザで開き直してください。"
+    case "unavailable"                  => "現在この操作を受け付けられません。時間をおいてやり直してください。"
+    case "turnstile_failed"             => "人間であることを確認できませんでした。確認欄をもう一度操作してください。"
+    case "device_missing"               => "端末の情報を取得できませんでした。ページを再読み込みしてやり直してください。"
+    case "device_rejected"              => "このブラウザでは認証できません。「PC版サイト」の表示やUser-Agentを変える拡張機能をオフにしてください。"
+    case "sign_in_required"             => "認証の有効期限が切れました。もう一度ログインしてください。"
+    case "account_unavailable"          => "このアカウントは現在利用できません。"
+    case "already_registered"           => "すでに登録が済んでいます。"
+    case "username_invalid"             => "ユーザーIDは半角の英小文字・数字・_ の3〜16文字で入力してください。"
+    case "username_taken"               => "このユーザーIDは使えません。別のIDにしてください。"
+    case "email_invalid"                => "メールアドレスを確認してください。"
+    case "code_invalid"                 => "確認コードが違うか、期限が切れています。入力し直すか、コードを送り直してください。"
+    case "oauth_failed"                 => "外部アカウントでの認証を完了できませんでした。もう一度やり直してください。"
+    case "identity_taken"               => "この外部アカウントは、すでに別のアカウントに連携されています。"
+    case "device_verification_required" => "この外部アカウントで登録するには、先にかんたん認証が必要です。認証した後に、もう一度外部アカウントを選んでください。"
+    case "not_removable"                => "最後のログイン方法は解除できません。先に別のログイン方法を追加してください。"
+    case "network"                      => "通信できませんでした。接続を確認して、もう一度お試しください。"
+    case _                              => "処理できませんでした。ページを再読み込みしてやり直してください。"
+  }
+
+  /**
+    * 認証手段の表示名を求めます
+    *
+    * @param method APIが返す認証手段
+    * @return 表示名
+    */
+  def method(method: String): String = method match {
+    case "client_id" => "かんたん認証（この端末だけ）"
+    case "email"     => "ID・メールアドレス"
+    case "oauth"     => "外部アカウント"
+    case _           => "未認証"
+  }
+
+  /**
+    * 専ブラトークンの状態の表示名を求めます
+    *
+    * @param state 状態
+    * @return 表示名
+    */
+  def tokenState(state: TokenState): String = state match {
+    case TokenState.Unused  => "未使用"
+    case TokenState.Linked  => "連携済み"
+    case TokenState.Expired => "期限切れ"
+    case TokenState.Revoked => "失効"
+  }
+
+  /** 入力欄で受け付けるユーザーIDの形。サーバーの Username と同じ条件（大文字は小文字にそろえる） */
+  private val UsernamePattern = "[a-z0-9_]{3,16}"
+
+  /**
+    * ユーザーIDの入力の誤りを調べます
+    *
+    * 最終的な判定はサーバーが行う
+    *
+    * @param value 入力
+    * @return 誤りの文言
+    */
+  def usernameProblem(value: String): Option[String] =
+    Option.when(!value.toLowerCase.matches(UsernamePattern))(message(AuthError("username_invalid")))
+
+  /**
+    * メールアドレスの入力の誤りを調べます
+    *
+    * 最終的な判定はサーバーが行う
+    *
+    * @param value 入力
+    * @return 誤りの文言
+    */
+  def emailProblem(value: String): Option[String] =
+    Option.when(!value.trim.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))(message(AuthError("email_invalid")))
+
+  /**
+    * 確認コードの入力から、空白と全角数字の違いを取り除きます
+    *
+    * @param value 入力
+    * @return 半角の数字だけの文字列
+    */
+  def normalizeCode(value: String): String =
+    value.map(c => if (c >= '０' && c <= '９') (c - '０' + '0').toChar else c).filter(c => c >= '0' && c <= '9')
+}

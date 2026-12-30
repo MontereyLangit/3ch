@@ -185,6 +185,7 @@ object PostingFormIsland {
       fields <- PostingFields.usePostingFields(props)
       upload <- ImgurUpload.useImgurUpload(props.imgurClientId, url => fields.modMessage(appendLink(_, url)))
       submit <- PostingSubmit.usePostingSubmit(props, fields, upload)
+      signIn <- PostingSignIn.usePostingSignIn(submit.result)
     } yield {
       def toggleCommand(command: ThreadCommand): Callback = {
         fields.get(command.field) match {
@@ -196,46 +197,51 @@ object PostingFormIsland {
       val imgurAttr = if props.imgurClientId.nonEmpty then VdomAttr("data-imgur-client-id") := props.imgurClientId else TagMod.empty
       val showCommands = props.threadKey.isEmpty && props.commands.nonEmpty
 
-      <.form(
-        ^.className := "posting-form mt-2 mb-3 ml-[2em] text-base [&_label]:inline-block [&_label]:max-w-full max-[660px]:ml-3",
-        ^.acceptCharset := "UTF-8",
-        submit.action,
-        VdomAttr("data-draft-key") := props.draftKey,
-        imgurAttr,
-        resultView(submit.result, submit.phase),
-        <.fieldset(
-          ^.className := "m-0 min-w-0 border-0 p-0",
-          <.details(
-            ^.open := fields.detailsOpen,
-            <.summary("名前・E-mail"),
-            <.label("名前：", textInput("FROM", fields.from, 24, fields.setField)),
-            <.label(" E-mail：", textInput("mail", fields.mail, 24, fields.setField))
-          ),
-          props.threadKey.fold[VdomNode](
-            <.label("タイトル：", textInput("subject", fields.subject, 80, fields.setField, ^.required := true))
-          )(_ => EmptyVdom),
-          SubmitButton(SubmitButtonProps(if props.threadKey.isEmpty then "新規スレッド作成" else "書き込む", submit.phase)),
-          if showCommands then commandHelper(props.commands, fields, toggleCommand) else EmptyVdom,
-          <.label(
-            ^.className := "message-label block!",
-            "本文",
-            <.textarea(
-              ^.className := s"$controlClass block w-full resize-y",
-              ^.name := "MESSAGE",
-              ^.rows := 8,
-              ^.cols := 80,
-              ^.required := true,
-              ^.value := fields.message,
-              ^.onChange ==> ((e: ReactEventFromTextArea) => fields.setField("MESSAGE", e.target.value))
+      // モーダルにもフォームがあるので、書き込みフォームの外に置く
+      React.Fragment(
+        <.form(
+          ^.className := "posting-form mt-2 mb-3 ml-[2em] text-base [&_label]:inline-block [&_label]:max-w-full max-[660px]:ml-3",
+          ^.acceptCharset := "UTF-8",
+          submit.action,
+          VdomAttr("data-draft-key") := props.draftKey,
+          imgurAttr,
+          resultView(submit.result, submit.phase),
+          signIn.button,
+          <.fieldset(
+            ^.className := "m-0 min-w-0 border-0 p-0",
+            <.details(
+              ^.open := fields.detailsOpen,
+              <.summary("名前・E-mail"),
+              <.label("名前：", textInput("FROM", fields.from, 24, fields.setField)),
+              <.label(" E-mail：", textInput("mail", fields.mail, 24, fields.setField))
+            ),
+            props.threadKey.fold[VdomNode](
+              <.label("タイトル：", textInput("subject", fields.subject, 80, fields.setField, ^.required := true))
+            )(_ => EmptyVdom),
+            SubmitButton(SubmitButtonProps(if props.threadKey.isEmpty then "新規スレッド作成" else "書き込む", submit.phase)),
+            if showCommands then commandHelper(props.commands, fields, toggleCommand) else EmptyVdom,
+            <.label(
+              ^.className := "message-label block!",
+              "本文",
+              <.textarea(
+                ^.className := s"$controlClass block w-full resize-y",
+                ^.name := "MESSAGE",
+                ^.rows := 8,
+                ^.cols := 80,
+                ^.required := true,
+                ^.value := fields.message,
+                ^.onChange ==> ((e: ReactEventFromTextArea) => fields.setField("MESSAGE", e.target.value))
+              )
+            ),
+            if props.imgurClientId.nonEmpty then imgurUpload(upload) else EmptyVdom,
+            <.input(^.`type` := "hidden", ^.name := "bbs", ^.value := props.bbs.value),
+            <.input(^.`type` := "hidden", ^.name := "time", ^.value := props.time),
+            props.threadKey.map(_.value.toString).toVdomArray(key =>
+              <.input(^.key := key, ^.`type` := "hidden", ^.name := "key", ^.value := key)
             )
-          ),
-          if props.imgurClientId.nonEmpty then imgurUpload(upload) else EmptyVdom,
-          <.input(^.`type` := "hidden", ^.name := "bbs", ^.value := props.bbs.value),
-          <.input(^.`type` := "hidden", ^.name := "time", ^.value := props.time),
-          props.threadKey.map(_.value.toString).toVdomArray(key =>
-            <.input(^.key := key, ^.`type` := "hidden", ^.name := "key", ^.value := key)
           )
-        )
+        ),
+        signIn.dialog
       )
     }
   }

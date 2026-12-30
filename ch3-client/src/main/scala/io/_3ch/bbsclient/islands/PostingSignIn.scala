@@ -1,0 +1,71 @@
+package io._3ch.bbsclient.islands
+
+import io._3ch.bbsclient.account.{AccountDialog, AccountUi, AuthApi, AuthState, SignInPanel}
+import japgolly.scalajs.react.*
+import japgolly.scalajs.react.vdom.html_<^.*
+import org.scalajs.dom
+
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.scalajs.js
+
+/**
+  * 書き込みを拒否されたときの、認証への導線
+  *
+  * @param button 書き込みフォームの中に出す案内とボタン。認証が要らなければ何も出さない
+  * @param dialog 書き込みフォームの外に置くモーダル
+  */
+private[islands] final case class PostingSignIn(button: VdomNode, dialog: VdomNode)
+
+private[islands] object PostingSignIn {
+
+  private given Reusability[SubmitResult] = Reusability.byRef
+
+  /**
+    * 書き込みを拒否されたときに、認証済みでなければ認証の案内を出すHooks
+    *
+    * 入力した内容は書き込みフォームに残るので、認証した後にもう一度送信できる
+    *
+    * @param result 直近の送信結果
+    * @return HookResult[PostingSignIn]
+    */
+  def usePostingSignIn(result: SubmitResult): HookResult[PostingSignIn] = for {
+    needed <- useState(false)
+    opened <- useState(false)
+    _ <- useEffectWithDeps(result) {
+      case SubmitResult.Error(_) =>
+        CallbackTo {
+          var active = true
+          def check(): Unit = AuthApi.readSession().foreach { reply =>
+            if (active) needed.setState(reply.exists(isSignInNeeded)).runNow()
+          }
+          val listener: js.Function1[dom.Event, Unit] = _ => check()
+          dom.window.addEventListener(AuthApi.ChangedEvent, listener)
+          check()
+          Callback {
+            active = false
+            dom.window.removeEventListener(AuthApi.ChangedEvent, listener)
+          }
+        }
+      case _ => needed.setState(false).map(_ => Callback.empty)
+    }
+  } yield PostingSignIn(
+    if (needed.value)
+      <.p(
+        ^.className := "my-1 text-sm",
+        VdomAttr("data-post-sign-in") := "",
+        "書き込みには認証・登録が必要な場合があります。入力した内容はそのまま残ります。",
+        <.button(^.`type` := "button", ^.className := s"ml-2 ${AccountUi.ButtonClass}", ^.onClick --> opened.setState(true), "認証・登録")
+      )
+    else EmptyVdom,
+    if (opened.value)
+      AccountDialog.Component(AccountDialog.Props(
+        AccountDialog.View.Account,
+        SignInPanel.Tab.Register,
+        None,
+        opened.setState(false)
+      ))
+    else EmptyVdom
+  )
+
+  private def isSignInNeeded(state: AuthState): Boolean = state.isEnabled && !state.isRestricted && state.signedIn.isEmpty
+}
