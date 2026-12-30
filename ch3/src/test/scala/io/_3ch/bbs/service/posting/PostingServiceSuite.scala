@@ -1,6 +1,9 @@
 package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.model.entity.{Post, PosterLog}
+import io._3ch.bbs.repository.impl.{PostActivityRepository, AccountRepository, AuditLogRepository}
+import io._3ch.bbs.service.auth.AuthTestKit
+import io._3ch.bbs.service.posting.ports.Admission
 import io._3ch.bbs.service.posting.ports.{ArchiveIndexStore, CapStore, Clock, Hasher, PostRateLog, PostingUserSource, Random, RuleStore}
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, FailureClock, FailureSite, ModerationDenial, PostField, PostRateObservation, PostingError, PostingStage,
@@ -52,6 +55,9 @@ class PostingServiceSuite extends FunSuite {
       rules: Map[ModerationRuleFile, String] = Map.empty,
       caps: Map[String, String] = Map.empty,
       user: Option[PostingUser] = None,
+      activity: Option[PostingActivity] = None,
+      auth: Option[io._3ch.bbs.model.auth.AuthContext] = None,
+      confirmation: Boolean = false,
       roll: Double = 0.5,
       write: ThreadPosting => Future[ThreadWriteResult] =
         posting => Future.successful(ThreadWriteResult.Written(posting.post.resNo)),
@@ -71,6 +77,7 @@ class PostingServiceSuite extends FunSuite {
         called(s"thread ${board.value}/${key.value}")(Option.when(key.value == 1699990000L)(
           ThreadSnapshot(ExistingTitle, existing, BbsSettings.parse(threadSettings, "<>"), creator)
         )),
+      changeSettings = (_, _, _, next) => called("setting " + next.orElse("BBS_PHOEBE", ""))(true),
       writeThread = posting => {
         calls += s"write ${posting.boardId.value}/${posting.threadKey.value}"
         postings += posting
@@ -99,7 +106,13 @@ class PostingServiceSuite extends FunSuite {
         }
       },
       users = new PostingUserSource {
-        def findCurrentUser(): Future[Option[PostingUser]] = called("users")(user)
+        def admit(
+            ctx: io._3ch.bbs.model.posting.PostingContext,
+            board: BbsSettings,
+            token: Option[String],
+            proof: String
+        ): Future[Admission] =
+          called("users")(if (confirmation) Admission.Confirm("proof") else Admission.Allowed(ctx.copy(auth = auth), user))
       },
       hasher = new Hasher {
         def sha1Base64(value: String): Future[String] = Future.successful(s"s1($value)")
@@ -146,7 +159,7 @@ class PostingServiceSuite extends FunSuite {
         city = Some("Chiyoda"),
         body = () => { calls += "body"; Future.successful(new TextEncoder().encode(text)) }
       )
-      new PostingService(ports, "salt").createPost(headers(request))
+      new PostingService(ports, "salt", activity).createPost(headers(request))
     }
   }
 
@@ -208,7 +221,7 @@ class PostingServiceSuite extends FunSuite {
           assertEquals(context.settings.value.toList, List("BBS_TITLE" -> "看板", "BBS_SHIKIBETSU" -> "off"))
           val shikibetsu = "JP.s1.s1 s1-s2(Mozilla/5.0 ("
           assertEquals(context.shikibetsu, shikibetsu)
-          assertEquals(context.form.name, s"名無しさん＠３ちゃんねる </b>($shikibetsu)<b> </b>(主)<b>")
+          assertEquals(context.form.name, s"名無しさん＠３ちゃんねる </b>($shikibetsu)<b>")
           assertEquals(context.identity.host, "192.0.2.1")
           assertEquals(context.identity.salt, salt)
         case other => fail(s"書けなかった: $other")
@@ -265,12 +278,15 @@ class PostingServiceSuite extends FunSuite {
   }
 
   test("返信のスレ主には (主) を付ける") {
-    val fake = Fake(creator = Some(creatorLog("192.0.2.1")))
+    val fake = Fake(
+      user = Some(PostingUser("a", "alice")),
+      creator = Some(creatorLog("192.0.2.1").copy(accountId = Some("a"), expiresAt = Now.toLong + 1))
+    )
     fake.post(reply()*)().map(outcome => assert(outcome.context.form.name.endsWith(" </b>(主)<b>"), outcome.context.form.name))
   }
 
   test("スレ立て (>>1) の投稿者にも (主) を付ける") {
-    val fake = Fake()
+    val fake = Fake(user = Some(PostingUser("a", "alice")))
     fake.post()().map(outcome => assert(outcome.context.form.name.endsWith(" </b>(主)<b>"), outcome.context.form.name))
   }
 
@@ -581,6 +597,119 @@ class PostingServiceSuite extends FunSuite {
       assertEquals(fake.postings.size, 1)
       assertEquals(fake.observations.size, 1)
       assertEquals(fake.writes.map(_._1).toList, List("BandList(sample)", "ThreadIndex(sample,1700000000)", "headline"))
+    }
+  }
+
+  test("確認・拒否は履歴だけを残し、成功したレスで一度だけ昇格する") {
+    val kit = new AuthTestKit
+    val env = kit.env
+    val failures = mutable.Buffer.empty[String]
+    val sink = new PostingActivity(
+      PostActivityRepository.findPostAudit(env),
+      PostActivityRepository.recordPost(env),
+      PostActivityRepository.findExp(env),
+      AccountRepository.updateLv(env),
+      PostActivityRepository.resetExp(env),
+      log => AuditLogRepository.add(env)(log),
+      _ => Future.successful(None),
+      kit.sessions.newId,
+      target => { failures += target; () }
+    )
+    for {
+      profile <- kit.clientAccount()
+      _ <- AccountRepository.updateLv(env)(profile.account.id, 0, 3, kit.now)
+      issued <- kit.signIn(profile.copy(account = profile.account.copy(lv = 3)))
+      id = issued.context.accountId
+      source = Some(PostingUser(id, ""))
+      _ <- PostActivityRepository.findExp(env)(id, Now.toLong - 23 * 3600000L)
+      _ = kit.sqlite.state(id).db.exec("UPDATE account_exps SET post_count = 22")
+      prompt <- Fake(activity = Some(sink), confirmation = true).post("mail" -> "sage!#private")()
+      denied <- Fake(
+        activity = Some(sink),
+        auth = Some(issued.context),
+        user = source,
+        write = _ => Future.successful(ThreadWriteResult.Full)
+      ).post()()
+      before <- PostActivityRepository.findExp(env)(id, Now.toLong)
+      accepted = Fake(activity = Some(sink), auth = Some(issued.context), user = source)
+      result <- accepted.post()()
+      _ <- accepted.post()()
+      after <- PostActivityRepository.findExp(env)(id, Now.toLong)
+      account <- AccountRepository.find(env)(id)
+      recent <- PostActivityRepository.listLatestPosts(env)(id, 10, Some(issued.context.session.id))
+      events = kit.column("account_logs", "event")
+      _ = kit.sqlite.state(id).db.exec("DROP TABLE latest_posts")
+      _ = kit.sqlite.logging.exec("DROP TABLE account_logs")
+      saved <- accepted.post(reply()*)()
+      refused <- Fake(activity = Some(sink), confirmation = true).post()()
+    } yield {
+      assert(prompt.isInstanceOf[PostingOutcome.Confirmation])
+      assertEquals(prompt.context.form.mail, "sage")
+      assertEquals(rejected(denied).error, PostingError.ThreadFull)
+      assertEquals(before.postCount, 22)
+      assert(result.isInstanceOf[PostingOutcome.Posted])
+      assertEquals(accepted.postings.head.log.sessionsId, Some(issued.context.session.id))
+      assertEquals(after.postCount, 0)
+      assertEquals(account.map(_.lv), Some(4))
+      assertEquals(recent.map(_.resNo), Vector(1))
+      assertEquals(events.takeRight(3), Vector("post_confirmation", "post_rejected:thread:full", "lv_changed"))
+      assert(saved.isInstanceOf[PostingOutcome.Posted])
+      assert(refused.isInstanceOf[PostingOutcome.Confirmation])
+      assertEquals(failures.toList, List("post_activity", "account_logs"))
+    }
+  }
+
+  test("本人の別セッションでだけスレ設定を上げ、拒否と期限切れでは変更しない") {
+    val kit = new AuthTestKit
+    for {
+      profile <- kit.clientAccount()
+      owner = profile.copy(account = profile.account.copy(lv = 3))
+      first <- kit.signIn(owner)
+      second <- kit.signIn(owner)
+      poster = Some(PostingUser(owner.account.id, ""))
+      creation = Fake(auth = Some(first.context), user = poster)
+      _ <- creation.post("MESSAGE" -> "!バルサン")()
+      log = creation.postings.head.log
+      replyByOwner = Fake(auth = Some(second.context), user = poster, creator = Some(log))
+      _ <- replyByOwner.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE:9")*)()
+      denied = Fake(auth = Some(second.context), user = poster, creator = Some(log), write = _ => Future.successful(ThreadWriteResult.Full))
+      _ <- denied.post(reply("MESSAGE" -> "!バルサン")*)()
+      _ <- Future.traverse(List(log.copy(accountId = None), log.copy(accountId = Some("other")), log.copy(expiresAt = Now.toLong))) { old =>
+        val stranger = Fake(auth = Some(second.context), user = poster, creator = Some(old))
+        stranger.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE=2")*)().map(_ => assert(!stranger.calls.exists(_.startsWith("setting "))))
+      }
+    } yield {
+      assert(initialSettings(creation.postings.head).exists(_.contains("BBS_PHOEBE=3")))
+      assert(replyByOwner.calls.contains("setting 3"))
+      assert(!denied.calls.exists(_.startsWith("setting ")))
+    }
+  }
+
+  test("公開名の星は投稿先のRoleで決まり、キャップや設定変更の権限にはならない") {
+    val kit = new AuthTestKit
+    for {
+      profile <- kit.clientAccount()
+      session <- kit.signIn(profile)
+      role = io._3ch.bbs.model.entity.AccountRole(
+        "r",
+        profile.account.id,
+        io._3ch.bbs.model.entity.Role.Inspector,
+        Vector(BoardId.create("sample").toOption.get),
+        kit.now
+      )
+      context = session.context.copy(profile = profile.copy(roles = Vector(role)))
+      poster = Some(PostingUser(context.accountId, "alice"))
+      fake = Fake(auth = Some(context), user = poster)
+      public <- fake.post("FROM" -> "test!id")()
+      anonymous <- fake.post()()
+      other <- fake.post("FROM" -> "test!id", "bbs" -> "other")()
+      _ <- fake.post(reply("MESSAGE" -> "!バルサン")*)()
+    } yield {
+      assert(public.context.form.name.contains("(@alice)<b> ★"))
+      assert(public.context.cap.isEmpty)
+      assert(!anonymous.context.form.name.contains("★"))
+      assert(!other.context.form.name.contains("★"))
+      assert(!fake.calls.exists(_.startsWith("setting ")))
     }
   }
 }

@@ -102,8 +102,8 @@ class AccountDoRepositorySuite extends FunSuite {
       reset <- PostActivityRepository.findExp(env.worker)("a", T + 11)
     } yield {
       assertEquals(none, None)
-      assertEquals(state, Some(audit.copy(recentlyPostsCounts = 3)))
-      assertEquals(exp, AccountExp(3, T + 1, T + 2))
+      assertEquals(state, Some(audit.copy(lastPostedMessage2 = Some("本文"))))
+      assertEquals(exp, AccountExp(2, T + 1, T + 2))
       assertEquals(posts, Vector(latest(2, None), latest(1, Some("s1"))))
       assertEquals(own, Vector(latest(1, Some("s1"))))
       assertEquals(posted.flatMap(_.lastPosted), Some(T + 1))

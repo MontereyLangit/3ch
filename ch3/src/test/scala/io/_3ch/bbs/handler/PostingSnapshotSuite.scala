@@ -155,7 +155,7 @@ class PostingSnapshotSuite extends FunSuite {
 
   /** 準備として at 秒に投稿処理を通し、スレ立て規制の履歴を作る */
   private def priorPost(at: Double, c: Case): Env => Future[Unit] = env =>
-    withFixedTime(at * 1000)(fut[js.Dynamic](Posting.bbscgi(makeRequest(c), env.worker, resolver(c)))).map(_ => ())
+    withFixedTime(at * 1000)(fut[js.Dynamic](TestPosting.bbscgi(makeRequest(c), env.worker, resolver(c)))).map(_ => ())
 
   /** 以後、Thread DO の method の呼び出しを失敗させる */
   private def failThread(method: String, message: String): Env => Future[Unit] =
@@ -175,7 +175,7 @@ class PostingSnapshotSuite extends FunSuite {
       env.onR2Get(k => if k == key && !done then { done = true; env.replaceR2Etag(k, "etag-conflict") })
     }
 
-  private def resolver(c: Case): PostingUserResolver.Resolver = (_, _) => Future.successful(c.user)
+  private def resolver(c: Case): TestPosting.Resolver = (_, _) => Future.successful(c.user)
 
   private val Alice = Some(PostingUser("aid1", "alice"))
   private val OtherClient = Seq("CF-Connecting-IP" -> "192.0.2.77", "user-agent" -> "Mozilla/5.0 (OtherBrowser)")
@@ -672,7 +672,7 @@ class PostingSnapshotSuite extends FunSuite {
         val env = DurableTestKit.newEnv()
         for {
           _ <- c.setup(env)
-          outcome <- fut[js.Dynamic](Posting.bbscgi(makeRequest(c), env.worker, resolver(c))).transformWith {
+          outcome <- fut[js.Dynamic](TestPosting.bbscgi(makeRequest(c), env.worker, resolver(c))).transformWith {
             case scala.util.Success(res) => responseJson(res).map(json => "response" -> json)
             case scala.util.Failure(e)   => Future.successful("failure" -> (DurableTestKit.messageOf(e): js.Any))
           }

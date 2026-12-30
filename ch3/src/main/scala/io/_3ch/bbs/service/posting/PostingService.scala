@@ -1,5 +1,8 @@
 package io._3ch.bbs.service.posting
 
+import io._3ch.bbs.service.posting.ports.Admission
+import io._3ch.bbs.model.posting.PhoebeLevel
+import io._3ch.common.model.posting.PhoebeCommand
 import io._3ch.bbs.model.entity.{Post, PosterLog}
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, ClientIdentity, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
@@ -23,7 +26,7 @@ import scala.util.Try
 import scala.util.control.NonFatal
 
 /** bbs.cgi の書き込み。段の並びはこのクラスの createPost だけで決まる。salt は投稿者の照合値に混ぜる秘密の値 */
-final class PostingService(ports: PostingPorts, salt: String) {
+final class PostingService(ports: PostingPorts, salt: String, activity: Option[PostingActivity] = None) {
   import PostingService.*
 
   /**
@@ -40,14 +43,19 @@ final class PostingService(ports: PostingPorts, salt: String) {
     (for {
       saltHash <- ports.hasher.sha256Hex(salt)
       checked <- checkRequest(initial(request, saltHash), request)
-      read <- readForm(checked, request)
+      (read, token, proof) <- readForm(checked, request)
       capped <- processCap(read)
       _ =
         GlobalThread.postingError(capped.form.key, capped.form.kind == PostKind.NewThread, capped.cap.isDefined).foreach(reject(_, capped))
       (board, boardRead) <- readBoardSettings(capped)
       threadRead <- readThreadSettings(boardRead, board)
-      identified <- identify(threadRead)
-      user <- ports.users.findCurrentUser()
+      prepared <- identify(threadRead)
+      admission <- ports.users.admit(prepared, board.settings, token, proof)
+      (identified, user) = admission match {
+        case Admission.Allowed(ctx, poster) => (ctx, poster)
+        case Admission.Denied(error, ctx)   => reject(error, ctx)
+        case Admission.Confirm(signature)   => throw Confirm(signature, prepared)
+      }
       userInfo = UserInfo(
         "",
         identified.identity.host,
@@ -63,12 +71,12 @@ final class PostingService(ports: PostingPorts, salt: String) {
       sized = PostFormLimits.check(moderated.form, moderated.settings, moderated.number, moderated.cap.exists(_.strong))
         .fold(reject(_, moderated), form => moderated.copy(form = form))
       creationLimit = threadCreationLimit(sized, request, board.settings, bypass)
-      named <- makeShikibetsu(sized, user)
+      named <- makeShikibetsu(sized, user, board.id)
       marked = markNusi(named, user, board.settings)
       decided = marked.copy(sage =
         SageRule.sage(marked.number, marked.form.mail, marked.form.key, marked.unixtime, marked.settings, ports.random.next())
       )
-      rateLimit = postRateCheck(decided, board.settings, user, bypass, request)
+      rateLimit <- accountInterval(decided, postRateCheck(decided, board.settings, user, bypass, request))
       (written, swallowed) <- updateThread(decided, board, creationLimit, rateLimit, request, user)
       outcome <- if (swallowed) Future.successful(PostingOutcome.Swallowed(written, headers(written)))
       else for {
@@ -76,7 +84,19 @@ final class PostingService(ports: PostingPorts, salt: String) {
         _ <- updateHeadline(written)
       } yield PostingOutcome.Posted(written, headers(written))
     } yield outcome).recover {
-      case Rejected(error, context) => PostingOutcome.Rejected(error, context, headers(context))
+      case Confirm(signature, context) => PostingOutcome.Confirmation(signature, context, Seq("Cache-Control" -> "no-store"))
+      case Rejected(error, context)    => PostingOutcome.Rejected(error, context, headers(context))
+    }.flatMap { result =>
+      val event = result match {
+        case PostingOutcome.Confirmation(_, _, _) => Some("post_confirmation")
+        case PostingOutcome.Swallowed(_, _)       => Some("post_swallowed")
+        case PostingOutcome.Rejected(error, _, _) => Some("post_rejected:" + error.code)
+        case PostingOutcome.Posted(_, _)          => None
+      }
+      (for {
+        name <- event
+        sink <- activity
+      } yield sink.event(result.context, name, ports.clock.nowMillis().toLong)).getOrElse(Future.unit).map(_ => result)
     }
 
   private def initial(request: PostingRequest, saltHash: String): PostingContext = {
@@ -96,7 +116,8 @@ final class PostingService(ports: PostingPorts, salt: String) {
     PostingContext(PostForm(), identity, time = now.toString, unixtime = math.floor(now / 1000).toString)
   }
 
-  private def headers(context: PostingContext): Seq[(String, String)] = context.ponCookie.toList.map("Set-Cookie" -> _)
+  private def headers(context: PostingContext)
+      : Seq[(String, String)] = (context.ponCookie.toList ++ context.sessionCookie.toList).map("Set-Cookie" -> _)
 
   private def checkRequest(context: PostingContext, request: PostingRequest): Future[PostingContext] = Future {
     request.validate.foreach(reject(_, context))
@@ -105,13 +126,21 @@ final class PostingService(ports: PostingPorts, salt: String) {
     )
   }
 
-  private def readForm(context: PostingContext, request: PostingRequest): Future[PostingContext] = request.body().map { bytes =>
-    PostingFormDecoder.decode(bytes, request.isMonazilla).flatMap(PostRouting.route(_, context.unixtime)) match {
-      // 拒否画面にメール欄が出るので、キャップのパスワードを除く
-      case Left((error, form)) => reject(error, context.copy(form = form.copy(mail = CapHandle.withoutPassword(form.mail))))
-      case Right(form)         => context.copy(form = form)
+  private def readForm(context: PostingContext, request: PostingRequest): Future[(PostingContext, Option[String], String)] =
+    request.body().map { bytes =>
+      PostingFormDecoder.decodeSubmission(bytes, request.isMonazilla).flatMap { (raw, proof) =>
+        PostRouting.route(raw, context.unixtime).map(_ -> proof)
+      } match {
+        // 拒否画面にメール欄が出るので、キャップのパスワードを除く
+        case Left((error, form)) =>
+          reject(error, context.copy(form = form.copy(mail = CapHandle.withoutPassword(form.mail.split("!#", 2).headOption.getOrElse("")))))
+        case Right((form, proof)) =>
+          val marker = form.mail.indexOf("!#")
+          val token = Option.when(marker >= 0)(form.mail.drop(marker + 2).trim)
+          val clean = if (marker < 0) form else form.copy(mail = form.mail.take(marker))
+          (context.copy(form = clean), token, proof)
+      }
     }
-  }
 
   private def processCap(context: PostingContext): Future[PostingContext] =
     CapHandle.password(context.form.mail) match {
@@ -188,14 +217,15 @@ final class PostingService(ports: PostingPorts, salt: String) {
         )
         val network = ThreadCreationNetwork.group(request.country, request.asn, request.region, settings.asOnly)
         val identified = ClientIdentity(canonicalIp(request).getOrElse(""), request.userAgent, network)
-        Some(ThreadCreationLimit(settings, pass, identified, context.form.subject))
+        val interval = boardSettings.get("BBS_THREAD_INTERVAL").flatMap(_.toIntOption).filter(_ > 0).getOrElse(0)
+        Some(ThreadCreationLimit(settings, pass, identified, context.form.subject, context.auth.map(_.accountId), interval))
       }
     }
 
   private def threadKey(context: PostingContext): ThreadKey =
     ThreadKey.parse(context.form.key).fold(_ => reject(PostingError.InvalidKey, context), identity)
 
-  private def makeShikibetsu(context: PostingContext, user: Option[PostingUser]): Future[PostingContext] = {
+  private def makeShikibetsu(context: PostingContext, user: Option[PostingUser], board: BoardId): Future[PostingContext] = {
     val identity = context.identity
     val date = DateSalt.window(context.unixtime, context.settings.orElse("BBS_ID_RESET", "86400")).toString
     val seeds = ShikibetsuSeeds(
@@ -221,7 +251,8 @@ final class PostingService(ports: PostingPorts, salt: String) {
       case mode => Future.successful(ShikibetsuFormat.plain(mode, identity.country, identity.region, identity.city, identity.asn))
     }
     shikibetsu.map { value =>
-      val suffix = PostingUser.nameSuffix(user, context.form.showId, context.cap.isDefined)
+      val publicName = PostingUser.nameSuffix(user, context.form.showId, context.cap.isDefined)
+      val suffix = if (publicName.nonEmpty && context.auth.exists(_.rolesOn(board).nonEmpty)) publicName + " ★" else publicName
       context.copy(shikibetsu = value, form = context.form.copy(name = NameField.withIdentity(context.form.name, suffix, value)))
     }
   }
@@ -245,7 +276,9 @@ final class PostingService(ports: PostingPorts, salt: String) {
     if (context.cap.isDefined) context
     else {
       val poster = ThreadOwner(context.identity.ip.fold("")(KeyIp.of), context.shikibetsu, user.fold("")(_.accountKey))
-      val owner = context.thread.fold(Option(poster))(_.owner)
+      val owner = context.thread.fold(Option(poster)) { thread =>
+        thread.owner.filter(_ => thread.creatorLog.exists(log => log.resNo == 1 && log.expiresAt > ports.clock.nowMillis().toLong))
+      }
       val marked = NusiMark.applies(
         cap = false,
         noNusi = context.form.noNusi,
@@ -258,6 +291,17 @@ final class PostingService(ports: PostingPorts, salt: String) {
     }
 
   /** 連投規制の判定に渡す値を作る。判定しない投稿（off、BBS_LIVE、回避レベルで免除したもの）は None を返す。aid には認証した投稿者の accountKey を入れ（未認証なら空）、キャップの識別子（★）は空にして照合に使わない */
+  private def accountInterval(ctx: PostingContext, limit: Option[PostRateCheck]): Future[Option[PostRateCheck]] =
+    (for {
+      check <- limit if check.board.smb48 > 0
+      auth <- ctx.auth
+      sink <- activity
+    } yield sink.lastPosted(auth.accountId).map(last => Option(check.copy(board = check.board.copy(accountLastPosted = last))))
+      .recover {
+        case NonFatal(_) if !check.enforce => limit
+        case NonFatal(_)                   => reject(PostingError.Authentication, ctx)
+      }).getOrElse(Future.successful(limit))
+
   private def postRateCheck(
       context: PostingContext,
       boardSettings: BbsSettings,
@@ -299,12 +343,23 @@ final class PostingService(ports: PostingPorts, salt: String) {
       val key = threadKey(spaced)
       val title = ThreadTitle.create(spaced.title).fold(message => throw new IllegalStateException(message), identity)
       val now = ports.clock.nowMillis().toLong
+      val original = spaced.thread.fold(PostRateSettings.copiedToThread(spaced.settings))(_.settings)
+      val changed = for {
+        auth <- spaced.auth if spaced.cap.isEmpty && board.settings.orElse("BBS_THREAD_SETTINGS", "on") == "on"
+        command <- PhoebeCommand.parse(context.form.message)
+        owner = spaced.thread.forall(t =>
+          t.creatorLog.exists(log => log.resNo == 1 && log.expiresAt > now) &&
+            t.owner.exists(_.matches(ThreadOwner("", "", auth.accountId)))
+        )
+        change <- command.request(owner, staff = false, PhoebeLevel.minimum(board.settings), auth.lv)
+        level <- change.next(original.get("BBS_PHOEBE")) if level > PhoebeLevel.minimum(board.settings)
+      } yield original.updated("BBS_PHOEBE", level.toString)
       val posting = ThreadPosting(
         boardId = board.id,
         threadKey = key,
         title = title,
         sage = spaced.sage,
-        kind = spaced.thread.fold(ThreadPostingKind.Create(PostRateSettings.copiedToThread(spaced.settings), creationLimit))(
+        kind = spaced.thread.fold(ThreadPostingKind.Create(changed.getOrElse(original), creationLimit))(
           ThreadPostingKind.Reply(_)
         ),
         post = Post(
@@ -320,17 +375,17 @@ final class PostingService(ports: PostingPorts, salt: String) {
         log = PosterLog(
           resNo = spaced.number,
           accountId = user.map(_.accountKey),
-          sessionsId = None,
+          sessionsId = spaced.auth.map(_.session.id),
           actorId = None,
           ip = canonicalIp(request),
-          clientPort = None,
-          serverIp = None,
-          serverPort = None,
+          clientPort = request.clientPort,
+          serverIp = request.serverIp,
+          serverPort = request.serverPort,
           asn = request.asn.flatMap(_.toLongOption).filter(_ >= 0),
           country = request.country,
           region = request.region,
-          devicesId = None,
-          userAgent = Some(spaced.identity.userAgent),
+          devicesId = spaced.auth.flatMap(_.profile.account.devicesId),
+          userAgent = Option(request.userAgent).filter(_.nonEmpty),
           createdAt = now,
           expiresAt = now + PosterLogLifetimeMillis
         ),
@@ -340,7 +395,17 @@ final class PostingService(ports: PostingPorts, salt: String) {
       ports.writeThread(posting).flatMap {
         case ThreadWriteResult.Written(number, observed) =>
           val written = spaced.copy(number = number)
-          rateLimit.filter(_ => observed.nonEmpty).fold(Future.unit)(recordRate(written, observed, _)).map(_ => (written, false))
+          for {
+            _ <- changed.filter(_ => spaced.thread.nonEmpty).fold(Future.unit) { next =>
+              Future.delegate(ports.changeSettings(board.id, key, original, next)).recover { case NonFatal(_) => false }
+                .flatMap { applied =>
+                  if (applied) Future.unit
+                  else activity.fold(Future.unit)(_.event(written, "post_setting_conflict", now))
+                }
+            }
+            saved <- activity.fold(Future.successful(written))(_.written(written, posting))
+            _ <- rateLimit.filter(_ => observed.nonEmpty).fold(Future.unit)(recordRate(saved, observed, _))
+          } yield (saved, false)
         case ThreadWriteResult.Swallowed(number)  => Future.successful((spaced.copy(number = number), true))
         case ThreadWriteResult.Refused(rejection) =>
           reject(PostingError.ThreadRefused(rejection, site(spaced, FailureClock.Unixtime, spaced.time)), spaced)
@@ -436,6 +501,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
 object PostingService {
 
   /** 段の途中で拒否したときの理由とその時点の状態。post の中だけで使う */
+  private final case class Confirm(signature: String, context: PostingContext) extends RuntimeException
   private final case class Rejected(error: PostingError, context: PostingContext) extends RuntimeException
 
   /** 書き込み先の板と、スレ設定で上書きする前の板設定 */

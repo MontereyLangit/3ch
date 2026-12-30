@@ -150,6 +150,8 @@ object PostRateSettings {
   /** スレ立て時にスレ設定へ書き写さないキー */
   val NotCopiedToThread: Set[String] =
     Set(
+      "BBS_PHOEBE",
+      "BBS_SMB48",
       "BBS_SAMBA24",
       "BBS_FR_SECOND",
       "BBS_THREAD_RENTOU",
@@ -182,6 +184,7 @@ object PostRateSettings {
       board = BoardSettings(
         timecount = integer(boardValues, "timecount", 18, 1000),
         timeclose = integer(boardValues, "timeclose", 10, 1000),
+        smb48 = integer(boardValues, "BBS_SMB48", 0, 86400),
         samba24 = integer(boardValues, "BBS_SAMBA24", 10, 86400),
         fr = integer(boardValues, "BBS_FR_SECOND", DefaultFrSeconds, 86400),
         keys = keys

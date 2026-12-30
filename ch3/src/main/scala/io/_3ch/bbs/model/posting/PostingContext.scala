@@ -36,7 +36,9 @@ final case class PostingContext(
     shikibetsu: String = "",
     thread: Option[ThreadSnapshot] = None,
     sage: Boolean = false,
-    ponCookie: Option[String] = None
+    ponCookie: Option[String] = None,
+    auth: Option[io._3ch.bbs.model.auth.AuthContext] = None,
+    sessionCookie: Option[String] = None
 ) {
 
   /**

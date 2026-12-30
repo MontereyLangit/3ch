@@ -92,6 +92,7 @@ enum PostRateRejection {
     * @param remainingSeconds 文言に出す残り秒数
     */
   case Samba24(remainingSeconds: Int)
+  case SmbWait(remainingSeconds: Int)
 
   /**
     * 識別子による広域連投規制（BBS_FR_SECOND）
@@ -114,6 +115,7 @@ enum PostRateRejection {
     */
   def code: String = this match {
     case Gontakure        => "post-rate:board:gontakure"
+    case SmbWait(seconds) => s"post-rate:smb48:$seconds"
     case Samba24(seconds) => s"post-rate:board:samba24:$seconds"
     case Fr(seconds)      => s"post-rate:board:fr:$seconds"
     case ThreadRentou     => "post-rate:thread:rentou"
@@ -171,7 +173,16 @@ object PostRateLimit {
     * @param keys ごんたくれの照合キー
     * @param checksFr 広域連投規制を判定するかどうか
     */
-  final case class BoardSettings(timecount: Int, timeclose: Int, samba24: Int, fr: Int, keys: Set[PostRateKey], checksFr: Boolean = true)
+  final case class BoardSettings(
+      timecount: Int,
+      timeclose: Int,
+      samba24: Int,
+      fr: Int,
+      keys: Set[PostRateKey],
+      checksFr: Boolean = true,
+      smb48: Int = 0,
+      accountLastPosted: Option[Long] = None
+  )
 
   /**
     * スレ単位の設定
@@ -253,8 +264,16 @@ object PostRateLimit {
         .map(entry => entry.timestampSeconds + seconds - nowSeconds).maxOption
         .map(remaining => math.max(1, math.ceil(remaining).toInt))
     if (gontakure) Some(PostRateRejection.Gontakure)
-    else within(settings.samba24, PostRateKey.samba24).map(PostRateRejection.Samba24(_))
-      .orElse((if (settings.checksFr) within(settings.fr, Set(PostRateKey.Shiki)) else None).map(PostRateRejection.Fr(_)))
+    else {
+      val wait = if (settings.smb48 > 0) {
+        // Account DOに加え、直近履歴と板の処理中の投稿枠も対象にする
+        val latest = history.iterator.filter(_.identity.sameAs(identity, PostRateKey.samba24))
+          .map(e => math.round(e.timestampSeconds * 1000)).maxOption
+        Smb48.remaining((latest.toList ++ settings.accountLastPosted.toList).maxOption, math.round(nowSeconds * 1000), settings.smb48)
+          .map(PostRateRejection.SmbWait(_))
+      } else within(settings.samba24, PostRateKey.samba24).map(PostRateRejection.Samba24(_))
+      wait.orElse((if (settings.checksFr) within(settings.fr, Set(PostRateKey.Shiki)) else None).map(PostRateRejection.Fr(_)))
+    }
   }
 
   /**

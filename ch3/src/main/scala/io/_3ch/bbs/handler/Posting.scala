@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler
 
+import io._3ch.bbs.service.posting.ports.PostingUserSource
 import io._3ch.bbs.model.posting.{ArchiveIndexFile, StoredIndex}
 import io._3ch.bbs.service.BoardService
 import io._3ch.bbs.service.posting.{PostingOutcome, PostingPorts, PostingRequest, PostingService, ReplyThreadService, ThreadWriteService}
@@ -30,29 +31,33 @@ object Posting {
     *
     * @param request リクエスト
     * @param env Workersの実行環境
-    * @param resolveUser 投稿者の解決処理（認証が無効な環境で使用）
     * @return Promise(成功 -> 投稿結果の画面 | 失敗 -> エラー)
     */
-  def bbscgi(
+  def bbscgi(request: Request, env: WorkerEnv): js.Promise[Response] =
+    handle(request, env, PostingUserResolver.live(request, env), Some(PostingDependencies.activity(request, env)))
+
+  private[handler] def handle(
       request: Request,
       env: WorkerEnv,
-      resolveUser: PostingUserResolver.Resolver = PostingUserResolver.unresolved
+      users: PostingUserSource,
+      activity: Option[io._3ch.bbs.service.posting.PostingActivity]
   ): js.Promise[Response] = {
     val replyThread = ReplyThreadService.find(ServiceDependencies.replyThread(env))
     val ports = PostingPorts(
       boardSettings = BoardService.board(ServiceDependencies.board(env)).map(_.settingTxt).run,
       findThread = (board, key) => replyThread.run((board, key)),
+      changeSettings = io._3ch.bbs.repository.impl.ThreadRepository.compareSettings(env),
       writeThread = ThreadWriteService.write(ServiceDependencies.threadWrite(env)).run,
       rules = ModerationRuleRepository.read(env)(_),
       caps = CapRepository.find(env)(_),
       archive = archive(env),
-      users = () => resolveUser(request, env),
+      users = users,
       hasher = WebHasher,
       clock = Clock.system,
       random = Random.system,
       rateLog = PostRateLog.console
     )
-    new PostingService(ports, String.valueOf(env.salt)).createPost(PostingRequest.from(request)).map(respond).toJSPromise
+    new PostingService(ports, String.valueOf(env.salt), activity).createPost(PostingRequest.from(request)).map(respond).toJSPromise
   }
 
   private def archive(env: WorkerEnv): ArchiveIndexStore = new ArchiveIndexStore {
@@ -67,14 +72,16 @@ object Posting {
     val context = outcome.context
     val charset = if (context.form.isSJIS) "Shift_JIS" else "UTF-8"
     val result = outcome match {
-      case PostingOutcome.Rejected(_, _, _) => Nil
-      case _                                => Seq("x-threadkey" -> context.form.key, "x-resnum" -> context.number.toString)
+      case PostingOutcome.Rejected(_, _, _) | PostingOutcome.Confirmation(_, _, _) => Nil
+      case _ => Seq("x-threadkey" -> context.form.key, "x-resnum" -> context.number.toString)
     }
     MonazillaRenderer.respond(view(outcome, charset), encoding = charset, extra = outcome.headers ++ result)
   }
 
   /** 投稿処理の結果を画面にする。拒否ならその時点のフォームとホストを出す */
   private def view(outcome: PostingOutcome, charset: String): VdomElement = outcome match {
+    case PostingOutcome.Confirmation(proof, _, _) =>
+      io._3ch.bbs.views.monazilla.PostingConfirmationView(proof, charset)
     case PostingOutcome.Rejected(error, context, _) =>
       PostingErrorView(context.form, context.identity.host, PostingText.message(error), charset)
     case done => PostingSuccessView(done.context.form, charset)

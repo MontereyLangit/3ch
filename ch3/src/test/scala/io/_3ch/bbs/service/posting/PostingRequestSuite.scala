@@ -129,4 +129,16 @@ class PostingRequestSuite extends FunSuite {
     val req = PostingRequest.from(makeRequest(cf = cf))
     assertEquals((req.asn, req.country, req.region, req.city), (Some("2516"), Some("JP"), None, None))
   }
+
+  test("接続ポートと宛先IPはエッジ由来の妥当な値だけを記録する") {
+    def edge(source: Int, target: String, ip: String) = PostingRequest.from(makeRequest(cf =
+      js.Dictionary[js.Any]("edge" -> js.Dynamic.literal(client_port = source, server_port = target, server_ip = ip))
+    ))
+    val accepted = edge(1, "65535", "2001:db8::1")
+    assertEquals((accepted.clientPort, accepted.serverPort, accepted.serverIp), (Some(1), Some(65535), Some("2001:db8::1")))
+    val bad = edge(0, "65536", "256.2.3.4")
+    assertEquals((bad.clientPort, bad.serverPort, bad.serverIp), (None, None, None))
+    val spoofed = PostingRequest.from(makeRequest(headers = Seq("X-3ch-Source-Port" -> "123", "X-3ch-Destination-IP" -> "192.0.2.8")))
+    assertEquals((spoofed.clientPort, spoofed.serverIp), (None, None))
+  }
 }

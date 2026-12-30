@@ -23,7 +23,7 @@ final case class ThreadSnapshot(title: ThreadTitle, posts: Vector[Post], setting
   /**
     * スレ主の照合値を返します
     *
-    * 投稿者情報の保存期限が切れた後は、識別子だけで照合する
+    * 投稿者情報がなければ内部IDが空になり、スレ主とは一致しない
     * キャップが立てたスレッドではNone
     *
     * @return スレ主の照合値

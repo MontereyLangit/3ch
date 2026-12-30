@@ -1,0 +1,26 @@
+package io._3ch.bbs.handler
+
+import io._3ch.bbs.external.cloudflare.WorkerEnv
+import io._3ch.bbs.external.web.{Request, Response}
+import io._3ch.bbs.model.posting.{PostingContext, PostingUser}
+import io._3ch.bbs.service.posting.ports.{Admission, PostingUserSource}
+import io._3ch.common.model.BbsSettings
+import scala.concurrent.Future
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.scalajs.js
+
+object TestPosting {
+  type Resolver = (Request, WorkerEnv) => Future[Option[PostingUser]]
+  val unresolved: Resolver = (_, _) => Future.successful(None)
+
+  def bbscgi(request: Request, env: WorkerEnv, resolveUser: Resolver): js.Promise[Response] =
+    Posting.handle(
+      request,
+      env,
+      new PostingUserSource {
+        def admit(ctx: PostingContext, board: BbsSettings, token: Option[String], proof: String): Future[Admission] =
+          resolveUser(request, env).map(Admission.Allowed(ctx, _))
+      },
+      None
+    )
+}
