@@ -105,4 +105,7 @@ trait WorkerEnv extends js.Object {
 
   /** 投稿者の照合値に混ぜるソルト（wrangler.jsonc の vars） */
   val salt: js.Any = js.native
+
+  /** 認証の資格情報の暗号化に使う秘密鍵（secret）。未設定か32文字未満なら認証を使えない */
+  val AUTH_SECRET: js.UndefOr[String] = js.native
 }

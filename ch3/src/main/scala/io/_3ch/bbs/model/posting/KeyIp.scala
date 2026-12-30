@@ -8,6 +8,18 @@ object KeyIp {
     if (!ip.contains(":")) ip
     else expand(ip.toLowerCase).fold(ip.toLowerCase)(_.take(4).map(Integer.toHexString).mkString(":"))
 
+  /**
+    * IPv6を省略のない小文字の8ブロックに展開します
+    *
+    * 先頭4ブロックが [[of]] の値と一致するので、記録したIPを/64の前方一致で数えられる
+    * IPv4と、IPv6として読めない値は小文字にするだけ
+    *
+    * @param ip 接続元IP
+    * @return 展開したIP
+    */
+  def canonical(ip: String): String =
+    if (!ip.contains(":")) ip else expand(ip.toLowerCase).fold(ip.toLowerCase)(_.map(Integer.toHexString).mkString(":"))
+
   private def groups(text: String): Option[List[Int]] =
     if (text.isEmpty) Some(Nil)
     else {

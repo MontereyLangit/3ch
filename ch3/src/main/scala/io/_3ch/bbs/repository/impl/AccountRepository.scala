@@ -67,7 +67,7 @@ object AccountRepository {
   def findAuthState(env: WorkerEnv)(id: String): Future[Option[AccountAuthState]] = sql(env).first[AccountAuthState](
     """SELECT a.id, a.status, a.lv, a.username,
        a.client_id IS NOT NULL AS has_client_id,
-       a.password IS NOT NULL AS has_password,
+       a.username IS NOT NULL AND a.email_verified_at IS NOT NULL AS has_email,
        (SELECT count(*) FROM oauth_identities i WHERE i.accounts_id = a.id) AS oauth_count,
        (SELECT max(p.trust_level) FROM oauth_identities i
           JOIN oauth_providers p ON p.id = i.oauth_providers_id
@@ -75,18 +75,6 @@ object AccountRepository {
 FROM accounts a WHERE a.id = ?1""",
     id
   )
-
-  /**
-    * ユーザー名から資格情報を取得します
-    *
-    * 大文字と小文字は区別しない
-    *
-    * @param env Workersの実行環境
-    * @param username ユーザー名
-    * @return 資格情報
-    */
-  def findCredential(env: WorkerEnv)(username: String): Future[Option[AccountCredential]] =
-    sql(env).first[AccountCredential]("SELECT id, password, status, lv FROM accounts WHERE username = ?1", username)
 
   /**
     * ユーザー名が使われているかを調べます
@@ -166,35 +154,36 @@ FROM accounts a WHERE a.id = ?1""",
     */
   def authenticateClient(env: WorkerEnv)(id: String, clientId: String, now: Long): Future[Boolean] = sql(env).execute(
     """UPDATE accounts SET client_id = ?2, updated_at = ?3
-WHERE id = ?1 AND username IS NULL AND password IS NULL AND status = 'active'""",
+WHERE id = ?1 AND username IS NULL AND password IS NULL AND status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM oauth_identities WHERE accounts_id = ?1)""",
     id,
     clientId,
     now
   ).map(_ > 0)
 
   /**
-    * ID/PASSのアカウントへ移行し、Client-IDを解除します
+    * メール認証で正式に登録し、Client-IDを解除します
     *
-    * パスワードが設定済み、または利用できないアカウントは変更しない
+    * 登録済み、利用できないアカウント、使われているユーザー名とメールアドレスでは変更しない
     *
+    * @param env Workersの実行環境
     * @param id 内部アカウントID
     * @param username ユーザー名
-    * @param passwordHash パスワードのハッシュ
-    * @param email 認証済みのメールアドレス
+    * @param email 正規化した確認済みのメールアドレス
     * @param now 現在時刻（Unixミリ秒）
-    * @return 移行したか
+    * @return 登録したか
     */
-  def upgrade(env: WorkerEnv)(id: String, username: String, passwordHash: String, email: String, now: Long): Future[Boolean] =
-    sql(env).execute(
-      """UPDATE accounts
-SET username = ?2, password = ?3, email = ?4, email_verified_at = ?5, client_id = NULL, updated_at = ?5
-WHERE id = ?1 AND password IS NULL AND status = 'active'""",
-      id,
-      username,
-      passwordHash,
-      email,
-      now
-    ).map(_ > 0)
+  def register(env: WorkerEnv)(id: String, username: String, email: String, now: Long): Future[Boolean] = sql(env).execute(
+    """UPDATE accounts
+SET username = ?2, email = ?3, email_verified_at = ?4, client_id = NULL, updated_at = ?4
+WHERE id = ?1 AND username IS NULL AND status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM accounts WHERE username = ?2)
+  AND NOT EXISTS (SELECT 1 FROM accounts WHERE email = ?3 AND email_verified_at IS NOT NULL)""",
+    id,
+    username,
+    email,
+    now
+  ).map(_ > 0)
 
   /**
     * 認証済みのメールアドレスを変更します
@@ -209,23 +198,6 @@ WHERE id = ?1 AND password IS NULL AND status = 'active'""",
     "UPDATE accounts SET email = ?2, email_verified_at = ?3, updated_at = ?3 WHERE id = ?1 AND status = 'active'",
     id,
     email,
-    now
-  ).map(_ > 0)
-
-  /**
-    * パスワードを解除します
-    *
-    * OAuthの連携が無いアカウントは変更しない
-    *
-    * @param env Workersの実行環境
-    * @param id 内部アカウントID
-    * @param now 現在時刻（Unixミリ秒）
-    * @return 解除したか
-    */
-  def removePassword(env: WorkerEnv)(id: String, now: Long): Future[Boolean] = sql(env).execute(
-    """UPDATE accounts SET password = NULL, updated_at = ?2
-WHERE id = ?1 AND password IS NOT NULL AND EXISTS (SELECT 1 FROM oauth_identities WHERE accounts_id = ?1)""",
-    id,
     now
   ).map(_ > 0)
 
@@ -437,7 +409,7 @@ FROM oauth_identities i JOIN accounts a ON a.id = i.accounts_id WHERE i.oauth_pr
   def deleteIdentity(env: WorkerEnv)(id: String, accountId: String): Future[Boolean] = sql(env).execute(
     """DELETE FROM oauth_identities
 WHERE id = ?1 AND accounts_id = ?2
-  AND ((SELECT password FROM accounts WHERE id = ?2) IS NOT NULL
+  AND (EXISTS (SELECT 1 FROM accounts WHERE id = ?2 AND username IS NOT NULL AND email_verified_at IS NOT NULL)
        OR (SELECT count(*) FROM oauth_identities WHERE accounts_id = ?2) > 1)""",
     id,
     accountId

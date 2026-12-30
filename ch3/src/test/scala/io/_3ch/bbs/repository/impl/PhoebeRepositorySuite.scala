@@ -34,7 +34,7 @@ class PhoebeRepositorySuite extends FunSuite {
     }
   }
 
-  test("アカウントは未認証からClient-ID、ID/PASSへ移行し、Client-IDへは戻れない") {
+  test("アカウントは未認証からClient-ID、メール登録へ移行し、Client-IDへは戻れない") {
     val env = SqliteTestKit.databaseEnv("phoebe")
     val accounts = AccountRepository
     for {
@@ -42,14 +42,16 @@ class PhoebeRepositorySuite extends FunSuite {
       initial <- accounts.findAuthState(env)("a")
       client <- accounts.authenticateClient(env)("a", "UA", T + 1)
       clientState <- accounts.findAuthState(env)("a")
-      upgraded <- accounts.upgrade(env)("a", "Alice", "hash", "a@example.com", T + 2)
+      upgraded <- accounts.register(env)("a", "Alice", "a@example.com", T + 2)
       downgraded <- accounts.authenticateClient(env)("a", "UA", T + 3)
       account <- accounts.find(env)("a")
-      credential <- accounts.findCredential(env)("ALICE")
+      state <- accounts.findAuthState(env)("a")
+      _ <- accounts.create(env)("b", None, T)
+      usedName <- accounts.register(env)("b", "ALICE", "b@example.com", T + 3)
+      usedEmail <- accounts.register(env)("b", "bob", "a@example.com", T + 3)
       taken <- accounts.existsUsername(env)("alice")
       byEmail <- accounts.findByVerifiedEmail(env)("a@example.com")
       searched <- accounts.searchByUsername(env)("ali", 10)
-      removed <- accounts.removePassword(env)("a", T + 4)
     } yield {
       assert(initial.exists(_.isUnauthenticated))
       assertEquals((client, clientState.map(_.hasClientId)), (true, Some(true)))
@@ -74,11 +76,11 @@ class PhoebeRepositorySuite extends FunSuite {
           T + 2
         ))
       )
-      assertEquals(credential, Some(AccountCredential("a", Some("hash"), AccountStatus.Active, 0)))
+      assertEquals(state.map(s => (s.hasEmail, s.hasClientId, s.isRegistered)), Some((true, false, true)))
+      assertEquals((usedName, usedEmail), (false, false))
       assert(taken)
       assertEquals(byEmail.map(_.id), Some("a"))
       assertEquals(searched.map(_.id), Vector("a"))
-      assert(!removed, "最後の認証手段は解除しない")
     }
   }
 
@@ -92,7 +94,7 @@ class PhoebeRepositorySuite extends FunSuite {
       limits <- accounts.updateLimits(env)("a", 1, 2, 3, T)
       suspended <- accounts.updateStatus(env)("a", AccountStatus.Suspended, T)
       unchanged <- accounts.updateStatus(env)("a", AccountStatus.Suspended, T)
-      upgraded <- accounts.upgrade(env)("a", "alice", "hash", "a@example.com", T)
+      upgraded <- accounts.register(env)("a", "alice", "a@example.com", T)
       email <- accounts.updateEmail(env)("a", "b@example.com", T)
       account <- accounts.find(env)("a")
     } yield {

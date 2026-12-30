@@ -132,14 +132,15 @@ object AuditLogRepository {
     latest[AdminAudit](env, "admin_audits", "target_type = ?1 AND target_id = ?2", limit, targetType, targetId)
 
   /**
-    * IPの直近の認証失敗を数えます
+    * 接続元の直近の認証失敗を数えます
     *
     * @param env Workersの実行環境
-    * @param ip 接続元IP
+    * @param keyIp 接続元のIPキー（[[io._3ch.bbs.model.posting.KeyIp.of]]）
     * @param since この時刻より後を対象にする（Unixミリ秒）
     * @return 失敗数
     */
-  def countFailuresByIp(env: WorkerEnv)(ip: String, since: Long): Future[Int] = countFailures(env, "ip", ip, since)
+  def countFailuresByIp(env: WorkerEnv)(keyIp: String, since: Long): Future[Int] =
+    count(env, "auth_failed_logs", s"$sameNetwork AND created_at > ?2", keyIp, since)
 
   /**
     * アカウントの直近の認証失敗を数えます
@@ -150,7 +151,31 @@ object AuditLogRepository {
     * @return 失敗数
     */
   def countFailuresByAccount(env: WorkerEnv)(accountId: String, since: Long): Future[Int] =
-    countFailures(env, "accounts_id", accountId, since)
+    count(env, "auth_failed_logs", "accounts_id = ?1 AND created_at > ?2", accountId, since)
+
+  /**
+    * 接続元の直近のセッションの記録を、出来事と認証手段で絞って数えます
+    *
+    * @param env Workersの実行環境
+    * @param keyIp 接続元のIPキー（[[io._3ch.bbs.model.posting.KeyIp.of]]）
+    * @param event 出来事
+    * @param authMethod 認証手段
+    * @param since この時刻より後を対象にする（Unixミリ秒）
+    * @return 記録の数
+    */
+  def countSessionLogsByIp(env: WorkerEnv)(keyIp: String, event: String, authMethod: String, since: Long): Future[Int] =
+    count(env, "session_logs", s"$sameNetwork AND created_at > ?2 AND event = ?3 AND auth_method = ?4", keyIp, since, event, authMethod)
+
+  /**
+    * 接続元の直近の専ブラトークンの利用失敗を数えます
+    *
+    * @param env Workersの実行環境
+    * @param keyIp 接続元のIPキー（[[io._3ch.bbs.model.posting.KeyIp.of]]）
+    * @param since この時刻より後を対象にする（Unixミリ秒）
+    * @return 失敗数
+    */
+  def countClientTokenFailuresByIp(env: WorkerEnv)(keyIp: String, since: Long): Future[Int] =
+    count(env, "client_token_logs", s"$sameNetwork AND created_at > ?2 AND result = 'failure'", keyIp, since)
 
   /**
     * 古い記録を削除します
@@ -176,9 +201,9 @@ object AuditLogRepository {
     (params :+ limit)*
   )
 
-  private def countFailures(env: WorkerEnv, column: String, value: String, since: Long): Future[Int] = sql(env).values[Int](
-    s"SELECT count(*) AS n FROM auth_failed_logs WHERE $column = ?1 AND created_at > ?2",
-    value,
-    since
-  ).map(_.headOption.getOrElse(0))
+  /** 接続元のIPキーが ?1 と同じである条件。IPv6はIPキーに続く4ブロックを問わない */
+  private val sameNetwork = "(ip = ?1 OR ip LIKE ?1 || ':%')"
+
+  private def count(env: WorkerEnv, table: String, condition: String, params: SqlParam*): Future[Int] =
+    sql(env).values[Int](s"SELECT count(*) AS n FROM $table WHERE $condition", params*).map(_.headOption.getOrElse(0))
 }

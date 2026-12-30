@@ -21,19 +21,43 @@ class TextDecoder(label: String = js.native) extends js.Object {
   def decode(input: Uint8Array): String = js.native
 }
 
+/** Web Crypto の鍵。中身は取り出せない */
+@js.native
+trait CryptoKey extends js.Object
+
 @js.native
 trait SubtleCrypto extends js.Object {
+
+  /** バイト列の鍵を読み込む */
+  def importKey(
+      format: String,
+      keyData: Uint8Array,
+      algorithm: js.Object,
+      extractable: Boolean,
+      keyUsages: js.Array[String]
+  ): js.Promise[CryptoKey] = js.native
+  def sign(algorithm: String, key: CryptoKey, data: Uint8Array): js.Promise[ArrayBuffer] = js.native
+  def encrypt(algorithm: js.Object, key: CryptoKey, data: Uint8Array): js.Promise[ArrayBuffer] = js.native
+  def decrypt(algorithm: js.Object, key: CryptoKey, data: Uint8Array): js.Promise[ArrayBuffer] = js.native
   def digest(algorithm: String, data: Uint8Array): js.Promise[ArrayBuffer] = js.native
 }
 
 @js.native
 trait CryptoFacade extends js.Object {
   val subtle: SubtleCrypto = js.native
+  def getRandomValues(array: Uint8Array): Uint8Array = js.native
+  def randomUUID(): String = js.native
 }
 
 @js.native
 @JSGlobal("crypto")
 object GlobalCrypto extends CryptoFacade
+
+@js.native
+@JSGlobal("atob")
+object GlobalAtob extends js.Object {
+  def apply(data: String): String = js.native
+}
 
 @js.native
 @JSGlobal("btoa")

@@ -27,7 +27,7 @@ class SqlRowSuite extends FunSuite {
     assertEquals(row("last_posted_at"), 1797724800123d: js.Any)
     assertEquals(SqlRow[Thread].decode(row), thread)
 
-    val exists = AccountAuthState("a", AccountStatus.Active, 3, Some("u"), hasClientId = false, hasPassword = true, 0, None)
+    val exists = AccountAuthState("a", AccountStatus.Active, 3, Some("u"), hasClientId = false, hasEmail = true, 0, None)
     assertEquals(SqlRow[AccountAuthState].decode(SqlRow[AccountAuthState].encode(exists)), exists)
 
     val signing = ActorKey("k", "a", "pem", Some(Vector[Byte](0, 1, -1, -128)), 1L, None)

@@ -23,9 +23,9 @@ class AccountDoRepositorySuite extends FunSuite {
   test("セッションは上限を超えると発行の古い順に失効する") {
     val env = new SqliteTestKit.Env()
     for {
-      _ <- SessionRepository.issueSession(env.worker)("a", session("s1", T), "h1", 2)
-      _ <- SessionRepository.issueSession(env.worker)("a", session("s2", T + 1), "h2", 2)
-      _ <- SessionRepository.issueSession(env.worker)("a", session("s3", T + 2), "h3", 2)
+      _ <- SessionRepository.issueSession(env.worker)("a", session("s1", T), "h1", 2, 5)
+      _ <- SessionRepository.issueSession(env.worker)("a", session("s2", T + 1), "h2", 2, 5)
+      _ <- SessionRepository.issueSession(env.worker)("a", session("s3", T + 2), "h3", 2, 5)
       oldest <- SessionRepository.findSession(env.worker)("a", "h1")
       newest <- SessionRepository.findSession(env.worker)("a", "h3")
       unknown <- SessionRepository.findSession(env.worker)("a", "none")
@@ -53,7 +53,7 @@ class AccountDoRepositorySuite extends FunSuite {
       sessions <- SessionRepository.listSessions(env.worker)("a")
     } yield {
       assertEquals(issued, Some(token("t1", T)))
-      assertEquals((bound, again, missing), (true, false, false))
+      assertEquals((bound, again, missing), (Some(Vector.empty), None, None))
       assertEquals(boundToken, Some(token("t1", T).copy(userAgent = Some("Jane"), boundAt = Some(T + 1))))
       assertEquals((revoked, twice), (true, false))
       assertEquals(revokedToken.flatMap(_.revokedAt), Some(T + 3))
@@ -88,7 +88,7 @@ class AccountDoRepositorySuite extends FunSuite {
     val env = new SqliteTestKit.Env()
     for {
       none <- PostActivityRepository.findPostAudit(env.worker)("a")
-      _ <- SessionRepository.issueSession(env.worker)("a", session("s1", T), "h1", 5)
+      _ <- SessionRepository.issueSession(env.worker)("a", session("s1", T), "h1", 5, 5)
       _ <- PostActivityRepository.recordPost(env.worker)("a", audit, latest(1, Some("s1")))
       _ <- PostActivityRepository.recordPost(env.worker)("a", audit.copy(lastPostedMessage2 = Some("本文")), latest(2, None))
       _ <- PostActivityRepository.recordPost(env.worker)("a", audit.copy(recentlyPostsCounts = 3), latest(2, None))
@@ -124,7 +124,7 @@ class AccountDoRepositorySuite extends FunSuite {
     for {
       _ <- SessionRepository.issueClientToken(env.worker)("a", token("t1", 1).copy(expiresAt = 100), "th1", 5)
       _ <- SessionRepository.bindClientToken(env.worker)("a", clientSession("s1", "t1", 2).copy(expiresAt = 100), "h1", 5, 2)
-      _ <- SessionRepository.issueSession(env.worker)("a", session("s2", T), "h2", 5)
+      _ <- SessionRepository.issueSession(env.worker)("a", session("s2", T), "h2", 5, 5)
       _ <- PostActivityRepository.recordPost(env.worker)("a", audit, latest(1, Some("s1")))
       scheduled = env.state("a").alarm
       _ = { env.state("a").alarm = None }

@@ -50,22 +50,26 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
   DurableSchema.migrate(sql, AccountSchema.migrations)
 
   /**
-    * Webのセッションを発行します
+    * 専ブラトークンに紐づかないセッションを発行します
     *
     * 上限を超えたセッションは発行の古い順に失効し、紐づく専ブラトークンも失効する
+    * 発行したセッション自身は失効しない
     *
     * @param session セッションの行
     * @param hash 照合用のハッシュ
     * @param limit 同時セッション数の上限
+    * @param userAgentLimit 種類とUser-Agentが同じセッション数の上限
+    * @return Promise(上限を超えて失効させたセッションのID)
     */
-  def issueSession(session: js.Dictionary[js.Any], hash: String, limit: Int): js.Promise[Unit] = {
+  def issueSession(session: js.Dictionary[js.Any], hash: String, limit: Int, userAgentLimit: Int): js.Promise[js.Array[String]] = {
     val decoded = SqlRow[SessionRow].decode(session)
-    sql.transaction {
+    val revoked = sql.transaction {
       insertSession(decoded, hash)
-      revokeExcessSessions(decoded.createdAt, limit)
+      val excess = revokeExcessSessions(decoded, limit, userAgentLimit)
       revokeTokensOfRevokedSessions(decoded.createdAt)
+      excess
     }
-    scheduleCleanup()
+    scheduleCleanup().toFuture.map(_ => revoked.toJSArray).toJSPromise
   }
 
   /**
@@ -76,47 +80,79 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     * @param token 専ブラトークンの行
     * @param hash 照合用のハッシュ
     * @param limit 専ブラトークン数の上限
+    * @return Promise(紐づくトークンと一緒に失効させたセッションのID)
     */
-  def issueClientToken(token: js.Dictionary[js.Any], hash: String, limit: Int): js.Promise[Unit] = {
+  def issueClientToken(token: js.Dictionary[js.Any], hash: String, limit: Int): js.Promise[js.Array[String]] = {
     val decoded = SqlRow[ClientTokenRow].decode(token)
-    sql.transaction {
+    val revoked = sql.transaction {
       sql.insert("client_tokens", decoded, extra = Seq("token_hash" -> hash))
-      revokeExcessTokens(decoded.createdAt, limit)
+      revokeExcessTokens(decoded.id, decoded.createdAt, limit)
       revokeSessionsOfInactiveTokens(decoded.createdAt)
     }
-    scheduleCleanup()
+    scheduleCleanup().toFuture.map(_ => revoked.toJSArray).toJSPromise
   }
 
   /**
     * 専ブラトークンを専ブラに紐づけ、セッションを発行します
     *
-    * 紐づけ済み、失効済み、期限切れのトークンでは発行しない
-    * 上限を超えたトークンとセッションは発行の古い順に失効し、互いに紐づくものも失効する
+    * 紐づけ済み、失効済み、期限切れのトークンでは発行せず、undefinedを返す
+    * 紐づけたトークンの期限は、セッションの期限にそろえる
+    * 上限を超えたトークンとセッションは古い順に失効し、互いに紐づくものも失効する
     *
     * @param session 発行するセッションの行。client_tokens_id と user_agent を必ず持つこと
     * @param hash セッションの照合用のハッシュ
     * @param sessionLimit 同時セッション数の上限
-    * @param tokenPerUaLimit 同じUser-Agentの専ブラトークン数の上限
-    * @return Promise(発行したか)
+    * @param userAgentLimit 同じUser-Agentのトークン数とセッション数の上限
+    * @return Promise(上限を超えて失効させたセッションのID)
     */
-  def bindClientToken(session: js.Dictionary[js.Any], hash: String, sessionLimit: Int, tokenPerUaLimit: Int): js.Promise[Boolean] = {
+  def bindClientToken(
+      session: js.Dictionary[js.Any],
+      hash: String,
+      sessionLimit: Int,
+      userAgentLimit: Int
+  ): js.Promise[js.UndefOr[js.Array[String]]] = {
     val decoded = SqlRow[SessionRow].decode(session)
     val now = decoded.createdAt
-    val bound = sql.transaction {
-      decoded.clientTokensId.zip(decoded.userAgent).exists { case (tokenId, userAgent) =>
-        val success = bindToken(tokenId, userAgent, now)
-        if (success) {
+    val revoked = sql.transaction {
+      decoded.clientTokensId.zip(decoded.userAgent)
+        .filter { case (tokenId, userAgent) => bindToken(tokenId, userAgent, now, decoded.expiresAt) }
+        .map { case (tokenId, userAgent) =>
           insertSession(decoded, hash)
-          revokeExcessTokensOfUserAgent(userAgent, now, tokenPerUaLimit)
-          revokeSessionsOfInactiveTokens(now)
-          revokeExcessSessions(now, sessionLimit)
+          revokeExcessTokensOfUserAgent(tokenId, userAgent, now, userAgentLimit)
+          val orphaned = revokeSessionsOfInactiveTokens(now)
+          val excess = revokeExcessSessions(decoded, sessionLimit, userAgentLimit)
           revokeTokensOfRevokedSessions(now)
+          orphaned ++ excess
         }
-        success
-      }
     }
-    scheduleCleanup().toFuture.map(_ => bound).toJSPromise
+    scheduleCleanup().toFuture.map(_ => revoked.map(_.toJSArray).orUndefined).toJSPromise
   }
+
+  /**
+    * セッションの期限を延ばします
+    *
+    * 紐づく専ブラトークンの期限も同じ時刻にする
+    * 失効済みと期限切れのセッションは変えず、期限を縮めることもしない
+    *
+    * @param id セッションID
+    * @param now 現在時刻（Unixミリ秒）
+    * @param expiresAt 新しい期限（Unixミリ秒）
+    * @return Promise(延ばしたか)
+    */
+  def renewSession(id: String, now: Double, expiresAt: Double): js.Promise[Boolean] = js.Promise.resolve[Boolean](sql.transaction {
+    val renewed = sql.values[String](
+      "UPDATE sessions SET expires_at = ?3 WHERE id = ?1 AND is_disabled = 0 AND expires_at > ?2 AND expires_at < ?3 RETURNING id",
+      id,
+      now,
+      expiresAt
+    ).nonEmpty
+    if (renewed) sql.execute(
+      "UPDATE client_tokens SET expires_at = ?2 WHERE revoked_at IS NULL AND id = (SELECT client_tokens_id FROM sessions WHERE id = ?1)",
+      id,
+      expiresAt
+    )
+    renewed
+  })
 
   /**
     * 照合用のハッシュからセッションを返します
@@ -199,6 +235,33 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     revokeSessionsOfInactiveTokens(now.toLong)
     revoked
   })
+
+  /**
+    * すべてのセッションと、すべての専ブラトークンを失効させます
+    *
+    * 未使用のトークンも失効させる
+    * keepId を渡すと、そのセッションと紐づくトークンだけは残す
+    *
+    * @param now 現在時刻（Unixミリ秒）
+    * @param keepId 残すセッションのID（省略時はすべて失効）
+    * @return Promise(失効させたセッションのID)
+    */
+  def revokeSessions(now: Double, keepId: js.UndefOr[String]): js.Promise[js.Array[String]] =
+    js.Promise.resolve[js.Array[String]](sql.transaction {
+      val kept = keepId.getOrElse("")
+      val revoked = sql.values[String](
+        "UPDATE sessions SET is_disabled = 1, revoked_at = ?1 WHERE revoked_at IS NULL AND id <> ?2 RETURNING id",
+        now,
+        kept
+      )
+      sql.execute(
+        """UPDATE client_tokens SET revoked_at = ?1
+WHERE revoked_at IS NULL AND id NOT IN (SELECT client_tokens_id FROM sessions WHERE id = ?2 AND client_tokens_id IS NOT NULL)""",
+        now,
+        kept
+      )
+      revoked
+    }.toJSArray)
 
   /**
     * 書き込みを記録します
@@ -304,63 +367,93 @@ WHERE expires_at <= ?1 AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.client_t
 
   /**
     * 上限を超えた有効なセッションを、発行の古い順に失効させます
+    *
+    * 種類とUser-Agentが同じものの上限を先に当てる
+    * 発行したばかりの issued は残す
+    *
+    * @return 失効させたセッションのID
     */
-  private def revokeExcessSessions(now: Long, limit: Int): Unit = sql.execute(
-    """UPDATE sessions SET is_disabled = 1, revoked_at = ?1
+  private def revokeExcessSessions(issued: SessionRow, limit: Int, userAgentLimit: Int): Vector[String] = {
+    val sameUserAgent = sql.values[String](
+      """UPDATE sessions SET is_disabled = 1, revoked_at = ?1
 WHERE id IN (
-  SELECT id FROM sessions WHERE is_disabled = 0 AND expires_at > ?1 ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?2
-)""",
-    now,
-    limit
-  )
+  SELECT id FROM sessions WHERE is_disabled = 0 AND expires_at > ?1 AND type = ?4 AND user_agent = ?5
+  ORDER BY id = ?3 DESC, created_at DESC, id DESC LIMIT -1 OFFSET ?2
+) RETURNING id""",
+      issued.createdAt,
+      userAgentLimit,
+      issued.id,
+      issued.`type`,
+      issued.userAgent
+    )
+    sameUserAgent ++ sql.values[String](
+      """UPDATE sessions SET is_disabled = 1, revoked_at = ?1
+WHERE id IN (
+  SELECT id FROM sessions WHERE is_disabled = 0 AND expires_at > ?1 ORDER BY id = ?3 DESC, created_at DESC, id DESC LIMIT -1 OFFSET ?2
+) RETURNING id""",
+      issued.createdAt,
+      limit,
+      issued.id
+    )
+  }
 
   /**
     * 専ブラトークンが失効・期限切れのセッションを失効させます
+    *
+    * @return 失効させたセッションのID
     */
-  private def revokeSessionsOfInactiveTokens(now: Long): Unit = sql.execute(
+  private def revokeSessionsOfInactiveTokens(now: Long): Vector[String] = sql.values[String](
     """UPDATE sessions SET is_disabled = 1, revoked_at = ?1
 WHERE revoked_at IS NULL
-  AND client_tokens_id IN (SELECT id FROM client_tokens WHERE revoked_at IS NOT NULL OR expires_at <= ?1)""",
+  AND client_tokens_id IN (SELECT id FROM client_tokens WHERE revoked_at IS NOT NULL OR expires_at <= ?1) RETURNING id""",
     now
   )
 
   /**
-    * 専ブラトークンを専ブラに紐づけます
+    * 専ブラトークンを専ブラに紐づけ、期限をセッションの期限にそろえます
     *
     * 紐づけ済み、失効済み、期限切れなら false
     */
-  private def bindToken(id: String, userAgent: String, now: Long): Boolean = sql.values[String](
-    """UPDATE client_tokens SET bound_at = ?2, user_agent = ?3
+  private def bindToken(id: String, userAgent: String, now: Long, expiresAt: Long): Boolean = sql.values[String](
+    """UPDATE client_tokens SET bound_at = ?2, user_agent = ?3, expires_at = ?4
 WHERE id = ?1 AND bound_at IS NULL AND revoked_at IS NULL AND expires_at > ?2 RETURNING id""",
     id,
     now,
-    userAgent
+    userAgent,
+    expiresAt
   ).nonEmpty
 
   /**
     * 上限を超えた有効な専ブラトークンを、発行の古い順に失効させます
+    *
+    * 発行したばかりの issuedId は残す
     */
-  private def revokeExcessTokens(now: Long, limit: Int): Unit = sql.execute(
+  private def revokeExcessTokens(issuedId: String, now: Long, limit: Int): Unit = sql.execute(
     """UPDATE client_tokens SET revoked_at = ?1
 WHERE id IN (
-  SELECT id FROM client_tokens WHERE revoked_at IS NULL AND expires_at > ?1 ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?2
-)""",
-    now,
-    limit
-  )
-
-  /**
-    * 同じUser-Agentで上限を超えた有効な専ブラトークンを、発行の古い順に失効させます
-    */
-  private def revokeExcessTokensOfUserAgent(userAgent: String, now: Long, limit: Int): Unit = sql.execute(
-    """UPDATE client_tokens SET revoked_at = ?1
-WHERE id IN (
-  SELECT id FROM client_tokens WHERE user_agent = ?3 AND revoked_at IS NULL AND expires_at > ?1
-  ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?2
+  SELECT id FROM client_tokens WHERE revoked_at IS NULL AND expires_at > ?1
+  ORDER BY id = ?3 DESC, created_at DESC, id DESC LIMIT -1 OFFSET ?2
 )""",
     now,
     limit,
-    userAgent
+    issuedId
+  )
+
+  /**
+    * 同じUser-Agentで上限を超えた有効な専ブラトークンを、紐づけの古い順に失効させます
+    *
+    * 紐づけたばかりの boundId は残す
+    */
+  private def revokeExcessTokensOfUserAgent(boundId: String, userAgent: String, now: Long, limit: Int): Unit = sql.execute(
+    """UPDATE client_tokens SET revoked_at = ?1
+WHERE id IN (
+  SELECT id FROM client_tokens WHERE user_agent = ?3 AND revoked_at IS NULL AND expires_at > ?1
+  ORDER BY id = ?4 DESC, bound_at DESC, id DESC LIMIT -1 OFFSET ?2
+)""",
+    now,
+    limit,
+    userAgent,
+    boundId
   )
 
   /**

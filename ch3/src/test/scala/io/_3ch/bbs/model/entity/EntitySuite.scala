@@ -52,7 +52,7 @@ class EntitySuite extends FunSuite {
   }
 
   test("認証手段が無いアカウントは未認証とする") {
-    val none = AccountAuthState("a", AccountStatus.Active, 0, None, hasClientId = false, hasPassword = false, 0, None)
+    val none = AccountAuthState("a", AccountStatus.Active, 0, None, hasClientId = false, hasEmail = false, 0, None)
     assert(none.isUnauthenticated)
     assert(!none.copy(hasClientId = true).isUnauthenticated)
     assert(!none.copy(oauthCount = 1).isUnauthenticated)
