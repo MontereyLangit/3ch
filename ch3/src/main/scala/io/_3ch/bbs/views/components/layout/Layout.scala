@@ -1,6 +1,5 @@
-package io._3ch.bbs.components.layout
+package io._3ch.bbs.views.components.layout
 
-import io._3ch.bbs.generated.IslandComponents
 import japgolly.scalajs.react.facade.React
 
 import scala.scalajs.js
@@ -19,15 +18,12 @@ object Layout {
   /**
     * UTF-8 の通常画面を組み立てます
     *
-    * 認証モーダルの配置は認証を有効にした画面のみ
-    *
     * @param children body に置く子要素
     * @param title ページタイトル
     * @param clientScriptSrc クライアント JS の URL
-    * @param authModal 認証モーダルを置くかどうか
     * @return html 要素
     */
-  def render(children: js.Any, title: js.UndefOr[String], clientScriptSrc: String, authModal: Boolean = false): React.Element = {
+  def render(children: js.Any, title: js.UndefOr[String], clientScriptSrc: String): React.Element = {
     val meta = React.createElement("meta", js.Dictionary("charSet" -> "UTF-8").asInstanceOf[js.Object])
     val viewport = React.createElement(
       "meta",
@@ -47,8 +43,7 @@ object Layout {
         title.toOption.map(t => React.createElement("title", new js.Object(), t).asInstanceOf[React.Node]).toList
 
     val head = React.createElement("head", new js.Object(), headChildren*)
-    val modal = if (authModal) Seq(IslandComponents.AuthModalJs(new js.Object).rawElement.asInstanceOf[React.Node]) else Nil
-    val body = React.createElement("body", new js.Object(), (children.asInstanceOf[React.Node] +: modal)*)
+    val body = React.createElement("body", new js.Object(), children.asInstanceOf[React.Node])
     React.createElement(
       "html",
       js.Dictionary("lang" -> "ja").asInstanceOf[js.Object],

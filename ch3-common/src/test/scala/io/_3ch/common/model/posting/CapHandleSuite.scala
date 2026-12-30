@@ -1,4 +1,4 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
 class CapHandleSuite extends munit.FunSuite {
   test("キャップは名前の有無で区切りを変え、末尾の星で強キャップを判定する") {
@@ -27,5 +27,12 @@ class CapHandleSuite extends munit.FunSuite {
     assertEquals(CapHandle.password("sage##pass"), None)
     assertEquals(CapHandle.password("sage#"), None)
     assertEquals(CapHandle.password("sage"), None)
+  }
+
+  test("パスワードを除いたメールは、最初の # から次の # の手前までを含まない") {
+    assertEquals(CapHandle.withoutPassword("sage#pass"), "sage")
+    assertEquals(CapHandle.withoutPassword("#!legacy"), "")
+    assertEquals(CapHandle.withoutPassword("sage#pa ss#ignored"), "sage#ignored")
+    assertEquals(CapHandle.withoutPassword("sage"), "sage")
   }
 }

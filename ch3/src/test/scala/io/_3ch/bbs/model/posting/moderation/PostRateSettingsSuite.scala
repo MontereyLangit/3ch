@@ -1,8 +1,7 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.bbs.domain.posting.moderation.PostRateLimit.{BoardSettings, ThreadSettings}
-import io._3ch.common.domain.BbsSettings
-import io._3ch.common.domain.account.{AccountRole, Roles}
+import io._3ch.bbs.model.posting.moderation.PostRateLimit.{BoardSettings, ThreadSettings}
+import io._3ch.common.model.BbsSettings
 import munit.FunSuite
 
 class PostRateSettingsSuite extends FunSuite {
@@ -24,11 +23,10 @@ class PostRateSettingsSuite extends FunSuite {
   }
 
   test("shiki の照合値は識別子が checked でキャップでないときだけ使う") {
-    import io._3ch.common.domain.identity.ShikibetsuMode
+    import io._3ch.common.model.identity.ShikibetsuMode
     assertEquals(PostRateSettings.shikiSource(ShikibetsuMode.Checked, cap = false, "ID-1"), "ID-1")
     assertEquals(PostRateSettings.shikiSource(ShikibetsuMode.Checked, cap = true, "★"), "")
     Seq(
-      ShikibetsuMode.Phoebe,
       ShikibetsuMode.Raw,
       ShikibetsuMode.Ken,
       ShikibetsuMode.City,
@@ -39,14 +37,13 @@ class PostRateSettingsSuite extends FunSuite {
     }
   }
 
-  test("板の履歴の件数・秒数は板設定だけで決まり、広域連投規制を判定しない段階でも fr を保持する") {
+  test("板単位の件数・秒数は板設定だけで決まり、広域連投規制を判定しない段階でも fr を保持する") {
     val board = parse("BBS_FR_SECOND=3600\n")
     val merged = parse("BBS_FR_SECOND=1\nBBS_FR_LEVEL=0\ntimecount=1\n")
     val settings = PostRateSettings.from(board, merged)
-    val check = PostRateCheck(settings.level, PostRateIdentity(), settings.board, settings.thread)
+    val check = PostRateCheck(settings.level, settings.pass, PostRateIdentity(), settings.board, settings.thread)
     assertEquals(settings.level, PostRateLevel.Enforce(None))
     assertEquals((check.boardSettings.fr, check.boardSettings.timecount, check.boardSettings.checksFr), (3600, 18, false))
-    assertEquals(check.boardSettings.windowSeconds, 3600)
   }
 
   test("不正な値は既定値で動き、上限を超えた値も既定値にする") {
@@ -118,18 +115,15 @@ class PostRateSettingsSuite extends FunSuite {
     cases.foreach { case (text, expected) => assertEquals(level(text), expected, text) }
   }
 
-  test("規制するのは Enforce だけ、広域連投規制を判定するのは Log と 1 以上の Enforce で、設定の値の形で往復する") {
+  test("規制するのは Enforce だけ、広域連投規制を判定するのは Log と 1 以上の Enforce ") {
     val levels = Seq(PostRateLevel.Off, PostRateLevel.Log, PostRateLevel.Enforce(None), PostRateLevel.Enforce(Some(3)))
-    assertEquals(levels.map(_.value), Seq("off", "log", "0", "3"))
-    assertEquals(levels.map(level => PostRateLevel.parse(Some(level.value))), levels)
     assertEquals(levels.map(_.checksFlyRibbon), Seq(false, true, false, true))
     val identity = PostRateIdentity("ip", "shiki", "")
     val defaults = PostRateSettings.from(none, none)
-    val checks = levels.map(level => PostRateCheck(level, identity, defaults.board, defaults.thread))
-    assertEquals(checks.map(_.enabled), Seq(false, true, true, true))
+    val checks = levels.map(level => PostRateCheck(level, defaults.pass, identity, defaults.board, defaults.thread))
     assertEquals(checks.map(_.enforce), Seq(false, false, true, true))
     assertEquals(checks.map(_.boardSettings.checksFr), Seq(false, true, false, true))
-    assertEquals(checks.map(_.boardSettings.fr), Seq(1, 1, 1, 1), "履歴の保持のため fr は板設定のまま")
+    assertEquals(checks.map(_.boardSettings.fr), Seq(1, 1, 1, 1), "fr は板設定のまま")
     assertEquals(checks.map(_.boardSettings.copy(checksFr = true)), Seq.fill(levels.size)(defaults.board), "checksFr のほかは変えない")
   }
 
@@ -139,15 +133,9 @@ class PostRateSettingsSuite extends FunSuite {
   }
 
   test("off・BBS_LIVE・回避レベルで免除される投稿者には適用しない") {
-    def applies(
-        text: String,
-        cap: Boolean = false,
-        authenticated: Boolean = false,
-        roles: Set[AccountRole] = Set.empty,
-        lv: Int = 0
-    ): Boolean = {
+    def applies(text: String, cap: Boolean = false): Boolean = {
       val settings = parse(text)
-      PostRateSettings.from(settings, settings).applies(BypassPoster(Roles(roles), cap, authenticated, lv))
+      PostRateSettings.from(settings, settings).applies(BypassPoster(cap))
     }
     assert(applies(""))
     assert(!applies("BBS_FR_LEVEL=off\n"))
@@ -156,22 +144,15 @@ class PostRateSettingsSuite extends FunSuite {
     assert(!applies("BBS_LIVE=1\n"))
     assert(applies("BBS_LIVE=on\n"))
     assert(!applies("", cap = true), "既定の privileged はキャップを免除する")
-    assert(applies("", authenticated = true))
-    assert(!applies("BBS_RENTOU_PASS=login\n", authenticated = true))
+    assert(!applies("BBS_RENTOU_PASS=login\n", cap = true))
     assert(applies("BBS_RENTOU_PASS=admin\n", cap = true))
-    assert(!applies("BBS_RENTOU_PASS=admin\n", roles = Set(AccountRole.Admin)))
     assert(applies("BBS_RENTOU_PASS=staff\n", cap = true))
-    assert(!applies("BBS_RENTOU_PASS=staff\n", roles = Set(AccountRole.Delete)))
-    assert(!applies("", roles = Set(AccountRole.Regulate)), "名無しの staff も既定で免除する")
-    assert(applies("", roles = Set(AccountRole.Cap), authenticated = true), "cap 権限は名無しでは使えない")
     assert(!applies("BBS_RENTOU_PASS=l10\n", cap = true))
-    assert(!applies("BBS_RENTOU_PASS=l10\n", authenticated = true, lv = 10))
-    assert(applies("BBS_RENTOU_PASS=l10\n", authenticated = true, lv = 9))
-    assert(applies("BBS_RENTOU_PASS=unknown\n", authenticated = true), "知らない値は privileged")
+    assert(!applies("BBS_RENTOU_PASS=unknown\n", cap = true), "知らない値は privileged")
   }
 
   test("スレ立て時の書き写しから本書の新キーだけを除く") {
-    val settings = parse("BBS_TITLE=t\nBBS_SAMBA24=5\nBBS_FR_SECOND=2\n BBS_FR_LEVEL =log\ntimecount=3\nBBS_LIVE=checked\nBBS_PHOEBE=3\n")
+    val settings = parse("BBS_TITLE=t\nBBS_SAMBA24=5\nBBS_FR_SECOND=2\n BBS_FR_LEVEL =log\ntimecount=3\nBBS_LIVE=checked\n")
     assertEquals(PostRateSettings.copiedToThread(settings).toThreadSettings, "BBS_TITLE=t<>timecount=3<>BBS_LIVE=checked<>")
     assertEquals(PostRateSettings.copiedToThread(parse("BBS_THREAD_PASS=admin\nBBS_TITLE=t\n")).toThreadSettings, "BBS_TITLE=t<>")
   }

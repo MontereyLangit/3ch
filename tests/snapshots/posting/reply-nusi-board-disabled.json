@@ -35,13 +35,8 @@
     },
     "sample/1699990000": {
       "dat": "名無しさん＠３ちゃんねる </b>(JP.Tw.fv wA-4bf50373e5a55843)<b><><>2023/11/15(水) 04:26:40<> テスト本文 <>テストスレ\n名無しさん＠３ちゃんねる </b>(JP.Tw.fv wA-4bf50373e5a55843)<b><><>2023/11/15(水) 07:13:20<> 返信本文 <>\n",
-      "log": "1<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,ChiyodaDevice: UA:Mozilla/5.0 (TestBrowser)\n2<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,ChiyodaDevice: UA:Mozilla/5.0 (TestBrowser)\n",
-      "settings": "BBS_DISABLE_NUSI=checked<>BBS_SHIKIBETSU=off<>",
-      "owner": {
-        "ip": "21d543a447f9bc6f8598190fe7bf8d0b62ed6211fadbc7f91913591ee5f03f9a",
-        "shikibetsu": "JP.Tw.fv wA-4bf50373e5a55843",
-        "account": ""
-      }
+      "log": "1<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n2<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n",
+      "settings": "BBS_DISABLE_NUSI=checked\nBBS_SHIKIBETSU=off\n"
     }
   },
   "boards": {

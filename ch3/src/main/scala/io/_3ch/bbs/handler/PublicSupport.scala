@@ -1,7 +1,10 @@
 package io._3ch.bbs.handler
 
+import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.external.cloudflare.*
 import io._3ch.bbs.external.web.Response
+import io._3ch.bbs.service.BoardService
+import io._3ch.common.model.BoardId
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -27,13 +30,18 @@ private[handler] object PublicSupport {
   }
 
   /**
-    * 板に対応するBoard DOのスタブを取得します
+    * 削除済みのスレッドキーを取得します
+    *
+    * 板IDの形式が不正な場合は空
     *
     * @param e Workersの実行環境
     * @param bbs 板ID
-    * @return Board DOのスタブ
+    * @return 削除済みのスレッドキー
     */
-  def boardStub(e: WorkerEnv, bbs: String): BoardDoStub = e.BOARD_DO.get(e.BOARD_DO.idFromName(bbs))
+  def removedKeys(e: WorkerEnv, bbs: String): Future[Set[String]] = BoardId.create(bbs).fold(
+    _ => Future.successful(Set.empty),
+    BoardService.removedKeys(ServiceDependencies.board(e)).run(_).map(_.map(_.value.toString).toSet)
+  )
 
   /** headline.txt の 1 行として使えるか（5 項目以上で、板 ID の形式と板名の有無を見る） */
   def validHead(f: Array[String]): Boolean = f.length >= 5 && f(0).matches("^[a-zA-Z0-9\\-_]+$") && f(1).nonEmpty

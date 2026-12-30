@@ -1,4 +1,4 @@
-package io._3ch.bbs.components
+package io._3ch.bbs.views.components.subback
 
 import japgolly.scalajs.react.vdom.html_<^.*
 

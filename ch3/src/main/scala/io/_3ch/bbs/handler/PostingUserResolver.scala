@@ -1,6 +1,6 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.domain.posting.PostingUser
+import io._3ch.bbs.model.posting.PostingUser
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.Request
 import scala.concurrent.Future

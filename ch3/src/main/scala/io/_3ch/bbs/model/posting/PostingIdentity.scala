@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 /** 投稿者の接続元情報。検査前の値もエラー画面用に持ち、ヘッダの検査後に host と UA を差し替える */
 final case class PostingIdentity(

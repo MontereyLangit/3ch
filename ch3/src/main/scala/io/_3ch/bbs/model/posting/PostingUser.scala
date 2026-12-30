@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 /** 認証済みの投稿者。`accountKey` は移行しても変わらない内部 ID、`displayId` は表示するユーザー ID */
 final case class PostingUser(accountKey: String, displayId: String)

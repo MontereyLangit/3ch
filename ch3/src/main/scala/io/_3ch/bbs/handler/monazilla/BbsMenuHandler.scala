@@ -5,7 +5,7 @@ import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.handler.PublicRequest
 import io._3ch.bbs.handler.PublicSupport.*
-import io._3ch.bbs.rendering.MonazillaRenderer
+import io._3ch.bbs.MonazillaRenderer
 import io._3ch.bbs.views.BbsMenuView
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel

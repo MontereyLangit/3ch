@@ -3,8 +3,8 @@ package io._3ch.bbs.service.posting
 import munit.FunSuite
 import io._3ch.bbs.external.web.TextEncoder
 import io._3ch.bbs.util.SjisEncoding
-import io._3ch.bbs.domain.posting.{PostField, PostingError}
-import io._3ch.common.domain.posting.PostForm
+import io._3ch.bbs.model.posting.{PostField, PostingError}
+import io._3ch.common.model.posting.PostForm
 
 import scala.scalajs.js
 import scala.scalajs.js.typedarray.Uint8Array

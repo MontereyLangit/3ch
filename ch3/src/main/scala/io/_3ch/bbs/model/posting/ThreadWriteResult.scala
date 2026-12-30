@@ -1,26 +1,53 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
-import io._3ch.bbs.domain.posting.moderation.{PostRateFinding, PostRateRejection, ThreadCreationRejection}
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.bbs.model.posting.moderation.{PostRateFinding, PostRateRejection, ThreadCreationRejection}
+import io._3ch.common.model.posting.ThreadWriteRejection
 
-/** Thread DO にレスを追記した結果 */
+/**
+  * スレッドへの書き込みの結果
+  */
 enum ThreadWriteResult {
 
-  /** 書けた。number は確定したレス番号、observed は連投規制の試行モードで記録だけした判定 */
+  /**
+    * 書き込み成功
+    *
+    * @param number 確定したレス番号
+    * @param observed 連投規制の試行モードで記録だけした判定
+    */
   case Written(number: Int, observed: Seq[PostRateFinding] = Nil)
 
-  /** 連投規制のコピペとして扱い、書いたように見せて捨てた。number は採番する予定だった番号 */
+  /**
+    * コピペの吸い込み
+    *
+    * 書き込んだように見せて捨てる
+    *
+    * @param number 採番する予定だったレス番号
+    */
   case Swallowed(number: Int)
 
-  /** スレの状態で拒否された */
+  /**
+    * スレの状態による拒否
+    *
+    * @param rejection レス追記の拒否理由
+    */
   case Refused(rejection: ThreadWriteRejection)
 
-  /** 書き込む直前の判定で、スレの BBS_PHOEBE が投稿者の Lv を上回っていた。required はそのときの必要 Lv */
-  case LevelRequired(required: Int)
+  /**
+    * レス数の上限による拒否
+    */
+  case Full
 
-  /** スレ立て規制で拒否された */
+  /**
+    * スレ立て規制による拒否
+    *
+    * @param rejection スレ立て規制の拒否理由
+    */
   case CreationLimited(rejection: ThreadCreationRejection)
 
-  /** 連投規制で拒否された */
+  /**
+    * 連投規制による拒否
+    *
+    * @param rejection 連投規制の拒否理由
+    */
   case RateLimited(rejection: PostRateRejection)
 }

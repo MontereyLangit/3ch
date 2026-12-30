@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
 class ThreadCreationNetworkSuite extends munit.FunSuite {
   private def group(country: String, asn: String, region: String, asOnly: Set[String] = Set.empty): String =

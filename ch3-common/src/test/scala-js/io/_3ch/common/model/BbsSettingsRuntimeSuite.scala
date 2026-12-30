@@ -1,4 +1,4 @@
-package io._3ch.common.domain
+package io._3ch.common.model
 
 import scala.collection.immutable.ListMap
 import scala.scalajs.js

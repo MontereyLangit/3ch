@@ -1,4 +1,4 @@
-package io._3ch.common.text
+package io._3ch.common.util
 
 import scala.scalajs.js
 

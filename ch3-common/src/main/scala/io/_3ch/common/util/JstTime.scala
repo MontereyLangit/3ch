@@ -1,4 +1,4 @@
-package io._3ch.common.text
+package io._3ch.common.util
 
 /** UNIX 秒を日本時間の表示にする。実行環境のタイムゾーンに依存させず SSR と hydration で一致させる */
 object JstTime {

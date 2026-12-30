@@ -5,7 +5,7 @@ import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{Request, Response, ResponseInit}
-import io._3ch.bbs.components.layout.Layout
+import io._3ch.bbs.views.components.layout.Layout
 import japgolly.scalajs.react.facade.React
 
 import scala.scalajs.js
@@ -19,17 +19,15 @@ object Main {
     * @param children body に置く子要素
     * @param title ページタイトル
     * @param clientScriptSrc クライアント JS の URL
-    * @param authModal 認証モーダルを置くかどうか
     * @return html 要素
     */
   @JSExportTopLevel("renderLayout", "server")
   def renderLayout(
       children: js.Any,
       title: js.UndefOr[String],
-      clientScriptSrc: String,
-      authModal: js.UndefOr[Boolean] = js.undefined
+      clientScriptSrc: String
   ): React.Element =
-    Layout.render(children, title, clientScriptSrc, authModal.getOrElse(false))
+    Layout.render(children, title, clientScriptSrc)
 
   @JSExportTopLevel("admin", "server")
   def admin(request: Request, env: WorkerEnv): js.Promise[Response] = handler.AdminHandler.dispatch(request, env)
@@ -54,8 +52,4 @@ object Main {
     )
     copy
   }
-
-  /** 認証と本人向け操作の API を受け付ける */
-  @JSExportTopLevel("authApi", "server")
-  def authApi(request: Request, env: WorkerEnv): js.Promise[Response] = handler.auth.AuthHandler.handle(request, env)
 }

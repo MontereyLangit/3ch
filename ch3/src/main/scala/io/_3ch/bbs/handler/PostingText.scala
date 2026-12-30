@@ -1,14 +1,13 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.domain.posting.{BrokenLogKind, FailureSite, FormSanitizer, ModerationDenial, PostField, PostingError, PostingStage}
-import io._3ch.bbs.domain.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
-import io._3ch.common.domain.BbsSettings
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.bbs.model.posting.{FailureSite, FormSanitizer, ModerationDenial, PostField, PostingError, PostingStage}
+import io._3ch.bbs.model.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
+import io._3ch.common.model.posting.ThreadWriteRejection
 
-/** 投稿処理の既定の板設定と、拒否理由の文言 */
+/**
+  * 投稿の拒否理由の文言
+  */
 object PostingText {
-  val settingTxtDefault: String = BbsSettings.defaultText
-
   val threadCreationNarrow: String = "スレッドを立てすぎです。しばらく待ってから投稿してください。"
   val threadCreationBroad: String = "この接続環境ではスレッドを立てすぎです。しばらく待ってから投稿してください。"
 
@@ -43,10 +42,8 @@ object PostingText {
   /** Thread DO が書き込みを拒否した理由。内部エラーの原因の欄に Error: を付けて出す */
   private def threadWriteMessage(rejection: ThreadWriteRejection): String = rejection match {
     case ThreadWriteRejection.Unavailable  => "このスレッドは停止・移動または削除されています。"
-    case ThreadWriteRejection.Closed       => "このスレッドは停止されています。"
     case ThreadWriteRejection.DuplicateKey => "同じkeyのスレッドが存在します。"
     case ThreadWriteRejection.Missing      => "スレッドがありません。"
-    case ThreadWriteRejection.Full         => "このスレッドは1000を超えたのでもう書けません。"
   }
 
   private def internal(stage: PostingStage, site: FailureSite, cause: String): String = {
@@ -57,17 +54,7 @@ object PostingText {
 
   /** 拒否理由をエラー画面の文言にする */
   def message(error: PostingError): String = error match {
-    case PostingError.Authentication(reason) => reason match {
-        case io._3ch.bbs.domain.account.AuthenticationFailure.LoginRequired     => "この板（スレ）に書き込むには認証が必要です。"
-        case io._3ch.bbs.domain.account.AuthenticationFailure.TokenInsecure     => "HTTPSで接続してください。"
-        case io._3ch.bbs.domain.account.AuthenticationFailure.Datacenter        => "この接続元からは書き込めません。"
-        case io._3ch.bbs.domain.account.AuthenticationFailure.TokenNotDedicated => "認証キーは専用ブラウザで使ってください。"
-        case io._3ch.bbs.domain.account.AuthenticationFailure.Account(io._3ch.common.domain.account.AccountRejection.Agreement) =>
-          "利用規約が改定されました。認証・登録の画面で同意してから書き込んでください。"
-        case _ => "認証を確認できませんでした。認証・登録から再度お試しください。"
-      }
-    case PostingError.AuthenticationLevel(required) => s"この板（スレ）に書き込むには認証が必要です（必要Lv:$required）。"
-    case PostingError.MethodNotPost                 => "POST メソッドを使ってください。<br>\nRecieve GET METHOD"
+    case PostingError.MethodNotPost           => "POST メソッドを使ってください。<br>\nRecieve GET METHOD"
     case PostingError.BrokenBody(contentType) => "送信された内容が破損しています。->" + FormSanitizer.sanitize(contentType) + "<br>\nBroken request body. "
     case PostingError.InvalidReferer(referer) => "ERROR: あなた騙されてますよ？->" + FormSanitizer.sanitize(referer) + "<br>\nReferer is invalid."
     case PostingError.InvalidUserAgent(ua)    => "ERROR: ブラウザ変ですよん。(ua)<br>UserAgent: " + FormSanitizer.sanitize(ua) +
@@ -86,8 +73,6 @@ object PostingText {
     case PostingError.TooManyLines(lines, limit)                       => s"改行が多すぎます！($lines/$limit)"
     case PostingError.Closed                                           => "この板・スレッドは停止されています。"
     case PostingError.ThreadMissing(logFile)                           => "該当するスレッドがありません。" + logFile
-    case PostingError.BrokenLog(BrokenLogKind.Empty)                   => "スレッドのログファイルが壊れています。(空です)"
-    case PostingError.BrokenLog(BrokenLogKind.NoTitle)                 => "スレッドのログファイルが壊れています。(タイトル取得失敗)"
     case PostingError.ThreadFull                                       => "このスレッドは1000を超えたのでもう書けません。"
     case PostingError.DuplicateKey                                     => "別の人が同時刻にスレッドを立てようとしています。ごめんなさい。"
     case PostingError.Moderated(ModerationDenial.Tor)                  => "変なホスト規制中！！ Tor is not allowed."

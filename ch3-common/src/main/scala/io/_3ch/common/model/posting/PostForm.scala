@@ -1,4 +1,4 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
 /** 投稿の種類 */
 enum PostKind {

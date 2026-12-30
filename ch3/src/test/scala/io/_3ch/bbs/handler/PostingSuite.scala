@@ -1,12 +1,13 @@
 package io._3ch.bbs.handler
 
 import munit.FunSuite
-import io._3ch.bbs.domain.posting.PostingUser
-import io._3ch.bbs.domain.posting.moderation.ThreadCreationSettings
-import io._3ch.bbs.durable.DurableTestKit
-import io._3ch.bbs.durable.DurableTestKit.Env
+import io._3ch.bbs.model.posting.PostingUser
+import io._3ch.bbs.model.posting.moderation.ThreadCreationSettings
+import io._3ch.bbs.`do`.DurableTestKit
+import io._3ch.bbs.`do`.DurableTestKit.Env
 import io._3ch.bbs.external.web.{Request, TextEncoder}
-import io._3ch.bbs.hash.WebHash
+import io._3ch.bbs.util.WebHash
+import io._3ch.common.model.BbsSettings
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
@@ -22,8 +23,8 @@ class PostingSuite extends FunSuite {
   private final case class Posted(res: js.Dynamic, text: String)
 
   /** 連投規制を外した板設定を置く。同じ投稿者が続けて書くテストで連投規制に当たらないようにする */
-  private def withoutPostRate(env: Env, bbs: String = "sample", settings: String = PostingText.settingTxtDefault): Unit =
-    env.putR2(s"$bbs/SETTING.TXT", settings + "BBS_FR_LEVEL=off\n")
+  private def withoutPostRate(env: Env, bbs: String = "sample", settings: String = BbsSettings.defaultText): Unit =
+    env.putSettings(bbs, settings + "BBS_FR_LEVEL=off\n")
 
   private def sjisPercentEncode(str: String): String =
     sjisBytes(str).map(b => "%" + f"$b%02X").mkString
@@ -128,7 +129,7 @@ class PostingSuite extends FunSuite {
       }
     }
   }
-  private def dat(env: Env, bbs: String, key: String): Future[String] = env.thread(s"$bbs/$key").getDat().toFuture
+  private def dat(env: Env, bbs: String, key: String): Future[String] = env.dat(bbs, key)
   private def fieldsOf(dat: String): Array[String] = dat.split("\n", -1)(0).split("<>", -1)
 
   test("スレ立て: BoardIdの制約外の板名は新規作成を拒否し、datを作らない") {
@@ -226,7 +227,7 @@ class PostingSuite extends FunSuite {
     val env = DurableTestKit.newEnv()
     env.putCap("weakpass", "キャップ")
     env.putCap("strongpass", "つよいキャップ★")
-    env.putR2("sample/SETTING.TXT", "BBS_THREAD_TATESUGI=invalid\n")
+    env.putSettings("sample", "BBS_THREAD_TATESUGI=invalid\n")
     for {
       weak <- atSecond(1700000000d)(post(env, Seq("mail" -> "#!weakpass")))
       strong <- atSecond(1700000001d)(post(env, Seq("mail" -> "#!strongpass")))
@@ -294,7 +295,7 @@ class PostingSuite extends FunSuite {
 
   test("スレ立て規制: IPv6の圧縮・大文字表記を変えても同じIPとして拒否する") {
     val env = DurableTestKit.newEnv()
-    env.putR2("sample/SETTING.TXT", "BBS_THREAD_JUNBAN=0\n")
+    env.putSettings("sample", "BBS_THREAD_JUNBAN=0\n")
     for {
       first <- atSecond(1700000000d)(post(env, headers = Seq("CF-Connecting-IP" -> "2001:DB8:0:0:0:0:0:1")))
       next <- atSecond(1700000001d)(post(env, Seq("subject" -> "other"), Seq("CF-Connecting-IP" -> "2001:db8::1")))
@@ -322,7 +323,7 @@ class PostingSuite extends FunSuite {
 
   test("スレ立て規制: 指定ASは国内の県をまたいで拒否する") {
     val env = DurableTestKit.newEnv()
-    env.putR2("sample/SETTING.TXT", "BBS_THREAD_JUNBAN_AS_ONLY=2516\n")
+    env.putSettings("sample", "BBS_THREAD_JUNBAN_AS_ONLY=2516\n")
     for {
       first <- atSecond(1700000000d)(post(env))
       next <- atSecond(1700000001d)(post(
@@ -363,18 +364,16 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("スレ立て設定: 値は最初の=以降の全体、重複キーは前後空白によらず後勝ちで読む") {
-    assert(ThreadCreationSettings.parseText("BBS_THREAD_TATESUGI=0=invalid\n").isLeft)
-    assertEquals(
-      ThreadCreationSettings.parseText("BBS_THREAD_TATESUGI=invalid\r\n BBS_THREAD_TATESUGI =0\r\n").map(_.limits.threadTatesugi),
-      Right(0)
-    )
-    assert(ThreadCreationSettings.parseText(" BBS_THREAD_TATESUGI =0\nBBS_THREAD_TATESUGI=invalid\n").isLeft)
+  test("スレ立て設定: 値は最初の=以降の全体、重複キーは後勝ちで読む") {
+    def parsed(text: String) = ThreadCreationSettings.fromSettings(BbsSettings.parse(text, "\n"))
+    assert(parsed("BBS_THREAD_TATESUGI=0=invalid\n").isLeft)
+    assertEquals(parsed("BBS_THREAD_TATESUGI=invalid\r\n BBS_THREAD_TATESUGI=0\r\n").map(_.limits.threadTatesugi), Right(0))
+    assert(parsed(" BBS_THREAD_TATESUGI=0\nBBS_THREAD_TATESUGI=invalid\n").isLeft)
   }
 
   test("スレ立て規制: 値に=を含む不正設定は管理画面と同じく作成を拒否する") {
     val env = DurableTestKit.newEnv()
-    env.putR2("sample/SETTING.TXT", "BBS_THREAD_TATESUGI=0=invalid\n")
+    env.putSettings("sample", "BBS_THREAD_TATESUGI=0=invalid\n")
     atSecond(1700000000d)(post(env)).map { posted =>
       assert(posted.text.contains("<!-- 2ch_X:error -->"))
       assertEquals(header(posted.res, "x-resnum"), None)
@@ -703,7 +702,7 @@ class PostingSuite extends FunSuite {
       r1 <- post(env, Seq("FROM" -> "", "subject" -> "defaultnoname"))
       dat1 <- dat(env, "sample", threadKey(r1))
       _ = assert(fieldsOf(dat1)(0).startsWith("名無しさん＠３ちゃんねる "))
-      _ = env.putR2("sample2/SETTING.TXT", "BBS_NONAME_NAME=カスタム名無し\n")
+      _ = env.putSettings("sample2", "BBS_NONAME_NAME=カスタム名無し\n")
       r2 <- post(env, Seq("bbs" -> "sample2", "FROM" -> "", "subject" -> "customnoname"))
       dat2 <- dat(env, "sample2", threadKey(r2))
     } yield assert(fieldsOf(dat2)(0).startsWith("カスタム名無し "))
@@ -814,7 +813,7 @@ class PostingSuite extends FunSuite {
 
   test("BBS_ID/BBS_ID_LV は読まれず、日付欄は変わらない") {
     val env = DurableTestKit.newEnv()
-    env.putR2("sample/SETTING.TXT", "BBS_ID=siberia\nBBS_ID_LV=checked\n")
+    env.putSettings("sample", "BBS_ID=siberia\nBBS_ID_LV=checked\n")
     withFixedTime(1700000000d * 1000) {
       firstRow(env, "subject" -> "idsettingignored").map { fields =>
         assertEquals(fields(2), "2023/11/15(水) 07:13:20")
@@ -824,7 +823,7 @@ class PostingSuite extends FunSuite {
 
   test("makeIdAndShikibetuId: BBS_ID_SHIKIBETSU=d では識別IDは空文字だが、名前欄には空の\" </b>()<b>\"が残る（既知の癖）") {
     val env = DurableTestKit.newEnv()
-    env.putR2("sample/SETTING.TXT", "BBS_ID_SHIKIBETSU=d\n")
+    env.putSettings("sample", "BBS_ID_SHIKIBETSU=d\n")
     firstRow(env, "subject" -> "iddtest").map { fields =>
       assertEquals(fields(0), "名無しさん＠３ちゃんねる </b>()<b> </b>(主)<b>")
     }
@@ -889,7 +888,7 @@ class PostingSuite extends FunSuite {
     // BBS_ID_RESETも既定の86400(1日)から変更できる。両方を明示指定した場合の実際の出力値を固定する。
     withFixedTime(1700000000d * 1000) {
       val env = DurableTestKit.newEnv()
-      env.putR2("idsettingsboard/SETTING.TXT", "BBS_ID_GROUP=customgroup\nBBS_ID_RESET=3600\n")
+      env.putSettings("idsettingsboard", "BBS_ID_GROUP=customgroup\nBBS_ID_RESET=3600\n")
       firstRowWith(
         env,
         Seq("FROM" -> "settingstest", "subject" -> "settingstest", "bbs" -> "idsettingsboard"),
@@ -988,7 +987,7 @@ class PostingSuite extends FunSuite {
 
   test("!id: BBS_NAME_COUNT の検査は付ける前の名前で行う") {
     val env = DurableTestKit.newEnv()
-    env.putR2("sample/SETTING.TXT", "BBS_NAME_COUNT=5\n")
+    env.putSettings("sample", "BBS_NAME_COUNT=5\n")
     for {
       p <- post(env, Seq("FROM" -> "12345!id", "subject" -> "idcmd7"), user = Alice)
       _ = assertEquals(errorMessage(p.text), None)
@@ -1066,7 +1065,7 @@ class PostingSuite extends FunSuite {
 
   test("主: >>1 でも板のBBS_DISABLE_NUSI=checkedなら付かない") {
     val env = DurableTestKit.newEnv()
-    env.putR2("sample/SETTING.TXT", "BBS_DISABLE_NUSI=checked\n")
+    env.putSettings("sample", "BBS_DISABLE_NUSI=checked\n")
     fixed(firstRow(env, "subject" -> "disablefirst")).map { fields =>
       assert(!fields(0).contains("(主)"), fields(0))
     }
@@ -1081,7 +1080,7 @@ class PostingSuite extends FunSuite {
 
   test("主: スレ設定のBBS_DISABLE_NUSI=checkedなら付かない") {
     val env = DurableTestKit.newEnv()
-    fixed(replyName(env, before = key => env.thread(s"sample/$key").setSettings("BBS_DISABLE_NUSI=checked").toFuture)).map { name =>
+    fixed(replyName(env, before = key => env.setThreadSettings("sample", key, "BBS_DISABLE_NUSI=checked"))).map { name =>
       assert(!name.contains("(主)"), name)
     }
   }
@@ -1094,50 +1093,29 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("主: キャップが立てたスレにはownerが保存されず、同じIPの返信にも付かない") {
+  test("主: キャップが立てたスレでは、同じIPの返信にも付かない") {
     val env = DurableTestKit.newEnv()
     env.putCap("nusicap2", "キャップ")
     fixed(for {
       p1 <- post(env, Seq("subject" -> "capthread", "mail" -> "#!nusicap2"))
       key = threadKey(p1)
-      owner <- env.thread(s"sample/$key").getOwner().toFuture
-      _ = assert(owner == null || js.isUndefined(owner), "capのスレはownerを保存しない")
       _ <- post(env, Seq("key" -> key, "subject" -> "", "MESSAGE" -> "返信"))
       d <- dat(env, "sample", key)
     } yield assert(!nameOf(d, 2).contains("(主)"), nameOf(d, 2)))
   }
 
-  test("主: >>1 にも付き、ownerにはIP・アカウントのハッシュと識別子が保存される") {
+  test("主: >>1 にも付き、投稿者情報にはIPと内部アカウントIDを保存する") {
     val env = DurableTestKit.newEnv()
     fixed(for {
       p1 <- post(env, Seq("subject" -> "ownerstore"), user = Alice)
       key = threadKey(p1)
       d <- dat(env, "sample", key)
-      owner <- env.thread(s"sample/$key").getOwner().toFuture
+      logs <- env.logs("sample", key)
     } yield {
       assert(nameOf(d, 1).endsWith("<b> </b>(主)<b>"), nameOf(d, 1))
-      val o = owner.asInstanceOf[js.Dynamic]
-      assertEquals(o.shikibetsu.asInstanceOf[String], "JP.Tw.oT wA-4bf50373e5a55843")
-      assertEquals(o.ip.asInstanceOf[String].length, 64)
-      assertEquals(o.account.asInstanceOf[String].length, 64)
-      assert(!o.ip.asInstanceOf[String].contains("192.0.2.1"))
+      assertEquals(logs.map(log => (log.resNo, log.ip, log.accountId)), Vector((1, Some("192.0.2.1"), Some("aid1"))))
+      assertEquals(logs.map(log => log.expiresAt - log.createdAt), Vector(90L * 24 * 60 * 60 * 1000))
     })
-  }
-
-  test("主: 未認証のスレ立てではaccountが空で保存される") {
-    val env = DurableTestKit.newEnv()
-    fixed(for {
-      p1 <- post(env, Seq("subject" -> "ownerstore2"))
-      owner <- env.thread(s"sample/${threadKey(p1)}").getOwner().toFuture
-    } yield assertEquals(owner.asInstanceOf[js.Dynamic].account.asInstanceOf[String], ""))
-  }
-
-  test("主: ownerが無い既存スレには付かない") {
-    val env = DurableTestKit.newEnv()
-    fixed(replyName(env, before = key => env.threadInstance(s"sample/$key").state.storage.delete("owner").toFuture.map(_ => ()))).map {
-      name =>
-        assert(!name.contains("(主)"), name)
-    }
   }
 
   // ==================== 11. 特殊ルーティング ====================
@@ -1193,7 +1171,7 @@ class PostingSuite extends FunSuite {
       def stored(): Future[(String, String, String, Option[String])] = for {
         thread <- dat(env, "sample", "1700000000")
         other <- dat(env, "sample", "1700000100")
-        subject <- env.board("sample").getSubject().toFuture
+        subject <- env.subject("sample")
       } yield (thread, other, subject, env.r2Text("headline.txt"))
       for {
         _ <- atSecond(1700000000d)(post(env))
@@ -1349,7 +1327,7 @@ class PostingSuite extends FunSuite {
 
   // ==================== 11b. 全板共通スレ (docs/global-thread.md) ====================
 
-  private def subjectOf(env: Env, bbs: String): Future[String] = env.board(bbs).getSubject().toFuture
+  private def subjectOf(env: Env, bbs: String): Future[String] = env.subject(bbs)
 
   test("全板共通スレ: ★が本文先頭の!924でスレ立てすると、キー先頭3桁が924になり板924に保存される") {
     val env = DurableTestKit.newEnv()
@@ -1572,8 +1550,8 @@ class PostingSuite extends FunSuite {
   test("preparePosting: BBS_LIVEのランダムsage分岐をMath.randomを固定して両側とも検証する") {
     withFixedTime(1700000000d * 1000) {
       val env = DurableTestKit.newEnv()
-      env.putR2("livetest/SETTING.TXT", "BBS_LIVE=checked\nBBS_THREAD_TATESUGI=0\nBBS_THREAD_JUNBAN=0\n")
-      def subject(): Future[String] = env.board("livetest").getSubject().toFuture
+      env.putSettings("livetest", "BBS_LIVE=checked\nBBS_THREAD_TATESUGI=0\nBBS_THREAD_JUNBAN=0\n")
+      def subject(): Future[String] = env.subject("livetest")
       def reply(ms: Double, random: Double, key: String, message: String): Future[Posted] =
         withFixedTime(ms * 1000) {
           withRandom(random) {
@@ -1630,7 +1608,7 @@ class PostingSuite extends FunSuite {
   test("boardSettings: 板のBBS_TITLEがheadlineに反映される") {
     withFixedTime(1700000000d * 1000) {
       val env = DurableTestKit.newEnv()
-      env.putR2("titletest/SETTING.TXT", "BBS_TITLE=<DIR_NAME>の看板\n")
+      env.putSettings("titletest", "BBS_TITLE=<DIR_NAME>の看板\n")
       post(env, Seq("bbs" -> "titletest", "subject" -> "T", "MESSAGE" -> "first")).map { p =>
         assertEquals(header(p.res, "x-resnum"), Some("1"))
         assert(env.r2Text("headline.txt").exists(_.contains("\ntitletest<>titletestの看板<>")), env.r2Text("headline.txt").toString)
@@ -1647,23 +1625,23 @@ class PostingSuite extends FunSuite {
       _ <- create(1700000000d, "S1")
       _ <- create(1700000001d, "S2")
       _ <- create(1700000002d, "S3")
-      subject <- env.board("maxtest").getSubject().toFuture
+      subject <- env.subject("maxtest")
     } yield {
       assertEquals(subject.split("\n").length, 2)
       assert(subject.contains("S3") && subject.contains("S2") && !subject.contains("S1"), subject)
     }
   }
 
-  test("updateThread: スレ初期設定のキー順はSETTING.TXTの記載順") {
+  test("スレ初期設定のキー順はSETTING.TXTの記載順") {
     withFixedTime(1700000000d * 1000) {
       val env = DurableTestKit.newEnv()
-      env.putR2("ordertest/SETTING.TXT", "Z_LAST=1\nA_FIRST=2\nMID=3\nBBS_TITLE=t\nB_KEY=4\nY_KEY=5\n")
+      env.putSettings("ordertest", "Z_LAST=1\nA_FIRST=2\nMID=3\nBBS_TITLE=t\nB_KEY=4\nY_KEY=5\n")
       for {
         p <- post(env, Seq("bbs" -> "ordertest", "subject" -> "O"))
-        settings <- env.thread(s"ordertest/${threadKey(p)}").getSettings().toFuture
+        settings <- env.threadSettings("ordertest", threadKey(p))
       } yield assertEquals(
         settings,
-        "Z_LAST=1<>A_FIRST=2<>MID=3<>BBS_TITLE=t<>B_KEY=4<>Y_KEY=5<>BBS_SHIKIBETSU=off<>"
+        "Z_LAST=1\nA_FIRST=2\nMID=3\nBBS_TITLE=t\nB_KEY=4\nY_KEY=5\nBBS_SHIKIBETSU=off\n"
       ) // 末尾のBBS_SHIKIBETSUは、投稿処理が未設定のときに補う値
     }
   }

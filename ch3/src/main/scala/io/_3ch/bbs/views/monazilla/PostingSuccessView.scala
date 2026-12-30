@@ -1,6 +1,6 @@
 package io._3ch.bbs.views.monazilla
 
-import io._3ch.common.domain.posting.PostForm
+import io._3ch.common.model.posting.PostForm
 import japgolly.scalajs.react.vdom.html_<^.*
 
 /** 書き込み完了画面。専ブラはこの画面から完了を判定するので文言と改行を変えない */

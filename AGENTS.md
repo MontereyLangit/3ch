@@ -20,13 +20,13 @@ Instructions for contributors and coding agents (Codex, Claude Code and Gemini C
 - hx4s, the independent Scala.js/HonoX integration framework: https://github.com/MontereyLangit/hx4s. It provides typed route/island wiring, SSR integration, props validation and Vite support. Keep reusable framework functionality in hx4s, not in the application.
 - HonoX / Hono / Vite for routing, rendering, hydration, bundling and the Workers entry point. Public pages use server-side rendering with interactive React islands where migrated; a legacy HTML frontend remains for unmigrated pages. The admin scalajs-react SPA is a migration target, not a description of the entire current admin UI.
 - Cloudflare Workers, Durable Objects, R2 and KV. Consult wrangler.jsonc for actual bindings, compatibility flags and migrations, and build.sbt, package.json and hx4s.lock for dependency versions.
-- The current Board and Thread DOs use the legacy KV-backed storage model. Account, AccountIndex and AuthRate are SQLite-backed DO classes, but their application-level state is not yet fully relational. D1 catalog/feed projections are planned, not deployed by the current configuration.
-- R2 (ch3www) stores board settings, static resources, archive indexes and other legacy data. CAP and TEST are KV bindings.
+- Boards, threads and posts are stored in D1 (`BBS_DB`: boards, thread list and settings; `LOGGING_DB`: recent posts used by posting restrictions) and the SQLite-backed DOs (`ThreadV2DurableObject` for posts and poster logs, `BoardV2DurableObject` for the thread list cache; bindings `THREAD_DO`, `BOARD_DO`). `AccountV2DurableObject`, `PHOEBE_DB` and `ACTIVITYPUB_DB` and their repositories exist, but no page or service uses them yet. The production D1 databases have not been created, and data in the retired KV-backed DOs (`ThreadDurableObject`, `BoardDurableObject`) and the R2 `SETTING.TXT` / `head.txt` has not been migrated.
+- R2 (ch3www) stores static resources, archive indexes, moderation rules, headline.txt and legacy data. CAP and TEST are KV bindings.
 - Monazilla-compatible dat, subject.txt, SETTING.TXT, BBSMENU and bbs.cgi interfaces. Shift_JIS conversion uses the project's own SjisEncoding implementation.
 
 ### Repository layout
 
-Scala packages use `io._3ch.*`. The directory layout preserves existing package declarations and sbt project IDs (`bbs`, `bbsClient`, `commonJS`, `commonJVM`).
+Scala packages use `io._3ch.*`. Package names match the directory path below the source root; write do/ as `` `do` `` because it is a Scala keyword. The directory layout preserves the sbt project IDs (`bbs`, `bbsClient`, `commonJS`, `commonJVM`).
 
 | Path | Responsibility |
 | --- | --- |
@@ -35,6 +35,7 @@ Scala packages use `io._3ch.*`. The directory layout preserves existing package 
 | ch3-client/ | Scala.js browser islands and client-side behavior. |
 | codegen/ | JVM-only 3ch-specific generation of DO TypeScript declarations and Scala RPC stubs. |
 | app/ | HonoX/Vite integration. Only the handwritten files are tracked; generated route/island files and DO TS types are untracked (see section 4, hx4s and generated code). |
+| migrations/ | D1 migrations per database. Kept identical to docs/bd/DDL.sql (checked by SchemaSuite). |
 | public/ | Static assets, including the remaining legacy 3chiko.html. |
 | tests/ | Node/workerd integration tests, SSR/hydration tests, generator checks and shared golden fixtures. |
 | docs/ | Specifications, development guides, design decisions, historical notes and UI mockups. |
@@ -44,13 +45,14 @@ Scala packages use `io._3ch.*`. The directory layout preserves existing package 
 Within `ch3/src/main/scala/io/_3ch/bbs/`:
 
 - Main.scala: Scala.js server exports used by handwritten wiring and diagnostics.
-- handler/: HTTP/protocol adapters and their @route declarations, including auth/ and monazilla/. PublicRoutes handles requests that match no file route.
+- ServiceDependencies.scala: assembly of the Application Services' `Dependencies` from repository implementations, shared by the handlers.
+- handler/: HTTP/protocol adapters and their @route declarations, including monazilla/. PublicRoutes handles requests that match no file route.
 - views/, views/components/, MonazillaRenderer.scala: page and protocol views, reusable UI and layouts, and the renderer for Shift_JIS/UTF-8 protocol responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in ch3-client).
-- service/: use-case orchestration; service/*/ports defines external capabilities.
-- model/: typed domain models and rules, including posting-specific rules; platform-independent rules belong in ch3-common/.
-- repository/: persistence and external service adapters implementing ports.
-- do/: BoardDurableObject, ThreadDurableObject, AccountDurableObject, AccountIndexDurableObject and AuthRateDurableObject; codecs in do/codec/ and infrastructure helpers in do/support/.
-- external/cloudflare/: Cloudflare facades and generated RPC interfaces; util/ contains hashing and encoding utilities.
+- service/: use-case orchestration; each Application Service declares the functions it needs in its own `Dependencies`. The posting pipeline still uses traits in service/posting/ports for hashing, clocks, rules, caps and archives.
+- model/: typed domain models and rules, including posting-specific rules; model/entity/ holds the board, thread and account entities; platform-independent rules belong in ch3-common/.
+- repository/: contracts (function type aliases) shared by several Application Services; repository/impl/: their implementations as `object`s, one per domain area, and the conversion between domain models and rows (`EntityRows`).
+- do/: Durable Objects; SQLite schemas and row models (the persistence models) in do/schema/ and infrastructure helpers in do/support/.
+- external/cloudflare/: Cloudflare facades and generated RPC interfaces; external/sql/: generic conversion between case classes and SQL rows, shared by repositories and DOs; util/ contains hashing and encoding utilities.
 
 The browser bundle is linked from bbsClient alone. The Worker link also includes bbsClient, so that SSR and the islands share one Scala runtime (hx4sLinkClientInServer); bbs depends on it only as `runtime->compile`, and server code must use islands through the generated IslandComponents. Do not add any dependency from bbsClient to bbs, widen that scope, or ship server logic and secrets to browsers.
 
@@ -62,7 +64,7 @@ The vanilla JS to Scala.js/HonoX migration and extraction of reusable integratio
 
 ### Phase 1 — Essential features, quality and refactoring (through the end of 2026)
 
-- Finish authentication, accounts, posting restrictions and management functionality. Authentication code exists on develop, but this does not establish production rollout or completion of all requirements. Finalize the authentication/account schema and migration (#75) before production authentication rollout; dedicated-browser bootstrap/session and abuse-control redesigns are #77 and #78.
+- Finish authentication, accounts, posting restrictions and management functionality. The previous PHOEBE (authentication/account) implementation was removed for a redesign; reimplement it on the redesigned schema. Finalize the authentication/account schema and migration (#75) before production authentication rollout; dedicated-browser bootstrap/session and abuse-control redesigns are #77 and #78.
 - Adopt handler-owned declarative routing and the layered/DDD-oriented structure (#73, #76); remove obsolete dispatch paths only after verifying equivalent behavior.
 - Continue the public Web UI migration (#17, #31), admin SPA migration (#10), and core features such as the thread feed (#12). Remove public placeholders and unused migration scaffolding (#45), without deleting planned functionality from the backlog. Remove 3chiko.html only after all dependent routes have replacements.
 - Improve reliability, compatibility, bundle size, CI and regression coverage (#43, #50, #53, #56, #59, #68). Keep existing working features intact.
@@ -93,11 +95,25 @@ Dates are planning targets, not release guarantees. Issue requirements and depen
 
 Prefer FP > OOP > DDD. Use functional programming for domain rules, object-oriented encapsulation where useful, and DDD to establish meaningful boundaries. Avoid mechanical layering, speculative abstractions and large procedural services.
 
-- HTTP flow: Router -> Handler -> Service/use case. Services apply domain rules and depend on typed ports; repositories implement those ports and adapt DOs, databases and other storage. Domain models must not depend on transport or storage implementations. Lower layers must not import upper layers except to implement explicitly defined ports.
-- Default to Reader-based DI for new or redesigned server use cases, including PHOEBE (#122). Use `cats.data.Reader[Env, A]` for synchronous reads and `cats.data.Kleisli[Future, Env, A]` for asynchronous operations. Keep `cats-core` in `bbs` only. Assemble narrow typed environments at runtime boundaries, e.g. `BoardHandler.load(board, query, sort).run(env)` for board page props. Keep request dependencies local, pure functions plain and adapter constructors explicit. See docs/reader-di.md.
-- For new or revised SSR pages, name the entry method after the view or endpoint (e.g. `index` for a board top, `bbscgi` for bbs.cgi). Follow `BoardHandler.index` from input validation through dependency assembly, execution, rendering and response headers. Keep the page-specific `Env` and props builder in the handler file. Name the builder by purpose (e.g. `load` or `resolve`) and return `Kleisli[Future, Env, Props]` so running it produces the view's props directly. Keep reusable use cases in `service/` and business rules in the domain.
+- Call in one direction, top to bottom:
+
+  ```text
+  (routes) -> handler/ -> Application Service (service/) -> Domain Model (entities, value objects and rules in model/)
+                                                         -> Repository (repository/) -> D1, KV, R2 and other data stores
+                                                                                     -> DO (do/) -> its own SQLite and in-memory state
+  ```
+
+  A handler calls Application Services, which in turn use the domain model and repositories, and returns the rendered view as the response. It must not call repository operations itself; passing repository functions to a service's `Dependencies` is allowed. A DO must not query D1; it issues the SQL for its own storage itself. When a DO caches D1 data, the repository reads D1 and hands the rows to the DO.
+- Keep dependencies within these limits:
+  - model/ depends on no other layer (only on the pure domain code in ch3-common/).
+  - service/ depends on the domain model and on abstract repository operations, never on repository/impl/.
+  - repository/ depends on both the domain model and the persistence model (rows), and owns the conversion between them.
+  - do/ depends only on its persistence model (row models in do/schema/) and Cloudflare APIs, including the facades and row conversion in external/. It must not import model/, service/ or repository/. Do not add a separate persistence package.
+- Separate repository contracts from implementations by injecting functions, not by a trait and an `Impl` for every repository. Each Application Service defines its own `Dependencies` case class holding only the repository operations it uses, as functions. Extract a contract to a type alias directly under repository/ only when several services share it. Put implementations in `object`s under repository/impl/ as `def find(env: WorkerEnv)(id: ...)`, so that a partially applied function satisfies the contract. Divide them by domain area (board, thread, post, account and so on) in preference to storage type; subpackages such as d1/, do/ or kv/ are only for cases where the domain area is not enough. See docs/reader-di.md.
+- Default to Reader-based DI for new or redesigned server use cases, including PHOEBE (#122). Use `cats.data.Reader[Env, A]` for synchronous reads and `cats.data.Kleisli[Future, Env, A]` for asynchronous operations. Keep `cats-core` in `bbs` only. Application Services take their `Dependencies` and return a `Kleisli` over the use-case input, as shown in docs/reader-di.md. Assemble narrow typed environments at runtime boundaries, e.g. `BoardHandler.load(board, query, sort).run(env)` for board page props. Keep request dependencies local, pure functions plain and adapter constructors explicit. See docs/reader-di.md.
+- For new or revised SSR pages, name the entry method after the view or endpoint (e.g. `index` for a board top, `bbscgi` for bbs.cgi). Follow `BoardHandler.index` from input validation through dependency assembly, execution, rendering and response headers. Keep the page-specific `Env` and props builder in the handler file; the `Env` supplies Application Service operations, not repository ones. Name the builder by purpose (e.g. `load` or `resolve`) and return `Kleisli[Future, Env, Props]` so running it produces the view's props directly. Keep reusable use cases in `service/` and business rules in the domain.
 - Follow docs/naming.md for method names: start operations with a verb that shows whether they read, write, validate or do network I/O; name mapped handlers after the page, submission, resource operation or protocol term. Keep Scala accessors, `get` for functions held by an `Env`, established DO RPC names and externally required names.
-- Use the existing service/ package for use cases rather than introducing a parallel application/ layer. Keep existing package names unless carrying out the deliberate migration in #73. As the application grows, separate handlers, views, reusable components/layouts, services, domain and repositories; cohesive vertical slices are acceptable when justified.
+- Use the existing service/ package for use cases rather than introducing a parallel application/ layer. When moving a file, change its package name to match the new directory. As the application grows, separate handlers, views, reusable components/layouts, services, domain and repositories; cohesive vertical slices are acceptable when justified.
 - Handlers parse and validate transport input, perform HTTP-level authorization and map typed outcomes to responses. Services coordinate work; domain logic makes business decisions. Keep user-facing messages out of the persistence layer.
 - Use immutable values and collections, case classes, enums, Option, Either, pattern matching and standard Scala combinators. Represent expected business rejection as a value instead of an exception. Pass clocks, randomness and external effects through explicit boundaries. Do not read the current time inside a pure domain rule.
 - Prefer Scala.js libraries over equivalent npm packages when a suitable Scala.js library exists. Use TypeScript/JavaScript for necessary integration and tooling, not for logic that can be expressed in Scala.
@@ -111,15 +127,16 @@ Prefer FP > OOP > DDD. Use functional programming for domain rules, object-orien
 
 DOs are infrastructure boundaries, not the home of business rules.
 
-- Keep storage layout, serialization, RPC conversion, concurrency control and external infrastructure access in DOs. Put state transitions, retention decisions, restriction checks and expiry calculations into pure typed domain code.
-- A typical operation reads the clock once, serializes/locks as required, loads and decodes state, invokes domain logic, encodes and persists the result. Keep transactions within their actual storage boundary; do not assume cross-DO atomicity. Use idempotency and reconciliation where multiple stores are involved.
-- Do not manipulate business state as js.Dynamic in the DO. Keep codec and infrastructure helpers separate from domain models. Return typed outcomes or stable RPC codes, not HTML/user-facing text.
+- Keep storage layout, serialization, RPC conversion, concurrency control and external infrastructure access in DOs. Put state transitions, retention decisions, restriction checks and expiry calculations into pure typed domain code called by services and repositories, not by the DO.
+- For rules that depend on the stored state, use optimistic concurrency control or conditional updates: the caller passes the expected state, limit or revision, the DO compares it and writes in one transaction, and returns the state it found. The repository then derives the business result with domain code (e.g. `ThreadState` in `PostRepository.append`).
+- A typical operation serializes/locks as required, loads and decodes rows, checks the condition, and persists the result. Keep transactions within their actual storage boundary; do not assume cross-DO atomicity. Use idempotency and reconciliation where multiple stores are involved.
+- Do not manipulate business state as js.Dynamic in the DO. Return typed outcomes or stable RPC codes, not HTML/user-facing text.
 - Changes to DO class migrations, storage keys, schemas or encodings require an explicit migration and compatibility strategy. Never wipe or rewrite production data to simplify a migration. Test failures, retries, concurrency and recovery.
 - Test domain behavior independently of DO infrastructure. Use integration tests for storage semantics, atomicity and runtime behavior.
 
 ### hx4s, HonoX and generated code
 
-- build.sbt scans handler/ recursively for @route declarations and the client Main.scala for @islands declarations. Authentication API dispatch is handled in app/server.ts and AuthHandler (#76).
+- build.sbt scans handler/ recursively for @route declarations and the client Main.scala for @islands declarations.
 - Use supported @route / @islands[P] declarations and @JSExportTopLevel exports. Route/island extensions are optional in current hx4s. Preserve public paths, HTTP methods, trailing-slash and fallback semantics during migration.
 - Declare island props as shared typed JS traits in ch3-common/src/main/scala-js/io/_3ch/common/islands/. Use the shared fields/validation contract, typed IslandExport[P] and generated IslandComponents. Props must be serializable; use js.UndefOr only for truly optional fields, and do not pass functions, Scala collections or private server data across hydration. Verify SSR and hydration compatibility. Do not claim that runtime descriptors remove every possible schema drift.
 - Generated app/routes/, app/islands/, app/scalajs-durable-objects.generated.d.ts and managed Scala sources must never be edited by hand. Modify source declarations and regenerate instead. These files are not tracked by Git: .gitignore excludes app/* except the handwritten files (app/client.ts, renderer.d.ts, scalajs-server.d.ts, server.ts, style.css, routes/_renderer.tsx, routes/index.ts, routes/auth.js.ts, routes/admin/index.ts, islands/.gitkeep). On a fresh clone run npm run v6:generate (or v6:build) first; typecheck and test scripts also generate. When adding a handwritten file under app/, add a ! exception to .gitignore and to the handwritten lists in tests/generated-app.test.js, otherwise it is silently ignored.
@@ -166,7 +183,7 @@ sbt scalafmtAll scalafmtSbt   # Scala と sbt ファイルの整形（CI は sca
 - sbt test runs munit unit tests across the Scala modules, including golden fixtures. Add domain unit tests for changed rules, boundary values, rejection precedence and compatibility.
 - WartRemover runs as part of compilation; the enabled rules are wartsForMain / wartsForTest in build.sbt. Fix the code rather than suppressing a wart (docs/development.md).
 - npm test runs pretest (generation, Scala.js test/client linking and generatedAppCheck), then test:node (Node tests for SSR, hydration and generated files) and test:integration. test:prepare is pretest without the generation step.
-- Workerd integration tests live in tests/integration/ and run with Vitest and Wrangler's createTestHarness against the built dist/; they cover HTTP, DO RPC, posting, auth and storage atomicity. test:integration builds first; test:integration:run uses the existing dist/ and fails if it is missing. See docs/development.md.
+- Workerd integration tests live in tests/integration/ and run with Vitest and Wrangler's createTestHarness against the built dist/; they cover HTTP, DO RPC, posting and storage atomicity. test:integration builds first; test:integration:run uses the existing dist/ and fails if it is missing. See docs/development.md.
 - generatedAppCheck regenerates routes/islands under target/generated-app-check, not app/; tests/generated-app.test.js compares that with the generated files in app/ (reproducibility, no stale generated files, handwritten files untouched and tracked). It changes sbt session settings, so keep it last in that invocation.
 - CI checks formatting (scalafmtCheckAll / scalafmtSbtCheck), generates once from a clean checkout, then builds, typechecks, runs test:prepare, sbt test, Node tests and workerd integration tests (test:integration:run), checks development startup and finally verifies that the working tree has no diff or untracked files, on Ubuntu. Do not assume it runs Playwright; E2E coverage is tracked in #53.
 - npm run deploy builds and deploys via Wrangler; use it only with explicit deployment authorization.
@@ -184,9 +201,10 @@ Read only the task-relevant documents, then verify against source, tests and new
 | docs/v6s実装メモ.md | Scala.js implementation background. |
 | docs/sjis差異一覧.md | Shift_JIS compatibility rationale. |
 | docs/トリップ・ID廃止とスレ主表示.md | Tripcode/date-field ID removal, !id and thread-owner display. |
+| docs/bd/BBS.md, docs/bd/PHOEBE.md, docs/bd/DDL.sql | Current storage design for boards/threads and accounts/ActivityPub: tables, expected queries, index decisions and the combined DDL. |
 | docs/auth-phoebe-rate-limit-design.md | Authentication, PHOEBE levels, posting restrictions and UI design. |
 | docs/claude-handoff.md | Historical authentication implementation handoff and remaining work; newer issues may supersede plans. |
-| docs/auth-integration.md | Auth configuration, local development, external providers and integration checks. |
+| docs/auth-integration.md | Auth configuration and integration checks for the removed PHOEBE implementation (historical; reference for the redesign). |
 | docs/auth-implementation-review.md, docs/auth-password-implementation-notes.md, docs/auth-phoebe-review.md | Auth reviews and implementation rationale. |
 | docs/admin.md, docs/admin-spa-auth-plan.md, docs/admin-spa-auth-review.md | Admin operations and migration design. |
 | docs/bbs-cgi-ddd-refactoring-plan.md, docs/bbs-cgi-fp-refactoring-plan.md | Posting pipeline refactoring and domain/service boundaries. |

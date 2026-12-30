@@ -1,4 +1,4 @@
-package io._3ch.common.domain.identity
+package io._3ch.common.model.identity
 
 /** ハッシュ前の県・市・AS・UA の種。日付窓は呼び出し元で文字列にして渡す */
 final case class ShikibetsuSeeds(region: String, city: String, asn: String, userAgent: String, group: String, date: String, salt: String) {
@@ -15,7 +15,4 @@ final case class ShikibetsuSeeds(region: String, city: String, asn: String, user
 
   /** UA の種 */
   def userAgentSeed: String = seed(userAgent)
-
-  /** phoebe 書式の端末の軸の種。軸の名前を混ぜて、同じ値でも軸ごとに別のハッシュにする */
-  def axisSeed(axis: IdentifierAxis, value: String): String = seed(value + "|" + axis.code)
 }

@@ -1,4 +1,4 @@
-package io._3ch.bbs.hash
+package io._3ch.bbs.util
 
 import io._3ch.common.golden.{GoldenFile, Json}
 import munit.FunSuite

@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 /** 名前欄に ` </b>(主)<b>` を付けるかどうかの判定（>>1 は投稿者自身が owner。docs/トリップ・ID廃止とスレ主表示.md §2.4） */
 object NusiMark {

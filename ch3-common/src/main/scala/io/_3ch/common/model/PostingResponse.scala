@@ -1,4 +1,4 @@
-package io._3ch.common.domain
+package io._3ch.common.model
 
 /** bbs.cgi書き込み結果画面から取り出した要素 */
 final case class PostingPage(

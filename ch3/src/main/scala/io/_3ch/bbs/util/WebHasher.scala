@@ -1,4 +1,4 @@
-package io._3ch.bbs.hash
+package io._3ch.bbs.util
 
 import io._3ch.bbs.service.posting.ports.Hasher
 

@@ -1,4 +1,4 @@
-package io._3ch.common.domain.identity
+package io._3ch.common.model.identity
 
 class ShikibetsuSuite extends munit.FunSuite {
   test("日付窓は JST の境界で変わり、parseInt と Number の設定解釈を保つ") {
@@ -33,9 +33,8 @@ class ShikibetsuSuite extends munit.FunSuite {
       "ken" -> Ken,
       "city" -> City,
       "as" -> As,
-      "phoebe" -> Phoebe,
       "d" -> Hidden,
-      "PHOEBE" -> Hidden,
+      "phoebe" -> Hidden,
       "CHECKED" -> Hidden,
       "" -> Hidden
     )
@@ -45,6 +44,5 @@ class ShikibetsuSuite extends munit.FunSuite {
     assertEquals(ShikibetsuFormat.plain(City, "JP", "Tokyo", "Chiyoda", "1234"), "JP.Tokyo.Chiyoda")
     assertEquals(ShikibetsuFormat.plain(As, "JP", "Tokyo", "Chiyoda", "1234"), "1234")
     assertEquals(ShikibetsuFormat.plain(Hidden, "JP", "Tokyo", "Chiyoda", "1234"), "")
-    assertEquals(ShikibetsuFormat.plain(Phoebe, "JP", "Tokyo", "Chiyoda", "1234"), "")
   }
 }

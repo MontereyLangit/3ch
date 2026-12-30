@@ -1,4 +1,4 @@
-package io._3ch.common.text
+package io._3ch.common.util
 
 class JstTimeSuite extends munit.FunSuite {
   test("UNIX 秒を日本時間の日時にする") {

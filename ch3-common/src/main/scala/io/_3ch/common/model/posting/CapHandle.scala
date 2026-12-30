@@ -1,4 +1,4 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
 /** KV で照合したキャップの表示名と、制限を迂回する強キャップか */
 final case class CapHandle(name: String, strong: Boolean) {
@@ -26,4 +26,10 @@ object CapHandle {
 
   /** メールの最初の # の直後だけをパスワードとして読む */
   def password(mail: String): Option[String] = mail.split("#", -1).lift(1).filter(_.nonEmpty)
+
+  /** メールからパスワードを除きます。[[password]] が読む最初の # から次の # の手前までを除き、画面に出せる形にします */
+  def withoutPassword(mail: String): String = {
+    val (plain, rest) = mail.span(_ != '#')
+    plain + rest.drop(1).dropWhile(_ != '#')
+  }
 }

@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.posting.ports
 
-import io._3ch.bbs.domain.posting.PostingUser
+import io._3ch.bbs.model.posting.PostingUser
 
 import scala.concurrent.Future
 

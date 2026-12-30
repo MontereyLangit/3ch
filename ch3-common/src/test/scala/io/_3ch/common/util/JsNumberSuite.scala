@@ -1,4 +1,4 @@
-package io._3ch.common.text
+package io._3ch.common.util
 
 class JsNumberSuite extends munit.FunSuite {
   private def same(obtained: Double, expected: Double, clue: String): Unit = {

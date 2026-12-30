@@ -23,8 +23,8 @@
     },
     "sample/1699990000": {
       "dat": "名無しさん＠３ちゃんねる </b>(JP.ab.cd ef-0123456789abcdef)<b><><>2023/11/14(火) 19:26:40<> 最初の本文 <>既存スレ\n",
-      "log": "1<>UID: IP:192.0.2.100 AS2516-JP,Tokyo,ChiyodaDevice: UA:Mozilla/5.0\n",
-      "settings": "BBS_HEISA= checked <>"
+      "log": "1<>UID: IP:192.0.2.100 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0\n",
+      "settings": "BBS_HEISA=checked\n"
     }
   },
   "boards": {

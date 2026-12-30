@@ -35,7 +35,7 @@ private[bbs] object ArchiveHandler {
   private def serveYear(req: PublicRequest, bbs: String, year: String): Future[Response] = {
     val canonical = s"/$bbs/kako/$year/subject.txt"
     guard(canonical) {
-      PublicSupport.boardStub(req.env, bbs).getRemoved().toFuture.flatMap { removed =>
+      removedKeys(req.env, bbs).flatMap { removed =>
         read(req.env, s"$bbs/thread/$year/subject.txt").map {
           case None       => notFound(canonical)
           case Some(text) =>

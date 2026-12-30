@@ -12,8 +12,8 @@
 | 動詞 | 用途 | 例 |
 | --- | --- | --- |
 | `find` | 無い場合がある 1 件の取得。`Option` を返す | `CapRepository.find` |
-| `list` | 複数件の取得 | `listThreads` |
-| `read` | ストレージ（R2、KV、DO）からの読み取り。無いときは既定値や専用の結果型で表す | `BoardRepository.readBoardSettings` |
+| `list` | 複数件の取得 | `PostRepository.listPosts` |
+| `read` | ストレージ（R2、KV、DO）からの読み取り。無いときは既定値や専用の結果型で表す | `ModerationRuleRepository.read` |
 | `fetch` | 外部サービスとの通信による取得 | `fetchKeys` |
 | `create` / `update` / `delete` | 作成、更新、削除 | `PostingService.createPost` |
 | `save` / `write` | 保存。`write` はファイル単位の書き込み | `ArchiveIndexStore.write` |
@@ -45,7 +45,7 @@
 次のものには動詞を付けない、または既存の名前を保つ。
 
 - プロパティのような純粋な参照と判定（`title`、`resCount`、`isMonazilla`）、慣用の変換とファクトリ（`toString`、`of`、`from`、`fromCode`）。
-- 実行環境からポートやスタブを組み立てる関数（`store(env)`、`settingsStore(env)`、`stub`、`boardStub`）。保存はしない。
+- 実行環境からポートやスタブを組み立てる関数（`stub`、`boardStub`）。保存はしない。
 - 応答や文言を組み立てる純粋な関数（`notFound`、`message`）。
 - `Env` が持つ取得関数。取得元を隠すため `getSettings` のように `get` で始める（[reader-di.md](reader-di.md)）。
 - 画面の Props を組み立てる関数。`load` か `resolve` にする（[reader-di.md](reader-di.md)）。

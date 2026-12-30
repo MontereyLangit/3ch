@@ -1,9 +1,9 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.domain.posting.{FormSanitizer, PostingError}
+import io._3ch.bbs.model.posting.{FormSanitizer, PostingError}
 import io._3ch.bbs.external.web.TextDecoder
 import io._3ch.bbs.util.SjisEncoding
-import io._3ch.common.domain.posting.PostForm
+import io._3ch.common.model.posting.PostForm
 
 import scala.annotation.tailrec
 import scala.scalajs.js

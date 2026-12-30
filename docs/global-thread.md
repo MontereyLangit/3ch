@@ -3,7 +3,7 @@
 2026-11-01。利用者指示により、全板のスレ一覧の先頭に載る共通スレを実装。
 v5 以来「スレキーが 924 / 900 始まりの投稿は板 `924` へ送る」という振り分けだけがあったが、
 作成手段と書き込み制限がなかったため、次の規則で補った。純粋な規則は `GlobalThread`
-（`bbs/.../domain/posting/GlobalThread.scala`）に置き、ハンドラはそれを呼ぶだけとする。
+（`bbs/.../model/posting/GlobalThread.scala`）に置き、ハンドラはそれを呼ぶだけとする。
 
 ## 種別
 
@@ -30,7 +30,7 @@ v5 以来「スレキーが 924 / 900 始まりの投稿は板 `924` へ送る�
 共通スレは、どの板から立てても板 `924` に保存する。`readForm` が `bbs` を `924` に書き換えるため、以後の処理は板 924 への
 スレ立てと同じになる。
 
-- Thread DO 名は `924/<key>`、スレ一覧は Board DO `924` の `subjectList`。
+- Thread DO 名は `924/<key>`、スレ一覧は BBS D1 の `threads`（板 `924`）。
 - 板設定は R2 `924/SETTING.TXT`（無ければ既定値）。`BBS_MAX_MENU_THREAD` など一覧の上限も板 924 の設定。
 - 識別子のグループは板 924（`BBS_ID_GROUP` 未設定時）。900 スレへの書き込みの識別子は投稿元の板ではなく板 924 で計算する。
 - 過去ログ目次 R2 `924/thread/<先頭4桁>/subject.txt`、`headline.txt` の板名も `924` になる。
@@ -47,9 +47,9 @@ v5 以来「スレキーが 924 / 900 始まりの投稿は板 `924` へ送る�
 3. `{bbs}` 固有のスレ（従来どおり）
 
 `{bbs}` の一覧に 924 / 900 始まりの行があっても重複を避けるため除く。板 `924` 自身の `subject.txt` も 1・2 の順に並べ替える。
-結合は配信時に行うため Board DO の保存形式は変えない。各板の行数は `BBS_MAX_MENU_THREAD` に共通スレの数を加えたものになる。
+結合は配信時に行うため 一覧の保存形式は変えない。各板の行数は `BBS_MAX_MENU_THREAD` に共通スレの数を加えたものになる。
 
-板 top（`/{bbs}/`）も同じ結合結果（`BoardRepository.readMergedSubjects`）を一覧に使い、「全板共通スレ」欄に載せる。
+板 top（`/{bbs}/`）も同じ結合結果（`BoardService.mergedSubjects`）を一覧に使い、「全板共通スレ」欄に載せる。
 
 `GET /{bbs}/dat/{key}.dat` は、キーが 924 / 900 始まりなら `{bbs}` によらず Thread DO `924/<key>` を読む。
 `/test/read.cgi/{bbs}/{key}/` は 3chiko.html が `/{bbs}/dat/{key}.dat` を読むので変更不要。
@@ -71,6 +71,6 @@ dat の5フィールド構造、Shift_JIS 出力、識別子・キャップの�
 
 ## テスト
 
-- `domain/posting/GlobalThreadSuite`: 種別判定・命令の読み取り・キー生成・書き込み可否・一覧の結合。
+- `model/posting/GlobalThreadSuite`: 種別判定・命令の読み取り・キー生成・書き込み可否・一覧の結合。
 - `handler/PostingHandlerSuite` 11b: ★による作成、★以外の拒否、924 / 900 スレへの書き込み、他板URLからの書き込み。
 - `handler/PublicRoutesSuite` 2b: `subject.txt` の結合順、他板URLからの dat 取得。

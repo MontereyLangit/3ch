@@ -1,6 +1,6 @@
-package io._3ch.bbs.components
+package io._3ch.bbs.views.components.layout
 
-import io._3ch.bbs.components.layout.SourceCodeLink
+import io._3ch.bbs.views.components.layout.SourceCodeLink
 
 class SourceCodeLinkSuite extends munit.FunSuite {
   private val repo = "https://example.com/fork/3ch"

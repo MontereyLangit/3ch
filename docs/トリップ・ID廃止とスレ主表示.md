@@ -96,5 +96,5 @@
 | >>1 の ` (主)` | 付ける（2026-11-09 利用者指示で変更。当初は付けない） | スレ主であることを >>1 にも明示する。`!no`・`BBS_DISABLE_NUSI` で消せる |
 | キャップ | `!id`・` (主)` とも対象外、キャップのスレは `owner` を保存しない | 匿名レスとキャップの結びつきを晒さない |
 | IPv6 の一致範囲 | /64 | 認証設計書の `keyIp` と同じ。一時アドレスの変化を吸収する |
-| 実装上の配置 | 判定は `domain/posting/`（`NameCommands`・`KeyIp`・`ThreadOwner`・`NusiMark`・`PostingUser`）、保存形式は `durable/codec/ThreadOwnerCodec`。投稿処理の `makeId` は `makeShikibetsu` に改名 | AGENTS.md 3.5 |
+| 実装上の配置 | 判定は `model/posting/`（`NameCommands`・`KeyIp`・`ThreadOwner`・`NusiMark`・`PostingUser`）、保存形式は `do/codec/ThreadOwnerCodec`。投稿処理の `makeId` は `makeShikibetsu` に改名 | AGENTS.md 3.5 |
 | 既存スレ | ` (主)` を付けない | `owner` が無く、ユーザー ID は元から無い。log の IP 文字列を解析する互換処理は入れない |

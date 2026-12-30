@@ -1,6 +1,6 @@
 package io._3ch.bbs.views.monazilla
 
-import io._3ch.common.domain.posting.PostForm
+import io._3ch.common.model.posting.PostForm
 import japgolly.scalajs.react.vdom.html_<^.*
 
 /** 書き込みエラー画面。専ブラはプロトコルコメントとエラー文を読み取るので、その位置と文言を変えない */

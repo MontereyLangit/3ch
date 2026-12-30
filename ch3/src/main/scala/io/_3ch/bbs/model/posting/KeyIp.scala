@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 /** スレ主判定の IP キー。IPv4 はそのまま、IPv6 は展開した先頭 4 ブロック（/64）を小文字 16 進で返す */
 object KeyIp {

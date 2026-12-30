@@ -1,7 +1,7 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
-import io._3ch.bbs.domain.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.bbs.model.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
+import io._3ch.common.model.posting.ThreadWriteRejection
 
 /** 文字数や文字参照を検査する入力欄 */
 enum PostField(val code: String) {
@@ -9,12 +9,6 @@ enum PostField(val code: String) {
   case Name extends PostField("name")
   case Mail extends PostField("mail")
   case Message extends PostField("message")
-}
-
-/** スレのログが壊れている理由 */
-enum BrokenLogKind(val code: String) {
-  case Empty extends BrokenLogKind("empty")
-  case NoTitle extends BrokenLogKind("title")
 }
 
 /** deny.cgi・ngwords.cgi などの規制で拒否した理由 */
@@ -46,8 +40,6 @@ final case class FailureSite(clock: FailureClock, time: String, bbs: String, key
 
 /** 投稿の拒否理由。文言は持たず、code で種別を英小文字の識別子として表す */
 enum PostingError {
-  case Authentication(reason: io._3ch.bbs.domain.account.AuthenticationFailure)
-  case AuthenticationLevel(required: Int)
   case MethodNotPost
   case BrokenBody(contentType: String)
   case InvalidReferer(referer: String)
@@ -79,7 +71,6 @@ enum PostingError {
 
   /** 返信先のスレが無い。logFile は文言に出す旧ログのパス */
   case ThreadMissing(logFile: String)
-  case BrokenLog(kind: BrokenLogKind)
   case ThreadFull
 
   /** 同じ key のスレが同時に立った */
@@ -104,8 +95,6 @@ enum PostingError {
 
   /** 拒否理由の識別子。種別:詳細 の形の文字列 */
   def code: String = this match {
-    case Authentication(reason)      => reason.code
-    case AuthenticationLevel(_)      => "auth:required:level"
     case MethodNotPost               => "request:method"
     case BrokenBody(_)               => "request:content-type"
     case InvalidReferer(_)           => "request:referer"
@@ -123,7 +112,6 @@ enum PostingError {
     case TooManyLines(_, _)          => "size:lines"
     case Closed                      => "thread:closed"
     case ThreadMissing(_)            => "thread:missing"
-    case BrokenLog(kind)             => s"thread:broken-log:${kind.code}"
     case ThreadFull                  => "thread:full"
     case DuplicateKey                => "thread:duplicate-key"
     case GlobalThreadCreateCapOnly   => "global-thread:create-cap-only"

@@ -1,4 +1,4 @@
-package io._3ch.common.text
+package io._3ch.common.util
 
 /** JavaScript の String.prototype.trim・trimEnd と同じ空白の扱い */
 object JsText {

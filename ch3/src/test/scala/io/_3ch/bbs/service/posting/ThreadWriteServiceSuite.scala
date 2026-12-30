@@ -1,0 +1,195 @@
+package io._3ch.bbs.service.posting
+
+import io._3ch.bbs.ServiceDependencies
+import io._3ch.bbs.`do`.DurableTestKit
+import io._3ch.bbs.model.entity.{Post, PosterLog}
+import io._3ch.bbs.model.posting.{ClientIdentity, ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult}
+import io._3ch.bbs.model.posting.moderation.{
+  BypassLevel, PostRateCheck, PostRateIdentity, PostRateLevel, PostRateSettings, ThreadCreationLimit, ThreadCreationNetwork,
+  ThreadCreationSettings
+}
+import io._3ch.bbs.repository.impl.PostRepository
+import io._3ch.common.model.{BbsSettings, ThreadTitle}
+import io._3ch.common.model.posting.ThreadWriteRejection
+import munit.FunSuite
+
+import scala.concurrent.Future
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.scalajs.js
+
+/** 同時の書き込みと、途中の保存の失敗を、DO と D1 をつないで確かめる */
+class ThreadWriteServiceSuite extends FunSuite {
+  private val Now = 1700000000000L
+  private val board = DurableTestKit.boardId("sample")
+  private val key = "1700000000"
+
+  private def title(text: String): ThreadTitle = ThreadTitle.create(text).toOption.get
+
+  private def post(ip: String, message: String, subject: Option[ThreadTitle], at: Long): (Post, PosterLog) = (
+    Post(0, "名無し", "", s"日付$at", "", message, subject, at),
+    PosterLog(0, None, None, None, Some(ip), None, None, None, None, None, None, None, Some("UA"), at, at + 1000000000L)
+  )
+
+  private def creation(key: String, subject: String, ip: String = "192.0.2.1", at: Long = Now, limited: Boolean = false): ThreadPosting = {
+    val (first, log) = post(ip, "本文", Some(title(subject)), at)
+    val limit = ThreadCreationLimit(
+      ThreadCreationSettings.parse(Map.empty).toOption.get,
+      BypassLevel.Default,
+      ClientIdentity(ip, "UA", ThreadCreationNetwork.group(None, None, None, Set.empty)),
+      subject
+    )
+    val kind = ThreadPostingKind.Create(BbsSettings.parse("", "\n"), Option.when(limited)(limit))
+    ThreadPosting(board, DurableTestKit.threadKey(key), title(subject), sage = false, kind, first, log, "UA", None)
+  }
+
+  /** 今のスレを読んだ直後の返信。settings を渡すと、その設定で連投を規制する */
+  private def reply(env: DurableTestKit.Env, message: String, ip: String = "192.0.2.1", settings: Option[String] = None)
+      : Future[ThreadPosting] =
+    PostRepository.listPosts(env.worker)(board, DurableTestKit.threadKey(key)).map { posts =>
+      val (next, log) = post(ip, message, None, Now + 1000)
+      val check = settings.map { values =>
+        val parsed = BbsSettings.parse(values, "\n")
+        val rate = PostRateSettings.from(parsed, parsed)
+        PostRateCheck(PostRateLevel.Enforce(None), BypassLevel.Default, PostRateIdentity(ip), rate.board, rate.thread)
+      }
+      ThreadPosting(
+        board,
+        DurableTestKit.threadKey(key),
+        title("題名"),
+        sage = false,
+        ThreadPostingKind.Reply(ThreadSnapshot(title("題名"), posts, BbsSettings.parse("", "\n"), None)),
+        next,
+        log,
+        "UA",
+        check
+      )
+    }
+
+  private def write(env: DurableTestKit.Env, posting: ThreadPosting): Future[ThreadWriteResult] =
+    ThreadWriteService.write(ServiceDependencies.threadWrite(env.worker)).run(posting)
+
+  private def written(result: ThreadWriteResult): Option[Int] = result match {
+    case ThreadWriteResult.Written(number, _) => Some(number)
+    case _                                    => None
+  }
+
+  private def lines(count: Int): String = (1 to count).map(n => s"名無し<><>日付<> 本文$n <>${if (n == 1) "題名" else ""}\n").mkString
+
+  test("998レスのスレへの同時の返信は1件だけ成功し、999レスを超えない") {
+    val env = DurableTestKit.newEnv()
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(998))
+      postings <- Future.traverse((1 to 5).toVector)(n => reply(env, s"同時$n", s"192.0.2.$n"))
+      results <- Future.traverse(postings)(write(env, _))
+      dat <- env.dat("sample", key)
+    } yield {
+      assertEquals(results.flatMap(written), Vector(999))
+      assertEquals(results.count(_ == ThreadWriteResult.Full), 4)
+      assertEquals(dat.linesIterator.size, 999)
+    }
+  }
+
+  test("規制に当たらない同時の返信は、すべて別のレス番号で書き込む") {
+    val env = DurableTestKit.newEnv()
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(1))
+      postings <- Future.traverse((1 to 10).toVector)(n => reply(env, s"同時$n", s"192.0.2.$n"))
+      results <- Future.traverse(postings)(write(env, _))
+      subject <- env.subject("sample")
+    } yield {
+      assertEquals(results.flatMap(written).sorted, (2 to 11).toVector)
+      assertEquals(subject, s"$key.dat<>題名 (11)\n")
+    }
+  }
+
+  for (
+    (label, settings) <- Seq(
+      "板単位の連投" -> "BBS_SAMBA24=60\n",
+      "スレ内の連投" -> "BBS_SAMBA24=0\nBBS_THREAD_RENTOU=1\n"
+    )
+  )
+    test(s"同じIPからの同時の返信は、$label の規制で1件だけ通る") {
+      val env = DurableTestKit.newEnv()
+      for {
+        _ <- env.putThread("sample", key, "題名", lines(1))
+        postings <- Future.traverse((1 to 3).toVector)(n => reply(env, s"同時$n", settings = Some(settings)))
+        results <- Future.traverse(postings)(write(env, _))
+        dat <- env.dat("sample", key)
+      } yield {
+        assertEquals(results.flatMap(written), Vector(2))
+        assertEquals(results.count { case ThreadWriteResult.RateLimited(_) => true; case _ => false }, 2)
+        assertEquals(dat.linesIterator.size, 2)
+      }
+    }
+
+  test("同じIPから異なるキーへの同時のスレ立ては1件だけ通る") {
+    val env = DurableTestKit.newEnv()
+    val postings = (0 to 2).toVector.map(n => creation(s"170000000$n", s"題名$n", limited = true))
+    for {
+      results <- Future.traverse(postings)(write(env, _))
+      subject <- env.subject("sample")
+    } yield {
+      assertEquals(results.flatMap(written), Vector(1))
+      assertEquals(results.count { case ThreadWriteResult.CreationLimited(_) => true; case _ => false }, 2)
+      assertEquals(subject.linesIterator.size, 1)
+    }
+  }
+
+  test("拒否された投稿と失敗した投稿は投稿枠を残さない") {
+    val env = DurableTestKit.newEnv()
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(1))
+      _ = env.failThread("append", "append failed")
+      first <- reply(env, "一", settings = Some("BBS_SAMBA24=60\n"))
+      failed <- write(env, first).map(_ => false).recover { case _ => true }
+      _ = env.restore()
+      second <- write(env, first)
+    } yield {
+      assert(failed)
+      assertEquals(written(second), Some(2))
+    }
+  }
+
+  test("DO保存直後の一覧への登録の失敗は、その場で繰り返して登録する") {
+    val env = DurableTestKit.newEnv()
+    var failures = 0
+    env.beforeSql("INSERT INTO threads") { () =>
+      failures += 1
+      if (failures == 1) throw js.JavaScriptException(new js.Error("D1 write failed"))
+    }
+    for {
+      result <- write(env, creation(key, "題名"))
+      dat <- env.dat("sample", key)
+      subject <- env.subject("sample")
+    } yield {
+      assertEquals(written(result), Some(1))
+      assertEquals(failures, 2)
+      assertEquals(dat.linesIterator.size, 1)
+      assertEquals(subject, s"$key.dat<>題名 (1)\n")
+    }
+  }
+
+  test("一覧への登録が失敗し続けたスレ立ては、同じ書き込みの再試行だけが登録から再開する") {
+    val env = DurableTestKit.newEnv()
+    env.failSql("INSERT INTO threads", "D1 write failed")
+    for {
+      failed <- write(env, creation(key, "題名")).map(_ => false).recover { case _ => true }
+      hidden <- env.subject("sample")
+      _ = env.restore()
+      other <- write(env, creation(key, "題名", ip = "192.0.2.9"))
+      retitled <- write(env, creation(key, "別の題名"))
+      resumed <- write(env, creation(key, "題名", at = Now + 500))
+      again <- write(env, creation(key, "題名", at = Now + 600))
+      dat <- env.dat("sample", key)
+      subject <- env.subject("sample")
+    } yield {
+      val duplicated = ThreadWriteResult.Refused(ThreadWriteRejection.DuplicateKey)
+      assert(failed)
+      assertEquals(hidden, "")
+      assertEquals((other, retitled, again), (duplicated, duplicated, duplicated))
+      assertEquals(written(resumed), Some(1))
+      assertEquals(dat.linesIterator.size, 1)
+      assertEquals(subject, s"$key.dat<>題名 (1)\n")
+    }
+  }
+}

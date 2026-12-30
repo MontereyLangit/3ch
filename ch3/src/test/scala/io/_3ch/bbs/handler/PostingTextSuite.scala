@@ -1,9 +1,9 @@
 package io._3ch.bbs.handler
 
 import munit.FunSuite
-import io._3ch.bbs.domain.posting.{BrokenLogKind, FailureClock, FailureSite, ModerationDenial, PostField, PostingError, PostingStage}
-import io._3ch.bbs.domain.posting.moderation.{ThreadCreationRejection, ThreadCreationRateLimit, ThreadCreationSettingError}
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.bbs.model.posting.{FailureClock, FailureSite, ModerationDenial, PostField, PostingError, PostingStage}
+import io._3ch.bbs.model.posting.moderation.{ThreadCreationRejection, ThreadCreationRateLimit, ThreadCreationSettingError}
+import io._3ch.common.model.posting.ThreadWriteRejection
 
 /** 拒否理由ごとの文言が従来どおりか */
 class PostingTextSuite extends FunSuite {
@@ -33,8 +33,6 @@ class PostingTextSuite extends FunSuite {
     PostingError.TooManyLines(61, "60") -> "改行が多すぎます！(61/60)",
     PostingError.Closed -> "この板・スレッドは停止されています。",
     PostingError.ThreadMissing("sample/thread/1699/1699000000.cgi") -> "該当するスレッドがありません。sample/thread/1699/1699000000.cgi",
-    PostingError.BrokenLog(BrokenLogKind.Empty) -> "スレッドのログファイルが壊れています。(空です)",
-    PostingError.BrokenLog(BrokenLogKind.NoTitle) -> "スレッドのログファイルが壊れています。(タイトル取得失敗)",
     PostingError.ThreadFull -> "このスレッドは1000を超えたのでもう書けません。",
     PostingError.DuplicateKey -> "別の人が同時刻にスレッドを立てようとしています。ごめんなさい。",
     PostingError.GlobalThreadCreateCapOnly -> "全板共通スレッド(!924 / !900)は★(キャップ)のみ立てられます。",
@@ -47,13 +45,12 @@ class PostingTextSuite extends FunSuite {
     PostingError.InvalidCreationSettings(ThreadCreationSettingError.NonNegativeIntegerRequired("BBS_THREAD_TATESUGI")) ->
       "BBS_THREAD_TATESUGI は0以上の整数で指定してください。",
     PostingError.ThreadCreation(ThreadCreationRejection.Narrow(ThreadCreationRateLimit.Reason.Ip)) -> "スレッドを立てすぎです。しばらく待ってから投稿してください。",
-    PostingError.ThreadCreation(ThreadCreationRejection.Capacity) -> "スレッドを立てすぎです。しばらく待ってから投稿してください。",
     PostingError.ThreadCreation(ThreadCreationRejection.Broad(ThreadCreationRateLimit.Reason.NetworkGroup)) ->
       "この接続環境ではスレッドを立てすぎです。しばらく待ってから投稿してください。",
     PostingError.ArchiveConflict("SubbackFIle", site) ->
       "updateSubback error. 板飛びそうなので、またの機会にどうぞ。。。(unixtime:undefined bbs:sample key:1700000000 number:1 errmsg:updateSubback->SubbackFIle_update_conflicted!)",
-    PostingError.ThreadRefused(ThreadWriteRejection.Closed, site) ->
-      "updateThreadFile error. ログファイルに書けませんでした。(unixtime:undefined bbs:sample key:1700000000 number:1 errmsg:updateThreadFile->Error: このスレッドは停止されています。)<br>このメッセージをコピペして、運用情報板で報告していただけるとありがたいです。",
+    PostingError.ThreadRefused(ThreadWriteRejection.Unavailable, site) ->
+      "updateThreadFile error. ログファイルに書けませんでした。(unixtime:undefined bbs:sample key:1700000000 number:1 errmsg:updateThreadFile->Error: このスレッドは停止・移動または削除されています。)<br>このメッセージをコピペして、運用情報板で報告していただけるとありがたいです。",
     PostingError.Internal(
       PostingStage.BoardSettings,
       FailureSite(FailureClock.Time, "1700000000000", "sample", "1700000000", "0"),
@@ -123,13 +120,11 @@ class PostingTextSuite extends FunSuite {
     assertEquals(PostingText.message(PostingError.ProxyHeader("<1.2.3.4>")), "変な情報が送られて来ました。<br>Client_IP: &lt;1.2.3.4&gt;")
   }
 
-  test("Thread DO の拒否は従来の DO の例外文言を原因に出し、コードは DO が返したもの") {
+  test("スレへの追記の拒否は原因の文言を出し、コードは拒否理由のもの") {
     val cases = Seq(
       ThreadWriteRejection.Unavailable -> "このスレッドは停止・移動または削除されています。",
-      ThreadWriteRejection.Closed -> "このスレッドは停止されています。",
       ThreadWriteRejection.DuplicateKey -> "同じkeyのスレッドが存在します。",
-      ThreadWriteRejection.Missing -> "スレッドがありません。",
-      ThreadWriteRejection.Full -> "このスレッドは1000を超えたのでもう書けません。"
+      ThreadWriteRejection.Missing -> "スレッドがありません。"
     )
     assertEquals(cases.map(_._1).toSet, ThreadWriteRejection.values.toSet)
     cases.foreach { (rejection, cause) =>

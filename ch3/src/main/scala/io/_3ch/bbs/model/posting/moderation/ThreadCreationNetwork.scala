@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
 /** 広域スレ立て規制で同じ接続環境とみなすネットワークグループ */
 object ThreadCreationNetwork {

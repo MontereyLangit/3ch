@@ -1,8 +1,8 @@
 package io._3ch.bbs.handler
 
 import munit.FunSuite
-import io._3ch.bbs.durable.DurableTestKit
-import io._3ch.bbs.durable.DurableTestKit.Env
+import io._3ch.bbs.`do`.DurableTestKit
+import io._3ch.bbs.`do`.DurableTestKit.Env
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
@@ -25,13 +25,8 @@ class RangeSuite extends FunSuite {
 
   private def datWith(message: String): Future[Dat] = {
     val env = DurableTestKit.newEnv()
-    val t = env.thread(s"board1/$Key")
     for {
-      _ <- t.addRes(
-        s"name<><>2026/09/22(火) 12:00:00<>$message<>title",
-        "1<>log",
-        js.Dynamic.literal(bbs = "board1", key = Key, title = "title", resNum = 1, sage = false, maxThreads = 700, create = true)
-      ).toFuture
+      _ <- env.putThread("board1", Key, "title", s"name<><>2026/09/22(火) 12:00:00<>$message<>title\n")
       res <- fetchPublic(request(s"http://x/board1/dat/$Key.dat"), env.worker)
       full <- bytes(res)
     } yield new Dat(env, full)

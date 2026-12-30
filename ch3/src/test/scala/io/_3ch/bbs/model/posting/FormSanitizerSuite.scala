@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
-import io._3ch.common.domain.posting.CharReferences
+import io._3ch.common.model.posting.CharReferences
 import munit.FunSuite
 
 /** フォーム値の整形と、名前欄のコマンドを確かめる */

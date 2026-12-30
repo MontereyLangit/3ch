@@ -15,12 +15,12 @@ const closeDeadlineMs = 60_000;
 const testVars = { salt: 'local-integration-salt', IMGUR_CLIENT_ID: 'local-integration-imgur-client-id' };
 
 /**
- * テストが使う設定の項目。これ以外（ai・services・d1 等のバインディングや routes）があれば起動しない。
+ * テストが使う設定の項目。これ以外（ai・services 等のバインディングや routes）があれば起動しない。
  * 常にリモートに接続する種類を含めて、列挙していない項目はすべて拒否する
  */
 const allowedConfigKeys = new Set([
   'name', 'main', 'compatibility_date', 'compatibility_flags',
-  'vars', 'kv_namespaces', 'r2_buckets', 'durable_objects', 'assets', 'migrations',
+  'vars', 'kv_namespaces', 'r2_buckets', 'durable_objects', 'd1_databases', 'assets', 'migrations',
   'limits', 'observability',
 ]);
 
@@ -78,7 +78,7 @@ function readInlineConfig(configPath) {
 /**
  * WorkerSpec を createTestHarness の WorkerInput（インライン設定）にする
  *
- * main・assets.directory は絶対パスにする。許可していない項目や remote 指定があれば例外を投げる
+ * main・assets.directory・D1 の migrations_dir は絶対パスにする。許可していない項目や remote 指定があれば例外を投げる
  * @param {WorkerSpec} spec
  * @returns {{ config: import('wrangler').Unstable_RawConfig }}
  */
@@ -91,6 +91,9 @@ export function toWorkerInput(spec) {
       main: spec.main === undefined ? resolve(repositoryRoot, base.main) : resolve(supportDirectory, spec.main),
       assets: base.assets && { ...base.assets, directory: resolve(repositoryRoot, base.assets.directory) },
       vars: { ...base.vars, ...testVars, ...spec.vars },
+      d1_databases: base.d1_databases?.map(database => ({
+        ...database, migrations_dir: resolve(repositoryRoot, database.migrations_dir),
+      })),
     };
     assertLocalOnly(config, source);
     return { config };
@@ -123,7 +126,7 @@ async function withDeadline(promise, milliseconds, message) {
 }
 
 /**
- * テスト用 Worker を起動し、現在の describe の終了時に止める
+ * テスト用 Worker を起動して D1 のマイグレーションを適用し、現在の describe の終了時に止める
  *
  * describe の本体で呼ぶ。起動に失敗したときは beforeAll で例外をそのまま投げ、テストを失敗させる。
  * テストが失敗したときは server.debug() で workerd のログを出す
@@ -137,8 +140,10 @@ export function useWorker(spec) {
   let started;
   beforeAll(async () => {
     try {
-      server = createTestHarness({ root: supportDirectory, workers: [toWorkerInput(spec)] });
+      const input = toWorkerInput(spec);
+      server = createTestHarness({ root: supportDirectory, workers: [input] });
       const { url } = await server.listen();
+      for (const { binding } of input.config.d1_databases ?? []) await server.getWorker().applyD1Migrations(binding);
       started = { origin: url.origin, server };
     } catch (error) {
       // beforeAll の失敗では onTestFailed が動かないので、ここで診断を出す。診断の失敗で元のエラーを隠さない

@@ -2,7 +2,7 @@
 
 `bbs` のコンパイル（`sbt compile` / `sbt test` / `npm run v6:build`）のたびに、
 `bbs / Compile / sourceGenerators` が DO クラスの公開メソッドから `@js.native` の RPC スタブ
-（`BoardDoStub` / `ThreadDoStub`）を生成する。
+（`BoardV2DoStub` / `ThreadV2DoStub` など）を生成する。
 計画は [durable-object-stub-generation-plan.md](durable-object-stub-generation-plan.md)。
 
 - 生成器: `codegen/src/main/scala/io/_3ch/codegen/GenerateDurableObjectStubs.scala`
@@ -10,9 +10,9 @@
 - 入力: `ch3/src/main/scala/io/_3ch/bbs/do/` 配下の `.scala`（Scalameta の Scala 3 パーサで構文解析）。
 - 出力: `ch3/target/scala-*/src_managed/main/io/_3ch/bbs/external/cloudflare/DurableObjectStubs.scala`。
   Git 管理しない。手編集しない。内容が同じなら書き直さない（Zinc の再コンパイルを避ける）。
-- 利用側: `WorkerEnv` の `THREAD_DO: DurableObjectNamespace[ThreadDoStub]` 等（`Bindings.scala`）。
+- 利用側: `WorkerEnv` の `THREAD_DO: DurableObjectNamespace[ThreadV2DoStub]` 等（`Bindings.scala`）。
   `get` が型付きスタブを返すので、呼び出し側の `asInstanceOf[...DoStub]` は不要。
-- `ThreadInspectResult` のような結果オブジェクトの facade は `Bindings.scala` に手書きのまま残す。
+- 結果オブジェクトの facade（`ThreadAppendResult` など）は `Database.scala` に手書きする。
 - `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`）はルート（hx4s）と TS 型（`codegen/run`）の生成のみ。Scala スタブは生成しない。
 
 ## 生成仕様
@@ -31,12 +31,11 @@
 - 出力順: クラスは export 名順、メソッドは名前順。入力ファイルの順序やメソッドの並び替えに依存しない。
 - 戻り値: `js.Promise[T]` のみ対応し、そのまま写す。
 - 引数: 名前と型を写す。デフォルト式は複製せず、省略可能な引数は `js.UndefOr[T] = js.native` にする。
-  元の型が既に `js.UndefOr[...]` なら二重に包まない。省略時は DO 本体の既定値が RPC でも適用される
-  （`tests/integration/rpc.test.js` で実 workerd 上で確認）。
+  元の型が既に `js.UndefOr[...]` なら二重に包まない。省略時は DO 本体の既定値が RPC でも適用される。
 - 型の解決（生成先から参照できる形に写す。構文解析だけで解決できない型を `js.Any` 等に置き換えない）:
   - `String` / `Boolean` / `Int` / `Double` / `Unit`: そのまま。
   - `js.X`（`import scala.scalajs.js` が必要）、`scala.scalajs.js.X`: そのまま。
-  - 単純名の facade 型（`ThreadInspectResult` 等）: その DO ファイルの `import io._3ch.bbs.external.cloudflare.*`
+  - 単純名の facade 型（`ThreadAppendResult` 等）: その DO ファイルの `import io._3ch.bbs.external.cloudflare.*`
     または `{...}` で取り込まれていることを確認し、完全修飾名で出力する。
   - `io._3ch.bbs.external.cloudflare.X` の完全修飾名: そのまま。
   - import は DO ファイル内の全 `import` 文を見る。
@@ -62,5 +61,5 @@
   引数型の変更やメソッド削除は呼び出し側のコンパイルエラーとして現れる。
 - 上記の対応範囲外のシグネチャが必要になったら、生成器と本書を更新する（スタブを手書きで足さない）。
 - 生成器の単体テスト: `sbt codegen/test`（`GenerateDurableObjectStubsSuite`）。
-- 省略引数 RPC の実 workerd 検証: `npm run test:integration`（`tests/integration/rpc.test.js`。
+- RPC の実 workerd 検証: `npm run test:integration`（`tests/integration/rpc.test.js`。
   `tests/integration/support/rpc-worker.mjs` が `dist/index.js` の DO クラスを束ね、`wrangler.jsonc` から作る設定で起動する）。

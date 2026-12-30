@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.domain.posting.{PostingContext, PostingError}
+import io._3ch.bbs.model.posting.{PostingContext, PostingError}
 
 /** 投稿処理の結果。context は最後の状態（スレキーは context.form.key、レス番号は context.number）、headers は応答に足すヘッダ */
 enum PostingOutcome {

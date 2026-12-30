@@ -1,7 +1,7 @@
 package io._3ch.bbs.service.posting
 
 import munit.FunSuite
-import io._3ch.bbs.domain.posting.PostingError
+import io._3ch.bbs.model.posting.PostingError
 import io._3ch.bbs.external.web.Request
 import scala.scalajs.js
 
@@ -29,14 +29,6 @@ class PostingRequestSuite extends FunSuite {
       "CF-Connecting-IP" -> "192.0.2.1"
     )
   ))
-
-  test("専ブラキー用の secure は HTTPS だけで localhost HTTP を含めない") {
-    val request = makeRequest().asInstanceOf[js.Dynamic]
-    request.url = "http://localhost:8787/test/bbs.cgi"
-    assertEquals(PostingRequest.from(request.asInstanceOf[Request]).secure, false)
-    request.url = "https://www.3ch.io/test/bbs.cgi"
-    assertEquals(PostingRequest.from(request.asInstanceOf[Request]).secure, true)
-  }
 
   test("通常のリクエストは検査を通る") {
     assertEquals(valid.validate, None)
@@ -127,7 +119,7 @@ class PostingRequestSuite extends FunSuite {
 
   test("from は無いヘッダを空文字列、cf が無ければ地域情報を None にする") {
     val empty = PostingRequest.from(makeRequest(method = "GET"))
-    assertEquals((empty.method, empty.contentType, empty.cookie, empty.clientIp), ("GET", "", "", ""))
+    assertEquals((empty.method, empty.contentType, empty.clientIp), ("GET", "", ""))
     assertEquals((empty.secChUaFullVersionList, empty.connectingIp), (None, None))
     assertEquals((empty.asn, empty.country, empty.region, empty.city), (None, None, None, None))
   }

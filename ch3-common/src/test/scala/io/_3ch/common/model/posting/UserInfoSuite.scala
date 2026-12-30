@@ -1,4 +1,4 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
 class UserInfoSuite extends munit.FunSuite {
   test("従来の書式で連結し、空の UID と市名の後の区切りなしを維持する") {

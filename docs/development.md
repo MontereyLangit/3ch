@@ -63,6 +63,40 @@ clone 直後には無いので、先に `npm run v6:generate`（`sbt bbs/hx4sGen
 `app/` は書き換えない。`generatedAppCheck` は `set` でその sbt の実行の出力先を変えるので、同じ実行の中では最後に置く。
 CI は clean checkout で 1 度だけ生成し、最後に `git status --porcelain` が空であること（追跡対象の差分も意図しない未追跡ファイルも無いこと）を確かめる。
 
+### D1 と Durable Object のスキーマ
+
+設計は [bd/BBS.md](bd/BBS.md) と [bd/PHOEBE.md](bd/PHOEBE.md)、DDL は [bd/DDL.sql](bd/DDL.sql)。実際に適用するのは次の 2 つで、DDL.sql と一致することを `SchemaSuite` で確かめる。
+
+| 対象 | ファイル | 適用 |
+| --- | --- | --- |
+| D1（`BBS_DB`・`PHOEBE_DB`・`ACTIVITYPUB_DB`・`LOGGING_DB`） | `migrations/<DB>/` | `wrangler d1 migrations apply` |
+| SQLite 形式の DO（`BoardV2`・`ThreadV2`・`AccountV2`） | `ch3/.../do/schema/` | DO の起動時に未適用のものだけを適用する（`DurableSchema.migrate`） |
+
+適用済みのファイルや要素は書き換えず、変更は末尾に足して DDL.sql も合わせる。
+
+ローカルの D1（`.wrangler/`）のうち、掲示板が使う `ch3-bbs`・`ch3-logging` は `npm run dev` が起動前にマイグレーションを適用する（`npm run dev:migrate`）。ほかの DB は次のように作る。
+
+```bash
+npx wrangler d1 migrations apply ch3-phoebe --local
+```
+
+本番の D1 はまだ作成していない。最初のデプロイの前に `wrangler d1 create` で 4 つを作り、`wrangler.jsonc` に `database_id` を書いてから `--remote` で適用する。
+
+旧 KV 形式の DO（`ThreadDurableObject`・`BoardDurableObject`）と R2 の `SETTING.TXT`・`head.txt` は読まない。最初のデプロイの前に、次の 2 つを決める必要がある。
+
+- 既存のスレッド・板設定・head.txt の移行（[#27](https://github.com/MontereyLangit/3ch/issues/27)）。移行するまで、既存のスレッドは表示されない。
+- `wrangler.jsonc` の `migrations` に、旧 DO クラスの `deleted_classes` はまだ書いていない。書いてデプロイすると旧 DO のデータが消えるため、移行の後に追加する。クラスが無いまま `deleted_classes` も無いデプロイは、Cloudflare に拒否されることがある。
+
+設計書の想定 SQL の実行計画と結果は、一時的なローカル環境で確かめられる。
+
+```bash
+node scripts/bbs-sql-check.mjs docs/bd/BBS.md
+```
+
+```bash
+node scripts/phoebe-sql-check.mjs docs/bd/PHOEBE.md
+```
+
 ### workerd 統合テスト（Vitest）
 
 `tests/integration/` は、本番ビルドの `dist/`（`dist/index.js` と Static Assets）をローカルの workerd で動かす統合テスト。
@@ -76,7 +110,7 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 | `npm run test:integration` | `v6:build` で生成・ビルドしてから統合テストを実行する。手元ではこれを使う |
 | `npm run test:integration:run` | ビルドせずに統合テストを実行する（CI はビルド済みの成果物でこれを使う）。`dist/` が無ければ失敗する。古い `dist/` が残っていればそれを対象にするので、ソースを変えた後は `test:integration` を使う |
 
-1 ファイルや 1 件だけ動かすときは、ビルドの後に `npx vitest run tests/integration/auth.test.js -t '<テスト名>'`。
+1 ファイルや 1 件だけ動かすときは、ビルドの後に `npx vitest run tests/integration/rpc.test.js -t '<テスト名>'`。
 
 - `describe` ごとに `useWorker` で自分の Worker を起動し、メモリ上のストレージを使う。ファイル間・`describe` 間で状態を共有しない。ファイルは並列、ファイル内のテストは宣言順に実行する。
   前のテストが作ったデータを使う手順は 1 つの `test` にまとめ、どの `test` も単独で（`-t` で絞っても）成り立つようにする。独立したテストを足すときは新しいファイルか `describe` にする。
@@ -85,7 +119,7 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 - 開発者の `.dev.vars`・`.env` は読まない（設定の基準ディレクトリを `tests/integration/support` にしている）。そこに `.dev.vars*`・`.env*` を置くと実行前に失敗する。
 - Worker からループバック以外への fetch は拒否する（`support/deny-outbound.js`）。外部サービスはテスト専用 Worker で差し替える。
   ループバックはポートを問わず通すので、手元で `npm run dev` を動かしていると Worker から届きうる。テストからそこへ通信しないこと。
-  `vars`・KV・R2・Durable Objects・Static Assets 以外のバインディングや `remote` 指定がある設定では起動しない。
+  `vars`・KV・R2・D1・Durable Objects・Static Assets 以外のバインディングや `remote` 指定がある設定では起動しない。
 - テストが失敗すると `server.debug()` が workerd のログとイベントの時系列を出す。
 
 本番デプロイ（`npm run deploy`）も、ローカル依存の間は hx4s を公開した手元の環境からだけ行える。

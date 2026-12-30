@@ -2,7 +2,7 @@ package io._3ch.codegen
 
 class GenerateDurableObjectStubsSuite extends munit.FunSuite {
   private val prelude =
-    """package io._3ch.bbs.durable
+    """package io._3ch.bbs.`do`
       |import io._3ch.bbs.external.cloudflare.*
       |import scala.scalajs.js
       |import scala.scalajs.js.annotation.JSExportTopLevel
@@ -125,24 +125,24 @@ class GenerateDurableObjectStubsSuite extends munit.FunSuite {
     assert(renamed.contains("renaming import"), renamed)
     val foreign = rejects(
       "  def f(x: ThreadCreationHistory): js.Promise[Unit] = js.native",
-      header = prelude + "import io._3ch.bbs.domain.posting.moderation.ThreadCreationHistory\n"
+      header = prelude + "import io._3ch.bbs.model.posting.moderation.ThreadCreationHistory\n"
     )
-    assert(foreign.contains("io._3ch.bbs.domain.posting.moderation"), foreign)
+    assert(foreign.contains("io._3ch.bbs.model.posting.moderation"), foreign)
     // 複数の `*` import があるときは cloudflare パッケージ由来とみなして完全修飾名にする（他パッケージの型なら bbs のコンパイルで落ちる）
-    val wildcards = render("  def f(x: Thing): js.Promise[Unit] = js.native", header = prelude + "import io._3ch.bbs.domain.*\n")
+    val wildcards = render("  def f(x: Thing): js.Promise[Unit] = js.native", header = prelude + "import io._3ch.bbs.model.*\n")
     assert(wildcards.contains("x: io._3ch.bbs.external.cloudflare.Thing"), wildcards)
     val otherWildcard = rejects(
       "  def f(x: Thing): js.Promise[Unit] = js.native",
       header =
-        "import io._3ch.bbs.external.cloudflare.{DurableObject, DurableObjectState}\nimport io._3ch.bbs.domain.*\nimport scala.scalajs.js\nimport scala.scalajs.js.annotation.JSExportTopLevel\n"
+        "import io._3ch.bbs.external.cloudflare.{DurableObject, DurableObjectState}\nimport io._3ch.bbs.model.*\nimport scala.scalajs.js\nimport scala.scalajs.js.annotation.JSExportTopLevel\n"
     )
     assert(otherWildcard.contains("wildcard"), otherWildcard)
     val local = rejects("  def f(x: Local): js.Promise[Unit] = js.native", header = prelude + "trait Local\n")
     assert(local.contains("Local"), local)
     val alias = rejects("  def f(x: Alias): js.Promise[Unit] = js.native", header = prelude + "type Alias = String\n")
     assert(alias.contains("Alias"), alias)
-    val qualified = rejects("  def f(x: io._3ch.bbs.durable.Thread): js.Promise[Unit] = js.native")
-    assert(qualified.contains("io._3ch.bbs.durable.Thread"), qualified)
+    val qualified = rejects("  def f(x: io._3ch.bbs.`do`.Thread): js.Promise[Unit] = js.native")
+    assert(qualified.contains("io._3ch.bbs.`do`.Thread"), qualified)
     val noJs = rejects(
       "  def f(x: js.Dynamic): js.Promise[Unit] = js.native",
       header = "import io._3ch.bbs.external.cloudflare.*\nimport scala.scalajs.js.annotation.JSExportTopLevel\n"
@@ -200,17 +200,10 @@ class GenerateDurableObjectStubsSuite extends munit.FunSuite {
     val root = java.nio.file.Paths.get("ch3/src/main/scala/io/_3ch/bbs/do")
     assume(java.nio.file.Files.isDirectory(root), "run from the repository root")
     val result = GenerateDurableObjectStubs.render(DurableObjectSources.read(root))
-    assert(result.contains("trait BoardDoStub"))
-    assert(result.contains("trait ThreadDoStub"))
-    assert(!result.contains("V6PlaceholderDoStub"), "削除済みの DO のスタブは生成されない")
-    assert(result.contains(
-      "def getDat(bbs: js.UndefOr[String] = js.native, key: js.UndefOr[String] = js.native): js.Promise[String] = js.native"
-    ))
-    assert(result.contains(
-      "def inspect(bbs: js.UndefOr[String] = js.native, key: js.UndefOr[String] = js.native): js.Promise[io._3ch.bbs.external.cloudflare.ThreadInspectResult] = js.native"
-    ))
-    assert(result.contains(
-      "def updateThread(data: js.Dynamic, sage: js.UndefOr[Boolean] = js.native, maxThreads: js.UndefOr[Double] = js.native): js.Promise[Unit] = js.native"
-    ))
+    assert(result.contains("trait BoardV2DoStub"))
+    assert(result.contains("trait ThreadV2DoStub"))
+    assert(result.contains("trait AccountV2DoStub"))
+    assert(!result.contains("trait BoardDoStub") && !result.contains("trait ThreadDoStub"), "削除済みの DO のスタブは生成されない")
+    assert(result.contains("def getAllPosterLogs(): js.Promise[js.Array[js.Dictionary[js.Any]]] = js.native"))
   }
 }
