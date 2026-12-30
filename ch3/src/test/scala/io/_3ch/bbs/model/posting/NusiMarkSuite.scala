@@ -3,9 +3,9 @@ package io._3ch.bbs.model.posting
 import munit.FunSuite
 
 class NusiMarkSuite extends FunSuite {
-  private val owner = ThreadOwner("ip1", "shiki1", "")
-  private val sameIp = ThreadOwner("ip1", "", "")
-  private val stranger = ThreadOwner("ip2", "shiki2", "acc2")
+  private val owner = ThreadOwner("ip1", "shiki1", "acc1")
+  private val sameAccount = ThreadOwner("ip2", "", "acc1")
+  private val stranger = ThreadOwner("ip1", "shiki1", "acc2")
 
   private def applies(
       cap: Boolean = false,
@@ -13,7 +13,7 @@ class NusiMarkSuite extends FunSuite {
       boardDisabled: Boolean = false,
       threadDisabled: Boolean = false,
       stored: Option[ThreadOwner] = Some(owner),
-      poster: ThreadOwner = sameIp
+      poster: ThreadOwner = sameAccount
   ): Boolean =
     NusiMark.applies(cap, noNusi, boardDisabled, threadDisabled, stored, poster)
 
