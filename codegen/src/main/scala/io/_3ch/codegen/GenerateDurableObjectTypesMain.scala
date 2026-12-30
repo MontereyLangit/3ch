@@ -11,7 +11,7 @@ object GenerateDurableObjectTypesMain {
       case Nil                          => Paths.get(System.getProperty("user.dir")).toAbsolutePath
       case _ => throw new IllegalArgumentException("usage: GenerateDurableObjectTypesMain [--project-root <dir>]")
     }
-    val durableRoot = projectRoot.resolve("bbs/src/main/scala/io/_3ch/bbs/durable")
+    val durableRoot = projectRoot.resolve("ch3/src/main/scala/io/_3ch/bbs/do")
     val output = projectRoot.resolve("app/scalajs-durable-objects.generated.d.ts")
     val changed = writeIfChanged(output, GenerateDurableObjectTypes.render(DurableObjectSources.read(durableRoot)))
     println(s"[codegen] Durable Object types: ${if (changed) "wrote" else "unchanged"} $output")

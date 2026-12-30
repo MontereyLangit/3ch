@@ -26,13 +26,13 @@ Instructions for contributors and coding agents (Codex, Claude Code and Gemini C
 
 ### Repository layout
 
-Scala packages use `io._3ch.*`.
+Scala packages use `io._3ch.*`. The directory layout preserves existing package declarations and sbt project IDs (`bbs`, `bbsClient`, `commonJS`, `commonJVM`).
 
 | Path | Responsibility |
 | --- | --- |
-| common/ | Shared JVM/JS cross-project: pure domain logic, value objects, route compatibility rules; JS-specific shared island props under src/main/scala-js/. No production I/O in the pure shared code. |
-| bbs/ | Scala.js server, Workers handlers, services, domain, persistence adapters, SSR components and DOs. |
-| bbs-client/ | Scala.js browser islands and client-side behavior. |
+| ch3-common/ | Shared JVM/JS cross-project: pure domain logic, value objects, route compatibility rules; JS-specific shared island props under src/main/scala-js/. No production I/O in the pure shared code. |
+| ch3/ | Scala.js server, Workers handlers, services, domain, persistence adapters, SSR components and DOs. |
+| ch3-client/ | Scala.js browser islands and client-side behavior. |
 | codegen/ | JVM-only 3ch-specific generation of DO TypeScript declarations and Scala RPC stubs. |
 | app/ | HonoX/Vite integration. Only the handwritten files are tracked; generated route/island files and DO TS types are untracked (see section 4, hx4s and generated code). |
 | public/ | Static assets, including the remaining legacy 3chiko.html. |
@@ -41,16 +41,16 @@ Scala packages use `io._3ch.*`.
 | .github/workflows/ci.yml | CI build, type checking, integration tests and startup smoke checks. |
 | wrangler.jsonc | Worker bindings, migrations, assets and deployment configuration (dist/index.js). |
 
-Within `bbs/src/main/scala/io/_3ch/bbs/`:
+Within `ch3/src/main/scala/io/_3ch/bbs/`:
 
 - Main.scala: Scala.js server exports used by handwritten wiring and diagnostics.
 - handler/: HTTP/protocol adapters and their @route declarations, including auth/ and monazilla/. PublicRoutes handles requests that match no file route.
-- views/, components/, rendering/: page and protocol views, reusable UI and layouts, and the renderer for Shift_JIS/UTF-8 protocol responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in bbs-client).
+- views/, views/components/, MonazillaRenderer.scala: page and protocol views, reusable UI and layouts, and the renderer for Shift_JIS/UTF-8 protocol responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in ch3-client).
 - service/: use-case orchestration; service/*/ports defines external capabilities.
-- domain/: typed domain models and rules, including posting-specific rules; platform-independent rules belong in common/.
+- model/: typed domain models and rules, including posting-specific rules; platform-independent rules belong in ch3-common/.
 - repository/: persistence and external service adapters implementing ports.
-- durable/: Board, Thread, Account, AccountIndex and AuthRate; codecs in durable/codec/ and infrastructure helpers in durable/support/.
-- external/cloudflare/: Cloudflare facades and generated RPC interfaces; hash/ and util/ contain hashing and encoding utilities.
+- do/: BoardDurableObject, ThreadDurableObject, AccountDurableObject, AccountIndexDurableObject and AuthRateDurableObject; codecs in do/codec/ and infrastructure helpers in do/support/.
+- external/cloudflare/: Cloudflare facades and generated RPC interfaces; util/ contains hashing and encoding utilities.
 
 The server and browser Scala.js projects link separately. Do not introduce dependencies from bbsClient to bbs or vice versa, or ship server logic and secrets to browsers.
 
@@ -120,8 +120,8 @@ DOs are infrastructure boundaries, not the home of business rules.
 
 - build.sbt scans handler/ recursively for @route declarations and the client Main.scala for @islands declarations. Authentication API dispatch is handled in app/server.ts and AuthHandler (#76).
 - Use supported @route / @islands[P] declarations and @JSExportTopLevel exports. Route/island extensions are optional in current hx4s. Preserve public paths, HTTP methods, trailing-slash and fallback semantics during migration.
-- Declare island props as shared typed JS traits in common/src/main/scala-js/io/_3ch/common/islands/. Use the shared fields/validation contract, typed IslandExport[P] and generated IslandComponents. Props must be serializable; use js.UndefOr only for truly optional fields, and do not pass functions, Scala collections or private server data across hydration. Verify SSR and hydration compatibility. Do not claim that runtime descriptors remove every possible schema drift.
-- Generated app/routes/, app/islands/, app/scalajs-durable-objects.generated.d.ts and managed Scala sources must never be edited by hand. Modify source declarations and regenerate instead. These files are not tracked by Git: .gitignore excludes app/* except the handwritten files (app/client.ts, renderer.d.ts, scalajs-server.d.ts, server.ts, style.css, routes/_renderer.tsx, routes/index.ts, routes/auth.js.ts, routes/admin/index.ts). On a fresh clone run npm run v6:generate (or v6:build) first; typecheck and test scripts also generate. When adding a handwritten file under app/, add a ! exception to .gitignore and to the handwritten lists in tests/generated-app.test.js, otherwise it is silently ignored.
+- Declare island props as shared typed JS traits in ch3-common/src/main/scala-js/io/_3ch/common/islands/. Use the shared fields/validation contract, typed IslandExport[P] and generated IslandComponents. Props must be serializable; use js.UndefOr only for truly optional fields, and do not pass functions, Scala collections or private server data across hydration. Verify SSR and hydration compatibility. Do not claim that runtime descriptors remove every possible schema drift.
+- Generated app/routes/, app/islands/, app/scalajs-durable-objects.generated.d.ts and managed Scala sources must never be edited by hand. Modify source declarations and regenerate instead. These files are not tracked by Git: .gitignore excludes app/* except the handwritten files (app/client.ts, renderer.d.ts, scalajs-server.d.ts, server.ts, style.css, routes/_renderer.tsx, routes/index.ts, routes/auth.js.ts, routes/admin/index.ts, islands/.gitkeep). On a fresh clone run npm run v6:generate (or v6:build) first; typecheck and test scripts also generate. When adding a handwritten file under app/, add a ! exception to .gitignore and to the handwritten lists in tests/generated-app.test.js, otherwise it is silently ignored.
 - Keep app/server.ts, app/client.ts, renderer, CSS and handwritten routes intact unless the task requires a verified migration. Check generation markers before deleting anything.
 - Framework-general changes belong in hx4s; 3ch-specific DO generation remains in codegen/. Update the pinned hx4s dependency deliberately and verify both sides when changing a framework contract.
 

@@ -50,7 +50,7 @@ test('手書きのファイルは生成対象にならず、生成マーカー�
   const handWritten = files(path.join(appDir, 'routes')).filter((file) => !read(path.join(appDir, 'routes', file)).startsWith(marker));
   assert.deepEqual(handWritten, [...handWrittenRoutes].sort());
   for (const file of handWrittenRoutes) assert.ok(!regenerated.includes(file), `手書きの app/routes/${file} が生成対象になっています`);
-  assert.deepEqual(files(path.join(appDir, 'islands')).filter((file) => !read(path.join(appDir, 'islands', file)).startsWith(marker)), []);
+  assert.deepEqual(files(path.join(appDir, 'islands')).filter((file) => !read(path.join(appDir, 'islands', file)).startsWith(marker)), ['.gitkeep']);
   for (const file of handWrittenApp) assert.ok(!read(path.join(appDir, file)).startsWith(marker), `手書きの app/${file} に生成マーカーがあります`);
 });
 
@@ -61,7 +61,7 @@ test('.gitignore は手書きのファイルを追跡し、生成物を管理外
     assert.ok(result.status === 0 || result.status === 1, `git check-ignore が失敗しました: ${result.stderr}`);
     return result.status === 0;
   };
-  for (const file of [...handWrittenApp, ...handWrittenRoutes.map((route) => `routes/${route}`)]) {
+  for (const file of ['islands/.gitkeep', ...handWrittenApp, ...handWrittenRoutes.map((route) => `routes/${route}`)]) {
     assert.ok(!ignored(file), `手書きの app/${file} が .gitignore で除外されています`);
   }
   for (const file of [doTypesFile, ...generatedFiles('routes').map((route) => `routes/${route}`), ...generatedFiles('islands').map((island) => `islands/${island}`)]) {

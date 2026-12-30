@@ -2,7 +2,7 @@
 
 公開 API の役割、互換性の条件、失敗時の動作を、宣言と IDE のホバー表示だけで読み取れるようにするための規約（[#136](https://github.com/MontereyLangit/3ch/issues/136)）。
 
-Scaladoc は日本語で書く。手本は [`BoardHandler.index`](../bbs/src/main/scala/io/_3ch/bbs/handler/BoardHandler.scala)。
+Scaladoc は日本語で書く。手本は [`BoardHandler.index`](../ch3/src/main/scala/io/_3ch/bbs/handler/BoardHandler.scala)。
 
 ## 対象
 
@@ -92,7 +92,7 @@ Scalafmt は Scaladoc を整形しない（`docstrings.style = keep`）ので、
 
 ### ビュー
 
-[`BoardIndexView`](../bbs/src/main/scala/io/_3ch/bbs/views/BoardIndexView.scala) から描画の処理を省いたもの。
+[`BoardIndexView`](../ch3/src/main/scala/io/_3ch/bbs/views/BoardIndexView.scala) から描画の処理を省いたもの。
 
 ```scala
 /**

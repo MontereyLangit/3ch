@@ -7,11 +7,11 @@ props のシリアライズ、`IslandExport[P]` と hydrate 前の検証）は h
 
 ## 宣言と利用
 
-props の形は `common/src/main/scala-js/io/_3ch/common/islands/` に非ネイティブ JS trait として置き、companion に `fields`
+props の形は `ch3-common/src/main/scala-js/io/_3ch/common/islands/` に非ネイティブ JS trait として置き、companion に `fields`
 （`hx4s.props.JsField` の一覧。キー名・種類・省略可否）と `validate` を置く。`@islands` の型引数には完全修飾名で書く。
 
 ```scala
-// bbs-client/.../Main.scala
+// ch3-client/.../Main.scala
 @islands[io._3ch.common.islands.ThreadListProps]("thread-list")
 @JSExportTopLevel("ThreadListJs", "client")
 final val threadList: IslandExport[ThreadListProps] = IslandExport("ThreadListJs", ThreadListProps.fields)(ThreadListIsland.render)
