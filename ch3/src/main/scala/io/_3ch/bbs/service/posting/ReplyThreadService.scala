@@ -19,12 +19,12 @@ object ReplyThreadService {
     * 依存関係
     *
     * @param findSettings 板設定とスレッド設定の取得
-    * @param findPosts レス番号順のレスの取得
+    * @param listPosts レス番号順のレスの取得
     * @param findPosterLog レスの投稿者情報の取得
     */
   final case class Dependencies(
       findSettings: (BoardId, ThreadKey) => Future[Option[ThreadSettings]],
-      findPosts: (BoardId, ThreadKey) => Future[Vector[Post]],
+      listPosts: (BoardId, ThreadKey) => Future[Vector[Post]],
       findPosterLog: (BoardId, ThreadKey, Int) => Future[Option[PosterLog]]
   )
 
@@ -40,7 +40,7 @@ object ReplyThreadService {
   def find(deps: Dependencies): Kleisli[Future, (BoardId, ThreadKey), Option[ThreadSnapshot]] = Kleisli { (board, key) =>
     deps.findSettings(board, key).flatMap {
       case Some(found) if found.status != ThreadStatus.Deleted =>
-        (deps.findPosts(board, key), deps.findPosterLog(board, key, 1)).mapN { (posts, creatorLog) =>
+        (deps.listPosts(board, key), deps.findPosterLog(board, key, 1)).mapN { (posts, creatorLog) =>
           val settings =
             if (found.status == ThreadStatus.Stopped) found.threadSettingTxt.updated("BBS_HEISA", "checked") else found.threadSettingTxt
           Some(ThreadSnapshot(found.subject, posts, settings, creatorLog))

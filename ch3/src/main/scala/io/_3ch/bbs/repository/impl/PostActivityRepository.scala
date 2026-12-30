@@ -72,7 +72,7 @@ object PostActivityRepository {
     * @param sessionId セッションID（Noneはアカウント全体）
     * @return 投稿
     */
-  def findLatestPosts(env: WorkerEnv)(accountId: String, limit: Int, sessionId: Option[String]): Future[Vector[LatestPost]] =
+  def listLatestPosts(env: WorkerEnv)(accountId: String, limit: Int, sessionId: Option[String]): Future[Vector[LatestPost]] =
     stub(env, accountId).getLatestPosts(limit, sessionId.orUndefined).toFuture.map(_.toVector.map(SqlRow[LatestPost].decode))
 
   private def stub(env: WorkerEnv, accountId: String): AccountV2DoStub = env.ACCOUNT_DO.get(env.ACCOUNT_DO.idFromName(accountId))

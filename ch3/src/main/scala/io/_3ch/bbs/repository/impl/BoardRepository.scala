@@ -32,7 +32,7 @@ object BoardRepository {
     * @param env Workersの実行環境
     * @return カテゴリ
     */
-  def findCategories(env: WorkerEnv)(): Future[Vector[Category]] =
+  def listCategories(env: WorkerEnv)(): Future[Vector[Category]] =
     sql(env).all[Category](s"SELECT ${SqlText.columns[Category]()} FROM categories ORDER BY sort_order, id")
 
   /**
@@ -104,7 +104,7 @@ object BoardRepository {
     * @param env Workersの実行環境
     * @return BBSMENUに載せる板
     */
-  def findMenu(env: WorkerEnv)(): Future[Vector[BoardMenuEntry]] = sql(env).all[BoardMenuEntry](
+  def listMenu(env: WorkerEnv)(): Future[Vector[BoardMenuEntry]] = sql(env).all[BoardMenuEntry](
     """SELECT c.id AS category_id, c.name AS category_name, b.board_id, b.title
 FROM categories c JOIN boards b ON b.categories_id = c.id
 ORDER BY c.sort_order, c.id, b.sort_order, b.board_id"""

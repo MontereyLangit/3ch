@@ -45,11 +45,11 @@ class BoardDoRepositorySuite extends FunSuite {
       _ <- BoardRepository.insert(env.worker)(Board(news, "ニュース", settings(""), "", None, 0, T, T))
       _ <- ThreadRepository.insert(env.worker)(thread(1, 1, T), settings(""))
       _ <- ThreadRepository.insert(env.worker)(thread(2, 1, T + 1), settings(""))
-      loaded <- ThreadRepository.findList(env.worker)(news)
+      loaded <- ThreadRepository.list(env.worker)(news)
       _ <- ThreadRepository.updateList(env.worker)(thread(1, 2, T + 2))
-      bumped <- ThreadRepository.findList(env.worker)(news)
+      bumped <- ThreadRepository.list(env.worker)(news)
       _ <- ThreadRepository.reloadList(env.worker)(news)
-      reloaded <- ThreadRepository.findList(env.worker)(news)
+      reloaded <- ThreadRepository.list(env.worker)(news)
     } yield {
       assertEquals(loaded.map(_.threadKey), Vector(key(2), key(1)))
       assertEquals(bumped, Vector(thread(1, 2, T + 2), thread(2, 1, T + 1)))
@@ -67,14 +67,14 @@ class BoardDoRepositorySuite extends FunSuite {
   test("一覧は最終書き込みの新しい順に並べ替え、遅れて届いた古い内容を無視する") {
     val env = new SqliteTestKit.Env()
     val update = ThreadRepository.updateList(env.worker)
-    val find = ThreadRepository.findList(env.worker)
+    val list = ThreadRepository.list(env.worker)
     for {
       _ <- withThreads(env)
-      _ <- find(news)
+      _ <- list(news)
       _ <- update(thread(1, 5, T + 2))
-      bumped <- find(news)
+      bumped <- list(news)
       _ <- update(thread(1, 4, T + 9))
-      stale <- find(news)
+      stale <- list(news)
     } yield {
       assertEquals(bumped, Vector(thread(1, 5, T + 2), thread(2, 1, T + 1)))
       assertEquals(stale, bumped)
@@ -84,16 +84,16 @@ class BoardDoRepositorySuite extends FunSuite {
   test("スレッドの削除後に遅れて届いた更新は、一覧を読み直した後でも削除したスレッドを戻さない") {
     val env = new SqliteTestKit.Env()
     val update = ThreadRepository.updateList(env.worker)
-    val find = ThreadRepository.findList(env.worker)
+    val list = ThreadRepository.list(env.worker)
     for {
       _ <- withThreads(env)
-      _ <- find(news)
+      _ <- list(news)
       _ <- ThreadRepository.updateStatus(env.worker)(news, key(2), ThreadStatus.Deleted)
       _ <- update(thread(2, 1, T + 1).copy(status = ThreadStatus.Deleted))
       _ <- update(thread(2, 2, T + 5))
-      unloaded <- find(news)
+      unloaded <- list(news)
       _ <- update(thread(2, 2, T + 5))
-      loaded <- find(news)
+      loaded <- list(news)
     } yield {
       assertEquals(unloaded, Vector(thread(1, 1, T)))
       assertEquals(loaded, unloaded)
@@ -104,10 +104,10 @@ class BoardDoRepositorySuite extends FunSuite {
     val env = new SqliteTestKit.Env()
     for {
       _ <- withThreads(env)
-      _ <- ThreadRepository.findList(env.worker)(news)
+      _ <- ThreadRepository.list(env.worker)(news)
       _ <- ThreadRepository.insert(env.worker)(thread(3, 1, T + 2), settings(""))
       _ <- ThreadRepository.updateList(env.worker)(thread(3, 1, T + 2))
-      threads <- ThreadRepository.findList(env.worker)(news)
+      threads <- ThreadRepository.list(env.worker)(news)
     } yield assertEquals(threads.map(_.threadKey), Vector(key(3), key(2), key(1)))
   }
 
@@ -121,7 +121,7 @@ class BoardDoRepositorySuite extends FunSuite {
       _ <- ThreadRepository.updateList(env.worker)(thread(1, 1, T))
       _ <- stub.cacheThreads(js.Array(), before.revision).toFuture
       cached <- stub.getThreads().toFuture
-      threads <- ThreadRepository.findList(env.worker)(news)
+      threads <- ThreadRepository.list(env.worker)(news)
       reused <- stub.getThreads().toFuture
     } yield {
       assert(before.threads.isEmpty)
@@ -135,9 +135,9 @@ class BoardDoRepositorySuite extends FunSuite {
     val env = new SqliteTestKit.Env()
     env.bbs.exec("ALTER TABLE threads RENAME TO hidden")
     for {
-      _ <- ThreadRepository.findList(env.worker)(news).failed
+      _ <- ThreadRepository.list(env.worker)(news).failed
       _ = env.bbs.exec("ALTER TABLE hidden RENAME TO threads")
-      threads <- ThreadRepository.findList(env.worker)(news)
+      threads <- ThreadRepository.list(env.worker)(news)
     } yield assertEquals(threads, Vector.empty)
   }
 
@@ -146,14 +146,14 @@ class BoardDoRepositorySuite extends FunSuite {
     for {
       _ <- FeedRepository.putPosts(env.worker)(None, (1 to 6).map(n => feedPost(news, 1, n, T + n)).toVector)
       _ <- FeedRepository.putPosts(env.worker)(None, Vector(feedPost(live, 1, 1, T + 100)))
-      threads <- FeedRepository.findThreads(env.worker)(None, 10, 0)
-      second <- FeedRepository.findThreads(env.worker)(None, 1, 1)
-      newPosts <- FeedRepository.findNewPosts(env.worker)(None, 2)
+      threads <- FeedRepository.listThreads(env.worker)(None, 10, 0)
+      second <- FeedRepository.listThreads(env.worker)(None, 1, 1)
+      newPosts <- FeedRepository.listNewPosts(env.worker)(None, 2)
       _ <- FeedRepository.updateCounts(env.worker)(None, live, key(1), 7, 2)
-      counted <- FeedRepository.findThreads(env.worker)(None, 1, 0)
+      counted <- FeedRepository.listThreads(env.worker)(None, 1, 0)
       _ <- FeedRepository.deleteThread(env.worker)(None, news, key(1))
-      rest <- FeedRepository.findThreads(env.worker)(None, 10, 0)
-      own <- FeedRepository.findThreads(env.worker)(Some(news), 10, 0)
+      rest <- FeedRepository.listThreads(env.worker)(None, 10, 0)
+      own <- FeedRepository.listThreads(env.worker)(Some(news), 10, 0)
     } yield {
       assertEquals(threads.map(p => (p.boardId, p.resNo)), Vector((live, 1), (news, 1), (news, 4), (news, 5), (news, 6)))
       assertEquals(second.map(_.resNo), Vector(1, 4, 5, 6))
@@ -170,10 +170,10 @@ class BoardDoRepositorySuite extends FunSuite {
     for {
       _ <- put(1 to 6)
       _ <- put(Seq(2))
-      resent <- FeedRepository.findThreads(env.worker)(None, 10, 0)
+      resent <- FeedRepository.listThreads(env.worker)(None, 10, 0)
       _ <- put(Seq(8))
       _ <- put(Seq(7))
-      reordered <- FeedRepository.findThreads(env.worker)(None, 10, 0)
+      reordered <- FeedRepository.listThreads(env.worker)(None, 10, 0)
     } yield {
       assertEquals(resent.map(_.resNo), Vector(1, 4, 5, 6))
       assertEquals(reordered.map(_.resNo), Vector(1, 6, 7, 8))
@@ -187,12 +187,12 @@ class BoardDoRepositorySuite extends FunSuite {
     for {
       _ <- withThreads(env)
       _ <- Future.traverse(feeds)(FeedRepository.putPosts(env.worker)(_, late))
-      before <- Future.traverse(feeds)(FeedRepository.findThreads(env.worker)(_, 10, 0))
+      before <- Future.traverse(feeds)(FeedRepository.listThreads(env.worker)(_, 10, 0))
       _ <- ThreadRepository.updateStatus(env.worker)(news, key(1), ThreadStatus.Deleted)
       _ <- Future.traverse(feeds)(FeedRepository.deleteThread(env.worker)(_, news, key(1)))
       _ <- Future.traverse(feeds)(FeedRepository.putPosts(env.worker)(_, late))
-      threads <- Future.traverse(feeds)(FeedRepository.findThreads(env.worker)(_, 10, 0))
-      posts <- Future.traverse(feeds)(FeedRepository.findNewPosts(env.worker)(_, 10))
+      threads <- Future.traverse(feeds)(FeedRepository.listThreads(env.worker)(_, 10, 0))
+      posts <- Future.traverse(feeds)(FeedRepository.listNewPosts(env.worker)(_, 10))
     } yield {
       assertEquals(before.map(_.map(p => (p.threadKey, p.resNo))), feeds.map(_ => Vector((key(1), 1), (key(1), 2), (key(2), 1))))
       assertEquals(threads.map(_.map(_.threadKey)), feeds.map(_ => Vector(key(2))))
@@ -206,7 +206,7 @@ class BoardDoRepositorySuite extends FunSuite {
       _ <- withThreads(env)
       _ <- ThreadRepository.updateStatus(env.worker)(news, key(1), ThreadStatus.Stopped)
       _ <- FeedRepository.putPosts(env.worker)(None, Vector(feedPost(news, 1, 1, T)))
-      threads <- FeedRepository.findThreads(env.worker)(None, 10, 0)
+      threads <- FeedRepository.listThreads(env.worker)(None, 10, 0)
     } yield assertEquals(threads.map(_.threadKey), Vector(key(1)))
   }
 
@@ -214,7 +214,7 @@ class BoardDoRepositorySuite extends FunSuite {
     val env = new SqliteTestKit.Env()
     for {
       _ <- FeedRepository.putPosts(env.worker)(None, (1 to 501).map(n => feedPost(news, n, 1, T + n)).toVector)
-      threads <- FeedRepository.findThreads(env.worker)(None, 1000, 0)
+      threads <- FeedRepository.listThreads(env.worker)(None, 1000, 0)
     } yield {
       assertEquals(threads.length, 500)
       assertEquals(threads.lastOption.map(_.threadKey), Some(key(2)))

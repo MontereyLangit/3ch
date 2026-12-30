@@ -45,7 +45,7 @@ class ThreadWriteServiceSuite extends FunSuite {
   /** 今のスレを読んだ直後の返信。settings を渡すと、その設定で連投を規制する */
   private def reply(env: DurableTestKit.Env, message: String, ip: String = "192.0.2.1", settings: Option[String] = None)
       : Future[ThreadPosting] =
-    PostRepository.findPosts(env.worker)(board, DurableTestKit.threadKey(key)).map { posts =>
+    PostRepository.listPosts(env.worker)(board, DurableTestKit.threadKey(key)).map { posts =>
       val (next, log) = post(ip, message, None, Now + 1000)
       val check = settings.map { values =>
         val parsed = BbsSettings.parse(values, "\n")

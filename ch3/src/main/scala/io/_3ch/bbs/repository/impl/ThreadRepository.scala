@@ -133,7 +133,7 @@ FROM threads t JOIN boards b ON b.board_id = t.board_id WHERE t.board_id = ?1 AN
     * @param limit 件数
     * @return 削除済みを除くスレッド
     */
-  def findByBoard(env: WorkerEnv)(board: BoardId, limit: Int): Future[Vector[Thread]] = sql(env).all[Thread](
+  def listByBoard(env: WorkerEnv)(board: BoardId, limit: Int): Future[Vector[Thread]] = sql(env).all[Thread](
     s"SELECT $columns FROM threads WHERE board_id = ?1 AND status <> 'deleted' ORDER BY last_posted_at DESC LIMIT ?2",
     board.value,
     limit
@@ -146,7 +146,7 @@ FROM threads t JOIN boards b ON b.board_id = t.board_id WHERE t.board_id = ?1 AN
     * @param board 板ID
     * @return 小さい順のスレッドキー
     */
-  def findRemovedKeys(env: WorkerEnv)(board: BoardId): Future[Vector[ThreadKey]] = sql(env).values[ThreadKey](
+  def listRemovedKeys(env: WorkerEnv)(board: BoardId): Future[Vector[ThreadKey]] = sql(env).values[ThreadKey](
     "SELECT thread_key FROM threads WHERE board_id = ?1 AND status = 'deleted' ORDER BY thread_key",
     board.value
   )
@@ -159,7 +159,7 @@ FROM threads t JOIN boards b ON b.board_id = t.board_id WHERE t.board_id = ?1 AN
     * @param limit 件数
     * @return 削除済みを除くスレッド
     */
-  def findRecent(env: WorkerEnv)(after: Option[ThreadCursor], limit: Int): Future[Vector[Thread]] = sql(env).all[Thread](
+  def listRecent(env: WorkerEnv)(after: Option[ThreadCursor], limit: Int): Future[Vector[Thread]] = sql(env).all[Thread](
     s"""SELECT $columns FROM threads WHERE status <> 'deleted' AND (last_posted_at, board_id, thread_key) < (?1, ?2, ?3)
 ORDER BY last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?4""",
     (cursorParams(after) :+ limit)*
@@ -176,7 +176,7 @@ ORDER BY last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?4""",
     * @param limit 件数
     * @return 削除済みを除くスレッド
     */
-  def findTrending(env: WorkerEnv)(since: Long, now: Long, limit: Int): Future[Vector[Thread]] = sql(env).all[Thread](
+  def listTrending(env: WorkerEnv)(since: Long, now: Long, limit: Int): Future[Vector[Thread]] = sql(env).all[Thread](
     s"""SELECT $columns FROM threads WHERE status <> 'deleted' AND last_posted_at > ?1
 ORDER BY resnum * 86400.0 / max(?2 / 1000 - thread_key, 1) DESC, pv DESC LIMIT ?3""",
     since,
@@ -193,7 +193,7 @@ ORDER BY resnum * 86400.0 / max(?2 / 1000 - thread_key, 1) DESC, pv DESC LIMIT ?
     * @param limit 件数
     * @return 削除済みを除くスレッド
     */
-  def findByCategory(env: WorkerEnv)(categoryId: Int, after: Option[ThreadCursor], limit: Int): Future[Vector[Thread]] =
+  def listByCategory(env: WorkerEnv)(categoryId: Int, after: Option[ThreadCursor], limit: Int): Future[Vector[Thread]] =
     sql(env).all[Thread](
       s"""SELECT ${SqlText.columns[Thread]("t")} FROM threads t JOIN boards b ON b.board_id = t.board_id
 WHERE b.categories_id = ?1 AND t.status <> 'deleted' AND (t.last_posted_at, t.board_id, t.thread_key) < (?2, ?3, ?4)
@@ -271,12 +271,12 @@ ORDER BY +last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?5""",
     * @param board 板ID
     * @return 削除済みを除くスレッド
     */
-  def findList(env: WorkerEnv)(board: BoardId): Future[Vector[Thread]] = {
+  def list(env: WorkerEnv)(board: BoardId): Future[Vector[Thread]] = {
     val stub = boardStub(env, board)
     stub.getThreads().toFuture.flatMap { cached =>
       cached.threads.fold {
         for {
-          loaded <- findByBoard(env)(board, listLimit)
+          loaded <- listByBoard(env)(board, listLimit)
           _ <- stub.cacheThreads(loaded.map(SqlRow[Thread].encode).toJSArray, cached.revision).toFuture
         } yield loaded
       }(rows => Future.successful(rows.toVector.map(SqlRow[Thread].decode)))

@@ -20,8 +20,8 @@ object ThreadAdminService {
     *
     * @param findThread スレッドの取得
     * @param findSettings 板設定とスレッド設定の取得
-    * @param findPosts レス番号順のレスの取得
-    * @param findPosterLogs 全レスの投稿者情報の取得
+    * @param listPosts レス番号順のレスの取得
+    * @param listPosterLogs 全レスの投稿者情報の取得
     * @param replacePost レスの表示内容の差し替え
     * @param updateListedStatus 一覧情報の状態の更新
     * @param updateWriteStatus スレッド本体の状態の更新（書き込みの可否を決める）
@@ -34,8 +34,8 @@ object ThreadAdminService {
   final case class Dependencies(
       findThread: (BoardId, ThreadKey) => Future[Option[Thread]],
       findSettings: (BoardId, ThreadKey) => Future[Option[ThreadSettings]],
-      findPosts: (BoardId, ThreadKey) => Future[Vector[Post]],
-      findPosterLogs: (BoardId, ThreadKey) => Future[Vector[PosterLog]],
+      listPosts: (BoardId, ThreadKey) => Future[Vector[Post]],
+      listPosterLogs: (BoardId, ThreadKey) => Future[Vector[PosterLog]],
       replacePost: (BoardId, ThreadKey, Post) => Future[Boolean],
       updateListedStatus: (BoardId, ThreadKey, ThreadStatus) => Future[Boolean],
       updateWriteStatus: (BoardId, ThreadKey, ThreadStatus) => Future[Unit],
@@ -75,8 +75,8 @@ object ThreadAdminService {
   def inspect(deps: Dependencies): Kleisli[Future, (BoardId, ThreadKey), Option[Inspection]] = Kleisli { (board, key) =>
     deps.findThread(board, key).flatMap(_.fold(Future.successful(Option.empty[Inspection])) { thread =>
       for {
-        posts <- deps.findPosts(board, key)
-        logs <- deps.findPosterLogs(board, key)
+        posts <- deps.listPosts(board, key)
+        logs <- deps.listPosterLogs(board, key)
       } yield Some(Inspection(thread, posts, logs))
     })
   }
@@ -124,7 +124,7 @@ object ThreadAdminService {
     ThreadModerationError,
     Unit
   ]] = (for {
-    posts <- EitherT.liftF(deps.findPosts(thread.boardId, thread.threadKey))
+    posts <- EitherT.liftF(deps.listPosts(thread.boardId, thread.threadKey))
     post <- EitherT.fromOption[Future](posts.find(_.resNo == number), ThreadModerationError.PostMissing)
     _ <- EitherT.liftF[Future, ThreadModerationError, Boolean](deps.replacePost(thread.boardId, thread.threadKey, change(post)))
   } yield ()).value
@@ -179,7 +179,7 @@ object ThreadAdminService {
       importing = () => deps.importPosts((source.boardId, source.threadKey), board, key, posts, logs)
       // 応答を受け取れず、写せたか分からない場合は、もう一度呼んで確かめる
       imported <- importing().recoverWith { case NonFatal(_) => importing() }
-      copied <- if (imported) deps.findPosts(board, key) else Future.successful(Vector.empty)
+      copied <- if (imported) deps.listPosts(board, key) else Future.successful(Vector.empty)
       // 移動先の公開後に付いたレスは残し、写した後に移動元が変わっていれば続きとはみなさない
       result <- if (imported && copied.startsWith(posts)) {
         val moved = target.copy(resnum = copied.lastOption.fold(source.resnum)(_.resNo))
@@ -196,7 +196,7 @@ object ThreadAdminService {
 
   private def stopAndRead(deps: Dependencies, source: Thread): Future[(Vector[Post], Vector[PosterLog])] = for {
     _ <- deps.updateWriteStatus(source.boardId, source.threadKey, ThreadStatus.Stopped)
-    posts <- deps.findPosts(source.boardId, source.threadKey)
-    logs <- deps.findPosterLogs(source.boardId, source.threadKey)
+    posts <- deps.listPosts(source.boardId, source.threadKey)
+    logs <- deps.listPosterLogs(source.boardId, source.threadKey)
   } yield (posts, logs)
 }

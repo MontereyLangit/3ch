@@ -16,11 +16,11 @@ object DatService {
     * 依存関係
     *
     * @param findThread スレッドの取得
-    * @param findPosts レス番号順のレスの取得
+    * @param listPosts レス番号順のレスの取得
     */
   final case class Dependencies(
       findThread: (BoardId, ThreadKey) => Future[Option[Thread]],
-      findPosts: (BoardId, ThreadKey) => Future[Vector[Post]]
+      listPosts: (BoardId, ThreadKey) => Future[Vector[Post]]
   )
 
   /**
@@ -44,7 +44,7 @@ object DatService {
     // 存在しないスレッドの要求でThread DOを作らないように、先に一覧情報で確かめる
     deps.findThread(board, key).flatMap {
       case Some(thread) if thread.isListed =>
-        deps.findPosts(board, key).map(posts =>
+        deps.listPosts(board, key).map(posts =>
           posts.lastOption.map(last => Dat(posts.map(_.datLine + "\n").mkString, last.createdAt, posts.exists(_.isAboned)))
         )
       case _ => Future.successful(None)

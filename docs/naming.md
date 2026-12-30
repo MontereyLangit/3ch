@@ -12,7 +12,7 @@
 | 動詞 | 用途 | 例 |
 | --- | --- | --- |
 | `find` | 無い場合がある 1 件の取得。`Option` を返す | `CapRepository.find` |
-| `list` | 複数件の取得 | `listThreads` |
+| `list` | 複数件の取得 | `PostRepository.listPosts` |
 | `read` | ストレージ（R2、KV、DO）からの読み取り。無いときは既定値や専用の結果型で表す | `ModerationRuleRepository.read` |
 | `fetch` | 外部サービスとの通信による取得 | `fetchKeys` |
 | `create` / `update` / `delete` | 作成、更新、削除 | `PostingService.createPost` |

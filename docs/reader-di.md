@@ -38,19 +38,19 @@ object ThreadService {
 
   final case class Dependencies(
       findThread: (BoardId, ThreadKey) => Future[Option[Thread]],
-      findPosts: (BoardId, ThreadKey) => Future[Vector[Post]]
+      listPosts: (BoardId, ThreadKey) => Future[Vector[Post]]
   )
 
   def show(deps: Dependencies): Kleisli[Future, (BoardId, ThreadKey), Option[(Thread, Vector[Post])]] =
     Kleisli { (board, key) =>
-      (deps.findThread(board, key), deps.findPosts(board, key)).mapN((thread, posts) => thread.map((_, posts)))
+      (deps.findThread(board, key), deps.listPosts(board, key)).mapN((thread, posts) => thread.map((_, posts)))
     }
 }
 
 // handler/ での組み立て
 ThreadService.Dependencies(
   findThread = ThreadRepository.find(env),
-  findPosts = PostRepository.findPosts(env)
+  listPosts = PostRepository.listPosts(env)
 )
 ```
 

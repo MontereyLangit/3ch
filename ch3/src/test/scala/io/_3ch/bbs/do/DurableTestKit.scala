@@ -181,10 +181,10 @@ VALUES (?1, ?2, ?3, '', 0, 0, 0) ON CONFLICT(board_id) DO NOTHING"""
 
     /** 保存したレスの dat。スレが無ければ空文字列 */
     def dat(bbs: String, key: String): Future[String] =
-      stored(bbs, key)(PostRepository.findPosts(worker)).map(_.map(_.datLine + "\n").mkString)
+      stored(bbs, key)(PostRepository.listPosts(worker)).map(_.map(_.datLine + "\n").mkString)
 
     /** 保存した投稿者情報 */
-    def logs(bbs: String, key: String): Future[Vector[PosterLog]] = stored(bbs, key)(PostRepository.findAllPosterLogs(worker))
+    def logs(bbs: String, key: String): Future[Vector[PosterLog]] = stored(bbs, key)(PostRepository.listAllPosterLogs(worker))
 
     private def stored[A](bbs: String, key: String)(find: (BoardId, ThreadKey) => Future[Vector[A]]): Future[Vector[A]] =
       BoardId.create(bbs).fold(_ => Future.successful(Vector.empty), find(_, threadKey(key)))
@@ -204,8 +204,8 @@ VALUES (?1, ?2, ?3, '', 0, 0, 0) ON CONFLICT(board_id) DO NOTHING"""
       _ => Future.successful(""),
       BoardService.subjects(BoardService.Dependencies(
         BoardRepository.find(worker),
-        ThreadRepository.findList(worker),
-        ThreadRepository.findRemovedKeys(worker),
+        ThreadRepository.list(worker),
+        ThreadRepository.listRemovedKeys(worker),
         () => js.Date.now()
       )).run(_).map(_.value.map(line => s"$line\n").mkString)
     )

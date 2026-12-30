@@ -96,7 +96,7 @@ object SessionRepository {
     * @param accountId 内部アカウントID
     * @return セッション
     */
-  def findSessions(env: WorkerEnv)(accountId: String): Future[Vector[Session]] =
+  def listSessions(env: WorkerEnv)(accountId: String): Future[Vector[Session]] =
     stub(env, accountId).getSessions().toFuture.map(_.toVector.map(SqlRow[Session].decode))
 
   /**
@@ -106,7 +106,7 @@ object SessionRepository {
     * @param accountId 内部アカウントID
     * @return 専ブラトークン
     */
-  def findClientTokens(env: WorkerEnv)(accountId: String): Future[Vector[ClientToken]] =
+  def listClientTokens(env: WorkerEnv)(accountId: String): Future[Vector[ClientToken]] =
     stub(env, accountId).getClientTokens().toFuture.map(_.toVector.map(SqlRow[ClientToken].decode))
 
   /**

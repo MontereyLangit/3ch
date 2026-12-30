@@ -19,14 +19,14 @@ object BoardService {
     * 依存関係
     *
     * @param findBoard 板の取得
-    * @param findThreads スレッドの取得（削除済みを除き、更新の新しい順）
-    * @param findRemovedKeys 削除済みのスレッドキーの取得
+    * @param listThreads スレッドの取得（削除済みを除き、更新の新しい順）
+    * @param listRemovedKeys 削除済みのスレッドキーの取得
     * @param nowMillis 現在時刻（Unixミリ秒）の取得
     */
   final case class Dependencies(
       findBoard: BoardId => Future[Option[Board]],
-      findThreads: BoardId => Future[Vector[Thread]],
-      findRemovedKeys: BoardId => Future[Vector[ThreadKey]],
+      listThreads: BoardId => Future[Vector[Thread]],
+      listRemovedKeys: BoardId => Future[Vector[ThreadKey]],
       nowMillis: () => Double
   )
 
@@ -48,7 +48,7 @@ object BoardService {
     * @return 板IDからスレッド一覧へのKleisli射
     */
   def subjects(deps: Dependencies): Kleisli[Future, BoardId, BbsSubjects] = Kleisli { id =>
-    (deps.findThreads(id), board(deps).run(id)).mapN { (threads, found) =>
+    (deps.listThreads(id), board(deps).run(id)).mapN { (threads, found) =>
       BbsSubjects(listed(threads, found.settingTxt).toList.flatMap(thread =>
         BbsSubject.create(thread.threadKey, thread.subject, thread.resnum).toOption
       ))
@@ -78,7 +78,7 @@ object BoardService {
     * @param deps 依存関係
     * @return 板IDからスレッドキーへのKleisli射
     */
-  def removedKeys(deps: Dependencies): Kleisli[Future, BoardId, Vector[ThreadKey]] = Kleisli(deps.findRemovedKeys)
+  def removedKeys(deps: Dependencies): Kleisli[Future, BoardId, Vector[ThreadKey]] = Kleisli(deps.listRemovedKeys)
 
   /**
     * スレッドをBBS_MAX_MENU_THREADの件数までに絞ります

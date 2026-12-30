@@ -127,7 +127,7 @@ SELECT id, ?2 FROM actors WHERE id = ?1 AND type = 'external' ON CONFLICT(actors
     * @param limit 件数
     * @return ★の表示対象
     */
-  def findCaps(env: WorkerEnv)(after: String, limit: Int): Future[Vector[ExternalActorCap]] = sql(env).all[ExternalActorCap](
+  def listCaps(env: WorkerEnv)(after: String, limit: Int): Future[Vector[ExternalActorCap]] = sql(env).all[ExternalActorCap](
     """SELECT c.actors_id, a.name, c.created_at FROM external_actor_caps c CROSS JOIN actors a ON a.id = c.actors_id
 WHERE c.actors_id > ?1 AND a.type = 'external' ORDER BY c.actors_id LIMIT ?2""",
     after,
@@ -240,7 +240,7 @@ object ActorRelationRepository {
     * @param actorId フォローされる側のActor URI
     * @return inboxのURL
     */
-  def findInboxes(env: WorkerEnv)(actorId: String): Future[Vector[String]] = sql(env).values[String](
+  def listInboxes(env: WorkerEnv)(actorId: String): Future[Vector[String]] = sql(env).values[String](
     """SELECT DISTINCT coalesce(a.shared_inbox, a.inbox) AS inbox
 FROM actor_follows f JOIN actors a ON a.id = f.follower_id WHERE f.following_id = ?1 AND f.status = 'accepted'""",
     actorId
@@ -253,7 +253,7 @@ FROM actor_follows f JOIN actors a ON a.id = f.follower_id WHERE f.following_id 
     * @param actorId フォローする側のActor URI
     * @return フォロー
     */
-  def findFollowing(env: WorkerEnv)(actorId: String): Future[Vector[ActorFollow]] = sql(env).all[ActorFollow](
+  def listFollowing(env: WorkerEnv)(actorId: String): Future[Vector[ActorFollow]] = sql(env).all[ActorFollow](
     s"SELECT ${SqlText.columns[ActorFollow]()} FROM actor_follows WHERE follower_id = ?1 ORDER BY created_at",
     actorId
   )

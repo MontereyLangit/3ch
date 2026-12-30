@@ -49,11 +49,11 @@ class PostRepositorySuite extends FunSuite {
     for {
       env <- withThread(3)
       number <- PostRepository.append(env.worker)(board, key, post(99), log(99), ThreadState.writable(3))
-      all <- PostRepository.findPosts(env.worker)(board, key)
-      between <- PostRepository.findPostsBetween(env.worker)(board, key, 2, 3)
-      latest <- PostRepository.findLatestPosts(env.worker)(board, key, 2)
+      all <- PostRepository.listPosts(env.worker)(board, key)
+      between <- PostRepository.listPostsBetween(env.worker)(board, key, 2, 3)
+      latest <- PostRepository.listLatestPosts(env.worker)(board, key, 2)
       _ = env.evict(name)
-      reloaded <- PostRepository.findPosts(env.worker)(board, key)
+      reloaded <- PostRepository.listPosts(env.worker)(board, key)
     } yield {
       assertEquals(number, Right(4))
       assertEquals(all, Vector(post(1), post(2), post(3), post(99).copy(resNo = 4)))
@@ -82,7 +82,7 @@ class PostRepositorySuite extends FunSuite {
       duplicated <- PostRepository.append(env.worker)(board, key, post(1), log(1), ThreadState.writable(0))
       _ <- PostRepository.updateStatus(env.worker)(board, key, ThreadStatus.Stopped)
       stopped <- PostRepository.append(env.worker)(board, key, post(2), log(2), ThreadState.writable(1))
-      posts <- PostRepository.findPosts(env.worker)(board, key)
+      posts <- PostRepository.listPosts(env.worker)(board, key)
     } yield {
       assertEquals(missing, Left(ThreadState(ThreadStatus.Active, 0)))
       assertEquals(duplicated, Left(ThreadState(ThreadStatus.Active, 1)))
@@ -95,7 +95,7 @@ class PostRepositorySuite extends FunSuite {
     for {
       env <- withThread(1)
       failed <- PostRepository.append(env.worker)(board, key, post(2), log(2, expiresAt = 0), ThreadState.writable(1)).failed
-      posts <- PostRepository.findPosts(env.worker)(board, key)
+      posts <- PostRepository.listPosts(env.worker)(board, key)
     } yield {
       assert(failed.toString.contains("CHECK"))
       assertEquals(posts.length, 1)
@@ -108,7 +108,7 @@ class PostRepositorySuite extends FunSuite {
       env <- withThread(1)
       replaced <- PostRepository.replacePost(env.worker)(board, key, hidden)
       absent <- PostRepository.replacePost(env.worker)(board, key, hidden.copy(resNo = 5))
-      posts <- PostRepository.findPosts(env.worker)(board, key)
+      posts <- PostRepository.listPosts(env.worker)(board, key)
     } yield {
       assertEquals((replaced, absent), (true, false))
       assertEquals(posts, Vector(hidden.copy(subject = Some(title("題名")), createdAt = T + 1)))
@@ -121,8 +121,8 @@ class PostRepositorySuite extends FunSuite {
       _ <- PostRepository.append(env.worker)(board, key, post(3), log(3, account = "b").copy(ip = None), ThreadState.writable(2))
       found <- PostRepository.findPosterLog(env.worker)(board, key, 2)
       absent <- PostRepository.findPosterLog(env.worker)(board, key, 9)
-      byAccount <- PostRepository.findPosterLogs(env.worker)(board, key, Some("b"), None)
-      none <- PostRepository.findPosterLogs(env.worker)(board, key, None, None)
+      byAccount <- PostRepository.listPosterLogs(env.worker)(board, key, Some("b"), None)
+      none <- PostRepository.listPosterLogs(env.worker)(board, key, None, None)
       count <- PostRepository.countRecentPosts(env.worker)(board, key, T, 2, Some("a"), Some("203.0.113.1"))
     } yield {
       assertEquals((found, absent), (Some(log(2)), None))
@@ -149,7 +149,7 @@ class PostRepositorySuite extends FunSuite {
       _ <- new ThreadV2DurableObject(env.state(name).state, env.worker).alarm().toFuture
       expired <- PostRepository.findPosterLog(env.worker)(board, key, 1)
       kept <- PostRepository.findPosterLog(env.worker)(board, key, 2)
-      posts <- PostRepository.findPosts(env.worker)(board, key)
+      posts <- PostRepository.listPosts(env.worker)(board, key)
     } yield {
       assertEquals(scheduled, Some(2d))
       assertEquals(env.state(name).alarm, Some(future.toDouble))
@@ -189,7 +189,7 @@ class PostRepositorySuite extends FunSuite {
       env <- withThread(1)
       stub = env.worker.THREAD_DO.get(env.worker.THREAD_DO.idFromName(name))
       result <- stub.append(SqlRow[Post].encode(post(1)), SqlRow[PosterLog].encode(log(1)), expected).toFuture
-      posts <- PostRepository.findPosts(env.worker)(board, key)
+      posts <- PostRepository.listPosts(env.worker)(board, key)
     } yield {
       assert(result.resNo.isEmpty)
       assertEquals(SqlRow[ThreadState].decode(result.state), ThreadState(ThreadStatus.Active, 1))
@@ -206,8 +206,8 @@ class PostRepositorySuite extends FunSuite {
       imported <- PostRepository.importPosts(env.worker)((board, key), board, target, posts, logs)
       again <- PostRepository.importPosts(env.worker)((board, key), board, target, Vector(post(1)), Vector.empty)
       other <- PostRepository.importPosts(env.worker)((board, target), board, target, posts, logs)
-      stored <- PostRepository.findPosts(env.worker)(board, target)
-      storedLogs <- PostRepository.findAllPosterLogs(env.worker)(board, target)
+      stored <- PostRepository.listPosts(env.worker)(board, target)
+      storedLogs <- PostRepository.listAllPosterLogs(env.worker)(board, target)
       next <- PostRepository.append(env.worker)(board, target, post(3), log(3), ThreadState.writable(2))
     } yield {
       assertEquals((imported, again, other), (true, true, false))

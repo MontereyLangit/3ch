@@ -22,8 +22,8 @@ private[bbs] object ServiceDependencies {
     */
   def board(env: WorkerEnv): BoardService.Dependencies = BoardService.Dependencies(
     findBoard = BoardRepository.find(env),
-    findThreads = ThreadRepository.findList(env),
-    findRemovedKeys = ThreadRepository.findRemovedKeys(env),
+    listThreads = ThreadRepository.list(env),
+    listRemovedKeys = ThreadRepository.listRemovedKeys(env),
     nowMillis = () => js.Date.now()
   )
 
@@ -48,7 +48,7 @@ private[bbs] object ServiceDependencies {
     * @return 依存関係
     */
   def dat(env: WorkerEnv): DatService.Dependencies =
-    DatService.Dependencies(findThread = ThreadRepository.find(env), findPosts = PostRepository.findPosts(env))
+    DatService.Dependencies(findThread = ThreadRepository.find(env), listPosts = PostRepository.listPosts(env))
 
   /**
     * [[ThreadAdminService]]の依存関係を組み立てます
@@ -59,8 +59,8 @@ private[bbs] object ServiceDependencies {
   def threadAdmin(env: WorkerEnv): ThreadAdminService.Dependencies = ThreadAdminService.Dependencies(
     findThread = ThreadRepository.find(env),
     findSettings = ThreadRepository.findSettings(env),
-    findPosts = PostRepository.findPosts(env),
-    findPosterLogs = PostRepository.findAllPosterLogs(env),
+    listPosts = PostRepository.listPosts(env),
+    listPosterLogs = PostRepository.listAllPosterLogs(env),
     replacePost = PostRepository.replacePost(env),
     updateListedStatus = ThreadRepository.updateStatus(env),
     updateWriteStatus = PostRepository.updateStatus(env),
@@ -79,7 +79,7 @@ private[bbs] object ServiceDependencies {
     */
   def replyThread(env: WorkerEnv): ReplyThreadService.Dependencies = ReplyThreadService.Dependencies(
     findSettings = ThreadRepository.findSettings(env),
-    findPosts = PostRepository.findPosts(env),
+    listPosts = PostRepository.listPosts(env),
     findPosterLog = PostRepository.findPosterLog(env)
   )
 
@@ -92,10 +92,10 @@ private[bbs] object ServiceDependencies {
   def threadWrite(env: WorkerEnv): ThreadWriteService.Dependencies = ThreadWriteService.Dependencies(
     reservePost = RecentPostRepository.reserve(env),
     releasePost = RecentPostRepository.release(env),
-    findPosters = RecentPostRepository.findPosters(env),
-    findThreadCreators = RecentPostRepository.findThreadCreators(env),
-    findPosterLogs = PostRepository.findPosterLogs(env),
-    findPosts = PostRepository.findPosts(env),
+    listPosters = RecentPostRepository.listPosters(env),
+    listThreadCreators = RecentPostRepository.listThreadCreators(env),
+    listPosterLogs = PostRepository.listPosterLogs(env),
+    listPosts = PostRepository.listPosts(env),
     insertBoard = BoardRepository.insert(env),
     appendPost = PostRepository.append(env),
     insertThread = ThreadRepository.insert(env),

@@ -57,7 +57,7 @@ object RecentPostRepository {
     * @param limit 件数
     * @return 書き込み
     */
-  def findLatest(env: WorkerEnv)(limit: Int): Future[Vector[RecentPost]] =
+  def listLatest(env: WorkerEnv)(limit: Int): Future[Vector[RecentPost]] =
     sql(env).all[RecentPost](s"SELECT ${SqlText.columns[RecentPost]()} FROM recent_posts ORDER BY created_at DESC LIMIT ?1", limit)
 
   /**
@@ -69,7 +69,7 @@ object RecentPostRepository {
     * @param limit 件数
     * @return 投稿者
     */
-  def findPosters(env: WorkerEnv)(board: BoardId, since: Long, limit: Int): Future[Vector[RecentPoster]] = sql(env).all[RecentPoster](
+  def listPosters(env: WorkerEnv)(board: BoardId, since: Long, limit: Int): Future[Vector[RecentPoster]] = sql(env).all[RecentPoster](
     s"""SELECT ${SqlText.columns[RecentPoster]()} FROM recent_posts
 WHERE board_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC LIMIT ?3""",
     board.value,
@@ -86,7 +86,7 @@ WHERE board_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC LIMIT ?3""",
     * @param limit 件数
     * @return >>1の投稿者
     */
-  def findThreadCreators(env: WorkerEnv)(board: BoardId, since: Long, limit: Int): Future[Vector[RecentPoster]] =
+  def listThreadCreators(env: WorkerEnv)(board: BoardId, since: Long, limit: Int): Future[Vector[RecentPoster]] =
     sql(env).all[RecentPoster](
       s"""SELECT ${SqlText.columns[RecentPoster]()} FROM recent_posts
 WHERE board_id = ?1 AND created_at >= ?2 AND res_no = 1 ORDER BY created_at DESC LIMIT ?3""",

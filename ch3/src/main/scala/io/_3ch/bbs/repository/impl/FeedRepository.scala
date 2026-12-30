@@ -63,7 +63,7 @@ object FeedRepository {
     * @param offset 飛ばすスレッドの数
     * @return スレッドごとに続くレス
     */
-  def findThreads(env: WorkerEnv)(feed: Option[BoardId], limit: Int, offset: Int): Future[Vector[FeedPost]] =
+  def listThreads(env: WorkerEnv)(feed: Option[BoardId], limit: Int, offset: Int): Future[Vector[FeedPost]] =
     stub(env, feed).getFeed(limit, offset).toFuture.map(_.toVector.map(SqlRow[FeedPost].decode))
 
   /**
@@ -74,7 +74,7 @@ object FeedRepository {
     * @param limit 件数
     * @return 新着レス
     */
-  def findNewPosts(env: WorkerEnv)(feed: Option[BoardId], limit: Int): Future[Vector[NewPost]] =
+  def listNewPosts(env: WorkerEnv)(feed: Option[BoardId], limit: Int): Future[Vector[NewPost]] =
     stub(env, feed).getNewPosts(limit).toFuture.map(_.toVector.map(SqlRow[NewPost].decode))
 
   /**

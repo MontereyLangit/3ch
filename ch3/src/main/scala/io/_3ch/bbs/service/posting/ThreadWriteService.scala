@@ -31,10 +31,10 @@ object ThreadWriteService {
     *
     * @param reservePost 板の投稿枠の確保
     * @param releasePost 板の投稿枠の解放
-    * @param findPosters 板の直近の書き込みの投稿者の取得
-    * @param findThreadCreators 板の直近のスレ立ての投稿者の取得
-    * @param findPosterLogs アカウントまたはIPが同じ投稿者情報の取得
-    * @param findPosts レス番号順のレスの取得
+    * @param listPosters 板の直近の書き込みの投稿者の取得
+    * @param listThreadCreators 板の直近のスレ立ての投稿者の取得
+    * @param listPosterLogs アカウントまたはIPが同じ投稿者情報の取得
+    * @param listPosts レス番号順のレスの取得
     * @param insertBoard 板の追加（既にあれば何もしない）
     * @param appendPost レスと投稿者情報の追記（条件の状態と違えば追記せず、追記前の状態を返す）
     * @param insertThread スレッドの追加
@@ -47,10 +47,10 @@ object ThreadWriteService {
   final case class Dependencies(
       reservePost: (BoardId, RecentPoster) => Future[PostReservation],
       releasePost: (BoardId, PostReservation) => Future[Unit],
-      findPosters: (BoardId, Long, Int) => Future[Vector[RecentPoster]],
-      findThreadCreators: (BoardId, Long, Int) => Future[Vector[RecentPoster]],
-      findPosterLogs: (BoardId, ThreadKey, Option[String], Option[String]) => Future[Vector[PosterLog]],
-      findPosts: (BoardId, ThreadKey) => Future[Vector[Post]],
+      listPosters: (BoardId, Long, Int) => Future[Vector[RecentPoster]],
+      listThreadCreators: (BoardId, Long, Int) => Future[Vector[RecentPoster]],
+      listPosterLogs: (BoardId, ThreadKey, Option[String], Option[String]) => Future[Vector[PosterLog]],
+      listPosts: (BoardId, ThreadKey) => Future[Vector[Post]],
       insertBoard: Board => Future[Boolean],
       appendPost: (BoardId, ThreadKey, Post, PosterLog, ThreadState) => Future[Either[ThreadState, Int]],
       insertThread: (Thread, BbsSettings) => Future[Boolean],
@@ -74,7 +74,7 @@ object ThreadWriteService {
     reserve(deps, posting).flatMap { reservation =>
       creationRejection(deps, posting, reservation).flatMap {
         case Some(rejection) => Future.successful(ThreadWriteResult.CreationLimited(rejection))
-        case None            => writeAfter(deps, posting, findBoardHistory(deps, posting, reservation))(postsOf(posting))
+        case None            => writeAfter(deps, posting, listBoardHistory(deps, posting, reservation))(postsOf(posting))
       }.transformWith(settle(deps, posting, reservation, _))
     }
   }
@@ -136,19 +136,19 @@ object ThreadWriteService {
     posting.kind match {
       case ThreadPostingKind.Create(_, Some(limit)) =>
         val since = posting.post.createdAt - (limit.windowSeconds * 1000).toLong
-        deps.findThreadCreators(posting.boardId, since, PostRateLimit.HistoryLimit).map { creators =>
+        deps.listThreadCreators(posting.boardId, since, PostRateLimit.HistoryLimit).map { creators =>
           limit.check(reservation.fold(creators)(_.creations.history(creators)), posting.post.createdAt / 1000.0)
         }
       case _ => Future.successful(None)
     }
 
-  private def findBoardHistory(
+  private def listBoardHistory(
       deps: Dependencies,
       posting: ThreadPosting,
       reservation: Option[PostReservation]
   ): Future[Vector[RecentPoster]] = posting.rateLimit.fold(Future.successful(Vector.empty)) { check =>
     val dayAgo = posting.post.createdAt - (PostRateLimit.DaySeconds * 1000).toLong
-    readable(check, deps.findPosters(posting.boardId, dayAgo, PostRateLimit.HistoryLimit))
+    readable(check, deps.listPosters(posting.boardId, dayAgo, PostRateLimit.HistoryLimit))
       .map(posters => reservation.fold(posters)(_.history(posters)))
   }
 
@@ -187,7 +187,7 @@ object ThreadWriteService {
           case Left(state)   => state.writeRejection(isCreating(posting)) match {
               case Some(ThreadWriteRejection.DuplicateKey) => resume(deps, posting, observed)
               case Some(rejection)                         => Future.successful(ThreadWriteResult.Refused(rejection))
-              case None => deps.findPosts(posting.boardId, posting.threadKey).flatMap(writeAfter(deps, posting, board))
+              case None => deps.listPosts(posting.boardId, posting.threadKey).flatMap(writeAfter(deps, posting, board))
             }
         }
     }
@@ -201,7 +201,7 @@ object ThreadWriteService {
   ): Future[PostRateFlow.Verdict] =
     posting.rateLimit.fold(Future.successful(PostRateFlow.Verdict.Store(Nil))) { check =>
       val logs = if (posts.isEmpty) Future.successful(Vector.empty)
-      else readable(check, deps.findPosterLogs(posting.boardId, posting.threadKey, posting.log.accountId, posting.log.ip))
+      else readable(check, deps.listPosterLogs(posting.boardId, posting.threadKey, posting.log.accountId, posting.log.ip))
       board.zip(logs).map { (posters, posterLogs) =>
         PostRateFlow.judge(
           check,
@@ -246,8 +246,8 @@ object ThreadWriteService {
       case Some(_) => duplicated
       case None    =>
         for {
-          posts <- deps.findPosts(posting.boardId, posting.threadKey)
-          logs <- deps.findPosterLogs(posting.boardId, posting.threadKey, posting.log.accountId, posting.log.ip)
+          posts <- deps.listPosts(posting.boardId, posting.threadKey)
+          logs <- deps.listPosterLogs(posting.boardId, posting.threadKey, posting.log.accountId, posting.log.ip)
           result <- (posts, logs) match {
             case (Vector(first), Vector(log)) if posting.isResubmissionOf(first, log) => list(deps, posting, first.resNo, observed)
             case _                                                                    => duplicated

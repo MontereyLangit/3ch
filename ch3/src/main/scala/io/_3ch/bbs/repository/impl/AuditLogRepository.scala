@@ -72,7 +72,7 @@ object AuditLogRepository {
     * @param limit 件数
     * @return セッションの記録
     */
-  def findSessionLogs(env: WorkerEnv)(accountId: String, limit: Int): Future[Vector[SessionLog]] =
+  def listSessionLogs(env: WorkerEnv)(accountId: String, limit: Int): Future[Vector[SessionLog]] =
     latest[SessionLog](env, "session_logs", "accounts_id = ?1", limit, accountId)
 
   /**
@@ -83,7 +83,7 @@ object AuditLogRepository {
     * @param limit 件数
     * @return 利用記録
     */
-  def findClientTokenLogs(env: WorkerEnv)(tokenId: String, limit: Int): Future[Vector[ClientTokenLog]] =
+  def listClientTokenLogs(env: WorkerEnv)(tokenId: String, limit: Int): Future[Vector[ClientTokenLog]] =
     latest[ClientTokenLog](env, "client_token_logs", "client_tokens_id = ?1", limit, tokenId)
 
   /**
@@ -94,7 +94,7 @@ object AuditLogRepository {
     * @param limit 件数
     * @return アカウント操作の記録
     */
-  def findAccountLogs(env: WorkerEnv)(accountId: String, limit: Int): Future[Vector[AccountLog]] =
+  def listAccountLogs(env: WorkerEnv)(accountId: String, limit: Int): Future[Vector[AccountLog]] =
     latest[AccountLog](env, "account_logs", "accounts_id = ?1", limit, accountId)
 
   /**
@@ -105,7 +105,7 @@ object AuditLogRepository {
     * @param limit 件数
     * @return 送信記録
     */
-  def findMailSendLogs(env: WorkerEnv)(verificationId: String, limit: Int): Future[Vector[MailSendLog]] =
+  def listMailSendLogs(env: WorkerEnv)(verificationId: String, limit: Int): Future[Vector[MailSendLog]] =
     latest[MailSendLog](env, "mail_send_logs", "email_verifications_id = ?1", limit, verificationId)
 
   /**
@@ -116,7 +116,7 @@ object AuditLogRepository {
     * @param limit 件数
     * @return 管理者操作の記録
     */
-  def findAdminAudits(env: WorkerEnv)(before: Long, limit: Int): Future[Vector[AdminAudit]] =
+  def listAdminAudits(env: WorkerEnv)(before: Long, limit: Int): Future[Vector[AdminAudit]] =
     latest[AdminAudit](env, "admin_audits", "created_at < ?1", limit, before)
 
   /**
@@ -128,7 +128,7 @@ object AuditLogRepository {
     * @param limit 件数
     * @return 管理者操作の記録
     */
-  def findAdminAuditsOf(env: WorkerEnv)(targetType: String, targetId: String, limit: Int): Future[Vector[AdminAudit]] =
+  def listAdminAuditsOf(env: WorkerEnv)(targetType: String, targetId: String, limit: Int): Future[Vector[AdminAudit]] =
     latest[AdminAudit](env, "admin_audits", "target_type = ?1 AND target_id = ?2", limit, targetType, targetId)
 
   /**

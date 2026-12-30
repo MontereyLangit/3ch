@@ -29,7 +29,7 @@ class AccountDoRepositorySuite extends FunSuite {
       oldest <- SessionRepository.findSession(env.worker)("a", "h1")
       newest <- SessionRepository.findSession(env.worker)("a", "h3")
       unknown <- SessionRepository.findSession(env.worker)("a", "none")
-      all <- SessionRepository.findSessions(env.worker)("a")
+      all <- SessionRepository.listSessions(env.worker)("a")
     } yield {
       assertEquals(oldest, Some(session("s1", T).copy(isDisabled = true, revokedAt = Some(T + 2))))
       assertEquals(newest, Some(session("s3", T + 2)))
@@ -50,7 +50,7 @@ class AccountDoRepositorySuite extends FunSuite {
       revoked <- SessionRepository.revokeSession(env.worker)("a", "s1", T + 3)
       twice <- SessionRepository.revokeSession(env.worker)("a", "s1", T + 4)
       revokedToken <- SessionRepository.findClientToken(env.worker)("a", "th1")
-      sessions <- SessionRepository.findSessions(env.worker)("a")
+      sessions <- SessionRepository.listSessions(env.worker)("a")
     } yield {
       assertEquals(issued, Some(token("t1", T)))
       assertEquals((bound, again, missing), (true, false, false))
@@ -68,8 +68,8 @@ class AccountDoRepositorySuite extends FunSuite {
       _ <- SessionRepository.bindClientToken(env.worker)("a", clientSession("s1", "t1", T + 11), "h1", 5, 1)
       _ <- SessionRepository.bindClientToken(env.worker)("a", clientSession("s2", "t2", T + 12, "Other"), "h2", 5, 1)
       _ <- SessionRepository.bindClientToken(env.worker)("a", clientSession("s3", "t3", T + 13), "h3", 5, 1)
-      sessions <- SessionRepository.findSessions(env.worker)("a")
-      tokens <- SessionRepository.findClientTokens(env.worker)("a")
+      sessions <- SessionRepository.listSessions(env.worker)("a")
+      tokens <- SessionRepository.listClientTokens(env.worker)("a")
       revoked <- SessionRepository.revokeClientToken(env.worker)("a", "t2", T + 14)
       cascaded <- SessionRepository.findSession(env.worker)("a", "h2")
     } yield {
@@ -94,8 +94,8 @@ class AccountDoRepositorySuite extends FunSuite {
       _ <- PostActivityRepository.recordPost(env.worker)("a", audit.copy(recentlyPostsCounts = 3), latest(2, None))
       state <- PostActivityRepository.findPostAudit(env.worker)("a")
       exp <- PostActivityRepository.findExp(env.worker)("a", T + 9)
-      posts <- PostActivityRepository.findLatestPosts(env.worker)("a", 10, None)
-      own <- PostActivityRepository.findLatestPosts(env.worker)("a", 10, Some("s1"))
+      posts <- PostActivityRepository.listLatestPosts(env.worker)("a", 10, None)
+      own <- PostActivityRepository.listLatestPosts(env.worker)("a", 10, Some("s1"))
       posted <- SessionRepository.findSession(env.worker)("a", "h1")
       _ <- PostActivityRepository.resetExp(env.worker)("a", T + 10)
       reset <- PostActivityRepository.findExp(env.worker)("a", T + 11)
@@ -115,7 +115,7 @@ class AccountDoRepositorySuite extends FunSuite {
     for {
       _ <- PostActivityRepository.recordPost(env.worker)("a", audit, latest(1, Some("存在しないセッション"))).failed
       state <- PostActivityRepository.findPostAudit(env.worker)("a")
-      posts <- PostActivityRepository.findLatestPosts(env.worker)("a", 10, None)
+      posts <- PostActivityRepository.listLatestPosts(env.worker)("a", 10, None)
     } yield assertEquals((state, posts), (None, Vector.empty))
   }
 
@@ -129,9 +129,9 @@ class AccountDoRepositorySuite extends FunSuite {
       scheduled = env.state("a").alarm
       _ = { env.state("a").alarm = None }
       _ <- new AccountV2DurableObject(env.state("a").state, env.worker).alarm().toFuture
-      sessions <- SessionRepository.findSessions(env.worker)("a")
-      tokens <- SessionRepository.findClientTokens(env.worker)("a")
-      posts <- PostActivityRepository.findLatestPosts(env.worker)("a", 10, None)
+      sessions <- SessionRepository.listSessions(env.worker)("a")
+      tokens <- SessionRepository.listClientTokens(env.worker)("a")
+      posts <- PostActivityRepository.listLatestPosts(env.worker)("a", 10, None)
     } yield {
       assertEquals(scheduled, Some(end.toDouble))
       assertEquals(env.state("a").alarm, Some(end.toDouble))

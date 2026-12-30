@@ -120,7 +120,7 @@ FROM accounts a WHERE a.id = ?1""",
     * @param deviceId 端末ID
     * @return アカウント
     */
-  def findByDevice(env: WorkerEnv)(deviceId: String): Future[Vector[AccountSummary]] =
+  def listByDevice(env: WorkerEnv)(deviceId: String): Future[Vector[AccountSummary]] =
     sql(env).all[AccountSummary]("SELECT id, username, lv, status FROM accounts WHERE devices_id = ?1 ORDER BY created_at", deviceId)
 
   /**
@@ -419,7 +419,7 @@ FROM oauth_identities i JOIN accounts a ON a.id = i.accounts_id WHERE i.oauth_pr
     * @param accountId 内部アカウントID
     * @return 認証情報
     */
-  def findIdentities(env: WorkerEnv)(accountId: String): Future[Vector[OAuthIdentity]] = sql(env).all[OAuthIdentity](
+  def listIdentities(env: WorkerEnv)(accountId: String): Future[Vector[OAuthIdentity]] = sql(env).all[OAuthIdentity](
     s"SELECT ${SqlText.columns[OAuthIdentity]()} FROM oauth_identities WHERE accounts_id = ?1 ORDER BY created_at",
     accountId
   )
@@ -467,7 +467,7 @@ object RoleRepository {
     * @param accountId 内部アカウントID
     * @return 権限
     */
-  def findByAccount(env: WorkerEnv)(accountId: String): Future[Vector[AccountRole]] =
+  def listByAccount(env: WorkerEnv)(accountId: String): Future[Vector[AccountRole]] =
     sql(env).all[AccountRole](s"SELECT $columns FROM account_roles WHERE accounts_id = ?1", accountId)
 
   /**
@@ -477,7 +477,7 @@ object RoleRepository {
     * @param role 権限
     * @return 付与情報
     */
-  def findByRole(env: WorkerEnv)(role: Role): Future[Vector[AccountRole]] =
+  def listByRole(env: WorkerEnv)(role: Role): Future[Vector[AccountRole]] =
     sql(env).all[AccountRole](s"SELECT $columns FROM account_roles WHERE roles_id = ?1 ORDER BY created_at", role.code)
 
   /**

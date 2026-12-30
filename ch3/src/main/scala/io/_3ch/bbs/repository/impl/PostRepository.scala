@@ -52,7 +52,7 @@ object PostRepository {
     * @param key スレッドキー
     * @return レス
     */
-  def findPosts(env: WorkerEnv)(board: BoardId, key: ThreadKey): Future[Vector[Post]] =
+  def listPosts(env: WorkerEnv)(board: BoardId, key: ThreadKey): Future[Vector[Post]] =
     stub(env, board, key).getPosts().toFuture.map(_.toVector.map(SqlRow[Post].decode))
 
   /**
@@ -65,7 +65,7 @@ object PostRepository {
     * @param to 末尾のレス番号
     * @return レス
     */
-  def findPostsBetween(env: WorkerEnv)(board: BoardId, key: ThreadKey, from: Int, to: Int): Future[Vector[Post]] =
+  def listPostsBetween(env: WorkerEnv)(board: BoardId, key: ThreadKey, from: Int, to: Int): Future[Vector[Post]] =
     stub(env, board, key).getPostsBetween(from, to).toFuture.map(_.toVector.map(SqlRow[Post].decode))
 
   /**
@@ -77,7 +77,7 @@ object PostRepository {
     * @param limit 件数
     * @return レス
     */
-  def findLatestPosts(env: WorkerEnv)(board: BoardId, key: ThreadKey, limit: Int): Future[Vector[Post]] =
+  def listLatestPosts(env: WorkerEnv)(board: BoardId, key: ThreadKey, limit: Int): Future[Vector[Post]] =
     stub(env, board, key).getLatestPosts(limit).toFuture.map(_.toVector.map(SqlRow[Post].decode))
 
   /**
@@ -114,7 +114,7 @@ object PostRepository {
     * @param ip 接続元IP
     * @return レス番号順の投稿者情報
     */
-  def findPosterLogs(env: WorkerEnv)(
+  def listPosterLogs(env: WorkerEnv)(
       board: BoardId,
       key: ThreadKey,
       accountId: Option[String],
@@ -130,7 +130,7 @@ object PostRepository {
     * @param key スレッドキー
     * @return レス番号順の投稿者情報
     */
-  def findAllPosterLogs(env: WorkerEnv)(board: BoardId, key: ThreadKey): Future[Vector[PosterLog]] =
+  def listAllPosterLogs(env: WorkerEnv)(board: BoardId, key: ThreadKey): Future[Vector[PosterLog]] =
     stub(env, board, key).getAllPosterLogs().toFuture.map(_.toVector.map(SqlRow[PosterLog].decode))
 
   /**
