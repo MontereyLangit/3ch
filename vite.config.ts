@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
     mode,
     sbt: { cwd: import.meta.dirname },
     server: { projectID: "bbs" },
-    client: { projectID: "bbsClient" },
+    client: { projectID: "bbsClient", ssrLink: "server" },
   });
   if (mode === "client") {
     return { plugins: [tailwindcss(), ...plugins] };

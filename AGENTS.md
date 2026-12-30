@@ -52,7 +52,7 @@ Within `ch3/src/main/scala/io/_3ch/bbs/`:
 - do/: BoardDurableObject, ThreadDurableObject, AccountDurableObject, AccountIndexDurableObject and AuthRateDurableObject; codecs in do/codec/ and infrastructure helpers in do/support/.
 - external/cloudflare/: Cloudflare facades and generated RPC interfaces; util/ contains hashing and encoding utilities.
 
-The server and browser Scala.js projects link separately. Do not introduce dependencies from bbsClient to bbs or vice versa, or ship server logic and secrets to browsers.
+The browser bundle is linked from bbsClient alone. The Worker link also includes bbsClient, so that SSR and the islands share one Scala runtime (hx4sLinkClientInServer); bbs depends on it only as `runtime->compile`, and server code must use islands through the generated IslandComponents. Do not add any dependency from bbsClient to bbs, widen that scope, or ship server logic and secrets to browsers.
 
 ## 3. Roadmap and current priorities
 
