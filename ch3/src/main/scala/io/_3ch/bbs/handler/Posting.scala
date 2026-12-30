@@ -21,7 +21,19 @@ import scala.scalajs.js.JSConverters.*
 
 /** bbs.cgi の書き込みを受け付ける。リクエストを PostingRequest にしてサービスに渡し、結果を画面にする */
 object Posting {
-  def entry(
+
+  /**
+    * bbs.cgi
+    *
+    * 投稿を受け付け、結果の画面をフォームの文字コードで返します
+    * 規制などによる拒否も画面で表現
+    *
+    * @param request リクエスト
+    * @param env Workersの実行環境
+    * @param resolveUser 投稿者の解決処理（認証が無効な環境で使用）
+    * @return Promise(成功 -> 投稿結果の画面 | 失敗 -> エラー)
+    */
+  def bbscgi(
       request: Request,
       env: WorkerEnv,
       resolveUser: PostingUserResolver.Resolver = PostingUserResolver.unresolved
@@ -31,7 +43,7 @@ object Posting {
       boardSettings = BoardService.board(ServiceDependencies.board(env)).map(_.settingTxt).run,
       findThread = (board, key) => replyThread.run((board, key)),
       writeThread = ThreadWriteService.write(ServiceDependencies.threadWrite(env)).run,
-      rules = ModerationRuleRepository.find(env)(_),
+      rules = ModerationRuleRepository.read(env)(_),
       caps = CapRepository.find(env)(_),
       archive = archive(env),
       users = () => resolveUser(request, env),
@@ -40,7 +52,7 @@ object Posting {
       random = Random.system,
       rateLog = PostRateLog.console
     )
-    new PostingService(ports, String.valueOf(env.salt)).post(PostingRequest.from(request)).map(respond).toJSPromise
+    new PostingService(ports, String.valueOf(env.salt)).createPost(PostingRequest.from(request)).map(respond).toJSPromise
   }
 
   private def archive(env: WorkerEnv): ArchiveIndexStore = new ArchiveIndexStore {

@@ -71,7 +71,7 @@ private[bbs] object SubjectHandler {
       case None       => Future.successful(notFound("headline.txt"))
       case Some(text) =>
         val rows = text.split("\n", -1)
-        val modified = if rows.length > 1 then date(rows(0), true) else new js.Date()
+        val modified = if rows.length > 1 then parseDate(rows(0), true) else new js.Date()
         val lines = rows.drop(1).map(row => trim(row).split("<>", -1)).filter(validHead)
         lines.foldLeft(Future.successful("")) { (acc, f) =>
           acc.flatMap(s =>

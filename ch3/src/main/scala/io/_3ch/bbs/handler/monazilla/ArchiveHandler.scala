@@ -40,7 +40,7 @@ private[bbs] object ArchiveHandler {
           case None       => notFound(canonical)
           case Some(text) =>
             val rows = text.split("\n", -1)
-            val modified = if rows.length > 1 then date(rows(0)) else new js.Date()
+            val modified = if rows.length > 1 then parseDate(rows(0)) else new js.Date()
             val fields = rows.drop(1).map(row => trim(row).split("<>", -1))
             val body =
               fields.filter(f => f.length >= 6 && f(0).matches("^[0-9]{10}$") && !removed.contains(f(0))).map(_.take(6).mkString("<>") +
@@ -75,7 +75,7 @@ private[bbs] object ArchiveHandler {
           case None       => notFound(canonical)
           case Some(text) =>
             val rows = text.split("\n", -1)
-            val modified = if rows.length > 1 then date(rows(0)) else new js.Date()
+            val modified = if rows.length > 1 then parseDate(rows(0)) else new js.Date()
             val fields = rows.drop(1).map(row => trim(row).split("<>", -1))
             val body =
               fields.filter(f => f.length >= 2 && f(0).matches("^[0-9]{4}$") && f(1).matches("^[0-9]{10}$")).map(_.take(2).mkString("<>") +

@@ -23,7 +23,7 @@ object ModerationRuleRepository {
     * @param file 対象のルールファイル
     * @return 読み込み結果
     */
-  def find(env: WorkerEnv)(file: ModerationRuleFile): Future[ModerationRuleSource] = env.ch3www.get(file.path).toFuture.flatMap { obj =>
+  def read(env: WorkerEnv)(file: ModerationRuleFile): Future[ModerationRuleSource] = env.ch3www.get(file.path).toFuture.flatMap { obj =>
     if (obj == null) Future.successful(ModerationRuleSource.Missing)
     else obj.text().toFuture.map { text =>
       ModerationRuleSet.parse(text).fold(_ => ModerationRuleSource.Broken, ModerationRuleSource.Loaded(_))

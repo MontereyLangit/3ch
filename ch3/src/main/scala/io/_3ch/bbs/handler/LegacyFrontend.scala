@@ -8,8 +8,15 @@ import scala.concurrent.Future
 /** 3chiko.html の配信（トップページ、read.cgi、過去ログ倉庫） */
 private[handler] object LegacyFrontend {
 
-  /** 3chiko.html 本体を Workers Static Assets（env.ASSETS）経由で取得する */
-  def view(req: PublicRequest): Future[Response] = {
+  /**
+    * 3chiko.html
+    *
+    * Workers Static Assets（env.ASSETS）から取得して返します
+    *
+    * @param req リクエスト
+    * @return 3chiko.htmlのレスポンス
+    */
+  def serve(req: PublicRequest): Future[Response] = {
     val assetUrl = js.Dynamic.newInstance(js.Dynamic.global.URL)("/3chiko.html", req.url)
     val assetRequest = js.Dynamic.newInstance(js.Dynamic.global.Request)(assetUrl, req.request)
     req.env.ASSETS.fetch(assetRequest.asInstanceOf[Request]).toFuture

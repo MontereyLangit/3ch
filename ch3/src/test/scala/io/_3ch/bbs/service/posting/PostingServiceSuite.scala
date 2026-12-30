@@ -77,7 +77,7 @@ class PostingServiceSuite extends FunSuite {
         write(posting)
       },
       rules = new RuleStore {
-        def load(file: ModerationRuleFile): Future[ModerationRuleSource] = called(s"rules ${file.path}") {
+        def read(file: ModerationRuleFile): Future[ModerationRuleSource] = called(s"rules ${file.path}") {
           rules.get(file).fold(ModerationRuleSource.Missing)(text =>
             ModerationRuleSource.Loaded(ModerationRuleSet.parse(text).toOption.get)
           )
@@ -99,7 +99,7 @@ class PostingServiceSuite extends FunSuite {
         }
       },
       users = new PostingUserSource {
-        def current(): Future[Option[PostingUser]] = called("users")(user)
+        def findCurrentUser(): Future[Option[PostingUser]] = called("users")(user)
       },
       hasher = new Hasher {
         def sha1Base64(value: String): Future[String] = Future.successful(s"s1($value)")
@@ -146,7 +146,7 @@ class PostingServiceSuite extends FunSuite {
         city = Some("Chiyoda"),
         body = () => { calls += "body"; Future.successful(new TextEncoder().encode(text)) }
       )
-      new PostingService(ports, "salt").post(headers(request))
+      new PostingService(ports, "salt").createPost(headers(request))
     }
   }
 

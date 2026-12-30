@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defaultClientConditions, defineConfig } from "vite";
 import buildCloudflareWorkers, {
   defaultOptions as cloudflareWorkersDefaultOptions,
 } from "@hono/vite-build/cloudflare-workers";
@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
     mode,
     sbt: { cwd: import.meta.dirname },
     server: { projectID: "bbs" },
-    client: { projectID: "bbsClient" },
+    client: { projectID: "bbsClient", ssrLink: "server" },
   });
   if (mode === "client") {
     return { plugins: [tailwindcss(), ...plugins] };
@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => {
   ];
 
   return {
+    // react-dom/server を workerd 用の edge 版に解決し、@hono/react-renderer が読む edge 版と揃える（browser 版の重複同梱を防ぐ）
+    ssr: { resolve: { conditions: ["workerd", ...defaultClientConditions] } },
     plugins: [
       ...plugins,
       buildCloudflareWorkers({

@@ -28,9 +28,9 @@ private[bbs] object BbsMenuHandler {
     */
   @route("bbsmenu.html")
   @JSExportTopLevel("bbsMenuHandler", "server")
-  def handle(c: HonoContextFacade): js.Promise[Response] = serve(PublicRequest.from(c)).toJSPromise
+  def bbsMenu(c: HonoContextFacade): js.Promise[Response] = serveBbsMenu(PublicRequest.from(c)).toJSPromise
 
-  private def serve(req: PublicRequest): Future[Response] = req.cached {
+  private def serveBbsMenu(req: PublicRequest): Future[Response] = req.cached {
     guard("/bbsmenu.html") {
       // v5 captures `lastModified = new Date()` before the R2 fetch below (main.js); mirror that timing.
       val fallback = new js.Date()
@@ -38,7 +38,7 @@ private[bbs] object BbsMenuHandler {
         case None       => notFound("/bbsmenu.html")
         case Some(text) =>
           val rows = text.split("\n", -1)
-          val modified = if rows.length > 1 then date(rows(0), true) else fallback
+          val modified = if rows.length > 1 then parseDate(rows(0), true) else fallback
           val boards = rows.drop(1).map(row => trim(row).split("<>", -1)).filter(validHead).map(f => f(0) -> f(1)).toSeq
           val view = BbsMenuView(boards, modified.asInstanceOf[js.Dynamic].toLocaleString("ja-JP").asInstanceOf[String])
           MonazillaRenderer.respond(

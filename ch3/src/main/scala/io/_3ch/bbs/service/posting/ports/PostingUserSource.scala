@@ -7,6 +7,10 @@ import scala.concurrent.Future
 /** 投稿者の認証主体。認証を有効にしていない環境で使う */
 trait PostingUserSource {
 
-  /** 認証済みならその利用者 */
-  def current(): Future[Option[PostingUser]]
+  /**
+    * リクエストの認証済みの利用者を取得します
+    *
+    * @return 利用者（未認証ならNone）
+    */
+  def findCurrentUser(): Future[Option[PostingUser]]
 }

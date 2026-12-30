@@ -30,10 +30,10 @@ object Main {
     Layout.render(children, title, clientScriptSrc)
 
   @JSExportTopLevel("admin", "server")
-  def admin(request: Request, env: WorkerEnv): js.Promise[Response] = handler.AdminHandler.handle(request, env)
+  def admin(request: Request, env: WorkerEnv): js.Promise[Response] = handler.AdminHandler.dispatch(request, env)
 
   private def publicFetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): js.Promise[Response] =
-    handler.PublicRoutes.fetch(request, env, ctx)
+    handler.PublicRoutes.dispatch(request, env, ctx)
 
   @JSExportTopLevel("publicHandler", "server")
   def publicHandler(c: HonoContextFacade): js.Promise[Response] = publicFetch(c.request, c.env, c.executionCtx)

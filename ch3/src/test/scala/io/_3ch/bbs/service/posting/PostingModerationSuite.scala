@@ -39,7 +39,7 @@ class PostingModerationSuite extends FunSuite {
         case (file, text) if text.nonEmpty => file -> source(text)
       })
     val loaded = scala.collection.mutable.ListBuffer.empty[ModerationRuleFile]
-    def load(file: ModerationRuleFile): Future[ModerationRuleSource] = {
+    def read(file: ModerationRuleFile): Future[ModerationRuleSource] = {
       loaded += file
       Future.successful(sources.getOrElse(file, ModerationRuleSource.Missing))
     }

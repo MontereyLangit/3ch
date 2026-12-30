@@ -13,7 +13,7 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
 /**
- * 投稿パイプライン（`Posting.entry`）の特性テスト (characterization tests)。
+ * 投稿パイプライン（`Posting.bbscgi`）の特性テスト (characterization tests)。
  * 「現在の実際の動作」を凍結するものであり、正しさを検証するものではない。既知の不具合
  * （docs/現行システム仕様書.md 11章、docs/既知不具合台帳.md）もそのまま凍結し、修正しない。
  */
@@ -77,7 +77,7 @@ class PostingSuite extends FunSuite {
       req: Request,
       resolveUser: PostingUserResolver.Resolver = PostingUserResolver.unresolved
   ): Future[js.Dynamic] =
-    fut[js.Dynamic](Posting.entry(req, env.worker, resolveUser))
+    fut[js.Dynamic](Posting.bbscgi(req, env.worker, resolveUser))
 
   /** フィールドを与えて POST リクエストを投稿エントリへ渡す。submit は既定でWebブラウザ相当(UTF-8) */
   private def post(

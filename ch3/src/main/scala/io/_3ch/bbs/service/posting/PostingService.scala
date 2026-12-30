@@ -22,12 +22,21 @@ import scala.scalajs.js
 import scala.util.Try
 import scala.util.control.NonFatal
 
-/** bbs.cgi の書き込み。段の並びはこのクラスの post だけで決まる。salt は投稿者の照合値に混ぜる秘密の値 */
+/** bbs.cgi の書き込み。段の並びはこのクラスの createPost だけで決まる。salt は投稿者の照合値に混ぜる秘密の値 */
 final class PostingService(ports: PostingPorts, salt: String) {
   import PostingService.*
 
-  /** 書き込む。拒否は Rejected で返し、規制ルールの読込失敗などの想定外の障害は Future の失敗になる */
-  def post(request: PostingRequest): Future[PostingOutcome] =
+  /**
+    * bbs.cgiの投稿を処理します
+    *
+    * 新規スレッドの作成と既存スレッドへの返信の両方を扱う
+    * 規制などによる拒否はRejectedで表現
+    * 規制ルールの読み込み失敗などの想定外の障害はFutureの失敗
+    *
+    * @param request 投稿リクエスト
+    * @return 投稿の結果
+    */
+  def createPost(request: PostingRequest): Future[PostingOutcome] =
     (for {
       saltHash <- ports.hasher.sha256Hex(salt)
       checked <- checkRequest(initial(request, saltHash), request)
@@ -35,10 +44,10 @@ final class PostingService(ports: PostingPorts, salt: String) {
       capped <- processCap(read)
       _ =
         GlobalThread.postingError(capped.form.key, capped.form.kind == PostKind.NewThread, capped.cap.isDefined).foreach(reject(_, capped))
-      (board, boardRead) <- boardSettings(capped)
-      threadRead <- threadSettings(boardRead, board)
+      (board, boardRead) <- readBoardSettings(capped)
+      threadRead <- readThreadSettings(boardRead, board)
       identified <- identify(threadRead)
-      user <- ports.users.current()
+      user <- ports.users.findCurrentUser()
       userInfo = UserInfo(
         "",
         identified.identity.host,
@@ -117,13 +126,13 @@ final class PostingService(ports: PostingPorts, salt: String) {
         }
     }
 
-  private def boardSettings(context: PostingContext): Future[(PostingBoard, PostingContext)] =
+  private def readBoardSettings(context: PostingContext): Future[(PostingBoard, PostingContext)] =
     guarded(context, PostingStage.BoardSettings, FailureClock.Time) {
       val board = BoardId.create(context.form.bbs).fold(_ => reject(PostingError.ForbiddenBoard, context), identity)
       ports.boardSettings(board).map(settings => (PostingBoard(board, settings), context.copy(settings = settings)))
     }
 
-  private def threadSettings(context: PostingContext, board: PostingBoard): Future[PostingContext] =
+  private def readThreadSettings(context: PostingContext, board: PostingBoard): Future[PostingContext] =
     guarded(context, PostingStage.ThreadDataAndSettings, FailureClock.Unixtime) {
       if (context.settings.checked("BBS_HEISA")) reject(PostingError.Closed, context)
       // スレッドキーの形式でない key のスレは無い

@@ -139,7 +139,8 @@ lazy val bbs = project
   // "test->test" も繋いでおく: bbs の golden テスト（WebHashSuite 等）が、common 側で
   // 自己完結して用意した golden JSON パーサ/ローダ (io._3ch.common.golden.{Json, GoldenFile})
   // をテストだけ再利用できるようにするため
-  .dependsOn(commonJS % "compile->compile;test->test")
+  // island は SSR のためにリンクするだけで、bbs のコードからは参照できない（runtime）。bbsClient から bbs へは依存させない
+  .dependsOn(commonJS % "compile->compile;test->test", bbsClient % "runtime->compile")
   .settings(commonSettings)
   .settings(
     Compile / sourceGenerators += Def.task {
@@ -166,7 +167,7 @@ lazy val bbs = project
       "com.github.japgolly.scalajs-react" %%% "core" % "4.0.0",
       "io.github.montereylangit" %%% "hx4s-react" % hx4sVersion
     ),
-    // ブラウザへサーバ処理を混入させないため、bbsClient とは別にリンクする
+    // Worker 用のリンク。ブラウザへサーバ処理を混入させないため、ブラウザ用は bbsClient だけを別にリンクする
     scalaJSLinkerConfig ~= { _.withModuleKind(ModuleKind.ESModule) },
     // DO の公開メソッドから RPC スタブ（BoardDoStub 等）を生成する（上記 generateDurableObjectStubsTask）
     Compile / durableObjectStubsFile :=
@@ -175,6 +176,7 @@ lazy val bbs = project
     Compile / sourceGenerators += (Compile / generateDurableObjectStubs).taskValue,
     // @route / @islands から app/routes・app/islands（hx4sGenerate）と SSR 用の IslandComponents（sourceGenerators）を生成する（docs/codegen.md）
     hx4sClientProject := bbsClient,
+    hx4sLinkClientInServer := true,
     hx4sServerSources := {
       val handlers = (Compile / scalaSource).value / "io" / "_3ch" / "bbs" / "handler"
       (handlers ** "*.scala").get
@@ -194,23 +196,10 @@ lazy val bbs = project
     // クラスが常にexportされるため、Testのリンク成果物にも巻き込まれる。素の NodeJSEnv では
     // cloudflare: スキームを解決できず Test 全体が起動できないため、Node の Module customization
     // hooks（--import で module.register）で cloudflare:workers の解決だけをスタブへ差し替える。
-    // island が import する scalajs:island-*.js と HonoX 内の hono/jsx は hx4s-vite/node-loader が解決する
-    // （HX4S_CLIENT_JS_DIR に bbsClient のリンク成果物を渡す）。リンクはテスト実行・Test/fastLinkJS の前に行う
-    Test / jsEnv := {
-      val clientDir = (bbsClient / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
-      (bbsClient / Compile / fastLinkJS).value
-      new NodeJSEnv(
-        NodeJSEnv.Config()
-          .withArgs(
-            List(
-              "--import",
-              (baseDirectory.value / "test-stubs" / "register.mjs").toURI.toString
-            )
-          )
-          .withEnv(Map("HX4S_CLIENT_JS_DIR" -> clientDir.getAbsolutePath))
-      )
-    },
-    Test / fastLinkJS := (Test / fastLinkJS).dependsOn(bbsClient / Compile / fastLinkJS).value
+    // HonoX 内の hono/jsx は hx4s-vite/node-loader が解決する
+    Test / jsEnv := new NodeJSEnv(
+      NodeJSEnv.Config().withArgs(List("--import", (baseDirectory.value / "test-stubs" / "register.mjs").toURI.toString))
+    )
   )
 
 // --- ch3-client: Scala.js — ブラウザへ配る island コンポーネント（ブラウザ側ロジックは TS でなくここに置くこと） ---
