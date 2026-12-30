@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.bbs.domain.posting.moderation.PostRateLimit.Entry
+import io._3ch.bbs.model.posting.moderation.PostRateLimit.Entry
 
 /** Thread.addRes で連投規制を組み合わせて判定する処理。返信だけを判定し、規制モードと試行モードで扱いを変え、コピペを吸い込む。DO はこの結果に従って保存する */
 object PostRateFlow {

@@ -1,10 +1,10 @@
-package io._3ch.bbs.durable
+package io._3ch.bbs.`do`
 
 import munit.FunSuite
 import io._3ch.bbs.external.cloudflare.*
-import io._3ch.bbs.domain.posting.moderation.{PostRateCheck, PostRateIdentity, PostRateSettings}
-import io._3ch.bbs.durable.codec.PostRateCodec
-import io._3ch.common.domain.BbsSettings
+import io._3ch.bbs.model.posting.moderation.{PostRateCheck, PostRateIdentity, PostRateSettings}
+import io._3ch.bbs.`do`.codec.PostRateCodec
+import io._3ch.common.model.BbsSettings
 import scala.collection.mutable
 import scala.concurrent.Future
 import scala.scalajs.js

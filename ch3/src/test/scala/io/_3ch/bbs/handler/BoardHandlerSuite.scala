@@ -3,10 +3,10 @@ package io._3ch.bbs.handler
 import cats.data.Kleisli
 import cats.instances.future.*
 import io._3ch.bbs.{BuildInfo, Main}
-import io._3ch.bbs.durable.DurableTestKit
+import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.repository.BoardRepository
 import io._3ch.bbs.views.BoardIndexProps
-import io._3ch.common.domain.{BbsSettings, BbsSubjects, BoardId}
+import io._3ch.common.model.{BbsSettings, BbsSubjects, BoardId}
 import io._3ch.bbs.handler.HandlerTestKit.*
 
 import scala.collection.immutable.ListMap

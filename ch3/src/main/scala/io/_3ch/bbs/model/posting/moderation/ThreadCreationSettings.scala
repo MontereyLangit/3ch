@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.common.domain.BbsSettings
+import io._3ch.common.model.BbsSettings
 
 /** スレ立て規制の設定を検証する。旧形式の 件数/秒 も受け付ける */
 object ThreadCreationSettings {

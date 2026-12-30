@@ -1,7 +1,7 @@
-package io._3ch.bbs.durable
+package io._3ch.bbs.`do`
 
-import io._3ch.bbs.durable.schema.{DurableSchema, PostRow, PosterLogRow, ThreadMetaRow, ThreadPostCountRow, ThreadSchema, ThreadStateRow}
-import io._3ch.bbs.durable.support.{DurableAlarm, DurableSql}
+import io._3ch.bbs.`do`.schema.{DurableSchema, PostRow, PosterLogRow, ThreadMetaRow, ThreadPostCountRow, ThreadSchema, ThreadStateRow}
+import io._3ch.bbs.`do`.support.{DurableAlarm, DurableSql}
 import io._3ch.bbs.external.cloudflare.{DurableObject, DurableObjectState, ThreadAppendResult}
 import io._3ch.bbs.external.sql.{SqlRow, SqlText}
 

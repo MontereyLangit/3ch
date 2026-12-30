@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 /** 名前欄から `!id` と `!no` を除いた名前と、それぞれの指定の有無（docs/トリップ・ID廃止とスレ主表示.md §2.3, §2.4） */
 final case class NameCommands(name: String, showId: Boolean, noNusi: Boolean)

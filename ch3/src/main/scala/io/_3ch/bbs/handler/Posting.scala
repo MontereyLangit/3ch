@@ -4,8 +4,8 @@ import io._3ch.bbs.service.posting.{PostingOutcome, PostingPorts, PostingRequest
 import io._3ch.bbs.service.posting.ports.{Clock, PostRateLog, Random}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.{Request, Response}
-import io._3ch.bbs.hash.WebHasher
-import io._3ch.bbs.rendering.MonazillaRenderer
+import io._3ch.bbs.util.WebHasher
+import io._3ch.bbs.MonazillaRenderer
 import io._3ch.bbs.views.monazilla.{PostingErrorView, PostingSuccessView}
 import japgolly.scalajs.react.vdom.html_<^.VdomElement
 import io._3ch.bbs.repository.{ArchiveIndexRepository, BoardRepository, CapRepository, ModerationRuleRepository, ThreadRepository}

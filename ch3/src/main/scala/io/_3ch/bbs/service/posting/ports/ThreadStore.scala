@@ -1,8 +1,8 @@
 package io._3ch.bbs.service.posting.ports
 
-import io._3ch.bbs.domain.posting.ThreadSnapshot
-import io._3ch.bbs.domain.posting.{ThreadOwner, ThreadPosting, ThreadWriteResult}
-import io._3ch.common.domain.{BbsSettings, BoardId}
+import io._3ch.bbs.model.posting.ThreadSnapshot
+import io._3ch.bbs.model.posting.{ThreadOwner, ThreadPosting, ThreadWriteResult}
+import io._3ch.common.model.{BbsSettings, BoardId}
 
 import scala.concurrent.Future
 

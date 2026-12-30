@@ -1,10 +1,10 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.domain.entity.{Board, BoardMenuEntry, Category}
+import io._3ch.bbs.model.entity.{Board, BoardMenuEntry, Category}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.sql.SqlText
 import EntityRows.given
-import io._3ch.common.domain.{BbsSettings, BoardId}
+import io._3ch.common.model.{BbsSettings, BoardId}
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

@@ -1,4 +1,4 @@
-package io._3ch.bbs.durable
+package io._3ch.bbs.`do`
 
 import io._3ch.bbs.external.cloudflare.{DurableObject, DurableObjectState}
 import scala.scalajs.js
@@ -7,9 +7,9 @@ import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 import io._3ch.bbs.external.web.TextEncoder
-import io._3ch.bbs.domain.posting.moderation.{PostRateHistory, PostRatePage, ThreadCreationHistory, ThreadCreationLimit}
-import io._3ch.bbs.durable.codec.{PostRateCodec, ThreadCreationCodec}
-import io._3ch.bbs.durable.support.DurableLock
+import io._3ch.bbs.model.posting.moderation.{PostRateHistory, PostRatePage, ThreadCreationHistory, ThreadCreationLimit}
+import io._3ch.bbs.`do`.codec.{PostRateCodec, ThreadCreationCodec}
+import io._3ch.bbs.`do`.support.DurableLock
 
 /**
  * 板のスレッド一覧を管理するDurable Object (BoardDurableObject)

@@ -1,6 +1,6 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.domain.entity.{ClientToken, Session}
+import io._3ch.bbs.model.entity.{ClientToken, Session}
 import io._3ch.bbs.external.cloudflare.{AccountV2DoStub, WorkerEnv}
 import io._3ch.bbs.external.sql.SqlRow
 import EntityRows.given

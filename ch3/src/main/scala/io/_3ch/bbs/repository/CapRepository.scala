@@ -2,7 +2,7 @@ package io._3ch.bbs.repository
 
 import io._3ch.bbs.service.posting.ports.CapStore
 import io._3ch.bbs.external.cloudflare.WorkerEnv
-import io._3ch.common.domain.posting.CapHandle
+import io._3ch.common.model.posting.CapHandle
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

@@ -2,8 +2,8 @@ package io._3ch.bbs.repository
 
 import io._3ch.bbs.service.posting.ports.SettingsStore
 import io._3ch.bbs.external.cloudflare.WorkerEnv
-import io._3ch.bbs.domain.posting.GlobalThread
-import io._3ch.common.domain.{BbsSettings, BbsSubjects, BoardId}
+import io._3ch.bbs.model.posting.GlobalThread
+import io._3ch.common.model.{BbsSettings, BbsSubjects, BoardId}
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

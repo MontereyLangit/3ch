@@ -1,4 +1,4 @@
-package io._3ch.bbs.durable
+package io._3ch.bbs.`do`
 
 import munit.FunSuite
 import scala.scalajs.js
@@ -7,7 +7,7 @@ import scala.scalajs.js.JSConverters.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
 import io._3ch.bbs.external.cloudflare.DurableObjectState
-import io._3ch.bbs.durable.codec.ThreadCreationCodec
+import io._3ch.bbs.`do`.codec.ThreadCreationCodec
 
 class ThreadCreationSuite extends FunSuite {
   private val ordinaryError = "thread-creation:narrow:ip"

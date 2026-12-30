@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
-import io._3ch.common.domain.posting.{CharReferences, PostForm}
+import io._3ch.common.model.posting.{CharReferences, PostForm}
 
 import scala.scalajs.js
 import scala.scalajs.js.JSStringOps.*

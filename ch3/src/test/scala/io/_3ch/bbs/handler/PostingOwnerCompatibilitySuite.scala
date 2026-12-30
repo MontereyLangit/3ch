@@ -1,7 +1,7 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.durable.DurableTestKit
-import io._3ch.bbs.durable.DurableTestKit.Env
+import io._3ch.bbs.`do`.DurableTestKit
+import io._3ch.bbs.`do`.DurableTestKit.Env
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
@@ -61,7 +61,7 @@ class PostingOwnerCompatibilitySuite extends munit.FunSuite {
       body <- text(res)
     } yield {
       assertEquals(header(res, "x-resnum"), None)
-      assert(body.contains(PostingText.message(io._3ch.bbs.domain.posting.PostingError.Closed)))
+      assert(body.contains(PostingText.message(io._3ch.bbs.model.posting.PostingError.Closed)))
     }
   }
 
@@ -72,7 +72,7 @@ class PostingOwnerCompatibilitySuite extends munit.FunSuite {
       body <- text(res)
     } yield {
       assertEquals(header(res, "x-resnum"), None)
-      assert(body.contains(PostingText.message(io._3ch.bbs.domain.posting.PostingError.ThreadFull)))
+      assert(body.contains(PostingText.message(io._3ch.bbs.model.posting.PostingError.ThreadFull)))
     }
   }
 }

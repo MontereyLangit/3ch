@@ -1,4 +1,4 @@
-package io._3ch.bbs.durable
+package io._3ch.bbs.`do`
 
 import munit.FunSuite
 import scala.concurrent.Future

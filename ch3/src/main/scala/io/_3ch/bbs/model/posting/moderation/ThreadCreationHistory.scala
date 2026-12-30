@@ -1,7 +1,7 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.bbs.domain.posting.ClientIdentity
-import io._3ch.bbs.domain.posting.moderation.ThreadCreationRateLimit.{Entry, Reason, Settings}
+import io._3ch.bbs.model.posting.ClientIdentity
+import io._3ch.bbs.model.posting.moderation.ThreadCreationRateLimit.{Entry, Reason, Settings}
 
 /** スレ立て要求。識別情報とスレタイはソルト付きハッシュ値で、平文は持たない */
 final case class ThreadCreationRequest(identity: ClientIdentity, title: String)

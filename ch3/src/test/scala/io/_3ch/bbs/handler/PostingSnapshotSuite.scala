@@ -1,9 +1,9 @@
 package io._3ch.bbs.handler
 
 import munit.FunSuite
-import io._3ch.bbs.durable.DurableTestKit
-import io._3ch.bbs.durable.DurableTestKit.Env
-import io._3ch.bbs.domain.posting.PostingUser
+import io._3ch.bbs.`do`.DurableTestKit
+import io._3ch.bbs.`do`.DurableTestKit.Env
+import io._3ch.bbs.model.posting.PostingUser
 import io._3ch.bbs.external.web.{Request, TextEncoder}
 import io._3ch.bbs.util.SjisEncoding
 import scala.collection.mutable

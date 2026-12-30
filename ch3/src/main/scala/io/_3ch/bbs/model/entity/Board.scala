@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.entity
+package io._3ch.bbs.model.entity
 
-import io._3ch.common.domain.{BbsSettings, BoardId}
+import io._3ch.common.model.{BbsSettings, BoardId}
 
 /**
   * 板のカテゴリ

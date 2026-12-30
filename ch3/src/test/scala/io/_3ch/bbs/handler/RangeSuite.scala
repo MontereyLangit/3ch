@@ -1,8 +1,8 @@
 package io._3ch.bbs.handler
 
 import munit.FunSuite
-import io._3ch.bbs.durable.DurableTestKit
-import io._3ch.bbs.durable.DurableTestKit.Env
+import io._3ch.bbs.`do`.DurableTestKit
+import io._3ch.bbs.`do`.DurableTestKit.Env
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js

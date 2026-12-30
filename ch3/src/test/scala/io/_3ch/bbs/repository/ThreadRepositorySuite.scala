@@ -1,10 +1,10 @@
 package io._3ch.bbs.repository
 
-import io._3ch.bbs.domain.posting.{ThreadPosting, ThreadWriteResult}
-import io._3ch.bbs.domain.posting.moderation.{PostRateFinding, PostRateRejection, ThreadCreationRateLimit, ThreadCreationRejection}
+import io._3ch.bbs.model.posting.{ThreadPosting, ThreadWriteResult}
+import io._3ch.bbs.model.posting.moderation.{PostRateFinding, PostRateRejection, ThreadCreationRateLimit, ThreadCreationRejection}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
-import io._3ch.common.domain.BoardId
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.common.model.BoardId
+import io._3ch.common.model.posting.ThreadWriteRejection
 import munit.FunSuite
 
 import scala.concurrent.Future

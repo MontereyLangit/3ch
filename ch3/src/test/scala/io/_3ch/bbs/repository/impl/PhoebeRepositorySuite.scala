@@ -1,8 +1,8 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.domain.entity.*
-import io._3ch.bbs.durable.SqliteTestKit
-import io._3ch.common.domain.BoardId
+import io._3ch.bbs.model.entity.*
+import io._3ch.bbs.`do`.SqliteTestKit
+import io._3ch.common.model.BoardId
 import munit.FunSuite
 
 import scala.concurrent.Future

@@ -1,21 +1,21 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.domain.posting.{StoredIndex, ArchiveIndexFile, PostRateObservation, ThreadSnapshot}
+import io._3ch.bbs.model.posting.{StoredIndex, ArchiveIndexFile, PostRateObservation, ThreadSnapshot}
 import io._3ch.bbs.service.posting.ports.{
   ArchiveIndexStore, CapStore, Clock, Hasher, PostRateLog, PostingUserSource, Random, RuleStore, SettingsStore, ThreadStore
 }
-import io._3ch.bbs.domain.posting.{
+import io._3ch.bbs.model.posting.{
   BrokenLogKind, FailureClock, FailureSite, ModerationDenial, PostField, PostingError, PostingStage, PostingUser, ThreadOwner,
   ThreadPosting, ThreadWriteResult
 }
-import io._3ch.bbs.domain.posting.moderation.{
+import io._3ch.bbs.model.posting.moderation.{
   ModerationRuleFile, ModerationRuleSet, ModerationRuleSource, PostRateFinding, PostRateIdentity, PostRateLevel,
   PostRateRejection, ThreadCreationRejection, ThreadCreationRateLimit
 }
 import io._3ch.bbs.handler.PostingText
 import io._3ch.bbs.external.web.TextEncoder
-import io._3ch.common.domain.{BbsSettings, BoardId}
-import io._3ch.common.domain.posting.CapHandle
+import io._3ch.common.model.{BbsSettings, BoardId}
+import io._3ch.common.model.posting.CapHandle
 import munit.FunSuite
 
 import scala.collection.immutable.ListMap

@@ -1,4 +1,4 @@
-package io._3ch.common.domain
+package io._3ch.common.model
 
 /** スレ立て時コマンド。`field` は "MESSAGE" / "FROM" / "mail" */
 final case class ThreadCommand(text: String, label: String, field: String, description: String)

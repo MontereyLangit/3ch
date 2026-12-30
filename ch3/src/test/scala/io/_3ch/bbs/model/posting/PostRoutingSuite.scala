@@ -1,7 +1,7 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 import munit.FunSuite
-import io._3ch.common.domain.posting.{PostForm, PostKind}
+import io._3ch.common.model.posting.{PostForm, PostKind}
 
 /** 復号済みのフォームの振り分けと、必須項目の検査を確かめる */
 class PostRoutingSuite extends FunSuite {

@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 /** スレ立て人の照合値。`ip` と `account` は SHA-256 でハッシュした値、`shikibetsu` は識別子そのまま。空の項目は照合に使わない */
 final case class ThreadOwner(ip: String, shikibetsu: String, account: String) {

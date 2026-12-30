@@ -1,9 +1,9 @@
 package io._3ch.bbs.views
 
-import io._3ch.bbs.components.{PostingFormComponent, PostingFormProps}
-import io._3ch.bbs.components.layout.{FooterComponent, HeaderComponent, RightSidebarComponent, RightSidebarProps}
+import io._3ch.bbs.views.components.subback.{PostingFormComponent, PostingFormProps}
+import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent, RightSidebarComponent, RightSidebarProps}
 import io._3ch.bbs.generated.IslandComponents
-import io._3ch.common.domain.{BbsSubjects, BoardId}
+import io._3ch.common.model.{BbsSubjects, BoardId}
 import io._3ch.common.islands
 import japgolly.scalajs.react.ScalaFnComponent
 import japgolly.scalajs.react.vdom.html_<^.*

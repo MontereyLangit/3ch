@@ -9,7 +9,7 @@ import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.repository.BoardRepository
-import io._3ch.common.domain.{BbsSettings, BbsSubjects, BoardId}
+import io._3ch.common.model.{BbsSettings, BbsSubjects, BoardId}
 
 import scala.concurrent.Future
 import scala.concurrent.ExecutionContext.Implicits.global

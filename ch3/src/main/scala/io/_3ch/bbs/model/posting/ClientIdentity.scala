@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 /**
   * 投稿者の識別情報。スレ立て規制には、ip、userAgent、networkGroup をソルト付きハッシュにして渡す

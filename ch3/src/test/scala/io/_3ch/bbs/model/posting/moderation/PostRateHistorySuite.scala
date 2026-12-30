@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.bbs.domain.posting.moderation.PostRateLimit.BoardSettings
+import io._3ch.bbs.model.posting.moderation.PostRateLimit.BoardSettings
 import munit.FunSuite
 
 class PostRateHistorySuite extends FunSuite {

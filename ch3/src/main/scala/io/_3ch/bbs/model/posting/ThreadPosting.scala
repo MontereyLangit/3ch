@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
-import io._3ch.bbs.domain.posting.moderation.{PostRateCheck, ThreadCreationLimit}
+import io._3ch.bbs.model.posting.moderation.{PostRateCheck, ThreadCreationLimit}
 
 /**
   * Thread DO の addRes に渡す投稿の付帯情報。初期スレ設定、スレ立て規制、スレ主はスレ立てのときだけ使う。

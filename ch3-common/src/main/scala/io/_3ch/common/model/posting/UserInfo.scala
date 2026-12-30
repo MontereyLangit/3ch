@@ -1,4 +1,4 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
 /** log 行と規制の対象欄に出す投稿者情報 */
 final case class UserInfo(

@@ -1,8 +1,8 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.bbs.domain.posting.moderation.PostRateLimit.{BoardSettings, ThreadSettings}
-import io._3ch.common.domain.BbsSettings
-import io._3ch.common.domain.identity.ShikibetsuMode
+import io._3ch.bbs.model.posting.moderation.PostRateLimit.{BoardSettings, ThreadSettings}
+import io._3ch.common.model.BbsSettings
+import io._3ch.common.model.identity.ShikibetsuMode
 
 /** 連投規制の段階（BBS_FR_LEVEL）。Log は判定と記録だけして拒否しない */
 enum PostRateLevel {

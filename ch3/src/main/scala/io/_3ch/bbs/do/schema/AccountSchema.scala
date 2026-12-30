@@ -1,4 +1,4 @@
-package io._3ch.bbs.durable.schema
+package io._3ch.bbs.`do`.schema
 
 /**
   * AccountV2DurableObject のSQLiteスキーマ

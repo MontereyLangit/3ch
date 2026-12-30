@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 /** 保存済みの本文と ETag */
 final case class StoredIndex(text: String, etag: Option[String])

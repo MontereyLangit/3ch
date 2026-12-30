@@ -1,7 +1,7 @@
 package io._3ch.bbs.repository
 
-import io._3ch.bbs.durable.DurableTestKit
-import io._3ch.common.domain.{BbsSettings, BoardId}
+import io._3ch.bbs.`do`.DurableTestKit
+import io._3ch.common.model.{BbsSettings, BoardId}
 import munit.FunSuite
 
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

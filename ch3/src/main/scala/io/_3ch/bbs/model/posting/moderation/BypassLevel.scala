@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
 /** 規制の免除を判定される投稿者。cap はキャップを付けた投稿（★）かどうか */
 final case class BypassPoster(cap: Boolean = false)

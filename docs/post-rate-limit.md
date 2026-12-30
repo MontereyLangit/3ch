@@ -102,6 +102,6 @@
 
 ## 実装の置き場所
 
-- ドメイン: `domain/posting/moderation/` の `PostRateLimit`（判定）・`PostRateHistory`（板の履歴）・`ThreadRecentPosts`・`PostRateSettings`・`BypassLevel`
-- DO の変換: `durable/codec/PostRateCodec`
+- ドメイン: `model/posting/moderation/` の `PostRateLimit`（判定）・`PostRateHistory`（板の履歴）・`ThreadRecentPosts`・`PostRateSettings`・`BypassLevel`
+- DO の変換: `do/codec/PostRateCodec`
 - 配線: `PostingService.postRateCheck`、試行モードの出力は `ports/PostRateLog`、文言は `PostingText`

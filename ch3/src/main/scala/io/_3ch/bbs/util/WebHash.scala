@@ -1,4 +1,4 @@
-package io._3ch.bbs.hash
+package io._3ch.bbs.util
 
 import io._3ch.bbs.external.web.{GlobalBtoa, GlobalCrypto, TextEncoder}
 

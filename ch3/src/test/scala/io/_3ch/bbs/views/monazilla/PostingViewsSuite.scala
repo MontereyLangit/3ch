@@ -1,7 +1,7 @@
 package io._3ch.bbs.views.monazilla
 
-import io._3ch.bbs.rendering.MonazillaRenderer
-import io._3ch.common.domain.posting.PostForm
+import io._3ch.bbs.MonazillaRenderer
+import io._3ch.common.model.posting.PostForm
 import japgolly.scalajs.react.vdom.html_<^.VdomElement
 
 class PostingViewsSuite extends munit.FunSuite {

@@ -1,6 +1,6 @@
-package io._3ch.bbs.durable.codec
+package io._3ch.bbs.`do`.codec
 
-import io._3ch.bbs.domain.posting.ThreadOwner
+import io._3ch.bbs.model.posting.ThreadOwner
 import munit.FunSuite
 import scala.scalajs.js
 

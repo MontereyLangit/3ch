@@ -1,6 +1,6 @@
 package io._3ch.bbsclient.islands
 
-import io._3ch.common.domain.{BbsSubject, BbsSubjects, BoardId, SubjectText}
+import io._3ch.common.model.{BbsSubject, BbsSubjects, BoardId, SubjectText}
 import io._3ch.common.islands.ThreadListProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*

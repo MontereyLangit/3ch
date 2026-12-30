@@ -1,4 +1,4 @@
-package io._3ch.bbs.durable.schema
+package io._3ch.bbs.`do`.schema
 
 import io._3ch.bbs.external.sql.SqlRow
 

@@ -1,8 +1,8 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.domain.entity.*
-import io._3ch.bbs.durable.{AccountV2DurableObject, SqliteTestKit}
-import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.bbs.model.entity.*
+import io._3ch.bbs.`do`.{AccountV2DurableObject, SqliteTestKit}
+import io._3ch.common.model.{BoardId, ThreadKey}
 import munit.FunSuite
 
 import scala.concurrent.Future

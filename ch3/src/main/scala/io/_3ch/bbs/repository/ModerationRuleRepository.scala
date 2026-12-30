@@ -1,7 +1,7 @@
 package io._3ch.bbs.repository
 
 import io._3ch.bbs.service.posting.ports.RuleStore
-import io._3ch.bbs.domain.posting.moderation.{ModerationRuleFile, ModerationRuleSet, ModerationRuleSource}
+import io._3ch.bbs.model.posting.moderation.{ModerationRuleFile, ModerationRuleSet, ModerationRuleSource}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 
 import scala.concurrent.Future

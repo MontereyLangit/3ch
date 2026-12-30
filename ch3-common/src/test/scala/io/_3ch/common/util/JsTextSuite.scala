@@ -1,4 +1,4 @@
-package io._3ch.common.text
+package io._3ch.common.util
 
 class JsTextSuite extends munit.FunSuite {
   test("前後の空白と改行を除き、途中は残す") {

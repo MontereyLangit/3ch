@@ -1,7 +1,7 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 import munit.FunSuite
-import io._3ch.bbs.domain.posting.GlobalThread.Kind
+import io._3ch.bbs.model.posting.GlobalThread.Kind
 
 class GlobalThreadSuite extends FunSuite {
   test("kindOf: 先頭3桁で 924 / 900 を判定し、それ以外は None") {

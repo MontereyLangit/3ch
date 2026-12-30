@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.bbs.domain.posting.ClientIdentity
+import io._3ch.bbs.model.posting.ClientIdentity
 import munit.FunSuite
 
 class ThreadCreationRateLimitSuite extends FunSuite {

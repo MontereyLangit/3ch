@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.bbs.domain.posting.moderation.PostRateLimit.{BoardSettings, Entry}
+import io._3ch.bbs.model.posting.moderation.PostRateLimit.{BoardSettings, Entry}
 
 /** 板の連投履歴の予約の状態。Pending は dat 書き込み前、Completed は確定済み */
 enum PostRateStatus {

@@ -1,4 +1,4 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
 class CapHandleSuite extends munit.FunSuite {
   test("キャップは名前の有無で区切りを変え、末尾の星で強キャップを判定する") {

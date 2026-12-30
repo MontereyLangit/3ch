@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.bbs.domain.posting.ClientIdentity
+import io._3ch.bbs.model.posting.ClientIdentity
 
 /**
   * スレ立て規制の判定。通常は同一IP・同一スレタイ、広域は同一UA・同一ネットワークグループを拒否する。

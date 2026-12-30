@@ -1,6 +1,6 @@
-package io._3ch.bbs.durable.codec
+package io._3ch.bbs.`do`.codec
 
-import io._3ch.bbs.domain.posting.ThreadOwner
+import io._3ch.bbs.model.posting.ThreadOwner
 import scala.scalajs.js
 
 /** Thread DO の `owner` キーの保存形式と RPC 引数の変換（docs/トリップ・ID廃止とスレ主表示.md §2.4）。欠けた項目は空文字として読む。 */

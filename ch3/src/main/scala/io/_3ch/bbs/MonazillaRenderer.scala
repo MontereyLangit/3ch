@@ -1,4 +1,4 @@
-package io._3ch.bbs.rendering
+package io._3ch.bbs
 
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.handler.Responses

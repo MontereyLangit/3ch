@@ -1,8 +1,8 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.domain.entity.*
+import io._3ch.bbs.model.entity.*
 import io._3ch.bbs.external.sql.{SqlColumn, SqlRow}
-import io._3ch.common.domain.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
+import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 
 /**
   * ドメインモデルと行の変換

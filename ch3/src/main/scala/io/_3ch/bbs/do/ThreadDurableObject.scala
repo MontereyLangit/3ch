@@ -1,11 +1,11 @@
-package io._3ch.bbs.durable
+package io._3ch.bbs.`do`
 
 import io._3ch.bbs.external.cloudflare.*
-import io._3ch.bbs.durable.codec.{PostRateCodec, PostingCodec, ThreadCreationCodec, ThreadOwnerCodec}
-import io._3ch.bbs.domain.posting.ThreadPosting
-import io._3ch.bbs.domain.posting.moderation.{PostRateFlow, ThreadRecentPosts}
-import io._3ch.bbs.durable.support.DurableLock
-import io._3ch.common.domain.posting.{DatLineFormatter, ThreadWriteGuard, ThreadWriteKind}
+import io._3ch.bbs.`do`.codec.{PostRateCodec, PostingCodec, ThreadCreationCodec, ThreadOwnerCodec}
+import io._3ch.bbs.model.posting.ThreadPosting
+import io._3ch.bbs.model.posting.moderation.{PostRateFlow, ThreadRecentPosts}
+import io._3ch.bbs.`do`.support.DurableLock
+import io._3ch.common.model.posting.{DatLineFormatter, ThreadWriteGuard, ThreadWriteKind}
 
 import scala.collection.mutable
 import scala.concurrent.Future

@@ -1,6 +1,6 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
-import io._3ch.common.domain.BbsSettings
+import io._3ch.common.model.BbsSettings
 
 import scala.collection.immutable.ListMap
 

@@ -1,7 +1,7 @@
-package io._3ch.common.text
+package io._3ch.common.util
 
 import scala.scalajs.js
-import io._3ch.common.domain.identity.DateSalt
+import io._3ch.common.model.identity.DateSalt
 
 /** JsNumber が実行環境の Number・parseInt と一致するか */
 class JsNumberRuntimeSuite extends munit.FunSuite {

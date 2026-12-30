@@ -5,7 +5,7 @@ import io._3ch.bbs.Main
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{Request, Response}
-import io._3ch.bbs.rendering.MonazillaRenderer
+import io._3ch.bbs.MonazillaRenderer
 import japgolly.scalajs.react.facade.React
 import japgolly.scalajs.react.vdom.html_<^.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

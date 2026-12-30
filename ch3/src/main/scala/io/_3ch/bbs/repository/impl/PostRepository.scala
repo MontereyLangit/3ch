@@ -1,11 +1,11 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.domain.entity.{Post, PosterLog, ThreadMeta, ThreadPostCount, ThreadState, ThreadStatus}
+import io._3ch.bbs.model.entity.{Post, PosterLog, ThreadMeta, ThreadPostCount, ThreadState, ThreadStatus}
 import io._3ch.bbs.external.cloudflare.{ThreadV2DoStub, WorkerEnv}
 import io._3ch.bbs.external.sql.SqlRow
 import EntityRows.given
-import io._3ch.common.domain.{BoardId, ThreadKey}
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.common.model.{BoardId, ThreadKey}
+import io._3ch.common.model.posting.ThreadWriteRejection
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

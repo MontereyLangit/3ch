@@ -1,4 +1,4 @@
-package io._3ch.common.domain.identity
+package io._3ch.common.model.identity
 
 /** ハッシュ前の県・市・AS・UA の種。日付窓は呼び出し元で文字列にして渡す */
 final case class ShikibetsuSeeds(region: String, city: String, asn: String, userAgent: String, group: String, date: String, salt: String) {

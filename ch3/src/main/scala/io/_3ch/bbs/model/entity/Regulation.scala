@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.entity
+package io._3ch.bbs.model.entity
 
 /**
   * スレ立て履歴（BBS_THREAD_TATESUGI）

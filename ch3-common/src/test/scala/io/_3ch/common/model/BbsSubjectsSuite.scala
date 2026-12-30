@@ -1,4 +1,4 @@
-package io._3ch.common.domain
+package io._3ch.common.model
 
 class BbsSubjectsSuite extends munit.FunSuite {
   test("KB-37: subject.txt を順序とタイトルを保持して読み書きする") {

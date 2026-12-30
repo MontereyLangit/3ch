@@ -1,6 +1,6 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.domain.posting.moderation.{ModerationRuleError, ModerationRuleProblem}
+import io._3ch.bbs.model.posting.moderation.{ModerationRuleError, ModerationRuleProblem}
 
 object AdminText {
 

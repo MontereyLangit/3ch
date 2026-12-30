@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.entity
+package io._3ch.bbs.model.entity
 
-import io._3ch.common.domain.{BoardId, ThreadKey, ThreadTitle}
+import io._3ch.common.model.{BoardId, ThreadKey, ThreadTitle}
 
 /**
   * レス

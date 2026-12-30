@@ -1,7 +1,7 @@
 package io._3ch.bbs.handler.monazilla
 
 import hx4s.annotation.route
-import io._3ch.bbs.domain.posting.GlobalThread
+import io._3ch.bbs.model.posting.GlobalThread
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.handler.{DomainMigration, PublicRequest, Responses}

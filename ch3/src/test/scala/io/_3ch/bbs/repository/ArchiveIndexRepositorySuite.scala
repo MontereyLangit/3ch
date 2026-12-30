@@ -1,7 +1,7 @@
 package io._3ch.bbs.repository
 
-import io._3ch.bbs.domain.posting.StoredIndex
-import io._3ch.bbs.durable.DurableTestKit
+import io._3ch.bbs.model.posting.StoredIndex
+import io._3ch.bbs.`do`.DurableTestKit
 import munit.FunSuite
 
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

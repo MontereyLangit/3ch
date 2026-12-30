@@ -1,4 +1,4 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
 class NameFieldSuite extends munit.FunSuite {
   test("ユーザー ID の後に識別子を連結する") {

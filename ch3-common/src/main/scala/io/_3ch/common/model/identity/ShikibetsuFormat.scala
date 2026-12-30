@@ -1,4 +1,4 @@
-package io._3ch.common.domain.identity
+package io._3ch.common.model.identity
 
 /** 識別子の書式。checked はハッシュ済みの値を受け取る */
 object ShikibetsuFormat {

@@ -1,6 +1,6 @@
 package io._3ch.bbs.repository
 
-import io._3ch.bbs.domain.posting.moderation.{ModerationRuleFile, ModerationRuleSource}
+import io._3ch.bbs.model.posting.moderation.{ModerationRuleFile, ModerationRuleSource}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import munit.FunSuite
 

@@ -1,8 +1,8 @@
-package io._3ch.bbs.components
+package io._3ch.bbs.views.components.subback
 
 import io._3ch.bbs.BuildInfo
 import io._3ch.bbs.views.{BoardIndexProps, BoardIndexView}
-import io._3ch.common.domain.{BbsSubjects, BoardId, ThreadCommand, ThreadKey}
+import io._3ch.common.model.{BbsSubjects, BoardId, ThreadCommand, ThreadKey}
 import japgolly.scalajs.react.facade.React
 
 import scala.scalajs.js

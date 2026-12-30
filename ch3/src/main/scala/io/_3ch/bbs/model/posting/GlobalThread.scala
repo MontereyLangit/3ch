@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 /**
  * 全板共通スレ（スレキー先頭3桁が `924` / `900`）の純粋な規則。背景は `docs/global-thread.md`。

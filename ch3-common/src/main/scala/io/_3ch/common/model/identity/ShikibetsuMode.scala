@@ -1,4 +1,4 @@
-package io._3ch.common.domain.identity
+package io._3ch.common.model.identity
 
 /** 識別子の表示方式（BBS_ID_SHIKIBETSU の値） */
 enum ShikibetsuMode {

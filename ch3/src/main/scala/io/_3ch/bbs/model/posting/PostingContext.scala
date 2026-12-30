@@ -1,7 +1,7 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
-import io._3ch.common.domain.BbsSettings
-import io._3ch.common.domain.posting.{CapHandle, PostForm}
+import io._3ch.common.model.BbsSettings
+import io._3ch.common.model.posting.{CapHandle, PostForm}
 
 import scala.collection.immutable.ListMap
 

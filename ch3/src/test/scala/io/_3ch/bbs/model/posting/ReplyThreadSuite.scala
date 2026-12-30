@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 class ReplyThreadSuite extends munit.FunSuite {
   private val row = "名前<><>日付<> 本文 <>題名\n"

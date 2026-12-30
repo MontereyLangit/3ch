@@ -1,7 +1,7 @@
 package io._3ch.bbs.service.posting.ports
 
-import io._3ch.bbs.domain.posting.PostRateObservation
-import io._3ch.bbs.domain.posting.moderation.PostRateFinding
+import io._3ch.bbs.model.posting.PostRateObservation
+import io._3ch.bbs.model.posting.moderation.PostRateFinding
 
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*

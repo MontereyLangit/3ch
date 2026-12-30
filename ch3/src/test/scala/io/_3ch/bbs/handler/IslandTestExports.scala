@@ -1,7 +1,7 @@
 package io._3ch.bbs.handler
 
 import io._3ch.bbs.views.{BoardIndexProps, BoardIndexView}
-import io._3ch.common.domain.{BbsSubjects, BoardId}
+import io._3ch.common.model.{BbsSubjects, BoardId}
 import japgolly.scalajs.react.ReactDOMServer
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel

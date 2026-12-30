@@ -6,7 +6,7 @@ import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.handler.{DomainMigration, PublicRequest, PublicSupport, Responses}
 import io._3ch.bbs.handler.PublicSupport.*
 import io._3ch.bbs.repository.BoardRepository
-import io._3ch.common.domain.BoardId
+import io._3ch.common.model.BoardId
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.*

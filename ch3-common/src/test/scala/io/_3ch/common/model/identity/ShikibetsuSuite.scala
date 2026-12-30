@@ -1,4 +1,4 @@
-package io._3ch.common.domain.identity
+package io._3ch.common.model.identity
 
 class ShikibetsuSuite extends munit.FunSuite {
   test("日付窓は JST の境界で変わり、parseInt と Number の設定解釈を保つ") {

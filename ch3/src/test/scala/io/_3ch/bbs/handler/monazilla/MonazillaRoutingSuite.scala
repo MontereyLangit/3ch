@@ -1,6 +1,6 @@
 package io._3ch.bbs.handler.monazilla
 
-import io._3ch.bbs.durable.DurableTestKit
+import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.handler.HandlerTestKit.*
 import io._3ch.bbs.handler.PublicText
 import munit.FunSuite

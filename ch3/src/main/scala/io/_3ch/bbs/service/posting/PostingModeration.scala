@@ -1,10 +1,10 @@
 package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.service.posting.ports.RuleStore
-import io._3ch.bbs.domain.posting.moderation.{
+import io._3ch.bbs.model.posting.moderation.{
   ModerationDecision, ModerationInput, ModerationRuleFile, ModerationRuleSource, ModerationService
 }
-import io._3ch.common.domain.posting.PostForm
+import io._3ch.common.model.posting.PostForm
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

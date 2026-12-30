@@ -1,19 +1,19 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.domain.posting.{ArchiveIndexFile, PostRateObservation}
-import io._3ch.bbs.domain.posting.{
+import io._3ch.bbs.model.posting.{ArchiveIndexFile, PostRateObservation}
+import io._3ch.bbs.model.posting.{
   ClientIdentity, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRouting, PostingContext, PostingError,
   PostingIdentity, PostingStage, PostingUser, ReplyThread, ThreadOwner, ThreadPosting, ThreadWriteResult
 }
-import io._3ch.bbs.domain.posting.moderation.{
+import io._3ch.bbs.model.posting.moderation.{
   BypassPoster, ModerationDecision, ModerationInput, PostRateCheck, PostRateIdentity, PostRateSettings, ThreadCreationLimit,
   ThreadCreationNetwork, ThreadCreationRequest, ThreadCreationSettings
 }
 import io._3ch.bbs.external.web.URL
-import io._3ch.common.domain.{BbsSettings, BoardId, ThreadKey}
-import io._3ch.common.domain.identity.{DateSalt, ShikibetsuFormat, ShikibetsuMode, ShikibetsuSeeds}
-import io._3ch.common.domain.posting.{ArchiveIndexText, CapHandle, DatLineFormatter, NameField, PostForm, PostKind, SageRule, UserInfo}
-import io._3ch.common.text.JsNumber
+import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey}
+import io._3ch.common.model.identity.{DateSalt, ShikibetsuFormat, ShikibetsuMode, ShikibetsuSeeds}
+import io._3ch.common.model.posting.{ArchiveIndexText, CapHandle, DatLineFormatter, NameField, PostForm, PostKind, SageRule, UserInfo}
+import io._3ch.common.util.JsNumber
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

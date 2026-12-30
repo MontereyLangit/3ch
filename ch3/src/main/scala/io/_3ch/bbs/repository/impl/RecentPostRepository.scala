@@ -1,6 +1,6 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.domain.entity.{RecentPost, RecentPostCount}
+import io._3ch.bbs.model.entity.{RecentPost, RecentPostCount}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.sql.SqlText
 import EntityRows.given

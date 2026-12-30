@@ -1,9 +1,9 @@
 package io._3ch.bbs.handler
 
 import munit.FunSuite
-import io._3ch.bbs.domain.posting.{BrokenLogKind, FailureClock, FailureSite, ModerationDenial, PostField, PostingError, PostingStage}
-import io._3ch.bbs.domain.posting.moderation.{ThreadCreationRejection, ThreadCreationRateLimit, ThreadCreationSettingError}
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.bbs.model.posting.{BrokenLogKind, FailureClock, FailureSite, ModerationDenial, PostField, PostingError, PostingStage}
+import io._3ch.bbs.model.posting.moderation.{ThreadCreationRejection, ThreadCreationRateLimit, ThreadCreationSettingError}
+import io._3ch.common.model.posting.ThreadWriteRejection
 
 /** 拒否理由ごとの文言が従来どおりか */
 class PostingTextSuite extends FunSuite {

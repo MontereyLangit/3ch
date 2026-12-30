@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
 /** スレ立て設定を読み取れない理由 */
 enum ThreadCreationSettingError {

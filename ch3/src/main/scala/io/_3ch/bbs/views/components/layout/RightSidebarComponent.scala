@@ -1,6 +1,6 @@
-package io._3ch.bbs.components.layout
+package io._3ch.bbs.views.components.layout
 
-import io._3ch.bbs.components.BoardSettingsComponent
+import io._3ch.bbs.views.components.subback.BoardSettingsComponent
 import japgolly.scalajs.react.ScalaFnComponent
 import japgolly.scalajs.react.vdom.html_<^.*
 

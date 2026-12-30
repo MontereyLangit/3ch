@@ -1,7 +1,7 @@
-package io._3ch.bbs.durable.codec
+package io._3ch.bbs.`do`.codec
 
-import io._3ch.bbs.domain.posting.{ClientIdentity, ThreadOwner, ThreadPosting}
-import io._3ch.bbs.domain.posting.moderation.{
+import io._3ch.bbs.model.posting.{ClientIdentity, ThreadOwner, ThreadPosting}
+import io._3ch.bbs.model.posting.moderation.{
   PostRateCheck, PostRateHistory, PostRateIdentity, PostRateKey, PostRateLevel, PostRateLimit, PostRateRecord, PostRateStatus,
   ThreadCreationLimit, ThreadCreationRateLimit, ThreadCreationRequest, ThreadRecentPosts
 }

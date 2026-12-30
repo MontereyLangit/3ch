@@ -1,11 +1,11 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.domain.entity.*
-import io._3ch.bbs.durable.{SqliteTestKit, ThreadV2DurableObject}
+import io._3ch.bbs.model.entity.*
+import io._3ch.bbs.`do`.{SqliteTestKit, ThreadV2DurableObject}
 import io._3ch.bbs.external.sql.SqlRow
 import EntityRows.given
-import io._3ch.common.domain.{BoardId, ThreadKey, ThreadTitle}
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.common.model.{BoardId, ThreadKey, ThreadTitle}
+import io._3ch.common.model.posting.ThreadWriteRejection
 import munit.FunSuite
 
 import scala.concurrent.Future

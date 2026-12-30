@@ -3,7 +3,7 @@
 2026-11-01。利用者指示により、全板のスレ一覧の先頭に載る共通スレを実装。
 v5 以来「スレキーが 924 / 900 始まりの投稿は板 `924` へ送る」という振り分けだけがあったが、
 作成手段と書き込み制限がなかったため、次の規則で補った。純粋な規則は `GlobalThread`
-（`bbs/.../domain/posting/GlobalThread.scala`）に置き、ハンドラはそれを呼ぶだけとする。
+（`bbs/.../model/posting/GlobalThread.scala`）に置き、ハンドラはそれを呼ぶだけとする。
 
 ## 種別
 
@@ -71,6 +71,6 @@ dat の5フィールド構造、Shift_JIS 出力、識別子・キャップの�
 
 ## テスト
 
-- `domain/posting/GlobalThreadSuite`: 種別判定・命令の読み取り・キー生成・書き込み可否・一覧の結合。
+- `model/posting/GlobalThreadSuite`: 種別判定・命令の読み取り・キー生成・書き込み可否・一覧の結合。
 - `handler/PostingHandlerSuite` 11b: ★による作成、★以外の拒否、924 / 900 スレへの書き込み、他板URLからの書き込み。
 - `handler/PublicRoutesSuite` 2b: `subject.txt` の結合順、他板URLからの dat 取得。

@@ -1,10 +1,10 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.domain.entity.{Actor, ActorFollow, ActorKey, ActorType, ExternalActorCap, FollowStatus}
+import io._3ch.bbs.model.entity.{Actor, ActorFollow, ActorKey, ActorType, ExternalActorCap, FollowStatus}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.sql.SqlText
 import EntityRows.given
-import io._3ch.common.domain.BoardId
+import io._3ch.common.model.BoardId
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

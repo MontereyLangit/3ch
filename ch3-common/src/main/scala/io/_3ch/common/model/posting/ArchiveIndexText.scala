@@ -1,6 +1,6 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
-import io._3ch.common.text.JsText
+import io._3ch.common.util.JsText
 
 /** 過去ログ目次（スレ帯の subject.txt と板のスレ帯一覧）と headline.txt の本文 */
 object ArchiveIndexText {

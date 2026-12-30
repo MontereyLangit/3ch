@@ -18,7 +18,7 @@ class AdminHandlerSuite extends FunSuite {
     "Basic " + js.Dynamic.global.Buffer.from(credentials).applyDynamic("toString")("base64").asInstanceOf[String]
 
   test("スレ立て規制の管理フォームは既存設定を保持し、不正なASNを保存しない") {
-    val env = io._3ch.bbs.durable.DurableTestKit.newEnv()
+    val env = io._3ch.bbs.`do`.DurableTestKit.newEnv()
     val raw = env.worker.asInstanceOf[js.Dynamic]
     raw.ADMIN_PASSWORD = "test"
     env.putR2("sample/SETTING.TXT", "BBS_TITLE=残す板名\nBBS_THREAD_TATESUGI=3/86400\n")
@@ -58,7 +58,7 @@ class AdminHandlerSuite extends FunSuite {
   }
 
   test("規制ルールの書式の誤りは行番号付きで示し、保存しない") {
-    val env = io._3ch.bbs.durable.DurableTestKit.newEnv()
+    val env = io._3ch.bbs.`do`.DurableTestKit.newEnv()
     val raw = env.worker.asInstanceOf[js.Dynamic]
     raw.ADMIN_PASSWORD = "test"
     env.putR2("deny.cgi", "<><><>deny")
@@ -86,7 +86,7 @@ class AdminHandlerSuite extends FunSuite {
   }
 
   test("規制ルールの 5 列目の回避レベルを検証し、正しい値と 4 列の行は保存する") {
-    val env = io._3ch.bbs.durable.DurableTestKit.newEnv()
+    val env = io._3ch.bbs.`do`.DurableTestKit.newEnv()
     val raw = env.worker.asInstanceOf[js.Dynamic]
     raw.ADMIN_PASSWORD = "test"
     def save(path: String, rules: String): Future[(Int, String)] = {
@@ -112,7 +112,7 @@ class AdminHandlerSuite extends FunSuite {
   }
 
   test("スレ立て規制の専用フォームは読込後に他操作で更新されたSETTING.TXTを上書きしない") {
-    val env = io._3ch.bbs.durable.DurableTestKit.newEnv()
+    val env = io._3ch.bbs.`do`.DurableTestKit.newEnv()
     val raw = env.worker.asInstanceOf[js.Dynamic]
     raw.ADMIN_PASSWORD = "test"
     env.putR2("sample/SETTING.TXT", "BBS_TITLE=旧板名\n")
@@ -137,7 +137,7 @@ class AdminHandlerSuite extends FunSuite {
   }
 
   test("スレ立て規制の専用フォームは各入力のCR・LFを拒否し板設定と案内を保持する") {
-    val env = io._3ch.bbs.durable.DurableTestKit.newEnv()
+    val env = io._3ch.bbs.`do`.DurableTestKit.newEnv()
     val raw = env.worker.asInstanceOf[js.Dynamic]
     raw.ADMIN_PASSWORD = "test"
     val settings = "BBS_TITLE=残す板名\nBBS_THREAD_TATESUGI=3/86400\n"
@@ -170,7 +170,7 @@ class AdminHandlerSuite extends FunSuite {
   }
 
   test("板設定の通常保存も規制設定が不正ならhead.txtを書き換える前に拒否する") {
-    val env = io._3ch.bbs.durable.DurableTestKit.newEnv()
+    val env = io._3ch.bbs.`do`.DurableTestKit.newEnv()
     val raw = env.worker.asInstanceOf[js.Dynamic]
     raw.ADMIN_PASSWORD = "test"
     val settings = "BBS_TITLE=残す板名\n"
@@ -238,7 +238,7 @@ class AdminHandlerSuite extends FunSuite {
   }
 
   test("末尾スラッシュ付きパスは付かないパスと同じ画面・処理になる") {
-    val kit = io._3ch.bbs.durable.DurableTestKit.newEnv()
+    val kit = io._3ch.bbs.`do`.DurableTestKit.newEnv()
     val env = kit.worker.asInstanceOf[js.Dynamic]
     env.updateDynamic("ADMIN_PASSWORD")("test")
     val authorization = basic("admin:test")

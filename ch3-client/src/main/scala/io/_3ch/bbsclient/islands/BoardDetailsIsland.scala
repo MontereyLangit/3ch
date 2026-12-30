@@ -1,6 +1,6 @@
 package io._3ch.bbsclient.islands
 
-import io._3ch.common.domain.BoardId
+import io._3ch.common.model.BoardId
 import io._3ch.common.islands.BoardDetailsProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*

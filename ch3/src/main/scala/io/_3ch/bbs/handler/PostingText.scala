@@ -1,9 +1,9 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.domain.posting.{BrokenLogKind, FailureSite, FormSanitizer, ModerationDenial, PostField, PostingError, PostingStage}
-import io._3ch.bbs.domain.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
-import io._3ch.common.domain.BbsSettings
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.bbs.model.posting.{BrokenLogKind, FailureSite, FormSanitizer, ModerationDenial, PostField, PostingError, PostingStage}
+import io._3ch.bbs.model.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
+import io._3ch.common.model.BbsSettings
+import io._3ch.common.model.posting.ThreadWriteRejection
 
 /** 投稿処理の既定の板設定と、拒否理由の文言 */
 object PostingText {

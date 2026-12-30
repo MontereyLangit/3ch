@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.entity
+package io._3ch.bbs.model.entity
 
 /**
   * 記録する処理の結果

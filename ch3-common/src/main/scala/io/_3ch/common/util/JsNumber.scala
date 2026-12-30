@@ -1,4 +1,4 @@
-package io._3ch.common.text
+package io._3ch.common.util
 
 /** JavaScript の Number(s) と parseInt(s)（基数省略）の文字列解釈 */
 object JsNumber {

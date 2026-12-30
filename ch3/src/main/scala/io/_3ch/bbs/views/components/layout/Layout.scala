@@ -1,4 +1,4 @@
-package io._3ch.bbs.components.layout
+package io._3ch.bbs.views.components.layout
 
 import japgolly.scalajs.react.facade.React
 

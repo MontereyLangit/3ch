@@ -1,7 +1,7 @@
-package io._3ch.bbs.durable.codec
+package io._3ch.bbs.`do`.codec
 
-import io._3ch.bbs.domain.posting.ThreadPosting
-import io._3ch.bbs.domain.posting.moderation.PostRateFinding
+import io._3ch.bbs.model.posting.ThreadPosting
+import io._3ch.bbs.model.posting.moderation.PostRateFinding
 import io._3ch.bbs.external.cloudflare.ThreadAddResult
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*

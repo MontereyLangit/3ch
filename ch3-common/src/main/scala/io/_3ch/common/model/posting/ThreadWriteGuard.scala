@@ -1,6 +1,6 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
-import io._3ch.common.text.JsText
+import io._3ch.common.util.JsText
 
 /** スレにレスを追記できない理由。code は Thread DO が RPC で返す文字列 */
 enum ThreadWriteRejection(val code: String) {

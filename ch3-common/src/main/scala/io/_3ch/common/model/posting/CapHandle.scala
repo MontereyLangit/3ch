@@ -1,4 +1,4 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
 /** KV で照合したキャップの表示名と、制限を迂回する強キャップか */
 final case class CapHandle(name: String, strong: Boolean) {

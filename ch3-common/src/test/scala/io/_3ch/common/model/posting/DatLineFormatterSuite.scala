@@ -1,4 +1,4 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
 class DatLineFormatterSuite extends munit.FunSuite {
   test("最初の <br> だけ前後に空白を入れる") {

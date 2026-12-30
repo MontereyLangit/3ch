@@ -1,10 +1,10 @@
-package io._3ch.bbs.durable.codec
+package io._3ch.bbs.`do`.codec
 
-import io._3ch.bbs.domain.posting.moderation.{
+import io._3ch.bbs.model.posting.moderation.{
   PostRateCheck, PostRateIdentity, PostRateKey, PostRateLevel, PostRateMeta, PostRateRecord, PostRateSettings, PostRateStatus,
   ThreadRecentPosts
 }
-import io._3ch.bbs.domain.posting.moderation.PostRateLimit.{BoardSettings, Entry, ThreadSettings}
+import io._3ch.bbs.model.posting.moderation.PostRateLimit.{BoardSettings, Entry, ThreadSettings}
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 

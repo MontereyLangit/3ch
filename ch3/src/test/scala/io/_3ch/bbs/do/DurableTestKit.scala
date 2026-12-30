@@ -1,4 +1,4 @@
-package io._3ch.bbs.durable
+package io._3ch.bbs.`do`
 
 import io._3ch.bbs.external.cloudflare.*
 import scala.scalajs.js

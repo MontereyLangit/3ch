@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
 /** 連投規制の照合キー。name は BBS_RENTOU_KEYS に書く値 */
 enum PostRateKey(val name: String) {

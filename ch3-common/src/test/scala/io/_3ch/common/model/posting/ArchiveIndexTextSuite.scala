@@ -1,4 +1,4 @@
-package io._3ch.common.domain.posting
+package io._3ch.common.model.posting
 
 class ArchiveIndexTextSuite extends munit.FunSuite {
   test("スレ帯の目次は更新時刻を置き換えて先頭に足す") {

@@ -1,4 +1,4 @@
-package io._3ch.bbs.components.layout
+package io._3ch.bbs.views.components.layout
 
 import io._3ch.bbs.generated.IslandComponents
 import japgolly.scalajs.react.ScalaFnComponent

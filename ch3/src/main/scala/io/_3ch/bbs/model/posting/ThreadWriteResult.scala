@@ -1,7 +1,7 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
-import io._3ch.bbs.domain.posting.moderation.{PostRateFinding, PostRateRejection, ThreadCreationRejection}
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.bbs.model.posting.moderation.{PostRateFinding, PostRateRejection, ThreadCreationRejection}
+import io._3ch.common.model.posting.ThreadWriteRejection
 
 /** Thread DO にレスを追記した結果 */
 enum ThreadWriteResult {

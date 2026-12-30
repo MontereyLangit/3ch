@@ -1,7 +1,7 @@
-package io._3ch.bbs.domain.entity
+package io._3ch.bbs.model.entity
 
-import io._3ch.common.domain.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
+import io._3ch.common.model.posting.ThreadWriteRejection
 
 /**
   * スレッドの状態

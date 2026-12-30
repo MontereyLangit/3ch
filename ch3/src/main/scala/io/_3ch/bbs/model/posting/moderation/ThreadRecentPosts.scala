@@ -1,6 +1,6 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.bbs.domain.posting.moderation.PostRateLimit.{Entry, ThreadSettings}
+import io._3ch.bbs.model.posting.moderation.PostRateLimit.{Entry, ThreadSettings}
 
 /** スレの直近の投稿（新しい順）。スレ単位の連投判定に使う。照合値は短縮して持つ（[[PostRateIdentity.shortened]]） */
 final case class ThreadRecentPosts(posts: Vector[Entry]) {

@@ -1,8 +1,8 @@
 package io._3ch.bbs.external.sql
 
-import io._3ch.bbs.domain.entity.*
+import io._3ch.bbs.model.entity.*
 import io._3ch.bbs.repository.impl.EntityRows.given
-import io._3ch.common.domain.{BoardId, ThreadKey, ThreadTitle}
+import io._3ch.common.model.{BoardId, ThreadKey, ThreadTitle}
 import munit.FunSuite
 
 import scala.scalajs.js

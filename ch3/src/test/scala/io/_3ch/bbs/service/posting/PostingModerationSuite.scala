@@ -1,11 +1,11 @@
 package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.service.posting.ports.RuleStore
-import io._3ch.bbs.domain.posting.moderation.*
+import io._3ch.bbs.model.posting.moderation.*
 
-import io._3ch.bbs.domain.posting.ModerationDenial
-import io._3ch.common.domain.BbsSettings
-import io._3ch.common.domain.posting.{PostForm, UserInfo}
+import io._3ch.bbs.model.posting.ModerationDenial
+import io._3ch.common.model.BbsSettings
+import io._3ch.common.model.posting.{PostForm, UserInfo}
 import munit.FunSuite
 
 import scala.collection.immutable.ListMap

@@ -1,13 +1,13 @@
 package io._3ch.bbs.repository
 
-import io._3ch.bbs.domain.posting.ThreadSnapshot
+import io._3ch.bbs.model.posting.ThreadSnapshot
 import io._3ch.bbs.service.posting.ports.ThreadStore
-import io._3ch.bbs.domain.posting.{ThreadPosting, ThreadWriteResult}
-import io._3ch.bbs.domain.posting.moderation.{PostRateFinding, PostRateRejection, ThreadCreationRejection}
-import io._3ch.bbs.durable.codec.{PostingCodec, ThreadOwnerCodec}
+import io._3ch.bbs.model.posting.{ThreadPosting, ThreadWriteResult}
+import io._3ch.bbs.model.posting.moderation.{PostRateFinding, PostRateRejection, ThreadCreationRejection}
+import io._3ch.bbs.`do`.codec.{PostingCodec, ThreadOwnerCodec}
 import io._3ch.bbs.external.cloudflare.{ThreadDoStub, WorkerEnv}
-import io._3ch.common.domain.{BbsSettings, BoardId}
-import io._3ch.common.domain.posting.ThreadWriteRejection
+import io._3ch.common.model.{BbsSettings, BoardId}
+import io._3ch.common.model.posting.ThreadWriteRejection
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.domain.posting.PostingError
+import io._3ch.bbs.model.posting.PostingError
 import io._3ch.bbs.external.web.Request
 
 import scala.concurrent.Future

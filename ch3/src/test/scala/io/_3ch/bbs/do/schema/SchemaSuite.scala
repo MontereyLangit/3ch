@@ -1,7 +1,7 @@
-package io._3ch.bbs.durable.schema
+package io._3ch.bbs.`do`.schema
 
-import io._3ch.bbs.durable.SqliteTestKit
-import io._3ch.bbs.durable.support.DurableSql
+import io._3ch.bbs.`do`.SqliteTestKit
+import io._3ch.bbs.`do`.support.DurableSql
 import munit.FunSuite
 
 /** migrations/ と do/schema/ が docs/bd/DDL.sql と一致することと、DO のマイグレーションの適用を確かめる */

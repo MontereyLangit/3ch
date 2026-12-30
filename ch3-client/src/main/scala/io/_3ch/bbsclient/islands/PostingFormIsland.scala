@@ -1,6 +1,6 @@
 package io._3ch.bbsclient.islands
 
-import io._3ch.common.domain.{BoardId, ThreadCommand, ThreadKey}
+import io._3ch.common.model.{BoardId, ThreadCommand, ThreadKey}
 import io._3ch.common.islands.PostingFormProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*

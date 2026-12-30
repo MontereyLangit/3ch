@@ -1,4 +1,4 @@
-package io._3ch.bbs.domain.posting
+package io._3ch.bbs.model.posting
 
 /** 返信先スレの題名と、この書き込みのレス番号 */
 final case class ReplyThread(title: String, number: Int)

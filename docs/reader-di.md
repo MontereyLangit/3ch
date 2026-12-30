@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 板トップ | `BoardHandler` がリクエストごとに `BoardIndexEnv` を組み立てる | `BoardHandler.load` が板設定・ヘッダー・スレッド一覧を並行取得し、`BoardIndexView` に渡す `BoardIndexProps` を直接組み立てる |
 | 投稿 | `Posting` が必要な依存を `PostingPorts` にまとめて `PostingService` に渡す | 既存のポートを再利用し、機能を再設計するときに必要なものだけを環境に含める |
-| 永続化 | `BoardRepository` は R2 や DO の Promise を Future に変換する。`durable.Board` はインスタンスの state からストレージを操作する | バインディングの解決、RPC 変換、ロック、トランザクションは引き続き実装側で扱う |
+| 永続化 | `BoardRepository` は R2 や DO の Promise を Future に変換する。`do/` の `BoardDurableObject` はインスタンスの state からストレージを操作する | バインディングの解決、RPC 変換、ロック、トランザクションは引き続き実装側で扱う |
 
 ## 型の選択
 

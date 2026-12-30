@@ -1,6 +1,6 @@
-package io._3ch.common.domain
+package io._3ch.common.model
 
-import io._3ch.common.text.JsNumber
+import io._3ch.common.util.JsNumber
 
 import scala.collection.immutable.ListMap
 

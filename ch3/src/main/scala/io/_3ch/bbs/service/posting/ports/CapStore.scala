@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.posting.ports
 
-import io._3ch.common.domain.posting.CapHandle
+import io._3ch.common.model.posting.CapHandle
 
 import scala.concurrent.Future
 

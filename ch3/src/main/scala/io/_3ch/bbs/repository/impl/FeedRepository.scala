@@ -1,10 +1,10 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.domain.entity.{FeedPost, NewPost}
+import io._3ch.bbs.model.entity.{FeedPost, NewPost}
 import io._3ch.bbs.external.cloudflare.{BoardV2DoStub, WorkerEnv}
 import io._3ch.bbs.external.sql.SqlRow
 import EntityRows.given
-import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.common.model.{BoardId, ThreadKey}
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

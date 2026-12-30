@@ -5,7 +5,7 @@ import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{Request, Response, ResponseInit}
-import io._3ch.bbs.components.layout.Layout
+import io._3ch.bbs.views.components.layout.Layout
 import japgolly.scalajs.react.facade.React
 
 import scala.scalajs.js

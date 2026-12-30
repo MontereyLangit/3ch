@@ -1,4 +1,4 @@
-package io._3ch.bbs.rendering
+package io._3ch.bbs
 
 import io._3ch.bbs.handler.HandlerTestKit.*
 import io._3ch.bbs.views.BbsMenuView

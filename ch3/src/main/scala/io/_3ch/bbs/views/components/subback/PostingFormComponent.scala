@@ -1,7 +1,7 @@
-package io._3ch.bbs.components
+package io._3ch.bbs.views.components.subback
 
 import io._3ch.bbs.generated.IslandComponents
-import io._3ch.common.domain.{BoardId, ThreadCommand, ThreadKey}
+import io._3ch.common.model.{BoardId, ThreadCommand, ThreadKey}
 import io._3ch.common.islands
 import japgolly.scalajs.react.ScalaFnComponent
 

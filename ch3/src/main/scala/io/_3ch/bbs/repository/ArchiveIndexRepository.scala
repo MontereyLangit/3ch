@@ -1,6 +1,6 @@
 package io._3ch.bbs.repository
 
-import io._3ch.bbs.domain.posting.{StoredIndex, ArchiveIndexFile}
+import io._3ch.bbs.model.posting.{StoredIndex, ArchiveIndexFile}
 import io._3ch.bbs.service.posting.ports.ArchiveIndexStore
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 

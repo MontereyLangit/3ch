@@ -1,7 +1,7 @@
-package io._3ch.bbs.domain.posting.moderation
+package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.bbs.domain.posting.moderation.PostRateLimit.{BoardSettings, ThreadSettings}
-import io._3ch.common.domain.BbsSettings
+import io._3ch.bbs.model.posting.moderation.PostRateLimit.{BoardSettings, ThreadSettings}
+import io._3ch.common.model.BbsSettings
 import munit.FunSuite
 
 class PostRateSettingsSuite extends FunSuite {
@@ -23,7 +23,7 @@ class PostRateSettingsSuite extends FunSuite {
   }
 
   test("shiki の照合値は識別子が checked でキャップでないときだけ使う") {
-    import io._3ch.common.domain.identity.ShikibetsuMode
+    import io._3ch.common.model.identity.ShikibetsuMode
     assertEquals(PostRateSettings.shikiSource(ShikibetsuMode.Checked, cap = false, "ID-1"), "ID-1")
     assertEquals(PostRateSettings.shikiSource(ShikibetsuMode.Checked, cap = true, "★"), "")
     Seq(
