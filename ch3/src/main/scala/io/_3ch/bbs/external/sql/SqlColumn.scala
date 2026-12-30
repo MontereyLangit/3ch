@@ -1,4 +1,4 @@
-package io._3ch.bbs.repository.sql
+package io._3ch.bbs.external.sql
 
 import io._3ch.common.domain.{BoardId, ThreadKey}
 

@@ -1,6 +1,7 @@
-package io._3ch.bbs.repository.sql
+package io._3ch.bbs.durable.support
 
 import io._3ch.bbs.external.cloudflare.DurableObjectStorage
+import io._3ch.bbs.external.sql.{SqlColumn, SqlParam, SqlRow, SqlText, SqlValue}
 
 import scala.scalajs.js
 

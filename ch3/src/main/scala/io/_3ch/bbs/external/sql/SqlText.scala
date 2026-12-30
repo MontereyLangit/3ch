@@ -1,4 +1,4 @@
-package io._3ch.bbs.repository.sql
+package io._3ch.bbs.external.sql
 
 /**
   * 行の定義から組み立てるSQL

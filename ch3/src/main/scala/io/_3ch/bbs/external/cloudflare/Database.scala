@@ -68,3 +68,13 @@ trait ThreadAppendResult extends js.Object {
   val resNo: js.UndefOr[Int]
   val rejection: js.UndefOr[String]
 }
+
+/** Board DO が持つスレッド一覧のキャッシュ */
+trait CachedThreads extends js.Object {
+
+  /** スレッドの行。まだ受け取っていなければ undefined */
+  val threads: js.UndefOr[js.Array[js.Dictionary[js.Any]]]
+
+  /** 一覧の版。変更のたびに変わる */
+  val revision: Int
+}

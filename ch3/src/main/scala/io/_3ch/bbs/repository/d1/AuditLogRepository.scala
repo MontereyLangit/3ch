@@ -1,8 +1,8 @@
 package io._3ch.bbs.repository.d1
 
 import io._3ch.bbs.domain.entity.*
-import io._3ch.bbs.repository.sql.{D1Sql, SqlParam, SqlRow, SqlText}
-import io._3ch.bbs.repository.sql.EntityRows.given
+import io._3ch.bbs.external.sql.{SqlParam, SqlRow, SqlText}
+import io._3ch.bbs.external.sql.EntityRows.given
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

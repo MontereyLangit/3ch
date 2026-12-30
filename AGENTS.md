@@ -49,9 +49,9 @@ Within `ch3/src/main/scala/io/_3ch/bbs/`:
 - views/, views/components/, MonazillaRenderer.scala: page and protocol views, reusable UI and layouts, and the renderer for Shift_JIS/UTF-8 protocol responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in ch3-client).
 - service/: use-case orchestration; service/*/ports defines external capabilities.
 - model/: typed domain models and rules, including posting-specific rules; model/entity/ holds the entities stored in D1 and the SQLite-backed DOs; platform-independent rules belong in ch3-common/.
-- repository/: persistence and external service adapters implementing ports. sql/ is the typed SQL layer, d1/ the D1 repositories, durable/ the repositories used inside the SQLite-backed DOs, and *V2Repository the Worker-side access to those DOs.
+- repository/: persistence and external service adapters implementing ports. d1/ holds the D1 repositories and *V2Repository the access to the SQLite-backed DOs.
 - do/: Durable Objects; codecs in do/codec/, SQLite schemas in do/schema/ and infrastructure helpers in do/support/.
-- external/cloudflare/: Cloudflare facades and generated RPC interfaces; util/ contains hashing and encoding utilities.
+- external/cloudflare/: Cloudflare facades and generated RPC interfaces; external/sql/: conversion between entities and SQL rows, shared by D1 repositories, DOs and their RPC; util/ contains hashing and encoding utilities.
 
 The server and browser Scala.js projects link separately. Do not introduce dependencies from bbsClient to bbs or vice versa, or ship server logic and secrets to browsers.
 
@@ -111,6 +111,7 @@ Prefer FP > OOP > DDD. Use functional programming for domain rules, object-orien
 
 DOs are infrastructure boundaries, not the home of business rules.
 
+- Call in one direction: service -> repository -> D1 or DO -> the DO's own storage and in-memory state. A DO must not depend on repository/ or query D1; it issues the SQL for its own storage itself. When a DO caches D1 data, the repository reads D1 and hands the rows to the DO.
 - Keep storage layout, serialization, RPC conversion, concurrency control and external infrastructure access in DOs. Put state transitions, retention decisions, restriction checks and expiry calculations into pure typed domain code.
 - A typical operation reads the clock once, serializes/locks as required, loads and decodes state, invokes domain logic, encodes and persists the result. Keep transactions within their actual storage boundary; do not assume cross-DO atomicity. Use idempotency and reconciliation where multiple stores are involved.
 - Do not manipulate business state as js.Dynamic in the DO. Keep codec and infrastructure helpers separate from domain models. Return typed outcomes or stable RPC codes, not HTML/user-facing text.

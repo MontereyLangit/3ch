@@ -1,6 +1,7 @@
-package io._3ch.bbs.repository.sql
+package io._3ch.bbs.repository.d1
 
 import io._3ch.bbs.external.cloudflare.{D1Database, D1PreparedStatement, D1Result}
+import io._3ch.bbs.external.sql.{SqlColumn, SqlParam, SqlRow, SqlText, SqlValue}
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

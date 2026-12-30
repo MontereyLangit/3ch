@@ -49,6 +49,9 @@ final case class Thread(
 
 object Thread {
 
+  /** 板のスレッド一覧に載せるスレッドの数 */
+  val listLimit: Int = 1000
+
   /**
     * 板のスレッド一覧に1スレッドの変更を反映します
     *

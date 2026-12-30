@@ -2,8 +2,8 @@ package io._3ch.bbs.repository
 
 import io._3ch.bbs.domain.entity.{AccountExp, AccountPostAudit, ClientToken, LatestPost, Session}
 import io._3ch.bbs.external.cloudflare.{AccountV2DoStub, WorkerEnv}
-import io._3ch.bbs.repository.sql.SqlRow
-import io._3ch.bbs.repository.sql.EntityRows.given
+import io._3ch.bbs.external.sql.SqlRow
+import io._3ch.bbs.external.sql.EntityRows.given
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

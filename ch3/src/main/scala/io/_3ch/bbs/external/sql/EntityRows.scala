@@ -1,4 +1,4 @@
-package io._3ch.bbs.repository.sql
+package io._3ch.bbs.external.sql
 
 import io._3ch.bbs.domain.entity.*
 import io._3ch.common.domain.BoardId
@@ -59,7 +59,6 @@ object EntityRows {
   given SqlRow[AccountExp] = SqlRow.derived
   given SqlRow[AccountPostAudit] = SqlRow.derived
   given SqlRow[LatestPost] = SqlRow.derived
-  given SqlRow[OutboxEvent] = SqlRow.derived
   given SqlRow[SessionLog] = SqlRow.derived
   given SqlRow[ClientTokenLog] = SqlRow.derived
   given SqlRow[AccountLog] = SqlRow.derived

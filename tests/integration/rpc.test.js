@@ -103,6 +103,17 @@ describe('Wrangler: SQLite 形式の DO', () => {
     assert.deepEqual((await board('getNewPosts', 1)).map(row => [row.res_no, row.thread_subject]), [[5, '題名']]);
     await board('addThreadTatesugi', { asn: 64500, region: '13', device: null, created_at: 1 });
     assert.deepEqual(await board('findThreadTatesugi', 8, 64500, '27'), { by_isp_range: 0, by_asn: 1, by_region: 0, by_device: 0 });
+
+    // スレッド一覧は受け取るまで threads が無く、版が変わった後の読み込み結果は受け取らない
+    const thread = {
+      board_id: 'news', thread_key: 1800000001, subject: '題名', creater_id: null, resnum: 1, pv: 0, ccu: 0, status: 'active', last_posted_at: 1800000000000,
+    };
+    assert.deepEqual(await board('getThreads'), { revision: 0 });
+    await board('putThread', thread);
+    await board('cacheThreads', [], 0);
+    assert.deepEqual(await board('getThreads'), { revision: 1 });
+    await board('cacheThreads', [thread], 1);
+    assert.deepEqual(await board('getThreads'), { threads: [thread], revision: 1 });
   });
 
   test('Account DO は専ブラトークンを一度だけ紐づけ、セッションと一緒に失効させる', async () => {

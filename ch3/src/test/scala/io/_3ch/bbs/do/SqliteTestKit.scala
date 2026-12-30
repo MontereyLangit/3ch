@@ -1,7 +1,7 @@
 package io._3ch.bbs.durable
 
 import io._3ch.bbs.external.cloudflare.*
-import io._3ch.bbs.repository.sql.D1Sql
+import io._3ch.bbs.repository.d1.D1Sql
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSImport
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -170,7 +170,7 @@ object SqliteTestKit {
     val worker: WorkerEnv = {
       val env = js.Dynamic.literal(BBS_DB = d1(bbs))
       env.updateDynamic("THREAD_DO")(namespace(new ThreadV2DurableObject(_, env)))
-      env.updateDynamic("BOARD_DO")(namespace(new BoardV2DurableObject(_, env.asInstanceOf[WorkerEnv])))
+      env.updateDynamic("BOARD_DO")(namespace(new BoardV2DurableObject(_, env)))
       env.updateDynamic("ACCOUNT_DO")(namespace(new AccountV2DurableObject(_, env)))
       env.asInstanceOf[WorkerEnv]
     }

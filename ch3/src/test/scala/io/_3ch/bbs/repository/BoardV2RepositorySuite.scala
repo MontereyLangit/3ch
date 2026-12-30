@@ -3,11 +3,12 @@ package io._3ch.bbs.repository
 import io._3ch.bbs.domain.entity.*
 import io._3ch.bbs.durable.SqliteTestKit
 import io._3ch.bbs.repository.d1.{BoardCatalogRepository, ThreadCatalogRepository}
-import io._3ch.bbs.repository.sql.D1Sql
+import io._3ch.bbs.repository.d1.D1Sql
 import io._3ch.common.domain.{BoardId, ThreadKey}
 import munit.FunSuite
 
 import scala.concurrent.Future
+import scala.scalajs.js
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
 /** BoardV2DurableObject を、Worker 側のリポジトリから node:sqlite 上で確かめる */
@@ -56,17 +57,27 @@ class BoardV2RepositorySuite extends FunSuite {
     }
   }
 
-  test("一覧の読み込み中に届いた変更も失わない") {
+  test("一覧の読み込み中に変更があれば、読んだ古い内容をキャッシュしない") {
     val env = new SqliteTestKit.Env()
     val sql = new D1Sql(env.worker.BBS_DB)
+    val catalog = new ThreadCatalogRepository(sql)
+    val stub = env.worker.BOARD_DO.get(env.worker.BOARD_DO.idFromName("news"))
     val board = new BoardV2Repository(news, env.worker)
     for {
       _ <- new BoardCatalogRepository(sql).insert(Board(news, "ニュース", "", "", None, 0, T, T))
-      loading = board.findThreads()
+      before <- stub.getThreads().toFuture
+      _ <- catalog.insert(thread(1, 1, T), "")
       _ <- board.putThread(thread(1, 1, T))
-      _ <- loading
+      _ <- stub.cacheThreads(js.Array(), before.revision).toFuture
+      cached <- stub.getThreads().toFuture
       threads <- board.findThreads()
-    } yield assertEquals(threads, Vector(thread(1, 1, T)))
+      reused <- stub.getThreads().toFuture
+    } yield {
+      assert(before.threads.isEmpty)
+      assert(cached.threads.isEmpty)
+      assertEquals(threads, Vector(thread(1, 1, T)))
+      assertEquals(reused.threads.map(_.length), 1: js.UndefOr[Int])
+    }
   }
 
   test("一覧の読み込みに失敗しても、次の呼び出しで読み直す") {

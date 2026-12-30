@@ -1,6 +1,6 @@
 package io._3ch.bbs.durable.schema
 
-import io._3ch.bbs.repository.sql.DurableSql
+import io._3ch.bbs.durable.support.DurableSql
 
 /**
   * Durable ObjectのSQLiteスキーマの適用

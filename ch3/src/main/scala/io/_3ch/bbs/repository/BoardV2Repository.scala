@@ -2,8 +2,9 @@ package io._3ch.bbs.repository
 
 import io._3ch.bbs.domain.entity.{FeedPost, NewPost, Thread, ThreadTatesugi, ThreadTatesugiMatch}
 import io._3ch.bbs.external.cloudflare.{BoardV2DoStub, WorkerEnv}
-import io._3ch.bbs.repository.sql.SqlRow
-import io._3ch.bbs.repository.sql.EntityRows.given
+import io._3ch.bbs.external.sql.SqlRow
+import io._3ch.bbs.external.sql.EntityRows.given
+import io._3ch.bbs.repository.d1.{D1Sql, ThreadCatalogRepository}
 import io._3ch.common.domain.{BoardId, ThreadKey}
 
 import scala.concurrent.Future
@@ -78,11 +79,27 @@ final class BoardV2Repository(board: BoardId, env: WorkerEnv) {
   /** 板のフィード */
   val feed: FeedRepository = new FeedRepository(stub)
 
-  /** スレッド一覧を更新の新しい順に取得します */
-  def findThreads(): Future[Vector[Thread]] = stub.getThreads(board.value).toFuture.map(_.toVector.map(SqlRow[Thread].decode))
+  /** BBS D1のスレッド一覧 */
+  private val catalog = new ThreadCatalogRepository(new D1Sql(env.BBS_DB))
 
   /**
-    * スレッドの変更を一覧に反映します
+    * スレッド一覧を更新の新しい順に取得します
+    *
+    * Board DOのキャッシュに無ければBBS D1から読み、キャッシュする
+    *
+    * @return 削除済みを除くスレッド
+    */
+  def findThreads(): Future[Vector[Thread]] = stub.getThreads().toFuture.flatMap { cached =>
+    cached.threads.fold {
+      for {
+        loaded <- catalog.findByBoard(board, Thread.listLimit)
+        _ <- stub.cacheThreads(loaded.map(SqlRow[Thread].encode).toJSArray, cached.revision).toFuture
+      } yield loaded
+    }(rows => Future.successful(rows.toVector.map(SqlRow[Thread].decode)))
+  }
+
+  /**
+    * スレッドの変更を一覧のキャッシュに反映します
     *
     * BBS D1の更新後に呼ぶこと
     *

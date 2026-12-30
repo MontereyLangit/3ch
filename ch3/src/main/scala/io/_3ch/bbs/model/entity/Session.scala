@@ -136,15 +136,3 @@ final case class AccountPostAudit(
   * @param createdAt 書き込み時刻（Unixミリ秒）
   */
 final case class LatestPost(sessionsId: Option[String], boardId: BoardId, threadKey: ThreadKey, resNo: Int, createdAt: Long)
-
-/**
-  * D1への反映を待つイベント
-  *
-  * @param id イベントID
-  * @param type 種類
-  * @param payloadJson 内容（認証情報の原文を含めないこと）
-  * @param createdAt 登録時刻（Unixミリ秒）
-  * @param nextAttemptAt 次に送る時刻（Unixミリ秒）
-  * @param attempts 失敗回数
-  */
-final case class OutboxEvent(id: String, `type`: String, payloadJson: String, createdAt: Long, nextAttemptAt: Long, attempts: Int)

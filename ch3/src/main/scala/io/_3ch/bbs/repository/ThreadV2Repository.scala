@@ -2,8 +2,8 @@ package io._3ch.bbs.repository
 
 import io._3ch.bbs.domain.entity.{Post, PosterLog, ThreadMeta, ThreadPostCount, ThreadStatus}
 import io._3ch.bbs.external.cloudflare.{ThreadV2DoStub, WorkerEnv}
-import io._3ch.bbs.repository.sql.SqlRow
-import io._3ch.bbs.repository.sql.EntityRows.given
+import io._3ch.bbs.external.sql.SqlRow
+import io._3ch.bbs.external.sql.EntityRows.given
 import io._3ch.common.domain.{BoardId, ThreadKey}
 import io._3ch.common.domain.posting.ThreadWriteRejection
 

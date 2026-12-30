@@ -1,4 +1,4 @@
-package io._3ch.bbs.repository.sql
+package io._3ch.bbs.external.sql
 
 import scala.compiletime.{constValueTuple, summonAll}
 import scala.deriving.Mirror
