@@ -1,3 +1,4 @@
+import { postingLogin } from './support/posting.js';
 import { describe, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { useWorker } from './support/harness.js';
@@ -22,13 +23,7 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
       body: new URLSearchParams(data),
       redirect: 'manual'
     });
-    const ua = 'IntegrationBrowser/1.0';
-    const login = await fetch(origin + '/auth/api/client-id/', {
-      method: 'POST', headers: { origin, 'user-agent': ua, 'CF-Connecting-IP': '192.0.2.1', 'content-type': 'application/json' },
-      body: JSON.stringify({ turnstileToken: 'ok', device: { os: ua, cores: 8, screen: '1920x1080', arch: 'Win32', webgl: 'Intel' } })
-    });
-    assert.equal(login.status, 200);
-    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const { ua, cookie } = await postingLogin(origin, '192.0.2.1');
     const postResponse = (bbs, key = '', message = 'hello', subject = '') => fetch(origin + '/test/bbs.cgi', {
       method: 'POST',
       headers: {
