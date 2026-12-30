@@ -9,7 +9,7 @@ object AsnNickname {
   private def parse(settings: BbsSettings): Option[Vector[String]] =
     settings.get("BBS_ASN_NICKNAMES").filter(_.length <= 8192).flatMap { raw =>
       val names = raw.split(",", -1).iterator.map(_.trim).filter(_.nonEmpty).toVector.distinct
-      Option.when(names.nonEmpty && names.size <= 256 && names.forall(_.matches("[A-Za-z0-9ぁ-んァ-ヶー一-龯々]{1,16}")))(names)
+      Option.when(names.nonEmpty && names.sizeIs <= 256 && names.forall(_.matches("[A-Za-z0-9ぁ-んァ-ヶー一-龯々]{1,16}")))(names)
     }
 
   /**
