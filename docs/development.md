@@ -74,10 +74,10 @@ CI は clean checkout で 1 度だけ生成し、最後に `git status --porcela
 
 適用済みのファイルや要素は書き換えず、変更は末尾に足して DDL.sql も合わせる。
 
-ローカルの D1（`.wrangler/`）のうち、掲示板が使う `ch3-bbs`・`ch3-logging` は `npm run dev` が起動前にマイグレーションを適用する（`npm run dev:migrate`）。ほかの DB は次のように作る。
+ローカルの D1（`.wrangler/`）のうち、掲示板と認証が使う `ch3-bbs`・`ch3-logging`・`ch3-phoebe` は `npm run dev` が起動前にマイグレーションを適用する（`npm run dev:migrate`）。ほかの DB は次のように作る。
 
 ```bash
-npx wrangler d1 migrations apply ch3-phoebe --local
+npx wrangler d1 migrations apply ch3-activitypub --local
 ```
 
 本番の D1 はまだ作成していない。最初のデプロイの前に `wrangler d1 create` で 4 つを作り、`wrangler.jsonc` に `database_id` を書いてから `--remote` で適用する。

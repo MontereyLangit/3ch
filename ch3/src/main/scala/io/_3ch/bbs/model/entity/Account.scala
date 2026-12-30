@@ -45,8 +45,6 @@ enum AccountStatus(val code: String) {
 /**
   * アカウント
   *
-  * パスワードのハッシュは含めない（[[AccountCredential]]）
-  *
   * @param id 内部アカウントID
   * @param username ユーザー名（正式登録前はNone）
   * @param devicesId 最初に紐づけた端末
@@ -82,16 +80,6 @@ final case class Account(
 )
 
 /**
-  * ID/PASSログインの照合に使う資格情報
-  *
-  * @param id 内部アカウントID
-  * @param password パスワードのハッシュ
-  * @param status 状態
-  * @param lv Lv
-  */
-final case class AccountCredential(id: String, password: Option[String], status: AccountStatus, lv: Int)
-
-/**
   * アカウントが持つ認証手段
   *
   * @param id 内部アカウントID
@@ -99,7 +87,7 @@ final case class AccountCredential(id: String, password: Option[String], status:
   * @param lv Lv
   * @param username ユーザー名
   * @param hasClientId Client-ID認証済みか
-  * @param hasPassword パスワードがあるか
+  * @param hasEmail 登録済みで、確認したメールアドレスがあるか
   * @param oauthCount 連携済みのOAuthの数
   * @param oauthTrust 有効なOAuthプロバイダの信頼度の最大値
   */
@@ -109,17 +97,26 @@ final case class AccountAuthState(
     lv: Int,
     username: Option[String],
     hasClientId: Boolean,
-    hasPassword: Boolean,
+    hasEmail: Boolean,
     oauthCount: Int,
     oauthTrust: Option[Int]
 ) {
+
+  /**
+    * 正式に登録したアカウントか
+    *
+    * メールかOAuthのどちらかの認証手段を持つもの
+    *
+    * @return 登録済みか
+    */
+  def isRegistered: Boolean = hasEmail || oauthCount > 0
 
   /**
     * どの認証手段も持たない未認証のアカウントか
     *
     * @return 未認証か
     */
-  def isUnauthenticated: Boolean = !hasClientId && !hasPassword && oauthCount == 0
+  def isUnauthenticated: Boolean = !hasClientId && !isRegistered
 }
 
 /**

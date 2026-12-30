@@ -58,7 +58,13 @@ object AutoHideHeader {
         dom.window.addEventListener("scroll", onScroll, js.Dynamic.literal(passive = true).asInstanceOf[dom.EventListenerOptions])
         dom.window.addEventListener("resize", onResize)
         measure()
+        // アカウントのメニューは後から出るので、高さが変わったら測り直す
+        val observer = Option.when(!js.isUndefined(dom.window.asInstanceOf[js.Dynamic].ResizeObserver))(
+          new dom.ResizeObserver((_, _) => measure())
+        )
+        observer.foreach(o => headerRef.get.runNow().foreach(o.observe(_)))
         Callback {
+          observer.foreach(_.disconnect())
           dom.window.removeEventListener("scroll", onScroll)
           dom.window.removeEventListener("resize", onResize)
         }

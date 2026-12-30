@@ -1,6 +1,6 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.model.entity.PosterLog
+import io._3ch.bbs.model.entity.{PosterLog, Role}
 import io._3ch.bbs.model.posting.moderation.{ModerationRuleError, ModerationRuleProblem, ThreadModerationError}
 import io._3ch.common.model.posting.{DatLineFormatter, UserInfo}
 
@@ -50,6 +50,31 @@ object AdminText {
       userAgent = log.userAgent.getOrElse("")
     ).text
   )
+
+  /**
+    * 操作する人と権限の文言を返します
+    *
+    * @param access 操作する人の権限
+    * @return 操作する人の権限のHTML
+    */
+  def principal(access: AdminAccess): String = {
+    val operator = if (access.isOperator) "<p>サーバーの管理者として認証しています。すべての板を操作できます。</p>" else ""
+    access.member.fold(operator) { context =>
+      val roles = context.profile.roles.map { granted =>
+        val boards = if (granted.targetBoards.isEmpty) "全板" else granted.targetBoards.map(_.value).mkString("、")
+        s"<li>${role(granted.rolesId)}: $boards</li>"
+      }.mkString
+      // ユーザー名は小文字の英数字と _ だけなので、エスケープは要らない
+      s"$operator<p>アカウント: ${context.profile.account.username.fold("ユーザーID未設定")(name => s"@$name")}</p><ul>$roles</ul>"
+    }
+  }
+
+  private def role(role: Role): String = role match {
+    case Role.Regulater => "規制（板設定・スレ立て規制。全板の権限ならアクセス規制・NGワード）"
+    case Role.Deleter   => "削除（スレッドの停止・削除・移動、レスの編集・あぼーん）"
+    case Role.Inspector => "投稿者情報の閲覧"
+  }
+
   def rules(access: Boolean): String = "<h1>" + (if access then "アクセス規制登録" else "NGワード設定") +
     "</h1><p>1行に「板の正規表現&lt;&gt;投稿者情報の正規表現&lt;&gt;NGワードの正規表現&lt;&gt;動作」。空欄は全対象。# で始まる行はコメントです。</p><p>動作: deny（拒否）、mark（注意表示）、TateDame（スレ立て禁止）、md5（拒否）。5列目に回避レベル（admin・staff・privileged・l10・login）を書くと、その投稿者にはこの行を適用しません。省略すると privileged（権限者とキャップ）です。対象例: IP:192\\.0\\.2\\.1(?: |$)、AS1234-。NGは名前・メール・本文・タイトルに適用します。</p><p>例: " +
     (if access then "^test$&lt;&gt;IP:192\\.0\\.2\\.1(?: |$)&lt;&gt;&lt;&gt;deny" else "^test$&lt;&gt;&lt;&gt;禁止語&lt;&gt;deny") + "</p>"

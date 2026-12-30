@@ -1,6 +1,6 @@
 # 認証の開発・検証設定
 
-> この文書が対象とする PHOEBE（認証・アカウント）の実装は、再設計のため feature/phoebe から削除した。現行コードには存在しない。再実装時の参考として残す。
+> この文書が対象とする PHOEBE（認証・アカウント）の実装は、再設計のため feature/phoebe から削除した。現行コードには存在しない。再実装した認証は [auth-backend.md](auth-backend.md) を参照する。
 
 段Bの実装範囲と未実装部分は [引き継ぎ](claude-handoff.md) と [レビュー記録](auth-implementation-review.md) を参照する。本番への反映は別作業。
 

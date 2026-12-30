@@ -1,0 +1,142 @@
+package io._3ch.bbsclient.account
+
+import japgolly.scalajs.react.*
+import japgolly.scalajs.react.vdom.html_<^.*
+import org.scalajs.dom
+
+import scala.scalajs.js
+
+/**
+  * アカウント管理と専ブラ連携のモーダル
+  *
+  * 開いたときに認証の状態を読み込み、ログインしていなければ認証・登録の画面を出す
+  */
+private[bbsclient] object AccountDialog {
+
+  /** モーダルに出す画面 */
+  enum View(val title: String) {
+    case Account extends View("アカウント管理")
+    case ClientLink extends View("専ブラ連携")
+  }
+
+  /**
+    * モーダルのProps
+    *
+    * @param view 最初に出す画面
+    * @param tab ログインしていないときに出すタブ
+    * @param result OAuthから戻ったときの結果
+    * @param onClose 閉じる処理
+    */
+  final case class Props(view: View, tab: SignInPanel.Tab, result: Option[OAuthReturn], onClose: Callback)
+
+  /**
+    * 認証の状態を読み込み、変わるたびに読み込み直すHooks
+    *
+    * @return HookResult[認証の状態]
+    */
+  def useAuthState: HookResult[Remote[AuthState]] = for {
+    state <- Remote.useRemote(() => AuthApi.readSession(), Callback.empty)
+    _ <- useEffectOnMount(CallbackTo {
+      val listener: js.Function1[dom.Event, Unit] = _ => state.reload.runNow()
+      dom.window.addEventListener(AuthApi.ChangedEvent, listener)
+      Callback(dom.window.removeEventListener(AuthApi.ChangedEvent, listener))
+    })
+  } yield state
+
+  /** 停止中のアカウントに出す画面 */
+  private final val Restricted = ScalaFnComponent[Unit] { _ =>
+    for {
+      request <- AuthRequest.useAuthRequest(Callback.empty)
+    } yield <.div(
+      <.p(^.role := "alert", ^.className := "mb-3 font-bold", "このアカウントは停止中のため、利用できません。"),
+      AccountUi.errorView(request.error),
+      <.button(
+        ^.`type` := "button",
+        ^.className := AccountUi.ButtonClass,
+        ^.disabled := request.isBusy,
+        ^.onClick --> request.send(AuthApi.logout(all = false))(_ => Callback.empty),
+        "ログアウト"
+      )
+    )
+  }
+
+  /** アカウント管理と専ブラ連携のモーダル */
+  final val Component = ScalaFnComponent[Props] { props =>
+    for {
+      auth <- useAuthState
+      view <- useState(props.view)
+      notice <- useState(props.result.fold("") {
+        case OAuthReturn.Completed(_) => "外部アカウントで認証しました。"
+        case OAuthReturn.Failed(_)    => ""
+      })
+      problem <- useState(props.result.flatMap {
+        case OAuthReturn.Failed(error) => Some(error)
+        case OAuthReturn.Completed(_)  => None
+      })
+    } yield {
+      val suggested = props.result.fold("") {
+        case OAuthReturn.Completed(name) => name.getOrElse("")
+        case OAuthReturn.Failed(_)       => ""
+      }
+      def announce(message: String): Callback = problem.setState(None) >> notice.setState(message)
+      val onExpired = notice.setState("") >> problem.setState(Some(AuthError("sign_in_required"))) >> auth.reload
+      val account = auth.value.flatMap(_.signedIn)
+
+      val content: VdomNode = auth.value match {
+        case None if auth.error.isEmpty => <.p(^.role := "status", "読み込み中…")
+        case None                       => EmptyVdom
+        case Some(state)                =>
+          account match {
+            case _ if !state.isEnabled                       => <.p("現在、アカウント機能を利用できません。")
+            case _ if state.isRestricted                     => Restricted()
+            case Some(account) if view.value == View.Account =>
+              AccountPanel.Component(AccountPanel.Props(state, account, suggested, announce, onExpired))
+            case Some(_) => ClientLinkPanel.Component(ClientLinkPanel.Props(state.turnstileSiteKey, announce, onExpired))
+            case None    =>
+              React.Fragment(
+                if (view.value == View.ClientLink && problem.value.isEmpty) <.p(^.className := "mb-3", "専ブラ連携には、先に認証かログインが必要です。")
+                else EmptyVdom,
+                // 認証が切れたときは、ログインから始められるようにする
+                SignInPanel.Component.withKey(problem.value.exists(_.isSignInRequired).toString)(SignInPanel.Props(
+                  state,
+                  if (problem.value.exists(_.isSignInRequired)) SignInPanel.Tab.Login else props.tab,
+                  announce("認証しました。")
+                ))
+              )
+          }
+      }
+
+      ModalDialog.Component(ModalDialog.Props(
+        if (account.isEmpty) "認証・登録" else view.value.title,
+        props.onClose,
+        <.div(
+          account.fold[VdomNode](EmptyVdom)(_ =>
+            <.nav(
+              ^.className := "mb-3 flex gap-4 border-b border-[#d6dce3]",
+              ^.aria.label := "アカウントのメニュー",
+              View.values.toVdomArray { value =>
+                val selected = view.value == value
+                <.button(
+                  ^.key := value.toString,
+                  ^.`type` := "button",
+                  VdomAttr("data-view") := value.toString,
+                  (^.aria.current := "page").when(selected),
+                  ^.className :=
+                    (if (selected) "cursor-pointer border-b-2 border-[#f66] pb-1 font-bold" else "cursor-pointer pb-1 text-[#06f]"),
+                  ^.onClick --> Callback.unless(selected)(announce("") >> view.setState(value)),
+                  value.title
+                )
+              }
+            )
+          ),
+          AccountUi.statusView(notice.value),
+          AccountUi.errorView(problem.value),
+          AccountUi.errorView(auth.error),
+          if (auth.error.isEmpty) EmptyVdom
+          else <.button(^.`type` := "button", ^.className := AccountUi.ButtonClass, ^.onClick --> auth.reload, "再読み込み"),
+          content
+        )
+      ))
+    }
+  }
+}

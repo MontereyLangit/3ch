@@ -96,10 +96,20 @@ describe('Wrangler: SQLite 形式の DO', () => {
       created_at: now + 1, expires_at: now + 1e9, revoked_at: null,
     };
     await account('issueClientToken', token, 'token-hash', 5);
-    assert.equal(await account('bindClientToken', session, 'session-hash', 5, 2), true);
-    assert.equal(await account('bindClientToken', { ...session, id: 's2' }, 'session-hash-2', 5, 2), false);
+    assert.deepEqual(await account('bindClientToken', session, 'session-hash', 5, 2), []);
+    assert.equal(await account('bindClientToken', { ...session, id: 's2' }, 'session-hash-2', 5, 2), null);
     assert.deepEqual(await account('findSession', 'session-hash'), [session]);
     assert.equal(await account('revokeSession', 's1', now + 2), true);
     assert.equal((await account('findClientToken', 'token-hash'))[0].revoked_at, now + 2);
+
+    // 上限を超えて失効したセッションのIDを返し、延長と一括の失効は有効なセッションだけに及ぶ
+    const web = id => ({ ...session, id, client_tokens_id: null, type: 'web', user_agent: 'UA', created_at: now + 3 });
+    assert.deepEqual(await account('issueSession', web('w1'), 'web-hash-1', 5, 1), []);
+    assert.deepEqual(await account('issueSession', web('w2'), 'web-hash-2', 5, 1), ['w1']);
+    // 置き換え元は上限に数えず、上限を超えたものとしても返さない
+    assert.deepEqual(await account('issueSession', web('w3'), 'web-hash-3', 5, 1, 'w2'), []);
+    assert.equal(await account('renewSession', 'w1', now + 4, now + 2e9), false);
+    assert.equal(await account('renewSession', 'w3', now + 4, now + 2e9), true);
+    assert.deepEqual(await account('revokeSessions', now + 5), ['w3']);
   });
 });

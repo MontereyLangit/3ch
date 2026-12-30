@@ -75,7 +75,6 @@ object EntityRows {
   given SqlRow[ThreadTatesugiMatch] = SqlRow.derived
   given SqlRow[Device] = SqlRow.derived
   given SqlRow[Account] = SqlRow.derived
-  given SqlRow[AccountCredential] = SqlRow.derived
   given SqlRow[AccountAuthState] = SqlRow.derived
   given SqlRow[AccountSummary] = SqlRow.derived
   given SqlRow[EmailVerification] = SqlRow.derived
