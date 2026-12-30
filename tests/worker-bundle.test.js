@@ -16,6 +16,14 @@ test('Worker ビルドが全 Durable Object クラスを公開する', {
   }
 });
 
+test('react-dom/server の browser 版を重複して同梱しない', {
+  skip: existsSync(bundle) ? false : 'dist/index.js がありません（npm run v6:build を先に実行）',
+}, () => {
+  // 本番エラーの URL は react-dom/server の実装ごとに 1 つある。edge 版と、renderToString を持つ legacy 版の 2 つだけになる
+  const implementations = readFileSync(bundle, 'utf8').split('https://react.dev/errors/').length - 1;
+  assert.equal(implementations, 2);
+});
+
 test('Scala のランタイムを 1 組だけ同梱する', {
   skip: existsSync(bundle) ? false : 'dist/index.js がありません（npm run v6:build を先に実行）',
 }, () => {
