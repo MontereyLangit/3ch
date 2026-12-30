@@ -12,7 +12,7 @@ class AdminHandlerSuite extends FunSuite {
   import HandlerTestKit.*
 
   private def admin(req: io._3ch.bbs.external.web.Request, env: js.Dynamic): Future[js.Dynamic] =
-    fut[js.Dynamic](AdminHandler.handle(req, env.asInstanceOf[WorkerEnv]))
+    fut[js.Dynamic](AdminHandler.dispatch(req, env.asInstanceOf[WorkerEnv]))
 
   private def basic(credentials: String): String =
     "Basic " + js.Dynamic.global.Buffer.from(credentials).applyDynamic("toString")("base64").asInstanceOf[String]

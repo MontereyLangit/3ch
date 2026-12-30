@@ -22,7 +22,7 @@ object ModerationRuleRepository {
     * @param e Workersの実行環境
     * @return 読み込み結果
     */
-  def load(file: ModerationRuleFile, e: WorkerEnv): Future[ModerationRuleSource] =
+  def read(file: ModerationRuleFile, e: WorkerEnv): Future[ModerationRuleSource] =
     e.ch3www.get(file.path).toFuture.flatMap { obj =>
       if (obj == null) Future.successful(ModerationRuleSource.Missing)
       else obj.text().toFuture.map { text =>
@@ -36,5 +36,5 @@ object ModerationRuleRepository {
     * @param e Workersの実行環境
     * @return 規制ルールストア
     */
-  def store(e: WorkerEnv): RuleStore = file => load(file, e)
+  def store(e: WorkerEnv): RuleStore = file => read(file, e)
 }

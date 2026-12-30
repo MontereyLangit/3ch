@@ -17,5 +17,5 @@ trait RuleStore {
     * @param file 対象のルールファイル
     * @return 読み込み結果（未配置と書式の不正を含む）
     */
-  def load(file: ModerationRuleFile): Future[ModerationRuleSource]
+  def read(file: ModerationRuleFile): Future[ModerationRuleSource]
 }

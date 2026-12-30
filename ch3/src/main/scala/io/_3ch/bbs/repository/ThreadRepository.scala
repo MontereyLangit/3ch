@@ -36,7 +36,7 @@ object ThreadRepository {
     * @param e Workersの実行環境
     * @return スレッド設定
     */
-  def getSettings(board: BoardId, key: String, e: WorkerEnv): Future[BbsSettings] =
+  def readSettings(board: BoardId, key: String, e: WorkerEnv): Future[BbsSettings] =
     stub(board, key, e).getSettings().toFuture.map(BbsSettings.parse(_, "<>"))
 
   /**
@@ -75,12 +75,12 @@ object ThreadRepository {
     * @return スレッドストア
     */
   def store(e: WorkerEnv): ThreadStore = new ThreadStore {
-    def datBeforeCreation(board: BoardId, key: String): Future[String] = stub(board, key, e).getDat().toFuture
+    def readDatBeforeCreation(board: BoardId, key: String): Future[String] = stub(board, key, e).getDat().toFuture
 
     def readForReply(board: BoardId, key: String): Future[ThreadSnapshot] = {
       val thread = stub(board, key, e)
       val dat = thread.getDat(board.value, key).toFuture
-      val settings = getSettings(board, key, e)
+      val settings = readSettings(board, key, e)
       val owner = thread.getOwner().toFuture
       dat.zip(settings).zip(owner).map { case ((d, s), o) =>
         ThreadSnapshot(

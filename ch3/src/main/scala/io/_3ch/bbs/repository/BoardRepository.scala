@@ -20,7 +20,7 @@ object BoardRepository {
     * @param e WorkerEnv
     * @return スレ一覧
     */
-  def getSubjects(board: BoardId, e: WorkerEnv): Future[BbsSubjects] = {
+  def readSubjects(board: BoardId, e: WorkerEnv): Future[BbsSubjects] = {
     val stub = e.BOARD_DO.get(e.BOARD_DO.idFromName(board.value))
 
     stub.getSubject()
@@ -35,11 +35,11 @@ object BoardRepository {
     * @param e WorkerEnv
     * @return スレ一覧
     */
-  def getMergedSubjects(board: BoardId, e: WorkerEnv): Future[BbsSubjects] = {
-    val ownF = getSubjects(board, e)
+  def readMergedSubjects(board: BoardId, e: WorkerEnv): Future[BbsSubjects] = {
+    val ownF = readSubjects(board, e)
     val globalF = BoardId.create(GlobalThread.board).fold(
       message => Future.failed(new IllegalStateException(message)),
-      globalBoard => if board.value == GlobalThread.board then ownF else getSubjects(globalBoard, e)
+      globalBoard => if board.value == GlobalThread.board then ownF else readSubjects(globalBoard, e)
     )
     ownF.zip(globalF).map { (own, global) =>
       def rows(subjects: BbsSubjects): Seq[String] = subjects.toString.split("\n", -1).map(_.trim).filter(_.nonEmpty).toSeq
@@ -56,7 +56,7 @@ object BoardRepository {
     * @param e WorkerEnv
     * @return SETTING.TXT
     */
-  def getBoardSettings(board: BoardId, e: WorkerEnv): Future[BbsSettings] = {
+  def readBoardSettings(board: BoardId, e: WorkerEnv): Future[BbsSettings] = {
     e.ch3www.get(board.value + "/SETTING.TXT")
       .toFuture
       .flatMap(o =>
@@ -74,7 +74,7 @@ object BoardRepository {
    * @param e WorkerEnv
    * @return head.txt
    */
-  def getHeadText(board: BoardId, e: WorkerEnv): Future[String] = {
+  def readHeadText(board: BoardId, e: WorkerEnv): Future[String] = {
     e.ch3www.get(board.value + "/head.txt")
       .toFuture
       .flatMap(o =>
@@ -89,5 +89,5 @@ object BoardRepository {
     * @param e Workersの実行環境
     * @return 板設定ストア
     */
-  def settingsStore(e: WorkerEnv): SettingsStore = board => getBoardSettings(board, e)
+  def settingsStore(e: WorkerEnv): SettingsStore = board => readBoardSettings(board, e)
 }

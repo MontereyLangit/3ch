@@ -29,7 +29,7 @@ Scala.js 版の `cats-core` は `build.sbt` の `bbs` にだけ追加する。hx
 BoardIndexEnv → Kleisli[Future, BoardIndexEnv, BoardIndexProps] → BoardIndexProps → BoardIndexView
 ```
 
-画面やエンドポイントの名前を付けた関数を、リクエスト受付から画面描画までの入口にする。板トップなら `index()`、`bbs.cgi` なら `bbscgi()` のように命名する。後者は今後の命名例で、現行の投稿処理は `Posting.entry` が受け付ける。
+画面やエンドポイントの名前を付けた関数を、リクエスト受付から画面描画までの入口にする。板トップなら `index()`、`bbs.cgi` なら `bbscgi()` のように命名する。`bbs.cgi` は `Posting.bbscgi` が受け付ける。その他の命名は [命名規約](naming.md) に従う。
 
 Props を組み立てる関数は役割に合わせて命名する。データ取得が中心なら `load`、入力や取得結果から表示内容を決めるなら `resolve` が目安になる。両方を用意する必要はない。
 

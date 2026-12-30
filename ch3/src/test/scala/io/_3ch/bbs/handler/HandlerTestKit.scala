@@ -125,10 +125,10 @@ object HandlerTestKit {
 
   /** app/server.ts と同じ構成の Hono。各ハンドラーの @route に対応する専ブラ向けルートを先に登録し、残りを PublicRoutes で受ける */
   private[handler] def publicApp(): RenderApp = new RenderApp()
-    .get("/bbsmenu.html", c => BbsMenuHandler.handle(c))
+    .get("/bbsmenu.html", c => BbsMenuHandler.bbsMenu(c))
     .get("/headline/subject.txt", c => SubjectHandler.headline(c))
     .get("/:bbs/subject.txt", c => SubjectHandler.board(c))
-    .get("/:bbs/dat/:file", c => DatHandler.handle(c))
+    .get("/:bbs/dat/:file", c => DatHandler.dat(c))
     .get("/:bbs/kako/subject.txt", c => ArchiveHandler.years(c))
     .get("/:bbs/kako/:year/subject.txt", c => ArchiveHandler.year(c))
     .get("/:bbs/head.txt", c => BoardFileHandler.head(c))
