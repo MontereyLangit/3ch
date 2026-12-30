@@ -50,3 +50,14 @@
 - ヘッダーの無い画面（旧画面のトップ、`/bbsmenu.html` など）には、メニューが無い。
 - 規約の全文のページが無いので、同意の対象は短い文だけになっている。
 - アカウントの復旧と退会は、API が無いので画面も無い。
+
+## 統合時の引き継ぎ（2026-12-31）
+
+`night/1231-ui`（5ffbfce）に `night/1231-post`（e4fcd9e）と `night/1231-read`（2190da3）を手元でマージして確かめた結果。統合が済んだら、この節は消す。
+
+- 競合は無い。ビルドが通り、未認証の投稿の拒否 → 認証の案内 → 認証 → 同じ本文での投稿と、専ブラのトークンの引換 → 「連携済み」の表示 → 失効 → 投稿の拒否を、実ブラウザで確かめた。
+- **要修正（read）:** `/test/read.cgi/<板>/<key>/<範囲>` が404になり、`tests/integration/admin.test.js` が失敗する（UI の変更を含めなくても失敗する）。末尾に `/` を付けるリダイレクトの後の URL に、route が一致しないため。`ReadHandler.range` の `@route` を `test/read.cgi/[bbs]/[key]/[selection]/index` にし、古い生成物を消して生成し直すと、このテストが通ることを確かめた。
+- **要修正（read）:** `ThreadPageView` の名前欄に、dat の `</b>` と `<b>` が文字のまま出る。
+- **要対応（read）:** `ThreadPageView` に `HeaderComponent` が無いので、スレ表示にアカウントのメニューが出ず、OAuth から戻ったときの結果も表示されない。書き込みを拒否された後の認証の案内は、ヘッダーが無くても出る。
+- `ClientTokenService.list` の戻り値を `Vector[(ClientToken, ClientTokenState)]` に変え、失効済みと期限切れも返すようにした。
+- 書き込みを拒否されると、フォームが `GET /auth/api/session/` を呼ぶ。`fetch` の回数を数えるテストでは、`/test/bbs.cgi` だけを数える。
