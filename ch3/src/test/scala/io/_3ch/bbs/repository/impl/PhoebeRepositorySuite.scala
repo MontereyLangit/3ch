@@ -34,7 +34,7 @@ class PhoebeRepositorySuite extends FunSuite {
     }
   }
 
-  test("アカウントは未認証からClient-ID、ID/PASSへ移行し、Client-IDへは戻れない") {
+  test("アカウントは未認証からClient-ID、メール登録へ移行し、Client-IDへは戻れない") {
     val env = SqliteTestKit.databaseEnv("phoebe")
     val accounts = AccountRepository
     for {
@@ -42,14 +42,16 @@ class PhoebeRepositorySuite extends FunSuite {
       initial <- accounts.findAuthState(env)("a")
       client <- accounts.authenticateClient(env)("a", "UA", T + 1)
       clientState <- accounts.findAuthState(env)("a")
-      upgraded <- accounts.upgrade(env)("a", "Alice", "hash", "a@example.com", T + 2)
+      upgraded <- accounts.register(env)("a", "Alice", "a@example.com", T + 2)
       downgraded <- accounts.authenticateClient(env)("a", "UA", T + 3)
       account <- accounts.find(env)("a")
-      credential <- accounts.findCredential(env)("ALICE")
+      state <- accounts.findAuthState(env)("a")
+      _ <- accounts.create(env)("b", None, T)
+      usedName <- accounts.register(env)("b", "ALICE", "b@example.com", T + 3)
+      usedEmail <- accounts.register(env)("b", "bob", "a@example.com", T + 3)
       taken <- accounts.existsUsername(env)("alice")
       byEmail <- accounts.findByVerifiedEmail(env)("a@example.com")
       searched <- accounts.searchByUsername(env)("ali", 10)
-      removed <- accounts.removePassword(env)("a", T + 4)
     } yield {
       assert(initial.exists(_.isUnauthenticated))
       assertEquals((client, clientState.map(_.hasClientId)), (true, Some(true)))
@@ -74,11 +76,11 @@ class PhoebeRepositorySuite extends FunSuite {
           T + 2
         ))
       )
-      assertEquals(credential, Some(AccountCredential("a", Some("hash"), AccountStatus.Active, 0)))
+      assertEquals(state.map(s => (s.hasEmail, s.hasClientId, s.isRegistered)), Some((true, false, true)))
+      assertEquals((usedName, usedEmail), (false, false))
       assert(taken)
       assertEquals(byEmail.map(_.id), Some("a"))
       assertEquals(searched.map(_.id), Vector("a"))
-      assert(!removed, "最後の認証手段は解除しない")
     }
   }
 
@@ -92,7 +94,7 @@ class PhoebeRepositorySuite extends FunSuite {
       limits <- accounts.updateLimits(env)("a", 1, 2, 3, T)
       suspended <- accounts.updateStatus(env)("a", AccountStatus.Suspended, T)
       unchanged <- accounts.updateStatus(env)("a", AccountStatus.Suspended, T)
-      upgraded <- accounts.upgrade(env)("a", "alice", "hash", "a@example.com", T)
+      upgraded <- accounts.register(env)("a", "alice", "a@example.com", T)
       email <- accounts.updateEmail(env)("a", "b@example.com", T)
       account <- accounts.find(env)("a")
     } yield {
@@ -101,26 +103,35 @@ class PhoebeRepositorySuite extends FunSuite {
     }
   }
 
-  test("メール認証は期限・失敗回数・使用済みを確かめて一度だけ使える") {
+  test("確認コードは期限・試した回数・使用済みを確かめて一度だけ使え、送信回数を制限する") {
     val env = SqliteTestKit.databaseEnv("phoebe")
     val verifications = EmailVerificationRepository
     val verification = EmailVerification("v", "a", "a@example.com", EmailVerificationPurpose.Register, 0, T, T + 100, None)
+    val limits = Vector(50L -> 1, 1000L -> 2)
+    def confirm(id: String, hash: String, now: Long) = verifications.confirm(env)(id, hash, now, 2)
     for {
       _ <- AccountRepository.create(env)("a", None, T)
-      _ <- verifications.insert(env)(verification, "hash")
-      found <- verifications.findByToken(env)("hash")
-      issued <- verifications.countIssued(env)("a", T - 1)
-      _ <- verifications.addFailure(env)("v")
-      limited <- verifications.consume(env)("v", T + 1, 1)
-      late <- verifications.consume(env)("v", T + 100, 5)
-      consumed <- verifications.consume(env)("v", T + 1, 5)
-      twice <- verifications.consume(env)("v", T + 2, 5)
+      _ <- AccountRepository.create(env)("b", None, T)
+      saved <- verifications.insert(env)(verification, "h1", limits)
+      soon <- verifications.insert(env)(verification.copy(id = "v2", createdAt = T + 1), "h2", limits)
+      sameAddress <- verifications.insert(env)(verification.copy(id = "v3", accountsId = "b", createdAt = T + 1), "h3", limits)
+      later <- verifications.insert(env)(verification.copy(id = "v4", createdAt = T + 60), "h4", limits)
+      third <- verifications.insert(env)(verification.copy(id = "v5", createdAt = T + 90, expiresAt = T + 200), "h5", limits)
+      late <- confirm("v", "h1", T + 100)
+      wrong <- confirm("v", "x", T + 1)
+      right <- confirm("v", "h1", T + 1)
+      twice <- confirm("v", "h1", T + 1)
+      _ <- confirm("v4", "x", T + 61)
+      _ <- confirm("v4", "x", T + 61)
+      exhausted <- confirm("v4", "h4", T + 61)
       removed <- verifications.deleteExpired(env)(T + 100, 10)
     } yield {
-      assertEquals((found, issued), (Some(verification), 1))
-      assertEquals((limited, late, twice), (None, None, None))
-      assertEquals(consumed, Some(verification.copy(attempts = 1, consumedAt = Some(T + 1))))
-      assertEquals(removed, 1)
+      assertEquals((saved, soon, sameAddress, later, third), (true, false, false, true, false))
+      assertEquals(late, None)
+      assertEquals(wrong, Some(verification.copy(attempts = 1)))
+      assertEquals(right, Some(verification.copy(attempts = 2, consumedAt = Some(T + 1))))
+      assertEquals((twice, exhausted), (None, None))
+      assertEquals(removed, 2)
     }
   }
 
@@ -135,20 +146,28 @@ class PhoebeRepositorySuite extends FunSuite {
       _ <- oauth.insertProvider(env)(google)
       _ <- oauth.insertProvider(env)(google.copy(id = "off", issuer = "https://off.example", trustLevel = 9, isEnabled = false))
       provider <- oauth.findProvider(env)(google.issuer)
-      _ <- oauth.insertIdentity(env)(identity)
+      linked <- oauth.linkIdentity(env)(identity, create = false)
+      duplicate <- oauth.linkIdentity(env)(identity.copy(id = "i9", accountsId = "z"), create = true)
+      orphan <- accounts.find(env)("z")
       account <- oauth.findAccount(env)("google", "sub")
-      last <- oauth.deleteIdentity(env)("i1", "a")
-      _ <- oauth.insertIdentity(env)(identity.copy(id = "i2", oauthProvidersId = "off", createdAt = T + 1))
+      last <- oauth.deleteIdentity(env)("i1", "a", Vector(google.issuer, "https://off.example"))
+      _ <- oauth.linkIdentity(env)(identity.copy(id = "i2", oauthProvidersId = "off", createdAt = T + 1), create = false)
+      disabled <- oauth.deleteIdentity(env)("i1", "a", Vector(google.issuer, "https://off.example"))
       state <- accounts.findAuthState(env)("a")
-      others <- oauth.deleteIdentity(env)("i1", "b")
-      deleted <- oauth.deleteIdentity(env)("i1", "a")
+      _ <- oauth.insertProvider(env)(google.copy(id = "on", issuer = "https://on.example", trustLevel = 1))
+      _ <- oauth.linkIdentity(env)(identity.copy(id = "i3", oauthProvidersId = "on", createdAt = T + 2), create = false)
+      unset <- oauth.deleteIdentity(env)("i1", "a", Vector(google.issuer))
+      others <- oauth.deleteIdentity(env)("i1", "b", Vector(google.issuer, "https://off.example"))
+      deleted <- oauth.deleteIdentity(env)("i1", "a", Vector(google.issuer, "https://on.example"))
       rest <- oauth.listIdentities(env)("a")
     } yield {
       assertEquals(provider, Some(google))
+      assertEquals((linked, duplicate, orphan), (true, false, None))
       assertEquals(account.map(_.id), Some("a"))
       assertEquals(state.map(s => (s.oauthCount, s.oauthTrust)), Some((2, Some(10))))
+      assertEquals((disabled, unset), (false, false), "使えない連携は残る認証手段に数えない")
       assertEquals((last, others, deleted), (false, false, true))
-      assertEquals(rest.map(_.id), Vector("i2"))
+      assertEquals(rest.map(_.id), Vector("i2", "i3"))
     }
   }
 
@@ -302,7 +321,7 @@ class PhoebeRepositorySuite extends FunSuite {
       mails <- logs.listMailSendLogs(env)("v", 10)
       audits <- logs.listAdminAudits(env)(T + 1, 10)
       targets <- logs.listAdminAuditsOf(env)("account", "b", 10)
-      byIp <- logs.countFailuresByIp(env)("ip", T - 1)
+      byIp <- logs.countFailuresByIp(env)("ip", T - 1, Vector("other"))
       byAccount <- logs.countFailuresByAccount(env)("a", T)
       _ <- logs.deleteOld(env)(T + 1, 10)
       rest <- logs.listSessionLogs(env)("a", 10)

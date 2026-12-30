@@ -105,4 +105,50 @@ trait WorkerEnv extends js.Object {
 
   /** 投稿者の照合値に混ぜるソルト（wrangler.jsonc の vars） */
   val salt: js.Any = js.native
+
+  /** 認証の資格情報の暗号化に使う秘密鍵（secret）。未設定か32文字未満なら認証を使えない */
+  val AUTH_SECRET: js.UndefOr[String] = js.native
+
+  /** Turnstileのサイトキー（公開してよい値） */
+  val TURNSTILE_SITE_KEY: js.UndefOr[String] = js.native
+
+  /** Turnstileのサーバー検証用の秘密鍵（secret）。未設定ならClient-ID認証とメール認証を使えない */
+  val TURNSTILE_SECRET_KEY: js.UndefOr[String] = js.native
+
+  /** GoogleのOAuthクライアントID */
+  val GOOGLE_CLIENT_ID: js.UndefOr[String] = js.native
+
+  /** GoogleのOAuthクライアントシークレット（secret）。GOOGLE_CLIENT_IDとそろっているときだけGoogleを使える */
+  val GOOGLE_CLIENT_SECRET: js.UndefOr[String] = js.native
+
+  /** ログインを受け付けるMisskeyのホスト名（コンマ区切り） */
+  val MISSKEY_HOSTS: js.UndefOr[String] = js.native
+
+  /** メールを送るWorkerへのService binding。未設定ならメール認証を使えない */
+  val MAIL_SENDER: js.UndefOr[MailSenderBinding] = js.native
+}
+
+/**
+  * メールを送るWorkerのRPC
+  */
+@js.native
+trait MailSenderBinding extends js.Object {
+
+  /** メールを1通送る。送れなければPromiseの失敗 */
+  def send(message: MailMessage): js.Promise[js.Any] = js.native
+}
+
+/**
+  * 送るメール
+  */
+trait MailMessage extends js.Object {
+
+  /** 宛先 */
+  val to: String
+
+  /** 件名 */
+  val subject: String
+
+  /** 本文 */
+  val text: String
 }
