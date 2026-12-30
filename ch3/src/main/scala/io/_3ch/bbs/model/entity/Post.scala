@@ -191,6 +191,34 @@ final case class RecentPoster(
 )
 
 /**
+  * 板に確保した投稿枠
+  *
+  * 同時の投稿が互いを見落とさないように、規制の判定より先に確保する
+  *
+  * @param id 投稿枠のID
+  * @param earlier 先に投稿枠を確保し、まだ直近書込に記録されていない投稿者
+  */
+final case class PostReservation(id: Long, earlier: Vector[RecentPoster]) {
+
+  /**
+    * スレ立ての投稿枠だけに絞ります
+    *
+    * @return スレ立てだけを先の投稿者に含む投稿枠
+    */
+  def creations: PostReservation = copy(earlier = earlier.filter(_.subject.isDefined))
+
+  /**
+    * 記録済みの投稿者に、先に投稿枠を確保した投稿者を加えます
+    *
+    * 投稿枠の解放前に記録された投稿は、二重に数えない
+    *
+    * @param recorded 直近書込の投稿者
+    * @return 新しい順の投稿者
+    */
+  def history(recorded: Vector[RecentPoster]): Vector[RecentPoster] = (earlier.diff(recorded) ++ recorded).sortBy(-_.createdAt)
+}
+
+/**
   * 全板の直近の書き込み数
   *
   * @param total 全体の件数

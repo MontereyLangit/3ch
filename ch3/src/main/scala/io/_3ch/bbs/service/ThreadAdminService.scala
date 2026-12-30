@@ -8,6 +8,7 @@ import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey}
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.util.control.NonFatal
 
 /**
   * 管理画面からのスレッド操作サービス
@@ -26,7 +27,7 @@ object ThreadAdminService {
     * @param updateWriteStatus スレッド本体の状態の更新（書き込みの可否を決める）
     * @param insertBoard 板の追加（既にあれば何もしない）
     * @param insertThread スレッドの追加
-    * @param importPosts 別のスレッドのレスと投稿者情報の取り込み
+    * @param importPosts 移動元のレスと投稿者情報の取り込み（同じ移動元から取り込み済みならtrue）
     * @param updateList 板のスレッド一覧のキャッシュへの反映
     * @param nowMillis 現在時刻（Unixミリ秒）の取得
     */
@@ -40,7 +41,7 @@ object ThreadAdminService {
       updateWriteStatus: (BoardId, ThreadKey, ThreadStatus) => Future[Unit],
       insertBoard: Board => Future[Boolean],
       insertThread: (Thread, BbsSettings) => Future[Boolean],
-      importPosts: (BoardId, ThreadKey, Vector[Post], Vector[PosterLog]) => Future[Boolean],
+      importPosts: ((BoardId, ThreadKey), BoardId, ThreadKey, Vector[Post], Vector[PosterLog]) => Future[Boolean],
       updateList: Thread => Future[Unit],
       nowMillis: () => Double
   )
@@ -156,20 +157,32 @@ object ThreadAdminService {
     }
   }
 
+  /**
+    * 移動元の内容を移動先に写し、移動元を削除済みにします
+    *
+    * 写す前に失敗した場合は、移動元の状態を元に戻す
+    * 写した後に失敗した場合は、写した内容と食い違わないように移動元を止めたままにし、再実行で続きから完了する
+    *
+    * @param deps 依存関係
+    * @param source 移動元のスレッド
+    * @param target 移動先のスレッド
+    * @return 操作の結果
+    */
   private def copyAndRemove(deps: Dependencies, source: Thread, target: Thread): Future[Either[ThreadModerationError, Unit]] = {
     val (board, key) = (target.boardId, target.threadKey)
-    (for {
+    def restore(): Future[Unit] = deps.updateWriteStatus(source.boardId, source.threadKey, source.status)
+    for {
       settings <- deps.findSettings(source.boardId, source.threadKey)
-      _ <- deps.updateWriteStatus(source.boardId, source.threadKey, ThreadStatus.Stopped)
-      posts <- deps.findPosts(source.boardId, source.threadKey)
-      logs <- deps.findPosterLogs(source.boardId, source.threadKey)
-      imported <- deps.importPosts(board, key, posts, logs)
-      ready <- if (imported) Future.successful(true) else deps.findPosts(board, key).map(_ == posts)
-    } yield (settings, posts, ready)).flatMap {
-      case (_, _, false) =>
-        deps.updateWriteStatus(source.boardId, source.threadKey, source.status).map(_ => Left(ThreadModerationError.TargetUsed))
-      case (settings, posts, true) =>
-        val moved = target.copy(resnum = posts.lastOption.fold(source.resnum)(_.resNo))
+      (posts, logs) <- stopAndRead(deps, source).recoverWith { case error =>
+        restore().transformWith(_ => Future.failed(error))
+      }
+      importing = () => deps.importPosts((source.boardId, source.threadKey), board, key, posts, logs)
+      // 応答を受け取れず、写せたか分からない場合は、もう一度呼んで確かめる
+      imported <- importing().recoverWith { case NonFatal(_) => importing() }
+      copied <- if (imported) deps.findPosts(board, key) else Future.successful(Vector.empty)
+      // 移動先の公開後に付いたレスは残し、写した後に移動元が変わっていれば続きとはみなさない
+      result <- if (imported && copied.startsWith(posts)) {
+        val moved = target.copy(resnum = copied.lastOption.fold(source.resnum)(_.resNo))
         for {
           _ <- deps.updateWriteStatus(board, key, source.status)
           _ <- deps.insertBoard(Board.initial(board, moved.lastPostedAt))
@@ -177,6 +190,13 @@ object ThreadAdminService {
           _ <- deps.updateList(moved)
           _ <- updateStatus(deps, source, ThreadStatus.Deleted)
         } yield Right(())
-    }
+      } else restore().map(_ => Left(ThreadModerationError.TargetUsed))
+    } yield result
   }
+
+  private def stopAndRead(deps: Dependencies, source: Thread): Future[(Vector[Post], Vector[PosterLog])] = for {
+    _ <- deps.updateWriteStatus(source.boardId, source.threadKey, ThreadStatus.Stopped)
+    posts <- deps.findPosts(source.boardId, source.threadKey)
+    logs <- deps.findPosterLogs(source.boardId, source.threadKey)
+  } yield (posts, logs)
 }

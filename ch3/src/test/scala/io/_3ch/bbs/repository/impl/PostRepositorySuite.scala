@@ -5,7 +5,6 @@ import io._3ch.bbs.`do`.{SqliteTestKit, ThreadV2DurableObject}
 import io._3ch.bbs.external.sql.SqlRow
 import EntityRows.given
 import io._3ch.common.model.{BoardId, ThreadKey, ThreadTitle}
-import io._3ch.common.model.posting.ThreadWriteRejection
 import munit.FunSuite
 
 import scala.concurrent.Future
@@ -41,7 +40,7 @@ class PostRepositorySuite extends FunSuite {
   private def withThread(count: Int): Future[SqliteTestKit.Env] = {
     val env = new SqliteTestKit.Env()
     (1 to count).foldLeft(Future.unit)((done, n) =>
-      done.flatMap(_ => PostRepository.append(env.worker)(board, key, post(n), log(n), creating = n == 1)).map(_ => ())
+      done.flatMap(_ => PostRepository.append(env.worker)(board, key, post(n), log(n), ThreadState.writable(n - 1))).map(_ => ())
     )
       .map(_ => env)
   }
@@ -49,7 +48,7 @@ class PostRepositorySuite extends FunSuite {
   test("レス番号は渡した値によらず連番になり、範囲と最新件数で読める") {
     for {
       env <- withThread(3)
-      number <- PostRepository.append(env.worker)(board, key, post(99), log(99), creating = false)
+      number <- PostRepository.append(env.worker)(board, key, post(99), log(99), ThreadState.writable(3))
       all <- PostRepository.findPosts(env.worker)(board, key)
       between <- PostRepository.findPostsBetween(env.worker)(board, key, 2, 3)
       latest <- PostRepository.findLatestPosts(env.worker)(board, key, 2)
@@ -64,26 +63,30 @@ class PostRepositorySuite extends FunSuite {
     }
   }
 
-  test("同時に追記してもレス番号は重ならない") {
+  test("同じ状態を条件に同時に追記すると、1件だけ成功する") {
     for {
       env <- withThread(1)
-      numbers <- Future.sequence((1 to 20).map(_ => PostRepository.append(env.worker)(board, key, post(2), log(2), creating = false)))
-    } yield assertEquals(numbers.flatMap(_.toOption).sorted, (2 to 21).toVector)
+      numbers <-
+        Future.sequence((1 to 20).map(_ => PostRepository.append(env.worker)(board, key, post(2), log(2), ThreadState.writable(1))))
+    } yield {
+      assertEquals(numbers.count(_ == Right(2)), 1)
+      assertEquals(numbers.count(_ == Left(ThreadState(ThreadStatus.Active, 2))), 19)
+    }
   }
 
-  test("重複したスレ立て、存在しないスレへの返信、停止したスレへの書き込みを拒否する") {
+  test("重複したスレ立て、存在しないスレへの返信、停止したスレへの書き込みは、追記せず状態を返す") {
     for {
       emptyEnv <- withThread(0)
-      missing <- PostRepository.append(emptyEnv.worker)(board, key, post(2), log(2), creating = false)
+      missing <- PostRepository.append(emptyEnv.worker)(board, key, post(2), log(2), ThreadState.writable(1))
       env <- withThread(1)
-      duplicated <- PostRepository.append(env.worker)(board, key, post(1), log(1), creating = true)
+      duplicated <- PostRepository.append(env.worker)(board, key, post(1), log(1), ThreadState.writable(0))
       _ <- PostRepository.updateStatus(env.worker)(board, key, ThreadStatus.Stopped)
-      stopped <- PostRepository.append(env.worker)(board, key, post(2), log(2), creating = false)
+      stopped <- PostRepository.append(env.worker)(board, key, post(2), log(2), ThreadState.writable(1))
       posts <- PostRepository.findPosts(env.worker)(board, key)
     } yield {
-      assertEquals(missing, Left(ThreadWriteRejection.Missing))
-      assertEquals(duplicated, Left(ThreadWriteRejection.DuplicateKey))
-      assertEquals(stopped, Left(ThreadWriteRejection.Unavailable))
+      assertEquals(missing, Left(ThreadState(ThreadStatus.Active, 0)))
+      assertEquals(duplicated, Left(ThreadState(ThreadStatus.Active, 1)))
+      assertEquals(stopped, Left(ThreadState(ThreadStatus.Stopped, 1)))
       assertEquals(posts.length, 1)
     }
   }
@@ -91,7 +94,7 @@ class PostRepositorySuite extends FunSuite {
   test("投稿者情報を保存できないときはレスも保存しない") {
     for {
       env <- withThread(1)
-      failed <- PostRepository.append(env.worker)(board, key, post(2), log(2, expiresAt = 0), creating = false).failed
+      failed <- PostRepository.append(env.worker)(board, key, post(2), log(2, expiresAt = 0), ThreadState.writable(1)).failed
       posts <- PostRepository.findPosts(env.worker)(board, key)
     } yield {
       assert(failed.toString.contains("CHECK"))
@@ -115,7 +118,7 @@ class PostRepositorySuite extends FunSuite {
   test("投稿者情報はレス番号・投稿者で引け、連投を数えられる") {
     for {
       env <- withThread(2)
-      _ <- PostRepository.append(env.worker)(board, key, post(3), log(3, account = "b").copy(ip = None), creating = false)
+      _ <- PostRepository.append(env.worker)(board, key, post(3), log(3, account = "b").copy(ip = None), ThreadState.writable(2))
       found <- PostRepository.findPosterLog(env.worker)(board, key, 2)
       absent <- PostRepository.findPosterLog(env.worker)(board, key, 9)
       byAccount <- PostRepository.findPosterLogs(env.worker)(board, key, Some("b"), None)
@@ -138,9 +141,9 @@ class PostRepositorySuite extends FunSuite {
         key,
         post(1),
         log(1, expiresAt = T + 100).copy(createdAt = 1, expiresAt = 2),
-        creating = true
+        ThreadState.writable(0)
       )
-      _ <- PostRepository.append(env.worker)(board, key, post(2), log(2, expiresAt = future), creating = false)
+      _ <- PostRepository.append(env.worker)(board, key, post(2), log(2, expiresAt = future), ThreadState.writable(1))
       scheduled = env.state(name).alarm
       _ = { env.state(name).alarm = None }
       _ <- new ThreadV2DurableObject(env.state(name).state, env.worker).alarm().toFuture
@@ -158,7 +161,7 @@ class PostRepositorySuite extends FunSuite {
     for {
       env <- withThread(1)
       first = env.state(name).alarm
-      _ <- PostRepository.append(env.worker)(board, key, post(2), log(2, expiresAt = T + 100), creating = false)
+      _ <- PostRepository.append(env.worker)(board, key, post(2), log(2, expiresAt = T + 100), ThreadState.writable(1))
     } yield {
       assertEquals(first, Some((Long.MaxValue / 2048).toDouble))
       assertEquals(env.state(name).alarm, Some((T + 100).toDouble))
@@ -181,7 +184,7 @@ class PostRepositorySuite extends FunSuite {
   }
 
   test("DOは条件にしたスレッドの状態と違えば追記せず、追記前の状態を返す") {
-    val expected = SqlRow[ThreadState].encode(ThreadState.writable(creating = true))
+    val expected = SqlRow[ThreadState].encode(ThreadState.writable(0))
     for {
       env <- withThread(1)
       stub = env.worker.THREAD_DO.get(env.worker.THREAD_DO.idFromName(name))
@@ -189,24 +192,25 @@ class PostRepositorySuite extends FunSuite {
       posts <- PostRepository.findPosts(env.worker)(board, key)
     } yield {
       assert(result.resNo.isEmpty)
-      assertEquals(SqlRow[ThreadState].decode(result.state), ThreadState(ThreadStatus.Active, exists = true))
+      assertEquals(SqlRow[ThreadState].decode(result.state), ThreadState(ThreadStatus.Active, 1))
       assertEquals(posts, Vector(post(1)))
     }
   }
 
-  test("取り込みは番号と投稿者情報を保ち、レスのあるスレには取り込まない") {
+  test("取り込みは番号と投稿者情報を保ち、レスのあるスレには取り込まず、同じ移動元の再実行だけを見分ける") {
     val target = ThreadKey.create(T / 1000 + 1).toOption.get
     val logs = Vector(log(2))
     val posts = Vector(post(1), post(2))
     for {
       env <- withThread(0)
-      imported <- PostRepository.importPosts(env.worker)(board, target, posts, logs)
-      again <- PostRepository.importPosts(env.worker)(board, target, Vector(post(1)), Vector.empty)
+      imported <- PostRepository.importPosts(env.worker)((board, key), board, target, posts, logs)
+      again <- PostRepository.importPosts(env.worker)((board, key), board, target, Vector(post(1)), Vector.empty)
+      other <- PostRepository.importPosts(env.worker)((board, target), board, target, posts, logs)
       stored <- PostRepository.findPosts(env.worker)(board, target)
       storedLogs <- PostRepository.findAllPosterLogs(env.worker)(board, target)
-      next <- PostRepository.append(env.worker)(board, target, post(3), log(3), creating = false)
+      next <- PostRepository.append(env.worker)(board, target, post(3), log(3), ThreadState.writable(2))
     } yield {
-      assertEquals((imported, again), (true, false))
+      assertEquals((imported, again, other), (true, true, false))
       assertEquals(stored, posts)
       assertEquals(storedLogs, logs)
       assertEquals(next, Right(3))

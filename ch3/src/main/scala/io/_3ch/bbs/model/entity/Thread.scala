@@ -111,9 +111,9 @@ final case class ThreadMeta(pvCount: Int, status: ThreadStatus)
   * レスを追記できるかを決めるスレッドの状態
   *
   * @param status 状態
-  * @param exists スレッドがあるか（>>1が書き込まれているか）
+  * @param lastResNo 最後のレス番号（レスが無ければ0）
   */
-final case class ThreadState(status: ThreadStatus, exists: Boolean) {
+final case class ThreadState(status: ThreadStatus, lastResNo: Int) {
 
   /**
     * レスを追記できない理由を判定します
@@ -123,20 +123,23 @@ final case class ThreadState(status: ThreadStatus, exists: Boolean) {
     */
   def writeRejection(creating: Boolean): Option[ThreadWriteRejection] =
     if (status != ThreadStatus.Active) Some(ThreadWriteRejection.Unavailable)
-    else if (creating && exists) Some(ThreadWriteRejection.DuplicateKey)
-    else if (!creating && !exists) Some(ThreadWriteRejection.Missing)
+    else if (creating && lastResNo > 0) Some(ThreadWriteRejection.DuplicateKey)
+    else if (!creating && lastResNo == 0) Some(ThreadWriteRejection.Missing)
     else None
 }
 
 object ThreadState {
+
+  /** 書き込めるレス番号の上限 */
+  val MaxResNo: Int = 999
 
   /**
     * レスを追記できるただ1つの状態を返します
     *
     * 書き込む時点でこの状態であることを、保存先での追記の条件にする
     *
-    * @param creating スレ立てによる書き込みか
+    * @param lastResNo 書き込みの判定に使った最後のレス番号（スレ立てなら0）
     * @return 追記できる状態
     */
-  def writable(creating: Boolean): ThreadState = ThreadState(ThreadStatus.Active, exists = !creating)
+  def writable(lastResNo: Int): ThreadState = ThreadState(ThreadStatus.Active, lastResNo)
 }

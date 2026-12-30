@@ -3,6 +3,8 @@ package io._3ch.bbs.handler
 import munit.FunSuite
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.external.cloudflare.WorkerEnv
+import io._3ch.bbs.model.entity.ThreadStatus
+import io._3ch.bbs.repository.impl.PostRepository
 import scala.collection.mutable
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -26,6 +28,10 @@ class AdminHandlerSuite extends FunSuite {
     env.worker.asInstanceOf[js.Dynamic].ADMIN_PASSWORD = "test"
     env
   }
+
+  /** 書き込みを受け付けるかを決める、Thread DO 側の状態 */
+  private def writeStatus(env: DurableTestKit.Env, bbs: String): Future[ThreadStatus] =
+    PostRepository.findMeta(env.worker)(DurableTestKit.boardId(bbs), DurableTestKit.threadKey(key)).map(_.status)
 
   private def thread(env: DurableTestKit.Env, bbs: String, key: String, fields: (String, String)*): Future[(Int, String)] = {
     val body = fields.map((k, v) => s"$k=${js.URIUtils.encodeURIComponent(v)}").mkString("&")
@@ -149,6 +155,55 @@ class AdminHandlerSuite extends FunSuite {
       assertEquals(moved._1, 303)
       assertEquals(stored, dat)
       assertEquals(from, "")
+    }
+  }
+
+  test("移動先に写す前に失敗したら、移動元を元の状態に戻す") {
+    val env = newAdminEnv()
+    def move() = thread(env, "sample", key, "action" -> "move", "targetBoard" -> "other", "targetKey" -> key)
+    for {
+      _ <- env.putThread("sample", key, "題名", dat)
+      _ = env.failThread("getPosts", "getPosts failed")
+      failed <- move()
+      _ = env.restore()
+      status <- writeStatus(env, "sample")
+      stored <- env.dat("other", key)
+      moved <- move()
+    } yield {
+      assertNotEquals(failed._1, 303)
+      assertEquals(status, ThreadStatus.Active)
+      assertEquals(stored, "")
+      assertEquals(moved._1, 303)
+    }
+  }
+
+  test("移動先に写した応答が失われても、写した内容を確かめて完了する") {
+    val env = newAdminEnv()
+    for {
+      _ <- env.putThread("sample", key, "題名", dat)
+      _ = env.loseThreadReply("importPosts")
+      moved <- thread(env, "sample", key, "action" -> "move", "targetBoard" -> "other", "targetKey" -> key)
+      stored <- env.dat("other", key)
+      from <- env.subject("sample")
+    } yield {
+      assertEquals(moved._1, 303)
+      assertEquals(stored, dat)
+      assertEquals(from, "")
+    }
+  }
+
+  test("移動先のレスが同じでも、別のスレなら使用済みとして拒否し、移動元を元に戻す") {
+    val env = newAdminEnv()
+    for {
+      _ <- env.putThread("sample", key, "題名", dat, at = Some(1700000000000L))
+      _ <- env.putThread("other", key, "題名", dat, at = Some(1700000000000L))
+      used <- thread(env, "sample", key, "action" -> "move", "targetBoard" -> "other", "targetKey" -> key)
+      status <- writeStatus(env, "sample")
+      from <- env.subject("sample")
+    } yield {
+      assert(used._2.contains("移動先のkeyは使用済みです。"), used._2)
+      assertEquals(status, ThreadStatus.Active)
+      assertEquals(from, s"$key.dat<>題名 (2)\n")
     }
   }
 

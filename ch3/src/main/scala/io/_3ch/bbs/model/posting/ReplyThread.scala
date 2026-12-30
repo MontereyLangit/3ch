@@ -1,5 +1,7 @@
 package io._3ch.bbs.model.posting
 
+import io._3ch.bbs.model.entity.ThreadState
+
 /**
   * 返信先のスレッドの検査
   */
@@ -26,5 +28,5 @@ object ReplyThread {
     */
   def open(thread: Option[ThreadSnapshot], bbs: String, key: String): Either[PostingError, ThreadSnapshot] =
     thread.filter(_.posts.nonEmpty).toRight(PostingError.ThreadMissing(logFile(bbs, key)))
-      .filterOrElse(_.nextNumber < 1000, PostingError.ThreadFull)
+      .filterOrElse(_.nextNumber <= ThreadState.MaxResNo, PostingError.ThreadFull)
 }

@@ -1,6 +1,6 @@
 package io._3ch.bbs.model.posting
 
-import io._3ch.bbs.model.entity.{Post, PosterLog, RecentPost, Thread, ThreadStatus}
+import io._3ch.bbs.model.entity.{Post, PosterLog, RecentPost, RecentPoster, Thread, ThreadStatus}
 import io._3ch.bbs.model.posting.moderation.{PostRateCheck, ThreadCreationLimit}
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 
@@ -56,6 +56,27 @@ final case class ThreadPosting(
     * @return スレッド
     */
   def createdThread: Thread = Thread(boardId, threadKey, title, None, 1, 0, 0, ThreadStatus.Active, post.createdAt)
+
+  /**
+    * 規制の判定で照合する投稿者を返します
+    *
+    * @return 直近書込の投稿者
+    */
+  def poster: RecentPoster =
+    RecentPoster(post.name, post.subject, log.accountId, log.ip, log.asn, log.country, log.region, Some(userAgent), post.createdAt)
+
+  /**
+    * 保存済みのレスが、この書き込みを前に送ったときのものかを判定します
+    *
+    * 書き込み時刻と日付は送り直すたびに変わるので比べない
+    *
+    * @param stored 保存済みのレス
+    * @param storedLog 保存済みの投稿者情報
+    * @return 判定結果
+    */
+  def isResubmissionOf(stored: Post, storedLog: PosterLog): Boolean =
+    stored.copy(resNo = post.resNo, date = post.date, createdAt = post.createdAt) == post &&
+      (storedLog.accountId, storedLog.ip, storedLog.userAgent) == (log.accountId, log.ip, log.userAgent)
 
   /**
     * 全板の直近書き込みに記録する内容を返します

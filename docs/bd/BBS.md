@@ -313,6 +313,7 @@ ERROR: 別の人が同時刻にスレッドを立てようとしています。�
     - region
     - device
 以下オンメモリ変数
+- 投稿枠: 規制の判定から LOGGING D1 への記録までの間にある投稿の投稿者。同時の投稿を規制で見落とさないために使い、解放されなければ60秒で捨てる
 - BBS D1.threadsの該当板最新N件分のsubject_listのキャッシュ
     - DO は D1 を読まない。キャッシュが無ければ Repository が D1 から読んで DO に渡す（読み込み中に変更があれば、版の違いで破棄する）
     - ストレージに書き込むことも検討したが、コピーの手間と、フィード実装後subbackの参照頻度は多少減りそうなので
@@ -344,6 +345,8 @@ ERROR: 別の人が同時刻にスレッドを立てようとしています。�
     - expires_at INTEGER NOT NULL CHECK (expires_at > created_at)
 - meta
     - pv_count
+- import_source
+    - thread: 移動で取り込んだときの移動元（板ID/スレッドキー）。同じ移動の再実行を見分ける
 - インメモリ変数: ccu_count, ccu_list[]
 
 ## DDL

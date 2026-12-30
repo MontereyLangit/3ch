@@ -90,9 +90,12 @@ private[bbs] object ServiceDependencies {
     * @return 依存関係
     */
   def threadWrite(env: WorkerEnv): ThreadWriteService.Dependencies = ThreadWriteService.Dependencies(
+    reservePost = RecentPostRepository.reserve(env),
+    releasePost = RecentPostRepository.release(env),
     findPosters = RecentPostRepository.findPosters(env),
     findThreadCreators = RecentPostRepository.findThreadCreators(env),
     findPosterLogs = PostRepository.findPosterLogs(env),
+    findPosts = PostRepository.findPosts(env),
     insertBoard = BoardRepository.insert(env),
     appendPost = PostRepository.append(env),
     insertThread = ThreadRepository.insert(env),

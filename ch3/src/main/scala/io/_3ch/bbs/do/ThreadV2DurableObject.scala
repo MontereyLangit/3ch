@@ -55,8 +55,9 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
     val decodedLog = SqlRow[PosterLogRow].decode(log)
     val condition = SqlRow[ThreadStateRow].decode(expected)
     val (current, number) = sql.transaction {
-      val next = sql.values[Int]("SELECT coalesce(max(res_no), 0) + 1 AS next_res_no FROM posts").headOption.getOrElse(1)
-      val found = ThreadStateRow(findMeta().status, exists = next > 1)
+      val last = sql.values[Int]("SELECT coalesce(max(res_no), 0) AS last_res_no FROM posts").headOption.getOrElse(0)
+      val next = last + 1
+      val found = ThreadStateRow(findMeta().status, last)
       val appended = Option.when(found == condition) {
         sql.insert("posts", decodedPost.copy(resNo = next))
         sql.insert("logs", decodedLog.copy(resNo = next))
@@ -165,12 +166,18 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
     * 別のスレッドのレスと投稿者情報を、レス番号を変えずに保存します
     *
     * レスが1つでもあれば保存しない
+    * 移動元も一緒に記録し、同じ移動元からの再実行を見分ける
     *
+    * @param source 移動元のスレッド（板ID/スレッドキー）
     * @param posts レスの行
     * @param logs 投稿者情報の行
-    * @return Promise(保存したか)
+    * @return Promise(同じ移動元の内容を、今回または以前に保存したか)
     */
-  def importPosts(posts: js.Array[js.Dictionary[js.Any]], logs: js.Array[js.Dictionary[js.Any]]): js.Promise[Boolean] = {
+  def importPosts(
+      source: String,
+      posts: js.Array[js.Dictionary[js.Any]],
+      logs: js.Array[js.Dictionary[js.Any]]
+  ): js.Promise[Boolean] = {
     val postRows = posts.toVector.map(SqlRow[PostRow].decode)
     val logRows = logs.toVector.map(SqlRow[PosterLogRow].decode)
     val imported = sql.transaction {
@@ -178,8 +185,9 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
       if (empty) {
         postRows.foreach(sql.insert("posts", _))
         logRows.foreach(sql.insert("logs", _))
+        sql.execute("INSERT INTO import_source(id, thread) VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET thread = excluded.thread", source)
       }
-      empty
+      sql.values[String]("SELECT thread FROM import_source WHERE id = 1").contains(source)
     }
     val scheduled = if (imported) DurableAlarm.schedule(state, nextLogExpiry()) else Future.unit
     scheduled.map(_ => imported).toJSPromise

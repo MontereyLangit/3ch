@@ -25,13 +25,12 @@ describe('Wrangler: SQLite 形式の DO', () => {
     const thread = (method, ...args) => ok('THREAD_DO', 'news/1800000001', method, ...args);
     const now = Date.now();
     const post = { res_no: 0, name: '774', mail: '', date: '', id: 'ID:a', message: '本文', subject: null, created_at: now };
-    const empty = { status: 'active', exists: 0 };
-    const existing = { status: 'active', exists: 1 };
-    assert.deepEqual(await thread('append', post, posterLog({ created_at: now, expires_at: now + 1e9 }), existing), { state: empty });
+    const state = lastResNo => ({ status: 'active', last_res_no: lastResNo });
+    assert.deepEqual(await thread('append', post, posterLog({ created_at: now, expires_at: now + 1e9 }), state(1)), { state: state(0) });
     const first = await thread(
-      'append', { ...post, subject: '題名' }, posterLog({ account_id: 'a', created_at: 1, expires_at: 2 }), empty);
-    assert.deepEqual(first, { resNo: 1, state: empty });
-    assert.deepEqual(await thread('append', post, posterLog({ account_id: 'a', created_at: now, expires_at: now + 1e9 }), existing), { resNo: 2, state: existing });
+      'append', { ...post, subject: '題名' }, posterLog({ account_id: 'a', created_at: 1, expires_at: 2 }), state(0));
+    assert.deepEqual(first, { resNo: 1, state: state(0) });
+    assert.deepEqual(await thread('append', post, posterLog({ account_id: 'a', created_at: now, expires_at: now + 1e9 }), state(1)), { resNo: 2, state: state(1) });
     assert.deepEqual(await thread('getPosts'), [{ ...post, res_no: 1, subject: '題名' }, { ...post, res_no: 2 }]);
 
     // 過去の期限はすぐにアラームになる
@@ -44,6 +43,14 @@ describe('Wrangler: SQLite 形式の DO', () => {
     await thread('setStatus', 'stopped');
     assert.deepEqual(await thread('getMeta'), { pv_count: 3, status: 'stopped' });
     assert.equal((await rpc('THREAD_DO', 'news/1800000001', 'setStatus', 'unknown')).status, 500);
+
+    // 取り込みは同じ移動元の再実行だけを見分ける
+    const target = (method, ...args) => ok('THREAD_DO', 'news/1800000002', method, ...args);
+    const moved = [{ ...post, res_no: 1, subject: '題名' }];
+    assert.equal(await target('importPosts', 'news/1800000001', moved, []), true);
+    assert.equal(await target('importPosts', 'news/1800000001', moved, []), true);
+    assert.equal(await target('importPosts', 'news/1800000003', moved, []), false);
+    assert.deepEqual(await target('getPosts'), moved);
   });
 
   test('Board DO はフィードとスレ立て履歴を保存する', async () => {
@@ -57,6 +64,14 @@ describe('Wrangler: SQLite 形式の DO', () => {
     assert.deepEqual((await board('getNewPosts', 1)).map(row => [row.res_no, row.thread_subject]), [[5, '題名']]);
     await board('addThreadTatesugi', { asn: 64500, region: '13', device: null, created_at: 1 });
     assert.deepEqual(await board('findThreadTatesugi', 8, 64500, '27'), { by_isp_range: 0, by_asn: 1, by_region: 0, by_device: 0 });
+
+    // 投稿枠は、先に確保されて解放されていないものだけを返す
+    const poster = name => ({ name, created_at: 1 });
+    const first = await board('reservePost', poster('a'));
+    const second = await board('reservePost', poster('b'));
+    assert.deepEqual([first.earlier, second.earlier], [[], [poster('a')]]);
+    await board('releasePost', first.id);
+    assert.deepEqual((await board('reservePost', poster('c'))).earlier, [poster('b')]);
 
     // スレッド一覧は受け取るまで threads が無く、版が変わった後の読み込み結果は受け取らない
     const thread = {

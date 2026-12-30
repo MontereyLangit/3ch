@@ -33,6 +33,11 @@ enum ThreadWriteResult {
   case Refused(rejection: ThreadWriteRejection)
 
   /**
+    * レス数の上限による拒否
+    */
+  case Full
+
+  /**
     * スレ立て規制による拒否
     *
     * @param rejection スレ立て規制の拒否理由

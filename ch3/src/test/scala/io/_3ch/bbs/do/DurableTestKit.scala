@@ -7,6 +7,7 @@ import io._3ch.bbs.service.BoardService
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 import scala.scalajs.js
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.scalajs.js.JSConverters.*
 import scala.concurrent.Future
 import scala.collection.mutable
 import scala.scalajs.js.annotation.JSImport
@@ -171,7 +172,7 @@ VALUES (?1, ?2, ?3, '', 0, 0, 0) ON CONFLICT(board_id) DO NOTHING"""
         Thread(board, thread, ThreadTitle.create(title).toOption.get, None, resnum.getOrElse(posts.size.max(1)), 0, 0, status, time)
       for {
         _ <- BoardRepository.insert(worker)(Board.initial(board, time))
-        _ <- PostRepository.importPosts(worker)(board, thread, posts, logs.toVector)
+        _ <- PostRepository.importPosts(worker)((board, thread), board, thread, posts, logs.toVector)
         _ <- PostRepository.updateStatus(worker)(board, thread, status)
         _ <- ThreadRepository.insert(worker)(entry, BbsSettings.parse(settings, "<>"))
         _ <- ThreadRepository.updateList(worker)(entry)
@@ -228,13 +229,33 @@ VALUES (?1, ?2, ?3, '', 0, 0, 0) ON CONFLICT(board_id) DO NOTHING"""
     def failSql(text: String, message: String): Unit = beforeSql(text)(() => throw js.JavaScriptException(new js.Error(message)))
 
     /** 以後、Thread DO の method の呼び出しを失敗させる */
-    def failThread(method: String, message: String): Unit = {
+    def failThread(method: String, message: String): Unit =
+      wrapThread(method)((_, _) => js.Promise.reject(new js.Error(message)))
+
+    /** 次の Thread DO の method の呼び出しだけ、処理が済んだ後に応答を失わせる */
+    def loseThreadReply(method: String): Unit = {
+      var lost = false
+      wrapThread(method) { (stub, values) =>
+        val result = stub.applyDynamic(method)(values.toSeq*).asInstanceOf[js.Promise[js.Any]]
+        if (lost) result
+        else {
+          lost = true
+          result.toFuture.flatMap(_ => Future.failed[js.Any](js.JavaScriptException(new js.Error("reply lost")))).toJSPromise
+        }
+      }
+    }
+
+    private def wrapThread(method: String)(call: (js.Dynamic, js.Array[js.Any]) => js.Promise[js.Any]): Unit = {
       val original = worker.THREAD_DO.asInstanceOf[js.Dynamic]
       worker.asInstanceOf[js.Dynamic].THREAD_DO = js.Dynamic.literal(
         idFromName = ((name: String) => original.idFromName(name)): js.Function1[String, js.Any],
         get = ((id: js.Any) => {
-          val stub = js.Object.create(original.get(id).asInstanceOf[js.Object]).asInstanceOf[js.Dynamic]
-          stub.updateDynamic(method)((() => js.Promise.reject(new js.Error(message))): js.Function0[js.Promise[js.Any]])
+          val target = original.get(id)
+          val stub = js.Object.create(target.asInstanceOf[js.Object]).asInstanceOf[js.Dynamic]
+          stub.updateDynamic(method)(
+            new js.Function("call", "return (...values) => call(values)")
+              .call(null, ((values: js.Array[js.Any]) => call(target, values)): js.Function1[js.Array[js.Any], js.Any])
+          )
           stub
         }): js.Function1[js.Any, js.Any]
       )
