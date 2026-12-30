@@ -79,7 +79,7 @@ private[auth] object AuthRequest {
     val url = new URL(request.url)
     guarded {
       if (!Option(request.headers.get("Origin")).contains(url.origin)) Future.successful(error(403, "origin_mismatch"))
-      else if (SessionCookie.clear(request.url).isEmpty) Future.successful(rejected(AuthRejection.Unavailable))
+      else if (SessionCookie.attributes(request.url).isEmpty) Future.successful(rejected(AuthRejection.Unavailable))
       else request.text().toFuture.flatMap { text =>
         Some(text).filter(_.length <= MaxBodyLength).flatMap(JsonObject.parse).fold(Future.successful(error(400, "invalid_body"))) { body =>
           prepare(c, url, body).flatMap(_.fold(Future.successful(rejected(AuthRejection.Unavailable))) { prepared =>
