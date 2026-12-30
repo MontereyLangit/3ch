@@ -209,7 +209,7 @@ class PostingServiceSuite extends FunSuite {
           assertEquals(context.settings.value.toList, List("BBS_TITLE" -> "看板", "BBS_SHIKIBETSU" -> "off"))
           val shikibetsu = "JP.s1.s1 s1-s2(Mozilla/5.0 ("
           assertEquals(context.shikibetsu, shikibetsu)
-          assertEquals(context.form.name, s"名無しさん＠３ちゃんねる </b>($shikibetsu)<b> </b>(主)<b>")
+          assertEquals(context.form.name, s"名無しさん＠３ちゃんねる </b>($shikibetsu)<b>")
           assertEquals(context.identity.host, "192.0.2.1")
           assertEquals(context.identity.salt, salt)
         case other => fail(s"書けなかった: $other")
@@ -266,12 +266,12 @@ class PostingServiceSuite extends FunSuite {
   }
 
   test("返信のスレ主には (主) を付ける") {
-    val fake = Fake(creator = Some(creatorLog("192.0.2.1")))
+    val fake = Fake(user = Some(PostingUser("a", "alice")), creator = Some(creatorLog("192.0.2.1").copy(accountId = Some("a"))))
     fake.post(reply()*)().map(outcome => assert(outcome.context.form.name.endsWith(" </b>(主)<b>"), outcome.context.form.name))
   }
 
   test("スレ立て (>>1) の投稿者にも (主) を付ける") {
-    val fake = Fake()
+    val fake = Fake(user = Some(PostingUser("a", "alice")))
     fake.post()().map(outcome => assert(outcome.context.form.name.endsWith(" </b>(主)<b>"), outcome.context.form.name))
   }
 

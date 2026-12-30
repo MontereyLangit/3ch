@@ -29,7 +29,7 @@
   },
   "threads": {
     "sample/1700000000": {
-      "dat": "偽☆◇# </b>(JP.Tw.fv wA-4bf50373e5a55843)<b> </b>(主)<b><><>2023/11/15(水) 07:13:20<> テスト本文 <>テストスレ\n",
+      "dat": "偽☆◇# </b>(JP.Tw.fv wA-4bf50373e5a55843)<b><><>2023/11/15(水) 07:13:20<> テスト本文 <>テストスレ\n",
       "log": "1<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n",
       "settings": "BBS_TITLE=sample＠3ch掲示板\nBBS_NONAME_NAME=名無しさん＠３ちゃんねる\nBBS_MAX_MENU_THREAD=300\nBBS_FORCE_SAGE=\nBBS_ADD_THREAD=on\nBBS_SHIKIBETSU=off\nBBS_ID_GROUP=\nBBS_ID_RESET=86400\nBBS_ID_SHIKIBETSU=checked\nBBS_SUBJECT_COUNT=64\nBBS_NAME_COUNT=64\nBBS_MAIL_COUNT=64\nBBS_MESSAGE_COUNT=4096\nBBS_LINE_NUMBER=30\nBBS_THREAD_TATESUGI=1\nBBS_THREAD_TATESUGI_RESET=3600\nBBS_THREAD_JUNBAN=1\nBBS_THREAD_JUNBAN_RESET=3600\nBBS_THREAD_JUNBAN_AS_ONLY=\nBBS_CREATETHREAD_INTERVAL=5\nBBS_COPIPE=3/86400\ntimecount=18\ntimeclose=10\ntimecover=3600\nBBS_COOK82=10\nBBS_COOK82_POST_LIMIT=60\nBBS_LIVE=\nBBS_KISEIOFF=\nBBS_NO_MADAKANA=\nBBS_THREAD_SETTINGS=on\nBBS_DISABLE_NUSI=\nBBS_FORCE_NONAME=\nBBS_ARR=\nBBS_HEISA=\n"
     },
@@ -43,7 +43,7 @@
     "sample": "1700000000.dat<>テストスレ (1)\n"
   },
   "r2": {
-    "sample/thread/1700/subject.txt": "1700000000\n1700000000<>テストスレ<>偽☆◇# </b>(JP.Tw.fv wA-4bf50373e5a55843)<b> </b>(主)<b><>JP.Tw.fv wA-4bf50373e5a55843<><>テスト本文\n",
+    "sample/thread/1700/subject.txt": "1700000000\n1700000000<>テストスレ<>偽☆◇# </b>(JP.Tw.fv wA-4bf50373e5a55843)<b><>JP.Tw.fv wA-4bf50373e5a55843<><>テスト本文\n",
     "sample/thread/1699/subject.txt": null,
     "sample/thread/subject.txt": "1700000000\n1700<>1700000000\n",
     "headline.txt": "1700000000\nsample<>sample＠3ch掲示板<>1700000000<>1700000000<>テスト本文\n"

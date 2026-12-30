@@ -534,7 +534,7 @@ class PostingSuite extends FunSuite {
         // unixtime=1700000000固定)。末尾の改行1つも含めdat全体を厳密一致させる。
         assertEquals(
           d,
-          "名前太郎 </b>(JP.Tw.oT wA-4bf50373e5a55843)<b> </b>(主)<b><><>2023/11/15(水) 07:13:20<> テスト本文 <>たておき\n"
+          "名前太郎 </b>(JP.Tw.oT wA-4bf50373e5a55843)<b><><>2023/11/15(水) 07:13:20<> テスト本文 <>たておき\n"
         )
         val fields = d.stripSuffix("\n").split("<>", -1)
         assertEquals(fields.length, 5)
@@ -557,12 +557,12 @@ class PostingSuite extends FunSuite {
         _ = assertEquals(header(p2.res, "x-resnum"), Some("2"))
         d <- dat(env, "sample", key)
       } yield {
-        // 実測値。同じIPからの返信なので名前欄の末尾に (主) が付く。1行目・2行目とも末尾に改行が1つずつ入り、2行目のメール欄(fields[1])とタイトル欄
+        // 実測値。内部IDがない場合は主を表示しない。1行目・2行目とも末尾に改行が1つずつ入り、2行目のメール欄(fields[1])とタイトル欄
         // (fields[4])はどちらも空文字になる。
         assertEquals(
           d,
-          "名無しさん＠３ちゃんねる </b>(JP.Tw.oT wA-4bf50373e5a55843)<b> </b>(主)<b><><>2023/11/15(水) 07:13:20<> テスト本文 <>たておき2\n" +
-            "名無しさん＠３ちゃんねる </b>(JP.Tw.oT wA-4bf50373e5a55843)<b> </b>(主)<b><><>2023/11/15(水) 07:13:20<> 2番目の返信 <>\n"
+          "名無しさん＠３ちゃんねる </b>(JP.Tw.oT wA-4bf50373e5a55843)<b><><>2023/11/15(水) 07:13:20<> テスト本文 <>たておき2\n" +
+            "名無しさん＠３ちゃんねる </b>(JP.Tw.oT wA-4bf50373e5a55843)<b><><>2023/11/15(水) 07:13:20<> 2番目の返信 <>\n"
         )
         val lines = d.stripSuffix("\n").split("\n", -1)
         assertEquals(lines.length, 2)
@@ -825,7 +825,7 @@ class PostingSuite extends FunSuite {
     val env = DurableTestKit.newEnv()
     env.putSettings("sample", "BBS_ID_SHIKIBETSU=d\n")
     firstRow(env, "subject" -> "iddtest").map { fields =>
-      assertEquals(fields(0), "名無しさん＠３ちゃんねる </b>()<b> </b>(主)<b>")
+      assertEquals(fields(0), "名無しさん＠３ちゃんねる </b>()<b>")
     }
   }
 
@@ -845,7 +845,7 @@ class PostingSuite extends FunSuite {
         assertEquals(f1(0), f2(0)) // 名前欄(識別ID込み)が一致
         // 実測値(salt='test-salt-12345', asn=999, country=US, region=CA, city=LA,
         // unixtime=1700000000固定)。
-        assertEquals(f1(0), "samename </b>(US.9E.K6 oL-4bf50373e5a55843)<b> </b>(主)<b>")
+        assertEquals(f1(0), "samename </b>(US.9E.K6 oL-4bf50373e5a55843)<b>")
       }
     }
   }
@@ -877,8 +877,8 @@ class PostingSuite extends FunSuite {
       after <- at(1699974000L)
     } yield {
       // 実測値。窓が変わるため、識別ID(地域/AS由来ハッシュ)が変化する。
-      assertEquals(before(0), "boundary </b>(JP.Qn.GW xr-bb2f33323f65d785)<b> </b>(主)<b>")
-      assertEquals(after(0), "boundary </b>(JP.c3.rK gL-a3e7001d7faa5a50)<b> </b>(主)<b>")
+      assertEquals(before(0), "boundary </b>(JP.Qn.GW xr-bb2f33323f65d785)<b>")
+      assertEquals(after(0), "boundary </b>(JP.c3.rK gL-a3e7001d7faa5a50)<b>")
       assertNotEquals(before(0), after(0))
     }
   }
@@ -897,7 +897,7 @@ class PostingSuite extends FunSuite {
         "idsettingsboard"
       ).map { fields =>
         // 実測値(BBS_ID_GROUP=customgroup, BBS_ID_RESET=3600, unixtime=1700000000固定)。
-        assertEquals(fields(0), "settingstest </b>(JP.DF.Qa TU-2f375863c0fe791c)<b> </b>(主)<b>")
+        assertEquals(fields(0), "settingstest </b>(JP.DF.Qa TU-2f375863c0fe791c)<b>")
       }
     }
   }
@@ -945,7 +945,7 @@ class PostingSuite extends FunSuite {
 
   test("!id: 未認証では取り除くだけで何も付けない") {
     fixed(firstRow(DurableTestKit.newEnv(), "FROM" -> "名前 !id", "subject" -> "idcmd1")).map { fields =>
-      assertEquals(fields(0), s"名前 </b>$Shiki<b> </b>(主)<b>")
+      assertEquals(fields(0), s"名前 </b>$Shiki<b>")
     }
   }
 
@@ -1001,15 +1001,15 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("主: 同じIP・同じ識別子の返信には (主) が付く") {
+  test("主: 同じIP・同じ識別子の返信には (主) は付かない") {
     fixed(replyName(DurableTestKit.newEnv())).map { name =>
-      assertEquals(name, s"名無しさん＠３ちゃんねる </b>$Shiki<b> </b>(主)<b>")
+      assertEquals(name, s"名無しさん＠３ちゃんねる </b>$Shiki<b>")
     }
   }
 
-  test("主: IPが違っても識別子が同じなら (主) が付く") {
+  test("主: IPが違っても識別子が同じなら (主) は付かない") {
     fixed(replyName(DurableTestKit.newEnv(), replyHeaders = Seq("CF-Connecting-IP" -> "192.0.2.2"))).map { name =>
-      assertEquals(name, s"名無しさん＠３ちゃんねる </b>$Shiki<b> </b>(主)<b>")
+      assertEquals(name, s"名無しさん＠３ちゃんねる </b>$Shiki<b>")
     }
   }
 
@@ -1021,9 +1021,9 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("主: 識別子もユーザーIDも違うが同じIPなら (主) が付く") {
+  test("主: 識別子もユーザーIDも違うが同じIPなら (主) は付かない") {
     fixed(replyName(DurableTestKit.newEnv(), replyHeaders = Seq("user-agent" -> "Mozilla/5.0 Other"), replyCf = OtherCf)).map { name =>
-      assert(name.endsWith("<b> </b>(主)<b>"), name)
+      assert(!name.endsWith("<b> </b>(主)<b>"), name)
       assert(!name.contains(Shiki), name)
     }
   }
@@ -1040,14 +1040,14 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("主: IPv6は先頭4ブロック(/64)が同じなら (主) が付く") {
+  test("主: IPv6は先頭4ブロック(/64)が同じなら (主) は付かない") {
     fixed(replyName(
       DurableTestKit.newEnv(),
       createHeaders = Seq("CF-Connecting-IP" -> "2001:db8:85a3:0:1111:2222:3333:4444", "user-agent" -> "Mozilla/5.0 First"),
       replyHeaders = Seq("CF-Connecting-IP" -> "2001:DB8:85A3::9", "user-agent" -> "Mozilla/5.0 Other"),
       replyCf = OtherCf
     )).map { name =>
-      assert(name.endsWith("<b> </b>(主)<b>"), name)
+      assert(!name.endsWith("<b> </b>(主)<b>"), name)
     }
   }
 
