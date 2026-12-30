@@ -45,32 +45,10 @@ final case class Thread(
     ccu: Int,
     status: ThreadStatus,
     lastPostedAt: Long
-)
+) {
 
-object Thread {
-
-  /** 板のスレッド一覧に載せるスレッドの数 */
-  val listLimit: Int = 1000
-
-  /**
-    * 板のスレッド一覧に1スレッドの変更を反映します
-    *
-    * 最終書き込みの新しい順に並べ、上限を超えた分と削除済みのスレッドを除く
-    * レス数が一覧より少ない変更は、遅れて届いた古い内容とみなして反映しない
-    *
-    * @param threads 現在の一覧
-    * @param changed 変更後のスレッド
-    * @param limit 一覧に残すスレッド数
-    * @return 変更後の一覧
-    */
-  def updateList(threads: Vector[Thread], changed: Thread, limit: Int): Vector[Thread] = {
-    val (same, others) = threads.partition(_.threadKey == changed.threadKey)
-    if (same.exists(_.resnum > changed.resnum)) threads
-    else {
-      val updated = if (changed.status == ThreadStatus.Deleted) others else changed +: others
-      updated.sortBy(-_.lastPostedAt).take(limit)
-    }
-  }
+  /** 板のスレッド一覧に載せるかを判定します */
+  def isListed: Boolean = status != ThreadStatus.Deleted
 }
 
 /**
@@ -97,18 +75,38 @@ final case class ThreadCreationCount(total: Int, own: Int)
   * @param pvCount PV数
   * @param status 状態
   */
-final case class ThreadMeta(pvCount: Int, status: ThreadStatus) {
+final case class ThreadMeta(pvCount: Int, status: ThreadStatus)
+
+/**
+  * レスを追記できるかを決めるスレッドの状態
+  *
+  * @param status 状態
+  * @param exists スレッドがあるか（>>1が書き込まれているか）
+  */
+final case class ThreadState(status: ThreadStatus, exists: Boolean) {
 
   /**
     * レスを追記できない理由を判定します
     *
-    * @param resNo 次のレス番号
     * @param creating スレ立てによる書き込みか
     * @return 追記できない理由
     */
-  def writeRejection(resNo: Int, creating: Boolean): Option[ThreadWriteRejection] =
+  def writeRejection(creating: Boolean): Option[ThreadWriteRejection] =
     if (status != ThreadStatus.Active) Some(ThreadWriteRejection.Unavailable)
-    else if (creating && resNo > 1) Some(ThreadWriteRejection.DuplicateKey)
-    else if (!creating && resNo == 1) Some(ThreadWriteRejection.Missing)
+    else if (creating && exists) Some(ThreadWriteRejection.DuplicateKey)
+    else if (!creating && !exists) Some(ThreadWriteRejection.Missing)
     else None
+}
+
+object ThreadState {
+
+  /**
+    * レスを追記できるただ1つの状態を返します
+    *
+    * 書き込む時点でこの状態であることを、保存先での追記の条件にする
+    *
+    * @param creating スレ立てによる書き込みか
+    * @return 追記できる状態
+    */
+  def writable(creating: Boolean): ThreadState = ThreadState(ThreadStatus.Active, exists = !creating)
 }

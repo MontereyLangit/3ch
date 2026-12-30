@@ -1,12 +1,25 @@
-package io._3ch.bbs.external.sql
+package io._3ch.bbs.repository.impl
 
 import io._3ch.bbs.domain.entity.*
-import io._3ch.common.domain.BoardId
+import io._3ch.bbs.external.sql.{SqlColumn, SqlRow}
+import io._3ch.common.domain.{BoardId, ThreadKey}
 
 /**
-  * エンティティと行の変換
+  * ドメインモデルと行の変換
+  *
+  * D1の表と、Durable ObjectのRPCで受け渡す行の両方に使う
   */
 object EntityRows {
+
+  given SqlColumn[BoardId] = SqlColumn.of[BoardId](_.value)(Function.unlift {
+    case text: String => BoardId.create(text).toOption
+    case _            => None
+  })
+
+  given SqlColumn[ThreadKey] = SqlColumn.of[ThreadKey](_.value)(Function.unlift {
+    case number: Double => ThreadKey.create(number.toLong).toOption
+    case _              => None
+  })
 
   given SqlColumn[ThreadStatus] = SqlColumn.coded(ThreadStatus.values)(_.code)
   given SqlColumn[AccountStatus] = SqlColumn.coded(AccountStatus.values)(_.code)
@@ -32,6 +45,7 @@ object EntityRows {
   given SqlRow[ThreadSettings] = SqlRow.derived
   given SqlRow[ThreadCreationCount] = SqlRow.derived
   given SqlRow[ThreadMeta] = SqlRow.derived
+  given SqlRow[ThreadState] = SqlRow.derived
   given SqlRow[Post] = SqlRow.derived
   given SqlRow[PosterLog] = SqlRow.derived
   given SqlRow[ThreadPostCount] = SqlRow.derived

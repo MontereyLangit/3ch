@@ -63,10 +63,14 @@ trait SqlStorageCursor extends js.Object {
   def toArray(): js.Array[js.Dictionary[js.Any]] = js.native
 }
 
-/** `ThreadV2DurableObject.append` の結果。書き込めたら resNo、拒否したら rejection（ThreadWriteRejection のコード）だけを持つ */
+/** `ThreadV2DurableObject.append` の結果 */
 trait ThreadAppendResult extends js.Object {
+
+  /** 確定したレス番号。条件と状態が違い、追記しなかったら undefined */
   val resNo: js.UndefOr[Int]
-  val rejection: js.UndefOr[String]
+
+  /** 追記前のスレッドの状態の行 */
+  val state: js.Dictionary[js.Any]
 }
 
 /** Board DO が持つスレッド一覧のキャッシュ */

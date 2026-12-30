@@ -1,7 +1,5 @@
 package io._3ch.bbs.external.sql
 
-import io._3ch.common.domain.{BoardId, ThreadKey}
-
 import scala.scalajs.js
 
 /**
@@ -60,16 +58,6 @@ object SqlColumn {
     case buffer: js.typedarray.ArrayBuffer => new js.typedarray.Int8Array(buffer).toVector
     case bytes: js.typedarray.Uint8Array   => bytes.iterator.map(_.toByte).toVector
   }
-
-  given SqlColumn[BoardId] = of[BoardId](_.value)(Function.unlift {
-    case text: String => BoardId.create(text).toOption
-    case _            => None
-  })
-
-  given SqlColumn[ThreadKey] = of[ThreadKey](_.value)(Function.unlift {
-    case number: Double => ThreadKey.create(number.toLong).toOption
-    case _              => None
-  })
 
   given option[A](using column: SqlColumn[A]): SqlColumn[Option[A]] = new SqlColumn[Option[A]] {
     def encode(value: Option[A]): SqlParam = value.fold[SqlParam](None)(column.encode)

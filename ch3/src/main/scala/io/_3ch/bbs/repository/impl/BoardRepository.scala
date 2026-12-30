@@ -1,0 +1,78 @@
+package io._3ch.bbs.repository.impl
+
+import io._3ch.bbs.domain.entity.{Board, BoardMenuEntry, Category}
+import io._3ch.bbs.external.cloudflare.WorkerEnv
+import io._3ch.bbs.external.sql.SqlText
+import EntityRows.given
+import io._3ch.common.domain.BoardId
+
+import scala.concurrent.Future
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+
+/**
+  * 板とカテゴリのリポジトリ
+  */
+object BoardRepository {
+  private def sql(env: WorkerEnv): D1Sql = new D1Sql(env.BBS_DB)
+
+  /**
+    * カテゴリを追加します
+    *
+    * @param env Workersの実行環境
+    * @param name カテゴリ名
+    * @param sortOrder BBSMENUでの並び順
+    * @return 採番したカテゴリID
+    */
+  def insertCategory(env: WorkerEnv)(name: String, sortOrder: Int): Future[Option[Int]] =
+    sql(env).values[Int]("INSERT INTO categories(name, sort_order) VALUES (?1, ?2) RETURNING id", name, sortOrder).map(_.headOption)
+
+  /** すべてのカテゴリを並び順に取得します */
+  def findCategories(env: WorkerEnv)(): Future[Vector[Category]] =
+    sql(env).all[Category](s"SELECT ${SqlText.columns[Category]()} FROM categories ORDER BY sort_order, id")
+
+  /**
+    * 板を追加します
+    *
+    * @param env Workersの実行環境
+    * @param board 板
+    */
+  def insert(env: WorkerEnv)(board: Board): Future[Unit] = sql(env).insert("boards", board).map(_ => ())
+
+  /**
+    * 板を取得します
+    *
+    * @param env Workersの実行環境
+    * @param id 板ID
+    * @return 板
+    */
+  def find(env: WorkerEnv)(id: BoardId): Future[Option[Board]] =
+    sql(env).first[Board](s"SELECT ${SqlText.columns[Board]()} FROM boards WHERE board_id = ?1", id.value)
+
+  /**
+    * 板名、設定、ローカルルールを更新します
+    *
+    * @param env Workersの実行環境
+    * @param id 板ID
+    * @param title 板名
+    * @param settingTxt SETTING.TXTの本文
+    * @param headTxt head.txtの本文
+    * @param now 現在時刻（Unixミリ秒）
+    * @return 更新したか
+    */
+  def updateSettings(env: WorkerEnv)(id: BoardId, title: String, settingTxt: String, headTxt: String, now: Long): Future[Boolean] =
+    sql(env).execute(
+      "UPDATE boards SET title = ?2, setting_txt = ?3, head_txt = ?4, updated_at = ?5 WHERE board_id = ?1",
+      id.value,
+      title,
+      settingTxt,
+      headTxt,
+      now
+    ).map(_ > 0)
+
+  /** BBSMENUに載せる板を掲載順に取得します */
+  def findMenu(env: WorkerEnv)(): Future[Vector[BoardMenuEntry]] = sql(env).all[BoardMenuEntry](
+    """SELECT c.id AS category_id, c.name AS category_name, b.board_id, b.title
+FROM categories c JOIN boards b ON b.categories_id = c.id
+ORDER BY c.sort_order, c.id, b.sort_order, b.board_id"""
+  )
+}

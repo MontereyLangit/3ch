@@ -1,4 +1,4 @@
-package io._3ch.bbs.repository.d1
+package io._3ch.bbs.repository.impl
 
 import io._3ch.bbs.external.cloudflare.{D1Database, D1PreparedStatement, D1Result}
 import io._3ch.bbs.external.sql.{SqlColumn, SqlParam, SqlRow, SqlText, SqlValue}

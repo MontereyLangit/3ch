@@ -1,4 +1,4 @@
-package io._3ch.bbs.repository.d1
+package io._3ch.bbs.repository.impl
 
 import io._3ch.bbs.domain.entity.*
 import io._3ch.bbs.durable.SqliteTestKit
@@ -15,18 +15,18 @@ class PhoebeRepositorySuite extends FunSuite {
   private val live = BoardId.create("live").toOption.get
 
   test("端末は同じフィンガープリントなら登録済みの端末IDを返し、アカウントへの紐づけは最初の1台だけ") {
-    val sql = SqliteTestKit.migratedD1("phoebe")
-    val devices = new DeviceRepository(sql)
-    val accounts = new AccountRepository(sql)
+    val env = SqliteTestKit.databaseEnv("phoebe")
+    val devices = DeviceRepository
+    val accounts = AccountRepository
     val device = Device("d1", "fp", Some("Win32"), None, Some(8), None, None, T)
     for {
-      first <- devices.register(device)
-      again <- devices.register(device.copy(id = "d2"))
-      _ <- devices.register(device.copy(id = "d3", fingerprint = "fp3"))
-      _ <- accounts.create("a", None, T)
-      bound <- accounts.bindDevice("a", "d1", T + 1)
-      rebound <- accounts.bindDevice("a", "d3", T + 2)
-      found <- accounts.findByDevice("d1")
+      first <- devices.register(env)(device)
+      again <- devices.register(env)(device.copy(id = "d2"))
+      _ <- devices.register(env)(device.copy(id = "d3", fingerprint = "fp3"))
+      _ <- accounts.create(env)("a", None, T)
+      bound <- accounts.bindDevice(env)("a", "d1", T + 1)
+      rebound <- accounts.bindDevice(env)("a", "d3", T + 2)
+      found <- accounts.findByDevice(env)("d1")
     } yield {
       assertEquals((first, again), (Some("d1"), Some("d1")))
       assertEquals((bound, rebound), (true, false))
@@ -35,20 +35,21 @@ class PhoebeRepositorySuite extends FunSuite {
   }
 
   test("アカウントは未認証からClient-ID、ID/PASSへ移行し、Client-IDへは戻れない") {
-    val accounts = new AccountRepository(SqliteTestKit.migratedD1("phoebe"))
+    val env = SqliteTestKit.databaseEnv("phoebe")
+    val accounts = AccountRepository
     for {
-      _ <- accounts.create("a", None, T)
-      initial <- accounts.findAuthState("a")
-      client <- accounts.authenticateClient("a", "UA", T + 1)
-      clientState <- accounts.findAuthState("a")
-      upgraded <- accounts.upgrade("a", "Alice", "hash", "a@example.com", T + 2)
-      downgraded <- accounts.authenticateClient("a", "UA", T + 3)
-      account <- accounts.find("a")
-      credential <- accounts.findCredential("ALICE")
-      taken <- accounts.existsUsername("alice")
-      byEmail <- accounts.findByVerifiedEmail("a@example.com")
-      searched <- accounts.searchByUsername("ali", 10)
-      removed <- accounts.removePassword("a", T + 4)
+      _ <- accounts.create(env)("a", None, T)
+      initial <- accounts.findAuthState(env)("a")
+      client <- accounts.authenticateClient(env)("a", "UA", T + 1)
+      clientState <- accounts.findAuthState(env)("a")
+      upgraded <- accounts.upgrade(env)("a", "Alice", "hash", "a@example.com", T + 2)
+      downgraded <- accounts.authenticateClient(env)("a", "UA", T + 3)
+      account <- accounts.find(env)("a")
+      credential <- accounts.findCredential(env)("ALICE")
+      taken <- accounts.existsUsername(env)("alice")
+      byEmail <- accounts.findByVerifiedEmail(env)("a@example.com")
+      searched <- accounts.searchByUsername(env)("ali", 10)
+      removed <- accounts.removePassword(env)("a", T + 4)
     } yield {
       assert(initial.exists(_.isUnauthenticated))
       assertEquals((client, clientState.map(_.hasClientId)), (true, Some(true)))
@@ -82,17 +83,18 @@ class PhoebeRepositorySuite extends FunSuite {
   }
 
   test("Lvは変更前の値が一致するときだけ変え、停止したアカウントは移行しない") {
-    val accounts = new AccountRepository(SqliteTestKit.migratedD1("phoebe"))
+    val env = SqliteTestKit.databaseEnv("phoebe")
+    val accounts = AccountRepository
     for {
-      _ <- accounts.create("a", None, T)
-      raised <- accounts.updateLv("a", 0, 1, T)
-      stale <- accounts.updateLv("a", 0, 2, T)
-      limits <- accounts.updateLimits("a", 1, 2, 3, T)
-      suspended <- accounts.updateStatus("a", AccountStatus.Suspended, T)
-      unchanged <- accounts.updateStatus("a", AccountStatus.Suspended, T)
-      upgraded <- accounts.upgrade("a", "alice", "hash", "a@example.com", T)
-      email <- accounts.updateEmail("a", "b@example.com", T)
-      account <- accounts.find("a")
+      _ <- accounts.create(env)("a", None, T)
+      raised <- accounts.updateLv(env)("a", 0, 1, T)
+      stale <- accounts.updateLv(env)("a", 0, 2, T)
+      limits <- accounts.updateLimits(env)("a", 1, 2, 3, T)
+      suspended <- accounts.updateStatus(env)("a", AccountStatus.Suspended, T)
+      unchanged <- accounts.updateStatus(env)("a", AccountStatus.Suspended, T)
+      upgraded <- accounts.upgrade(env)("a", "alice", "hash", "a@example.com", T)
+      email <- accounts.updateEmail(env)("a", "b@example.com", T)
+      account <- accounts.find(env)("a")
     } yield {
       assertEquals((raised, stale, limits, suspended, unchanged, upgraded, email), (true, false, true, true, false, false, false))
       assertEquals(account.map(a => (a.lv, a.sessionLimit, a.clientTokenLimit, a.clientTokenPerUaLimit)), Some((1, 1, 2, 3)))
@@ -100,20 +102,20 @@ class PhoebeRepositorySuite extends FunSuite {
   }
 
   test("メール認証は期限・失敗回数・使用済みを確かめて一度だけ使える") {
-    val sql = SqliteTestKit.migratedD1("phoebe")
-    val verifications = new EmailVerificationRepository(sql)
+    val env = SqliteTestKit.databaseEnv("phoebe")
+    val verifications = EmailVerificationRepository
     val verification = EmailVerification("v", "a", "a@example.com", EmailVerificationPurpose.Register, 0, T, T + 100, None)
     for {
-      _ <- new AccountRepository(sql).create("a", None, T)
-      _ <- verifications.insert(verification, "hash")
-      found <- verifications.findByToken("hash")
-      issued <- verifications.countIssued("a", T - 1)
-      _ <- verifications.addFailure("v")
-      limited <- verifications.consume("v", T + 1, 1)
-      late <- verifications.consume("v", T + 100, 5)
-      consumed <- verifications.consume("v", T + 1, 5)
-      twice <- verifications.consume("v", T + 2, 5)
-      removed <- verifications.deleteExpired(T + 100, 10)
+      _ <- AccountRepository.create(env)("a", None, T)
+      _ <- verifications.insert(env)(verification, "hash")
+      found <- verifications.findByToken(env)("hash")
+      issued <- verifications.countIssued(env)("a", T - 1)
+      _ <- verifications.addFailure(env)("v")
+      limited <- verifications.consume(env)("v", T + 1, 1)
+      late <- verifications.consume(env)("v", T + 100, 5)
+      consumed <- verifications.consume(env)("v", T + 1, 5)
+      twice <- verifications.consume(env)("v", T + 2, 5)
+      removed <- verifications.deleteExpired(env)(T + 100, 10)
     } yield {
       assertEquals((found, issued), (Some(verification), 1))
       assertEquals((limited, late, twice), (None, None, None))
@@ -123,24 +125,24 @@ class PhoebeRepositorySuite extends FunSuite {
   }
 
   test("OAuthの認証情報は最後の認証手段なら解除できず、信頼度は有効なプロバイダの最大値になる") {
-    val sql = SqliteTestKit.migratedD1("phoebe")
-    val accounts = new AccountRepository(sql)
-    val oauth = new OAuthRepository(sql)
+    val env = SqliteTestKit.databaseEnv("phoebe")
+    val accounts = AccountRepository
+    val oauth = OAuthRepository
     val google = OAuthProvider("google", "Google", "https://accounts.example", 10, isEnabled = true, T, T)
     val identity = OAuthIdentity("i1", "a", "google", "sub", None, T)
     for {
-      _ <- accounts.create("a", None, T)
-      _ <- oauth.insertProvider(google)
-      _ <- oauth.insertProvider(google.copy(id = "off", issuer = "https://off.example", trustLevel = 9, isEnabled = false))
-      provider <- oauth.findProvider(google.issuer)
-      _ <- oauth.insertIdentity(identity)
-      account <- oauth.findAccount("google", "sub")
-      last <- oauth.deleteIdentity("i1", "a")
-      _ <- oauth.insertIdentity(identity.copy(id = "i2", oauthProvidersId = "off", createdAt = T + 1))
-      state <- accounts.findAuthState("a")
-      others <- oauth.deleteIdentity("i1", "b")
-      deleted <- oauth.deleteIdentity("i1", "a")
-      rest <- oauth.findIdentities("a")
+      _ <- accounts.create(env)("a", None, T)
+      _ <- oauth.insertProvider(env)(google)
+      _ <- oauth.insertProvider(env)(google.copy(id = "off", issuer = "https://off.example", trustLevel = 9, isEnabled = false))
+      provider <- oauth.findProvider(env)(google.issuer)
+      _ <- oauth.insertIdentity(env)(identity)
+      account <- oauth.findAccount(env)("google", "sub")
+      last <- oauth.deleteIdentity(env)("i1", "a")
+      _ <- oauth.insertIdentity(env)(identity.copy(id = "i2", oauthProvidersId = "off", createdAt = T + 1))
+      state <- accounts.findAuthState(env)("a")
+      others <- oauth.deleteIdentity(env)("i1", "b")
+      deleted <- oauth.deleteIdentity(env)("i1", "a")
+      rest <- oauth.findIdentities(env)("a")
     } yield {
       assertEquals(provider, Some(google))
       assertEquals(account.map(_.id), Some("a"))
@@ -151,23 +153,23 @@ class PhoebeRepositorySuite extends FunSuite {
   }
 
   test("権限は対象の板だけで行使でき、同じ範囲の付与は重複できない") {
-    val sql = SqliteTestKit.migratedD1("phoebe")
-    val roles = new RoleRepository(sql)
+    val env = SqliteTestKit.databaseEnv("phoebe")
+    val roles = RoleRepository
     val scoped = AccountRole("r1", "a", Role.Deleter, Vector(live, news), T)
     for {
-      _ <- new AccountRepository(sql).create("a", None, T)
-      _ <- roles.grant(scoped)
-      duplicated <- roles.grant(scoped.copy(id = "r2", targetBoards = Vector(news, live))).failed
-      _ <- roles.grant(AccountRole("r3", "a", Role.Inspector, Vector.empty, T))
+      _ <- AccountRepository.create(env)("a", None, T)
+      _ <- roles.grant(env)(scoped)
+      duplicated <- roles.grant(env)(scoped.copy(id = "r2", targetBoards = Vector(news, live))).failed
+      _ <- roles.grant(env)(AccountRole("r3", "a", Role.Inspector, Vector.empty, T))
       allowed <- Future.sequence(Seq(
-        roles.isAllowed("a", Role.Deleter, news),
-        roles.isAllowed("a", Role.Deleter, BoardId.create("new").toOption.get),
-        roles.isAllowed("a", Role.Regulater, news),
-        roles.isAllowed("a", Role.Inspector, news)
+        roles.isAllowed(env)("a", Role.Deleter, news),
+        roles.isAllowed(env)("a", Role.Deleter, BoardId.create("new").toOption.get),
+        roles.isAllowed(env)("a", Role.Regulater, news),
+        roles.isAllowed(env)("a", Role.Inspector, news)
       ))
-      owned <- roles.findByAccount("a")
-      revoked <- roles.revoke("r1")
-      holders <- roles.findByRole(Role.Deleter)
+      owned <- roles.findByAccount(env)("a")
+      revoked <- roles.revoke(env)("r1")
+      holders <- roles.findByRole(env)(Role.Deleter)
     } yield {
       assert(duplicated.toString.contains("UNIQUE"))
       assertEquals(allowed, Seq(true, false, false, true))
@@ -195,26 +197,27 @@ class PhoebeRepositorySuite extends FunSuite {
   )
 
   test("ActorはWebFinger・板・アカウントから引け、外部Actorの保存でローカルActorは変わらない") {
-    val actors = new ActorRepository(SqliteTestKit.migratedD1("activitypub"))
+    val env = SqliteTestKit.databaseEnv("activitypub")
+    val actors = ActorRepository
     val alice = actor("https://3ch.example/a", ActorType.Public, Some("a"), None, "Alice")
     val group = actor("https://3ch.example/news", ActorType.BoardGroup, None, Some(news), "bbs_news")
     val remote = actor("https://remote.example/a", ActorType.External, None, None, "Alice").copy(fetchedAt = Some(T))
     for {
-      _ <- actors.insert(alice)
-      _ <- actors.insert(group)
-      saved <- actors.upsertExternal(remote)
-      refreshed <- actors.upsertExternal(remote.copy(name = Some("改名"), updatedAt = T + 1, createdAt = T + 1))
-      hijacked <- actors.upsertExternal(remote.copy(id = alice.id))
-      local <- actors.findLocal("ALICE")
-      byBoard <- actors.findByBoard(news, ActorType.BoardGroup)
-      byAccount <- actors.findByAccount("a")
-      external <- actors.find(remote.id)
-      granted <- actors.grantCap(remote.id, T)
-      localCap <- actors.grantCap(alice.id, T)
-      starred <- actors.hasCap(remote.id)
-      caps <- actors.findCaps("", 10)
-      revoked <- actors.revokeCap(remote.id)
-      after <- actors.hasCap(remote.id)
+      _ <- actors.insert(env)(alice)
+      _ <- actors.insert(env)(group)
+      saved <- actors.upsertExternal(env)(remote)
+      refreshed <- actors.upsertExternal(env)(remote.copy(name = Some("改名"), updatedAt = T + 1, createdAt = T + 1))
+      hijacked <- actors.upsertExternal(env)(remote.copy(id = alice.id))
+      local <- actors.findLocal(env)("ALICE")
+      byBoard <- actors.findByBoard(env)(news, ActorType.BoardGroup)
+      byAccount <- actors.findByAccount(env)("a")
+      external <- actors.find(env)(remote.id)
+      granted <- actors.grantCap(env)(remote.id, T)
+      localCap <- actors.grantCap(env)(alice.id, T)
+      starred <- actors.hasCap(env)(remote.id)
+      caps <- actors.findCaps(env)("", 10)
+      revoked <- actors.revokeCap(env)(remote.id)
+      after <- actors.hasCap(env)(remote.id)
     } yield {
       assertEquals((saved, refreshed, hijacked), (true, true, false))
       assertEquals((local, byBoard, byAccount), (Some(alice), Some(group), Some(alice)))
@@ -225,18 +228,18 @@ class PhoebeRepositorySuite extends FunSuite {
   }
 
   test("署名鍵は失効していない最新のものを使い、秘密鍵のバイト列を保つ") {
-    val sql = SqliteTestKit.migratedD1("activitypub")
-    val keys = new ActorKeyRepository(sql)
+    val env = SqliteTestKit.databaseEnv("activitypub")
+    val keys = ActorKeyRepository
     val owner = actor("https://3ch.example/a", ActorType.Public, Some("a"), None, "alice")
     val first = ActorKey("k1", owner.id, "pem", Some(Vector[Byte](0, 127, -128, -1)), T, None)
     for {
-      _ <- new ActorRepository(sql).insert(owner)
-      _ <- keys.insert(first)
-      _ <- keys.insert(first.copy(id = "k2", createdAt = T + 1))
-      active <- keys.findActive(owner.id)
-      revoked <- keys.revoke("k2", T + 2)
-      next <- keys.findActive(owner.id)
-      found <- keys.find("k2")
+      _ <- ActorRepository.insert(env)(owner)
+      _ <- keys.insert(env)(first)
+      _ <- keys.insert(env)(first.copy(id = "k2", createdAt = T + 1))
+      active <- keys.findActive(env)(owner.id)
+      revoked <- keys.revoke(env)("k2", T + 2)
+      next <- keys.findActive(env)(owner.id)
+      found <- keys.find(env)("k2")
     } yield {
       assertEquals((active.map(_.id), revoked, next), (Some("k2"), true, Some(first)))
       assertEquals(found.flatMap(_.revokedAt), Some(T + 2))
@@ -244,28 +247,28 @@ class PhoebeRepositorySuite extends FunSuite {
   }
 
   test("フォローは承認後に配送先になり、sharedInboxは重複しない") {
-    val sql = SqliteTestKit.migratedD1("activitypub")
-    val actors = new ActorRepository(sql)
-    val relations = new ActorRelationRepository(sql)
+    val env = SqliteTestKit.databaseEnv("activitypub")
+    val actors = ActorRepository
+    val relations = ActorRelationRepository
     val group = actor("https://3ch.example/news", ActorType.BoardGroup, None, Some(news), "bbs_news")
     val followers = Vector("x", "y").map(name =>
       actor(s"https://remote.example/$name", ActorType.External, None, None, name).copy(sharedInbox = Some("https://remote.example/inbox"))
     )
     def follow(follower: Actor): ActorFollow = ActorFollow(follower.id, group.id, Some(follower.id + "#f"), FollowStatus.Pending, T, T)
     for {
-      _ <- actors.insert(group)
-      _ <- Future.sequence(followers.map(actors.upsertExternal))
-      inserted <- Future.sequence(followers.map(f => relations.insertFollow(follow(f))))
-      again <- relations.insertFollow(follow(followers(0)))
-      pending <- relations.findInboxes(group.id)
-      _ <- Future.sequence(followers.map(f => relations.answerFollow(f.id + "#f", FollowStatus.Accepted, T + 1)))
-      answered <- relations.answerFollow(followers(0).id + "#f", FollowStatus.Rejected, T + 2)
-      inboxes <- relations.findInboxes(group.id)
-      following <- relations.findFollowing(followers(0).id)
-      unfollowed <- relations.deleteFollow(followers(0).id, group.id)
-      blocked <- relations.insertBlock(group.id, followers(0).id, T)
-      isBlocked <- relations.isBlocked(group.id, followers(0).id)
-      reverse <- relations.isBlocked(followers(0).id, group.id)
+      _ <- actors.insert(env)(group)
+      _ <- Future.sequence(followers.map(actors.upsertExternal(env)))
+      inserted <- Future.sequence(followers.map(f => relations.insertFollow(env)(follow(f))))
+      again <- relations.insertFollow(env)(follow(followers(0)))
+      pending <- relations.findInboxes(env)(group.id)
+      _ <- Future.sequence(followers.map(f => relations.answerFollow(env)(f.id + "#f", FollowStatus.Accepted, T + 1)))
+      answered <- relations.answerFollow(env)(followers(0).id + "#f", FollowStatus.Rejected, T + 2)
+      inboxes <- relations.findInboxes(env)(group.id)
+      following <- relations.findFollowing(env)(followers(0).id)
+      unfollowed <- relations.deleteFollow(env)(followers(0).id, group.id)
+      blocked <- relations.insertBlock(env)(group.id, followers(0).id, T)
+      isBlocked <- relations.isBlocked(env)(group.id, followers(0).id)
+      reverse <- relations.isBlocked(env)(followers(0).id, group.id)
     } yield {
       assertEquals((inserted, again), (Vector(true, true), false))
       assertEquals((pending, inboxes), (Vector.empty, Vector("https://remote.example/inbox")))
@@ -276,7 +279,8 @@ class PhoebeRepositorySuite extends FunSuite {
   }
 
   test("記録は同じIDの再送を無視し、新しい順に引けて、古いものをまとめて消せる") {
-    val logs = new AuditLogRepository(SqliteTestKit.migratedD1("logging"))
+    val env = SqliteTestKit.databaseEnv("logging")
+    val logs = AuditLogRepository
     val session = SessionLog("s1", Some("a"), Some("ses"), "issued", Some("password"), Some("ip"), None, T)
     val token = ClientTokenLog("c1", Some("a"), Some("tok"), None, LogResult.Failure, Some("expired"), None, None, T)
     val account = AccountLog("l1", Some("a"), "lv_changed", Some(3), Some(4), None, T)
@@ -284,25 +288,25 @@ class PhoebeRepositorySuite extends FunSuite {
     val failed = AuthFailedLog("f1", Some("a"), None, "ip", None, "password", "mismatch", T)
     val audit = AdminAudit("x1", "a", "[]", "suspend", Some("account"), Some("b"), None, T)
     for {
-      _ <- logs.add(session)
-      _ <- logs.add(session)
-      _ <- logs.add(session.copy(id = "s2", createdAt = T + 1))
-      _ <- logs.add(token)
-      _ <- logs.add(account)
-      _ <- logs.add(mail)
-      _ <- logs.add(failed)
-      _ <- logs.add(audit)
-      sessions <- logs.findSessionLogs("a", 10)
-      tokens <- logs.findClientTokenLogs("tok", 10)
-      accounts <- logs.findAccountLogs("a", 10)
-      mails <- logs.findMailSendLogs("v", 10)
-      audits <- logs.findAdminAudits(T + 1, 10)
-      targets <- logs.findAdminAuditsOf("account", "b", 10)
-      byIp <- logs.countFailuresByIp("ip", T - 1)
-      byAccount <- logs.countFailuresByAccount("a", T)
-      _ <- logs.deleteOld(T + 1, 10)
-      rest <- logs.findSessionLogs("a", 10)
-      restAudits <- logs.findAdminAudits(T + 1, 10)
+      _ <- logs.add(env)(session)
+      _ <- logs.add(env)(session)
+      _ <- logs.add(env)(session.copy(id = "s2", createdAt = T + 1))
+      _ <- logs.add(env)(token)
+      _ <- logs.add(env)(account)
+      _ <- logs.add(env)(mail)
+      _ <- logs.add(env)(failed)
+      _ <- logs.add(env)(audit)
+      sessions <- logs.findSessionLogs(env)("a", 10)
+      tokens <- logs.findClientTokenLogs(env)("tok", 10)
+      accounts <- logs.findAccountLogs(env)("a", 10)
+      mails <- logs.findMailSendLogs(env)("v", 10)
+      audits <- logs.findAdminAudits(env)(T + 1, 10)
+      targets <- logs.findAdminAuditsOf(env)("account", "b", 10)
+      byIp <- logs.countFailuresByIp(env)("ip", T - 1)
+      byAccount <- logs.countFailuresByAccount(env)("a", T)
+      _ <- logs.deleteOld(env)(T + 1, 10)
+      rest <- logs.findSessionLogs(env)("a", 10)
+      restAudits <- logs.findAdminAudits(env)(T + 1, 10)
     } yield {
       assertEquals(sessions, Vector(session.copy(id = "s2", createdAt = T + 1), session))
       assertEquals((tokens, accounts, mails), (Vector(token), Vector(account), Vector(mail)))

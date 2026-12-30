@@ -1,0 +1,178 @@
+package io._3ch.bbs.repository.impl
+
+import io._3ch.bbs.domain.entity.{Post, PosterLog, ThreadMeta, ThreadPostCount, ThreadState, ThreadStatus}
+import io._3ch.bbs.external.cloudflare.{ThreadV2DoStub, WorkerEnv}
+import io._3ch.bbs.external.sql.SqlRow
+import EntityRows.given
+import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.common.domain.posting.ThreadWriteRejection
+
+import scala.concurrent.Future
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.scalajs.js.JSConverters.*
+
+/**
+  * スレッドのレス・投稿者情報・付帯情報のリポジトリ
+  *
+  * 正本はThread DOに持つ
+  */
+object PostRepository {
+
+  /**
+    * レスと投稿者情報を追記します
+    *
+    * レス番号は渡した値によらず、追記の時点で決まる
+    * 書き込める状態の場合だけ追記し、そうでなければ追記時の状態から拒否の理由を判定する
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param post レス
+    * @param log 投稿者情報
+    * @param creating スレ立てによる書き込みか
+    * @return 確定したレス番号、または拒否の理由
+    */
+  def append(env: WorkerEnv)(
+      board: BoardId,
+      key: ThreadKey,
+      post: Post,
+      log: PosterLog,
+      creating: Boolean
+  ): Future[Either[ThreadWriteRejection, Int]] =
+    stub(env, board, key).append(
+      SqlRow[Post].encode(post),
+      SqlRow[PosterLog].encode(log),
+      SqlRow[ThreadState].encode(ThreadState.writable(creating))
+    ).toFuture.map { result =>
+      result.resNo.toOption.toRight(
+        SqlRow[ThreadState].decode(result.state).writeRejection(creating).getOrElse(ThreadWriteRejection.Unavailable)
+      )
+    }
+
+  /** すべてのレスをレス番号順に取得します */
+  def findPosts(env: WorkerEnv)(board: BoardId, key: ThreadKey): Future[Vector[Post]] =
+    stub(env, board, key).getPosts().toFuture.map(_.toVector.map(SqlRow[Post].decode))
+
+  /**
+    * 範囲のレスをレス番号順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param from 先頭のレス番号
+    * @param to 末尾のレス番号
+    * @return レス
+    */
+  def findPostsBetween(env: WorkerEnv)(board: BoardId, key: ThreadKey, from: Int, to: Int): Future[Vector[Post]] =
+    stub(env, board, key).getPostsBetween(from, to).toFuture.map(_.toVector.map(SqlRow[Post].decode))
+
+  /**
+    * 最新のレスをレス番号順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param limit 件数
+    * @return レス
+    */
+  def findLatestPosts(env: WorkerEnv)(board: BoardId, key: ThreadKey, limit: Int): Future[Vector[Post]] =
+    stub(env, board, key).getLatestPosts(limit).toFuture.map(_.toVector.map(SqlRow[Post].decode))
+
+  /**
+    * レスの表示内容を差し替えます（あぼーん）
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param post 差し替え後のレス
+    * @return 差し替えたか
+    */
+  def replacePost(env: WorkerEnv)(board: BoardId, key: ThreadKey, post: Post): Future[Boolean] =
+    stub(env, board, key).replacePost(SqlRow[Post].encode(post)).toFuture
+
+  /**
+    * レスの投稿者情報を取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param resNo レス番号
+    * @return 保存期限内の投稿者情報
+    */
+  def findPosterLog(env: WorkerEnv)(board: BoardId, key: ThreadKey, resNo: Int): Future[Option[PosterLog]] =
+    stub(env, board, key).getPosterLog(resNo).toFuture.map(_.toVector.map(SqlRow[PosterLog].decode).headOption)
+
+  /**
+    * アカウントまたはIPが同じ投稿者情報を取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param accountId 内部アカウントID
+    * @param ip 接続元IP
+    * @return レス番号順の投稿者情報
+    */
+  def findPosterLogs(env: WorkerEnv)(
+      board: BoardId,
+      key: ThreadKey,
+      accountId: Option[String],
+      ip: Option[String]
+  ): Future[Vector[PosterLog]] =
+    stub(env, board, key).getPosterLogs(accountId.orUndefined, ip.orUndefined).toFuture.map(_.toVector.map(SqlRow[PosterLog].decode))
+
+  /**
+    * スレッド内の直近の書き込みを数えます
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param since この時刻より後を対象にする（Unixミリ秒）
+    * @param limit 対象にする件数（timecount）
+    * @param accountId 内部アカウントID
+    * @param ip 接続元IP
+    * @return 書き込み数
+    */
+  def countRecentPosts(env: WorkerEnv)(
+      board: BoardId,
+      key: ThreadKey,
+      since: Long,
+      limit: Int,
+      accountId: Option[String],
+      ip: Option[String]
+  ): Future[ThreadPostCount] =
+    stub(
+      env,
+      board,
+      key
+    ).countRecentPosts(since.toDouble, limit, accountId.orUndefined, ip.orUndefined).toFuture.map(SqlRow[ThreadPostCount].decode)
+
+  /** PV数と状態を取得します */
+  def findMeta(env: WorkerEnv)(board: BoardId, key: ThreadKey): Future[ThreadMeta] =
+    stub(env, board, key).getMeta().toFuture.map(SqlRow[ThreadMeta].decode)
+
+  /**
+    * PV数を加算します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param count 加算する数
+    * @return 加算後のPV数
+    */
+  def addPageViews(env: WorkerEnv)(board: BoardId, key: ThreadKey, count: Int): Future[Int] =
+    stub(env, board, key).addPageViews(count).toFuture
+
+  /**
+    * 状態を変更します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param status 状態
+    */
+  def updateStatus(env: WorkerEnv)(board: BoardId, key: ThreadKey, status: ThreadStatus): Future[Unit] =
+    stub(env, board, key).setStatus(status.code).toFuture
+
+  private def stub(env: WorkerEnv, board: BoardId, key: ThreadKey): ThreadV2DoStub =
+    env.THREAD_DO.get(env.THREAD_DO.idFromName(s"${board.value}/${key.value}"))
+}

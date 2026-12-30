@@ -1,49 +1,52 @@
-package io._3ch.bbs.repository.d1
+package io._3ch.bbs.repository.impl
 
 import io._3ch.bbs.domain.entity.{RecentPost, RecentPostCount}
+import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.sql.SqlText
-import io._3ch.bbs.external.sql.EntityRows.given
+import EntityRows.given
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
 /**
   * 全板の直近書き込みのリポジトリ
-  *
-  * @param sql LOGGING D1
   */
-final class RecentPostRepository(sql: D1Sql) {
+object RecentPostRepository {
+  private def sql(env: WorkerEnv): D1Sql = new D1Sql(env.LOGGING_DB)
 
   /**
     * 書き込みを追加します
     *
     * 同じレスが既にあれば追加しない
     *
+    * @param env Workersの実行環境
     * @param post 書き込み
     */
-  def insert(post: RecentPost): Future[Unit] =
-    sql.insert("recent_posts", post, suffix = "ON CONFLICT(board_id, thread_key, res_no) DO NOTHING").map(_ => ())
+  def insert(env: WorkerEnv)(post: RecentPost): Future[Unit] =
+    sql(env).insert("recent_posts", post, suffix = "ON CONFLICT(board_id, thread_key, res_no) DO NOTHING").map(_ => ())
 
   /**
     * 書き込みを新しい順に取得します
     *
+    * @param env Workersの実行環境
     * @param limit 件数
     * @return 書き込み
     */
-  def findLatest(limit: Int): Future[Vector[RecentPost]] =
-    sql.all[RecentPost](s"SELECT ${SqlText.columns[RecentPost]()} FROM recent_posts ORDER BY created_at DESC LIMIT ?1", limit)
+  def findLatest(env: WorkerEnv)(limit: Int): Future[Vector[RecentPost]] =
+    sql(env).all[RecentPost](s"SELECT ${SqlText.columns[RecentPost]()} FROM recent_posts ORDER BY created_at DESC LIMIT ?1", limit)
 
   /**
     * 同じ本文の書き込みの最終時刻を取得します（CoPiPe）
     *
     * 直近3600秒または最新500件に入る、1日以内の書き込みを対象にする
     *
+    * @param env Workersの実行環境
     * @param hash 畳み込んだ本文のMD5
     * @param level 畳み込みレベル
     * @param now 現在時刻（Unixミリ秒）
     * @return 最終時刻（Unixミリ秒）
     */
-  def findLastCopy(hash: String, level: Int, now: Long): Future[Option[Long]] = sql.values[Option[Long]](
+  def findLastCopy(env: WorkerEnv)(hash: String, level: Int, now: Long): Future[Option[Long]] = sql(env).values[Option[Long]](
     """SELECT max(created_at) AS created_at FROM recent_posts
 WHERE copipe_hash = ?1 AND copipe_level = ?2 AND created_at > ?3 - 86400000
   AND (created_at > ?3 - 3600000 OR created_at >= coalesce((SELECT created_at FROM recent_posts ORDER BY created_at DESC LIMIT 1 OFFSET 499), 0))""",
@@ -55,6 +58,7 @@ WHERE copipe_hash = ?1 AND copipe_level = ?2 AND created_at > ?3 - 86400000
   /**
     * 直近の書き込みを数えます（We hate Continuous）
     *
+    * @param env Workersの実行環境
     * @param since この時刻より後を対象にする（Unixミリ秒）
     * @param limit 対象にする件数（timecount）
     * @param accountId 内部アカウントID
@@ -62,13 +66,13 @@ WHERE copipe_hash = ?1 AND copipe_level = ?2 AND created_at > ?3 - 86400000
     * @param copipeHash 畳み込んだ本文のMD5
     * @return 書き込み数
     */
-  def countRecent(
+  def countRecent(env: WorkerEnv)(
       since: Long,
       limit: Int,
       accountId: Option[String],
       ip: Option[String],
       copipeHash: Option[String]
-  ): Future[RecentPostCount] = sql.first[RecentPostCount](
+  ): Future[RecentPostCount] = sql(env).first[RecentPostCount](
     """SELECT count(*) AS total, coalesce(sum(account_id = ?3), 0) AS by_account, coalesce(sum(ip = ?4), 0) AS by_ip,
        coalesce(sum(copipe_hash = ?5), 0) AS by_message
 FROM (SELECT account_id, ip, copipe_hash FROM recent_posts WHERE created_at > ?1 ORDER BY created_at DESC LIMIT ?2)""",
@@ -82,11 +86,12 @@ FROM (SELECT account_id, ip, copipe_hash FROM recent_posts WHERE created_at > ?1
   /**
     * 直近3600秒と最新の件数のどちらにも入らない書き込みを削除します
     *
+    * @param env Workersの実行環境
     * @param now 現在時刻（Unixミリ秒）
     * @param keep 時刻によらず残す件数
     * @return 削除した件数
     */
-  def deleteOld(now: Long, keep: Int): Future[Int] = sql.execute(
+  def deleteOld(env: WorkerEnv)(now: Long, keep: Int): Future[Int] = sql(env).execute(
     """DELETE FROM recent_posts WHERE created_at <= ?1 - 3600000
   AND created_at < (SELECT created_at FROM recent_posts ORDER BY created_at DESC LIMIT 1 OFFSET ?2 - 1)""",
     now,
@@ -96,8 +101,9 @@ FROM (SELECT account_id, ip, copipe_hash FROM recent_posts WHERE created_at > ?1
   /**
     * 保存期限が切れた書き込みを削除します
     *
+    * @param env Workersの実行環境
     * @param now 現在時刻（Unixミリ秒）
     * @return 削除した件数
     */
-  def deleteExpired(now: Long): Future[Int] = sql.execute("DELETE FROM recent_posts WHERE expires_at <= ?1", now)
+  def deleteExpired(env: WorkerEnv)(now: Long): Future[Int] = sql(env).execute("DELETE FROM recent_posts WHERE expires_at <= ?1", now)
 }

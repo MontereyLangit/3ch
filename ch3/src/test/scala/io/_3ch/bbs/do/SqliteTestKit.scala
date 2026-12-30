@@ -1,7 +1,6 @@
 package io._3ch.bbs.durable
 
 import io._3ch.bbs.external.cloudflare.*
-import io._3ch.bbs.repository.d1.D1Sql
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSImport
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -107,7 +106,11 @@ object SqliteTestKit {
   }
 
   /** migrations/<name>/ を適用した D1 */
-  def migratedD1(name: String): D1Sql = new D1Sql(d1(open(migrations(name))))
+  def databaseEnv(name: String): WorkerEnv = {
+    val env = js.Dynamic.literal()
+    env.updateDynamic(s"${name.toUpperCase}_DB")(d1(open(migrations(name))))
+    env.asInstanceOf[WorkerEnv]
+  }
 
   /** SQLite 形式の DO の状態。alarm には設定されたアラームの時刻が入る */
   final class SqliteState(val db: DatabaseSync = open()) {

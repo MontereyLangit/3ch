@@ -1,11 +1,11 @@
 package io._3ch.bbs.durable
 
-import io._3ch.bbs.domain.entity.{AccountExp, AccountPostAudit, ClientToken, LatestPost, Session}
-import io._3ch.bbs.durable.schema.{AccountSchema, DurableSchema}
+import io._3ch.bbs.durable.schema.{
+  AccountExpRow, AccountPostAuditRow, AccountSchema, ClientTokenRow, DurableSchema, LatestPostRow, SessionRow
+}
 import io._3ch.bbs.durable.support.{DurableAlarm, DurableSql}
 import io._3ch.bbs.external.cloudflare.{DurableObject, DurableObjectState}
 import io._3ch.bbs.external.sql.{SqlRow, SqlText}
-import io._3ch.bbs.external.sql.EntityRows.given
 
 import scala.concurrent.Future
 import scala.scalajs.js
@@ -17,7 +17,7 @@ import scala.scalajs.js.annotation.JSExportTopLevel
   * アカウントのセッション・専ブラトークン・投稿規制の状態を管理するDurable Object
   *
   * 1アカウントに1インスタンスが対応する
-  * 引数と戻り値の行は、エンティティのフィールドを列名（スネークケース）にしたオブジェクトで受け渡す
+  * 引数と戻り値の行は、行モデル（do/schema/）のフィールドを列名（スネークケース）にしたオブジェクトで受け渡す
   * セッションとトークンの照合用のハッシュは受け取るだけで、行には含めない
   *
   * @param state Durable Objectの状態
@@ -30,13 +30,13 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
   private val sql = new DurableSql(state.storage)
 
   /** sessions表から読む列。照合用のハッシュは含まない */
-  private val sessionColumns = SqlText.columns[Session]()
+  private val sessionColumns = SqlText.columns[SessionRow]()
 
   /** client_tokens表から読む列。照合用のハッシュは含まない */
-  private val tokenColumns = SqlText.columns[ClientToken]()
+  private val tokenColumns = SqlText.columns[ClientTokenRow]()
 
   /** latest_posts表から読む列 */
-  private val latestPostColumns = SqlText.columns[LatestPost]()
+  private val latestPostColumns = SqlText.columns[LatestPostRow]()
 
   /** 最新投稿に残す件数 */
   private val latestPostLimit = 100
@@ -53,7 +53,7 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     * @param limit 同時セッション数の上限
     */
   def issueSession(session: js.Dictionary[js.Any], hash: String, limit: Int): js.Promise[Unit] = {
-    val decoded = SqlRow[Session].decode(session)
+    val decoded = SqlRow[SessionRow].decode(session)
     sql.transaction {
       insertSession(decoded, hash)
       revokeExcessSessions(decoded.createdAt, limit)
@@ -72,7 +72,7 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     * @param limit 専ブラトークン数の上限
     */
   def issueClientToken(token: js.Dictionary[js.Any], hash: String, limit: Int): js.Promise[Unit] = {
-    val decoded = SqlRow[ClientToken].decode(token)
+    val decoded = SqlRow[ClientTokenRow].decode(token)
     sql.transaction {
       sql.insert("client_tokens", decoded, extra = Seq("token_hash" -> hash))
       revokeExcessTokens(decoded.createdAt, limit)
@@ -94,7 +94,7 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     * @return Promise(発行したか)
     */
   def bindClientToken(session: js.Dictionary[js.Any], hash: String, sessionLimit: Int, tokenPerUaLimit: Int): js.Promise[Boolean] = {
-    val decoded = SqlRow[Session].decode(session)
+    val decoded = SqlRow[SessionRow].decode(session)
     val now = decoded.createdAt
     val bound = sql.transaction {
       decoded.clientTokensId.zip(decoded.userAgent).exists { case (tokenId, userAgent) =>
@@ -114,22 +114,22 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
 
   /** 照合用のハッシュからセッションを返します。無ければ空。期限切れと失効済みも返す */
   def findSession(hash: String): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
-    sql.all[Session](s"SELECT $sessionColumns FROM sessions WHERE session_hash = ?1", hash)
+    sql.all[SessionRow](s"SELECT $sessionColumns FROM sessions WHERE session_hash = ?1", hash)
   )
 
   /** 照合用のハッシュから専ブラトークンを返します。無ければ空。期限切れと失効済みも返す */
   def findClientToken(hash: String): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
-    sql.all[ClientToken](s"SELECT $tokenColumns FROM client_tokens WHERE token_hash = ?1", hash)
+    sql.all[ClientTokenRow](s"SELECT $tokenColumns FROM client_tokens WHERE token_hash = ?1", hash)
   )
 
   /** すべてのセッションを発行の新しい順に返します */
   def getSessions(): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
-    sql.all[Session](s"SELECT $sessionColumns FROM sessions ORDER BY created_at DESC, id DESC")
+    sql.all[SessionRow](s"SELECT $sessionColumns FROM sessions ORDER BY created_at DESC, id DESC")
   )
 
   /** すべての専ブラトークンを発行の新しい順に返します */
   def getClientTokens(): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
-    sql.all[ClientToken](s"SELECT $tokenColumns FROM client_tokens ORDER BY created_at DESC, id DESC")
+    sql.all[ClientTokenRow](s"SELECT $tokenColumns FROM client_tokens ORDER BY created_at DESC, id DESC")
   )
 
   /** セッションと、紐づく専ブラトークンを失効させます。失効済みなら false を返す */
@@ -163,8 +163,8 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     * @param post 投稿の行
     */
   def recordPost(audit: js.Dictionary[js.Any], post: js.Dictionary[js.Any]): js.Promise[Unit] = {
-    val decodedAudit = SqlRow[AccountPostAudit].decode(audit)
-    val decodedPost = SqlRow[LatestPost].decode(post)
+    val decodedAudit = SqlRow[AccountPostAuditRow].decode(audit)
+    val decodedPost = SqlRow[LatestPostRow].decode(post)
     sql.transaction {
       savePostAudit(decodedAudit)
       sql.execute(
@@ -182,15 +182,15 @@ ON CONFLICT(id) DO UPDATE SET post_count = post_count + 1, updated_at = excluded
 
   /** 投稿規制の状態を返します。まだ書き込みが無ければ空 */
   def getPostAudit(): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
-    sql.all[AccountPostAudit](s"SELECT ${SqlText.columns[AccountPostAudit]()} FROM account_post_audits WHERE id = 1")
+    sql.all[AccountPostAuditRow](s"SELECT ${SqlText.columns[AccountPostAuditRow]()} FROM account_post_audits WHERE id = 1")
   )
 
   /** 経験値を返します。まだ無ければ、now を現在のLvの開始時刻として作る */
   def getExp(now: Double): js.Promise[js.Dictionary[js.Any]] = {
     sql.execute("INSERT INTO account_exps(id, lv_started_at, updated_at) VALUES (1, ?1, ?1) ON CONFLICT(id) DO NOTHING", now)
-    val exp = sql.all[AccountExp]("SELECT post_count, lv_started_at, updated_at FROM account_exps WHERE id = 1").headOption
-      .getOrElse(AccountExp(0, now.toLong, now.toLong))
-    js.Promise.resolve[js.Dictionary[js.Any]](SqlRow[AccountExp].encode(exp))
+    val exp = sql.all[AccountExpRow]("SELECT post_count, lv_started_at, updated_at FROM account_exps WHERE id = 1").headOption
+      .getOrElse(AccountExpRow(0, now.toLong, now.toLong))
+    js.Promise.resolve[js.Dictionary[js.Any]](SqlRow[AccountExpRow].encode(exp))
   }
 
   /** Lvの変更に合わせて経験値を初期化します */
@@ -204,8 +204,8 @@ ON CONFLICT(id) DO UPDATE SET post_count = 0, lv_started_at = excluded.lv_starte
 
   /** 最新投稿を新しい順に返します。sessionId を渡すと、そのセッションの投稿だけを返す */
   def getLatestPosts(limit: Int, sessionId: js.UndefOr[String]): js.Promise[js.Array[js.Dictionary[js.Any]]] =
-    rows(sessionId.fold(sql.all[LatestPost](s"SELECT $latestPostColumns FROM latest_posts ORDER BY id DESC LIMIT ?1", limit)) { id =>
-      sql.all[LatestPost](s"SELECT $latestPostColumns FROM latest_posts WHERE sessions_id = ?1 ORDER BY id DESC LIMIT ?2", id, limit)
+    rows(sessionId.fold(sql.all[LatestPostRow](s"SELECT $latestPostColumns FROM latest_posts ORDER BY id DESC LIMIT ?1", limit)) { id =>
+      sql.all[LatestPostRow](s"SELECT $latestPostColumns FROM latest_posts WHERE sessions_id = ?1 ORDER BY id DESC LIMIT ?2", id, limit)
     })
 
   /** 期限切れのセッションと専ブラトークンを削除し、次の期限にアラームを設定します */
@@ -226,7 +226,7 @@ WHERE expires_at <= ?1 AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.client_t
   private def scheduleCleanup(): js.Promise[Unit] =
     DurableAlarm.schedule(state, nextExpiry(js.Date.now().toLong)).toJSPromise
 
-  private def insertSession(session: Session, hash: String): Unit =
+  private def insertSession(session: SessionRow, hash: String): Unit =
     sql.insert("sessions", session, extra = Seq("session_hash" -> hash))
 
   /** 上限を超えた有効なセッションを、発行の古い順に失効させる */
@@ -294,13 +294,13 @@ WHERE revoked_at IS NULL
     now
   ).headOption.flatten
 
-  private def savePostAudit(audit: AccountPostAudit): Unit = {
-    val assignments = SqlRow[AccountPostAudit].columns.map(name => s"$name = excluded.$name").mkString(", ")
+  private def savePostAudit(audit: AccountPostAuditRow): Unit = {
+    val assignments = SqlRow[AccountPostAuditRow].columns.map(name => s"$name = excluded.$name").mkString(", ")
     sql.insert("account_post_audits", audit, extra = Seq("id" -> 1), suffix = s"ON CONFLICT(id) DO UPDATE SET $assignments")
   }
 
   /** 最新投稿を追加し、古い投稿を削除する。同じレスが既にあれば追加しない */
-  private def addLatestPost(post: LatestPost): Unit = {
+  private def addLatestPost(post: LatestPostRow): Unit = {
     sql.insert("latest_posts", post, suffix = "ON CONFLICT(board_id, thread_key, res_no) DO NOTHING")
     sql.execute("DELETE FROM latest_posts WHERE id <= (SELECT id FROM latest_posts ORDER BY id DESC LIMIT 1 OFFSET ?1)", latestPostLimit)
   }

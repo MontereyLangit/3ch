@@ -1,7 +1,7 @@
 package io._3ch.bbs.external.sql
 
 import io._3ch.bbs.domain.entity.*
-import io._3ch.bbs.external.sql.EntityRows.given
+import io._3ch.bbs.repository.impl.EntityRows.given
 import io._3ch.common.domain.{BoardId, ThreadKey}
 import munit.FunSuite
 

@@ -50,7 +50,7 @@ describe('Wrangler: DO RPC の省略引数に本体の既定値が適用され�
   });
 });
 
-/** 行を返すエンティティの列。値を渡さない列は null にする */
+/** 投稿者情報の行。値を渡さない列は null にする */
 const posterLog = values => ({
   res_no: 0, account_id: null, sessions_id: null, actor_id: null, ip: null, client_port: null, server_ip: null, server_port: null, asn: null,
   country: null, region: null, devices_id: null, user_agent: null, ...values,
@@ -73,11 +73,13 @@ describe('Wrangler: SQLite 形式の DO', () => {
     const thread = (method, ...args) => ok('THREAD_DO', 'news/1800000001', method, ...args);
     const now = Date.now();
     const post = { res_no: 0, name: '774', mail: '', date: '', id: 'ID:a', message: '本文', subject: null, created_at: now };
-    assert.deepEqual(await thread('append', post, posterLog({ created_at: now, expires_at: now + 1e9 }), false), { rejection: 'thread-write:missing' });
+    const empty = { status: 'active', exists: 0 };
+    const existing = { status: 'active', exists: 1 };
+    assert.deepEqual(await thread('append', post, posterLog({ created_at: now, expires_at: now + 1e9 }), existing), { state: empty });
     const first = await thread(
-      'append', { ...post, subject: '題名' }, posterLog({ account_id: 'a', created_at: 1, expires_at: 2 }), true);
-    assert.deepEqual(first, { resNo: 1 });
-    assert.deepEqual(await thread('append', post, posterLog({ account_id: 'a', created_at: now, expires_at: now + 1e9 }), false), { resNo: 2 });
+      'append', { ...post, subject: '題名' }, posterLog({ account_id: 'a', created_at: 1, expires_at: 2 }), empty);
+    assert.deepEqual(first, { resNo: 1, state: empty });
+    assert.deepEqual(await thread('append', post, posterLog({ account_id: 'a', created_at: now, expires_at: now + 1e9 }), existing), { resNo: 2, state: existing });
     assert.deepEqual(await thread('getPosts'), [{ ...post, res_no: 1, subject: '題名' }, { ...post, res_no: 2 }]);
 
     // 過去の期限はすぐにアラームになる
@@ -109,11 +111,13 @@ describe('Wrangler: SQLite 形式の DO', () => {
       board_id: 'news', thread_key: 1800000001, subject: '題名', creater_id: null, resnum: 1, pv: 0, ccu: 0, status: 'active', last_posted_at: 1800000000000,
     };
     assert.deepEqual(await board('getThreads'), { revision: 0 });
-    await board('putThread', thread);
+    await board('putThread', thread, 1000);
     await board('cacheThreads', [], 0);
     assert.deepEqual(await board('getThreads'), { revision: 1 });
     await board('cacheThreads', [thread], 1);
     assert.deepEqual(await board('getThreads'), { threads: [thread], revision: 1 });
+    await board('removeThread', 1800000001);
+    assert.deepEqual(await board('getThreads'), { threads: [], revision: 2 });
   });
 
   test('Account DO は専ブラトークンを一度だけ紐づけ、セッションと一緒に失効させる', async () => {
