@@ -58,7 +58,7 @@
 | `DedicatedBrowserLabel` | UA から製品名・版・OS を表示用に取り出す |
 
 - 再利用する処理：トークンの生成と書式、HMAC によるダイジェストと索引、`MailCommands` の解析と除去、`DedicatedBrowserLabel`、発行回数の制限、`PostingService` の `Set-Cookie` の付け方。
-- 変更・削除する処理：`DedicatedBrowserTokens`（`MonazillaTokens` に置き換える）、`SessionBinding`（トークンとの結び付きをやめる）、`PostingAuthentication` の専ブラ分岐、`PostingAccountService`（`session.binding` を使う Cookie の再発行と、`AccountPost.tokenId` の記録）、`TokenIssuing` の呼び出し元（Turnstile を追加）。
+- 変更・削除する処理：`DedicatedBrowserTokens`（`MonazillaTokens` に置き換える）、`SessionBinding`（トークンとの結び付きをやめる）、`PostingAuthentication` の専ブラ分岐、`PostingAccountService`（`session.binding` を使う Cookie の再発行と、`AccountPost.tokenId` の記録）、`TokenIssuing` の呼び出し元（Turnstile を追加）、`PostingAuthenticationRequest`（`capKey` は照合に成功したキャップでしか入らないため、キャップ指定の有無 `capSpecified` を追加）。
 - 既存機能への影響：専ブラの利用者は、Cookie を失うとトークンの再発行が必要になる。Cookie を保持しない専ブラはキー認証を使えなくなる。
 
 # 2. データストレージ層インターフェース
@@ -104,7 +104,7 @@ trait MonazillaStore {
     */
   def redeem(reference: TokenReference, tokenHash: String, session: NewSession, userAgent: String, now: Double): Future[Either[AccountRejection, MonazillaAccount]]
 
-  /** Cookie のセッションを照合する。状態も期限も変えない */
+  /** Cookie のセッションを照合する。状態も期限も変えない。アカウントの制限をセッションの失効より先に判定する */
   def inspect(aid: String, sessionHash: String, userAgent: String, now: Double): Future[Either[SessionFailure, MonazillaAccount]]
 
   /** 書き込みの成功後に有効性を再確認し、セッションとトークンの期限を一緒に延ばす。失効済みなら延ばさない */
@@ -140,7 +140,8 @@ trait MonazillaAttempts {
 }
 ```
 
-- 発行の順序：索引の `reserve` → `MonazillaStore.issue` → 索引の `confirm` → 平文を返す。`confirm` まで成功しなければ平文を返さない。
+- 発行の順序：索引の `reserve` → `MonazillaStore.issue` → 索引の `confirm` → `MonazillaStore.check` で有効性を確認 → 平文を返す。どれかが失敗したら平文を返さない。
+- 並行発行：A の `issue` の後に B の発行が A を失効させた場合、A は最後の `check` で失敗する。索引を `remove` し、`auth:token:revoked` として再発行を求める。`check` の後の発行による失効は、通常の置き換えになる。
 - 失敗の回復：途中で失敗したら、トークンの失効と `remove` を試みる。残った未確定の登録は `lookup` に出ない。未使用の期限（24 時間）を過ぎた未確定の登録は消してよい。Account DO に残った未使用トークンは、次の発行で失効する。
 - 索引が古くても、`check`・`redeem` が正本のダイジェストと照合するので、別のトークンは認証されない。
 - PHOEBE 草案の `client_tokens.token_hash` は Account DO 内の一意制約で、アカウントを特定できないため、索引が必要になる。
@@ -160,7 +161,7 @@ trait MonazillaAttempts {
 
 2.5 PHOEBE 草案への要求（#112 の設計者の判断が必要）
 
-- **期限の更新**：A-07 は `client_tokens.expires_at` を変えないため、未使用の期限（24 時間）のままになる。A-15 は期限切れのトークンに紐付くセッションを失効させるので、認証の 24 時間後にセッションが止まる。発行から 24 時間で失効するため、消費の直前に発行したトークンでなければ、認証の直後にも止まりうる。消費のときと延長のたびに、`client_tokens.expires_at` と `sessions.expires_at` を同じ値に更新する必要がある。
+- **期限の更新**：A-07 は `client_tokens.expires_at` を変えないため、未使用の期限（24 時間）のままになる。A-15 は期限切れのトークンに紐付くセッションを失効させるので、紐付くセッションが止まる。発行から 24 時間で失効するため、消費の直前に発行したトークンでなければ、認証の直後にも止まりうる。消費のときと延長のたびに、`client_tokens.expires_at` と `sessions.expires_at` を同じ値に更新する必要がある。
 - **UA**：草案の `user_agent`（生の文字列・非公開）をそのまま保存する。照合は完全一致、区分と表示名は読み出した値から domain で計算する。列は増やさないが、A-06 の `user_agent = ?1` では区分を数えられないため、有効な行を読んで数える。
 - **Cookie の秘密値**：`sessions.session_hash` には、Cookie に入れる乱数の秘密値の HMAC を保存し、A-10 で引く。
 - **失効の理由**：草案に列がない。本書は理由を保存しない（現行の画面は理由を区別している。7.3 Q12）。
@@ -261,16 +262,19 @@ object MonazillaTokens {
   /** 有効なセッションと対のトークンの期限を now から 365 日にする */
   def renew(state: MonazillaState, sessionId: String, now: Double): Either[AccountRejection, MonazillaState]
 
-  /** 対のトークンとセッションを失効させる。既に失効していれば元の時刻と理由を残す */
+  /** 対のトークンとセッションを失効させる。既に失効していれば元の時刻を残す */
   def revoke(state: MonazillaState, target: RevokeTarget, now: Double): Either[AccountRejection, MonazillaState]
 }
 ```
 
 ```scala
+/** 検証済みの Cookie の秘密値。要求の処理中だけ持ち、保存もログ出力もしない */
+final case class SessionHandle(aid: String, sessionId: String, secret: String)
+
 /** 専ブラの認証結果 */
 enum MonazillaResult {
   case Confirm(cookie: String)                                  // 確認画面を返す
-  case Authenticated(account: MonazillaAccount, cookie: Option[String])
+  case Authenticated(account: MonazillaAccount, session: SessionHandle, cookie: Option[String])
   case Anonymous
   case Rejected(reason: AuthenticationFailure)
 }
@@ -286,8 +290,8 @@ def authenticate(request: PostingAuthenticationRequest): Kleisli[Future, Monazil
 ```scala
 // 疑似コード。専ブラの要求だけを扱う。保存層・索引・試行制限の障害は、どこで起きても Rejected(Unavailable)
 authenticate(request) =
-  if キャップの指定と !# の両方がある then Rejected(CredentialConflict)   // 照会も消費もしない
-  else if キャップの指定がある then キャップで決める（現行どおり）
+  if request.capSpecified && request.token.isDefined then Rejected(CredentialConflict)   // 照会も消費もしない
+  else if request.capSpecified then キャップで決める（現行どおり）
   else
     current = Cookie があれば inspect(c)            // 読み取りのみ
     current が Restricted なら Rejected(その理由)
@@ -302,9 +306,9 @@ authenticate(request) =
           case なし・Stale                      => firstUse(t)
 
 firstUse(t) =
-  attempts.beforeLookup(source)                      // 確認画面の要求と再送を、それぞれ 1 回と数える
+  attempts.beforeLookup(source) が Left なら Rejected(その理由)   // 照会しない。確認画面の要求と再送を、それぞれ 1 回と数える
   ref = index.lookup(hmac(t))  なければ Rejected(TokenUnknown)
-  attempts.afterLookup(source, ref.aid)
+  attempts.afterLookup(source, ref.aid) が Left なら Rejected(その理由)   // 確認も消費もしない
   if 確認 Cookie が t・UA に一致し期限内 then redeem(ref, hmac(t)) => Authenticated(cookie = 新しいセッション)
   else check(ref, hmac(t)) => Confirm(確認 Cookie)
 ```
@@ -313,12 +317,14 @@ firstUse(t) =
 - `!#` があるのに専ブラでない・HTTPS でない要求は、現行どおり拒否する。
 - `Confirm` は `PostingService` で書き込みの前に打ち切る。スレ・規制の計数・投稿記録には何も書かない。
 - 新しいセッションの Cookie は、後段で拒否しても `Set-Cookie` で返る（現行の仕組み）。既存のセッションは、認証の段では Cookie を出し直さない。
-- 書き込みが成功したら、`PostingAccountService` が `renew` を呼び、成功したときだけ同じ秘密値で期限を延ばした Cookie を返す。拒否された書き込みでは延長しない。延長の失敗は書き込みの成否に含めない。
+- `inspect` は、アカウントの制限（凍結・BAN・削除・未同意）をセッションの状態より先に判定する。期限切れや UA 不一致と重なる場合も `Restricted` を返し、匿名の投稿にしない。
+- 認証の段は、検証した秘密値（消費のときは新しく作った秘密値）を `SessionHandle` として `PostingAccount` に持たせ、投稿の成功後まで渡す。
+- 書き込みが成功したら、`PostingAccountService` が `renew` を呼び、成功したときだけ `SessionHandle` の秘密値と新しい期限で作った Cookie を返す。拒否された書き込みでは延長しない。延長の失敗は書き込みの成否に含めない。
 - PHOEBE の未認証専ブラセッションの Cookie は「認証済みの認証情報」ではないので、併用の拒否に当たらず、`firstUse` に進む（7.3 Q14）。
 
 3.5 業務ロジック
 
-- 確認 Cookie：`1.{トークン HMAC の先頭 32 桁}.{UA ハッシュ先頭 16 桁}.{期限}.{署名}`。名前は `__Host-ch3s_confirm`、有効 10 分、属性はセッション Cookie と同じ。サーバには保存しない。署名の対象にはセッション Cookie と別の用途の鍵を使い、互いに流用できないようにする。
+- 確認 Cookie：`1.{トークン HMAC の先頭 32 桁}.{UA ハッシュ先頭 16 桁}.{期限}.{署名}`。名前は `__Host-ch3s_confirm`、有効 10 分、属性はセッション Cookie と同じ。サーバには保存しない。署名の対象にはセッション Cookie と別の用途の鍵を使い、互いに流用できないようにする。確認の対象は「この専ブラを認証すること」で、投稿の内容には結び付けない。10 分以内なら板や本文が違っても確認済みになる（消費にはトークン自体が必要。7.3 Q15）。
 - セッション Cookie：署名付きで、アカウントの特定に必要な値・乱数の秘密値（保存は HMAC だけ）・期限を持つ。トークン ID は持たせない。UA は保存した値と照合する。名前と Web セッションとの共通書式は #112 の設計に合わせる（7.3 Q7）。失効は Cookie ではなく保存先の状態で判定する。版と、セッションの種類（専ブラ）を明示する（#112 の Cookie の方式に合わせる。7.3 Q7）。
 - UA の区分（`family`）：UA から `Monazilla/1.00` を除き、版番号を除いた製品名と OS 名を取り出す。取り出せない UA は UA 全体を区分にする（7.3 Q4）。区分の値は保存せず、上限の判定のたびに計算する。照合は消費の時の UA 全体との完全一致で、トークンを発行した Web の Client-ID とは関係しない。
   - `Monazilla/1.00 JaneStyle/4.23 (Windows NT 10.0)` と `… JaneStyle/4.24 (Windows NT 10.0)`：区分は同じ（`JaneStyle`・Windows）。照合は一致しないので再発行が必要。
@@ -416,7 +422,9 @@ firstUse(t) =
 - 既存機能への影響：Web の認証、キャップ、認証無効の環境、`PostingResponse.classify` が確認画面を `NeedsCookie` と判定すること。
 - workerd の統合テスト
   - 併用した認証情報（別アカウントの Cookie、同じアカウントの対でないトークン、キャップ）で、状態が一切変わらない。
-  - 古い索引と、発行の途中の失敗。
+  - 古い索引と、発行の途中の失敗。並行発行で失効した側に平文を返さない。
+  - 制限中のアカウントの期限切れ・UA 不一致の Cookie が匿名にならない。
+  - 照合に失敗するキャップ指定とトークンの併用を拒否する。
   - 試行制限の呼び出し順（照会の前）と、制限の障害。
   - 未使用の期限の直前の消費と、その 24 時間後のセッション。
   - 延長と失効の競合（失効が勝ち、延長で復活しない）。
@@ -453,6 +461,7 @@ firstUse(t) =
 | Q12 | 失効の理由と、直近の書き込みの件名・抜粋 | (a) 草案の列の範囲（本人だけの最小の一覧） (b) 列を足して残す | 暫定：(a)。非公開の投稿内容を重ねて持たない |
 | Q13 | キャップとトークンの併用 | (a) 拒否（キャップだけは現行どおり） (b) キャップを優先（現行） | 未決定。レビューの提案は (a) で、本書は (a) で書いた。現行は併用できるので動作が変わる |
 | Q14 | 未認証専ブラセッションを持つ利用者がトークンを使う場合 | (a) 新しい Cookie で置き換え、古いセッションは期限まで残す (b) 消費の時に失効させる (c) Lv などを引き継ぐ | 未決定。推奨は (a)。別アカウント（別の DO）なので原子的に失効できず、引き継ぎは #77 にない |
+| Q15 | 確認 Cookie を投稿の内容にも結び付けるか | (a) 認証することの確認だけ (b) 板・スレ・件名・本文のハッシュも照合する | 未決定。推奨は (a)。消費にはトークンが必要で、内容を変えられる相手は元々トークンを持つ。(b) は専ブラが再送で本文を整形すると確認を繰り返す |
 
 7.4 特記事項
 
@@ -507,11 +516,11 @@ Codex CLI レビュー（`90235b5`、2026-12-30）。前回の指摘 1・3 は�
 
 | 重要度 | 節 | 指摘 | 対応 |
 | --- | --- | --- | --- |
-| 高 | 2.3、3.4 | 試行制限の `beforeLookup`・`afterLookup` は `Either` を返すが、疑似コードで戻り値を捨てている。`Left` で即時拒否し、後続の照会・消費を禁止する分岐を明記する | 未対応 |
-| 高 | 2.3–2.4、3.5 | 並行発行で失効済みトークンを返し得る（発行 A の `issue` 後に発行 B が A を失効させ、その後 A の `confirm` が成功）。発行の直列化または公開時の有効性確認と、競合時の応答を定義する | 未対応 |
-| 中 | 3.2–3.4、5 | 凍結・BAN と期限切れ・UA 不一致が重なったとき、`Stale` が先に判定されると匿名投稿に移行し得る。`Restricted` との優先順位を明記する | 未対応 |
-| 中 | 1.2、3.4、7.3 Q13 | 現行の `capKey` は照合成功時だけ設定される。無効なキャップ指定とトークンの併用も拒否するなら、指定の有無を認証処理へ渡す必要がある | 未対応 |
-| 中 | 2.3、3.3–3.4 | Cookie 再発行に必要な秘密値の受け渡しが未定義。`MonazillaAccount` は秘密値を持たず、`renew` も期限しか返さない。検証済みの秘密値を投稿成功後までどこで保持するか定義する | 未対応 |
-| 中 | 3.5、4.1、6 | 確認 Cookie が投稿内容に紐付いていない。10 分以内なら別の板・スレ・本文でも確認済みとして消費できる。初回認証への同意だけを確認する仕様か、投稿内容も対象かを明確にする | 未対応 |
-| 低 | 2.5、3.3 | 失効理由の保存方針が矛盾（2.5 は保存しない、`revoke` の説明は元の理由を残す） | 未対応 |
-| 低 | 2.5 | 期限の説明に旧記述が残る（「認証の 24 時間後にセッションが止まる」が直後の「発行から 24 時間」と矛盾） | 未対応 |
+| 高 | 2.3、3.4 | 試行制限の `beforeLookup`・`afterLookup` は `Either` を返すが、疑似コードで戻り値を捨てている。`Left` で即時拒否し、後続の照会・消費を禁止する分岐を明記する | 3.4 で `Left` は即時拒否と明記。後続の照会・確認・消費をしない |
+| 高 | 2.3–2.4、3.5 | 並行発行で失効済みトークンを返し得る（発行 A の `issue` 後に発行 B が A を失効させ、その後 A の `confirm` が成功）。発行の直列化または公開時の有効性確認と、競合時の応答を定義する | 2.3 に公開前の有効性確認と競合時の応答を追加 |
+| 中 | 3.2–3.4、5 | 凍結・BAN と期限切れ・UA 不一致が重なったとき、`Stale` が先に判定されると匿名投稿に移行し得る。`Restricted` との優先順位を明記する | 2.3・3.4 で `Restricted` を優先 |
+| 中 | 1.2、3.4、7.3 Q13 | 現行の `capKey` は照合成功時だけ設定される。無効なキャップ指定とトークンの併用も拒否するなら、指定の有無を認証処理へ渡す必要がある | 1.2・3.4 で指定の有無 `capSpecified` を渡す |
+| 中 | 2.3、3.3–3.4 | Cookie 再発行に必要な秘密値の受け渡しが未定義。`MonazillaAccount` は秘密値を持たず、`renew` も期限しか返さない。検証済みの秘密値を投稿成功後までどこで保持するか定義する | 3.3・3.4 に `SessionHandle` を追加 |
+| 中 | 3.5、4.1、6 | 確認 Cookie が投稿内容に紐付いていない。10 分以内なら別の板・スレ・本文でも確認済みとして消費できる。初回認証への同意だけを確認する仕様か、投稿内容も対象かを明確にする | 3.5 に「認証の確認だけ」と明記し、Q15 に記載（未決定） |
+| 低 | 2.5、3.3 | 失効理由の保存方針が矛盾（2.5 は保存しない、`revoke` の説明は元の理由を残す） | 3.3 を「元の時刻を残す」に修正 |
+| 低 | 2.5 | 期限の説明に旧記述が残る（「認証の 24 時間後にセッションが止まる」が直後の「発行から 24 時間」と矛盾） | 2.5 の旧記述を削除 |
