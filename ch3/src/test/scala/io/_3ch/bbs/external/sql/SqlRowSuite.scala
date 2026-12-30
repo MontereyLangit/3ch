@@ -2,7 +2,7 @@ package io._3ch.bbs.external.sql
 
 import io._3ch.bbs.domain.entity.*
 import io._3ch.bbs.repository.impl.EntityRows.given
-import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.common.domain.{BoardId, ThreadKey, ThreadTitle}
 import munit.FunSuite
 
 import scala.scalajs.js
@@ -20,7 +20,7 @@ class SqlRowSuite extends FunSuite {
   }
 
   test("行にして読み戻すと同じ値になる") {
-    val thread = Thread(board, key, "題名", None, 3, 10, 1, ThreadStatus.Stopped, 1797724800123L)
+    val thread = Thread(board, key, ThreadTitle.create("題名").toOption.get, None, 3, 10, 1, ThreadStatus.Stopped, 1797724800123L)
     val row = SqlRow[Thread].encode(thread)
     assertEquals(row("status"), "stopped": js.Any)
     assertEquals(row("creater_id"), null: js.Any)

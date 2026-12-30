@@ -1,6 +1,6 @@
 package io._3ch.bbs.domain.entity
 
-import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.common.domain.{BoardId, ThreadKey, ThreadTitle}
 
 /**
   * スレッドフィードに載せるレス
@@ -29,7 +29,7 @@ final case class FeedPost(
     date: String,
     id: String,
     message: String,
-    subject: Option[String],
+    subject: Option[ThreadTitle],
     pv: Option[Int],
     ccu: Option[Int],
     createdAt: Long
@@ -52,7 +52,7 @@ final case class FeedPost(
 final case class NewPost(
     boardId: BoardId,
     threadKey: ThreadKey,
-    threadSubject: String,
+    threadSubject: ThreadTitle,
     resNo: Int,
     name: String,
     mail: String,

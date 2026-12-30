@@ -4,7 +4,7 @@ import io._3ch.bbs.domain.entity.*
 import io._3ch.bbs.durable.SqliteTestKit
 import io._3ch.bbs.external.sql.SqlRow
 import EntityRows.given
-import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.common.domain.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 import munit.FunSuite
 
 import scala.concurrent.Future
@@ -18,8 +18,11 @@ class BoardDoRepositorySuite extends FunSuite {
   private val live = BoardId.create("live").toOption.get
   private def key(n: Int): ThreadKey = ThreadKey.create(T / 1000 + n).toOption.get
 
+  private def title(text: String): ThreadTitle = ThreadTitle.create(text).toOption.get
+  private def settings(text: String): BbsSettings = BbsSettings.parse(text, "\n")
+
   private def thread(n: Int, resnum: Int, postedAt: Long): Thread =
-    Thread(news, key(n), s"題名$n", None, resnum, 0, 0, ThreadStatus.Active, postedAt)
+    Thread(news, key(n), title(s"題名$n"), None, resnum, 0, 0, ThreadStatus.Active, postedAt)
 
   private def feedPost(board: BoardId, n: Int, resNo: Int, createdAt: Long): FeedPost = FeedPost(
     board,
@@ -30,7 +33,7 @@ class BoardDoRepositorySuite extends FunSuite {
     "",
     "ID:a",
     s"本文$resNo",
-    Option.when(resNo == 1)(s"題名$n"),
+    Option.when(resNo == 1)(title(s"題名$n")),
     Option.when(resNo == 1)(0),
     Option.when(resNo == 1)(0),
     createdAt
@@ -39,9 +42,9 @@ class BoardDoRepositorySuite extends FunSuite {
   test("スレッド一覧はBBS D1から一度だけ読み、以後の変更をメモリ上で反映する") {
     val env = new SqliteTestKit.Env()
     for {
-      _ <- BoardRepository.insert(env.worker)(Board(news, "ニュース", "", "", None, 0, T, T))
-      _ <- ThreadRepository.insert(env.worker)(thread(1, 1, T), "")
-      _ <- ThreadRepository.insert(env.worker)(thread(2, 1, T + 1), "")
+      _ <- BoardRepository.insert(env.worker)(Board(news, "ニュース", settings(""), "", None, 0, T, T))
+      _ <- ThreadRepository.insert(env.worker)(thread(1, 1, T), settings(""))
+      _ <- ThreadRepository.insert(env.worker)(thread(2, 1, T + 1), settings(""))
       loaded <- ThreadRepository.findList(env.worker)(news)
       _ <- ThreadRepository.updateList(env.worker)(thread(1, 2, T + 2))
       bumped <- ThreadRepository.findList(env.worker)(news)
@@ -91,9 +94,9 @@ class BoardDoRepositorySuite extends FunSuite {
     val env = new SqliteTestKit.Env()
     val stub = env.worker.BOARD_DO.get(env.worker.BOARD_DO.idFromName("news"))
     for {
-      _ <- BoardRepository.insert(env.worker)(Board(news, "ニュース", "", "", None, 0, T, T))
+      _ <- BoardRepository.insert(env.worker)(Board(news, "ニュース", settings(""), "", None, 0, T, T))
       before <- stub.getThreads().toFuture
-      _ <- ThreadRepository.insert(env.worker)(thread(1, 1, T), "")
+      _ <- ThreadRepository.insert(env.worker)(thread(1, 1, T), settings(""))
       _ <- ThreadRepository.updateList(env.worker)(thread(1, 1, T))
       _ <- stub.cacheThreads(js.Array(), before.revision).toFuture
       cached <- stub.getThreads().toFuture
@@ -133,7 +136,7 @@ class BoardDoRepositorySuite extends FunSuite {
     } yield {
       assertEquals(threads.map(p => (p.boardId, p.resNo)), Vector((live, 1), (news, 1), (news, 4), (news, 5), (news, 6)))
       assertEquals(second.map(_.resNo), Vector(1, 4, 5, 6))
-      assertEquals(newPosts.map(p => (p.boardId, p.threadSubject, p.resNo)), Vector((live, "題名1", 1), (news, "題名1", 6)))
+      assertEquals(newPosts.map(p => (p.boardId, p.threadSubject, p.resNo)), Vector((live, title("題名1"), 1), (news, title("題名1"), 6)))
       assertEquals(counted.map(p => (p.pv, p.ccu)), Vector((Some(7), Some(2))))
       assertEquals(rest.map(_.boardId), Vector(live))
       assertEquals(own, Vector.empty, "総合フィードと板のフィードは別のDOに持つ")

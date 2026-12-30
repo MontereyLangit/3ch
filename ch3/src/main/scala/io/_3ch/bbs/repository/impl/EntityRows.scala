@@ -2,7 +2,7 @@ package io._3ch.bbs.repository.impl
 
 import io._3ch.bbs.domain.entity.*
 import io._3ch.bbs.external.sql.{SqlColumn, SqlRow}
-import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.common.domain.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 
 /**
   * ドメインモデルと行の変換
@@ -20,6 +20,14 @@ object EntityRows {
     case number: Double => ThreadKey.create(number.toLong).toOption
     case _              => None
   })
+
+  given SqlColumn[ThreadTitle] = SqlColumn.of[ThreadTitle](_.value)(Function.unlift {
+    case text: String => ThreadTitle.create(text).toOption
+    case _            => None
+  })
+
+  /** 板設定もスレ設定もSETTING.TXTの形式で保存する。<DIR_NAME> は保存前に BbsSettings.create で置き換えておく */
+  given SqlColumn[BbsSettings] = SqlColumn.of[BbsSettings](_.toString) { case text: String => BbsSettings.parse(text, "\n") }
 
   given SqlColumn[ThreadStatus] = SqlColumn.coded(ThreadStatus.values)(_.code)
   given SqlColumn[AccountStatus] = SqlColumn.coded(AccountStatus.values)(_.code)

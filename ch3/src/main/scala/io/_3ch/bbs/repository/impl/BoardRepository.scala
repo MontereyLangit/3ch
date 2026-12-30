@@ -4,7 +4,7 @@ import io._3ch.bbs.domain.entity.{Board, BoardMenuEntry, Category}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.sql.SqlText
 import EntityRows.given
-import io._3ch.common.domain.BoardId
+import io._3ch.common.domain.{BbsSettings, BoardId}
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -54,17 +54,17 @@ object BoardRepository {
     * @param env Workersの実行環境
     * @param id 板ID
     * @param title 板名
-    * @param settingTxt SETTING.TXTの本文
+    * @param settingTxt 板設定
     * @param headTxt head.txtの本文
     * @param now 現在時刻（Unixミリ秒）
     * @return 更新したか
     */
-  def updateSettings(env: WorkerEnv)(id: BoardId, title: String, settingTxt: String, headTxt: String, now: Long): Future[Boolean] =
+  def updateSettings(env: WorkerEnv)(id: BoardId, title: String, settingTxt: BbsSettings, headTxt: String, now: Long): Future[Boolean] =
     sql(env).execute(
       "UPDATE boards SET title = ?2, setting_txt = ?3, head_txt = ?4, updated_at = ?5 WHERE board_id = ?1",
       id.value,
       title,
-      settingTxt,
+      settingTxt.toString,
       headTxt,
       now
     ).map(_ > 0)

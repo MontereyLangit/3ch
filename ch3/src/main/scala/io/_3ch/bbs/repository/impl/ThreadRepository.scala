@@ -4,7 +4,7 @@ import io._3ch.bbs.domain.entity.{Thread, ThreadCreationCount, ThreadSettings, T
 import io._3ch.bbs.external.cloudflare.{BoardV2DoStub, WorkerEnv}
 import io._3ch.bbs.external.sql.{SqlRow, SqlText}
 import EntityRows.given
-import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.common.domain.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -31,10 +31,10 @@ object ThreadRepository {
     * @param settingTxt 設定コマンドによるスレッド設定
     * @return 追加したか（同じキーのスレッドがあればfalse）
     */
-  def insert(env: WorkerEnv)(thread: Thread, settingTxt: String): Future[Boolean] = sql(env).insert(
+  def insert(env: WorkerEnv)(thread: Thread, settingTxt: BbsSettings): Future[Boolean] = sql(env).insert(
     "threads",
     thread,
-    extra = Seq("setting_txt" -> settingTxt),
+    extra = Seq("setting_txt" -> settingTxt.toString),
     suffix = "ON CONFLICT(board_id, thread_key) DO NOTHING"
   ).map(_ > 0)
 
@@ -83,12 +83,12 @@ object ThreadRepository {
     * @param settingTxt 設定コマンドによるスレッド設定
     * @return 更新したか
     */
-  def updateSettings(env: WorkerEnv)(board: BoardId, key: ThreadKey, settingTxt: String): Future[Boolean] =
+  def updateSettings(env: WorkerEnv)(board: BoardId, key: ThreadKey, settingTxt: BbsSettings): Future[Boolean] =
     sql(env).execute(
       "UPDATE threads SET setting_txt = ?3 WHERE board_id = ?1 AND thread_key = ?2",
       board.value,
       key.value,
-      settingTxt
+      settingTxt.toString
     ).map(_ >
       0)
 
@@ -212,11 +212,11 @@ ORDER BY +last_posted_at DESC LIMIT ?3""",
     * @param since このスレッドキーより後を対象にする
     * @return 同じタイトルのスレッドがあるか
     */
-  def existsSubject(env: WorkerEnv)(board: BoardId, subject: String, since: ThreadKey): Future[Boolean] = sql(env).values[ThreadKey](
+  def existsSubject(env: WorkerEnv)(board: BoardId, subject: ThreadTitle, since: ThreadKey): Future[Boolean] = sql(env).values[ThreadKey](
     "SELECT thread_key FROM threads WHERE board_id = ?1 AND thread_key > ?2 AND subject = ?3 LIMIT 1",
     board.value,
     since.value,
-    subject
+    subject.value
   ).map(_.nonEmpty)
 
   /**

@@ -1,6 +1,6 @@
 package io._3ch.bbs.domain.entity
 
-import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.common.domain.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 import io._3ch.common.domain.posting.ThreadWriteRejection
 
 /**
@@ -38,7 +38,7 @@ enum ThreadStatus(val code: String) {
 final case class Thread(
     boardId: BoardId,
     threadKey: ThreadKey,
-    subject: String,
+    subject: ThreadTitle,
     createrId: Option[String],
     resnum: Int,
     pv: Int,
@@ -54,12 +54,12 @@ final case class Thread(
 /**
   * 板設定とスレッド設定の組
   *
-  * @param boardSettingTxt 板のSETTING.TXTの本文
+  * @param boardSettingTxt 板設定（SETTING.TXT）
   * @param threadSettingTxt 設定コマンドによるスレッド設定
   * @param subject スレッドタイトル
   * @param status スレッドの状態
   */
-final case class ThreadSettings(boardSettingTxt: String, threadSettingTxt: String, subject: String, status: ThreadStatus)
+final case class ThreadSettings(boardSettingTxt: BbsSettings, threadSettingTxt: BbsSettings, subject: ThreadTitle, status: ThreadStatus)
 
 /**
   * 直近のスレ立て数

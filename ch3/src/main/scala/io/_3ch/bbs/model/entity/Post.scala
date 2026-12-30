@@ -1,6 +1,6 @@
 package io._3ch.bbs.domain.entity
 
-import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.common.domain.{BoardId, ThreadKey, ThreadTitle}
 
 /**
   * レス
@@ -21,7 +21,7 @@ final case class Post(
     date: String,
     id: String,
     message: String,
-    subject: Option[String],
+    subject: Option[ThreadTitle],
     createdAt: Long
 )
 
@@ -108,7 +108,7 @@ final case class RecentPost(
     date: String,
     id: String,
     message: String,
-    subject: Option[String],
+    subject: Option[ThreadTitle],
     copipeLevel: Option[Int],
     copipeHash: Option[String],
     accountId: Option[String],

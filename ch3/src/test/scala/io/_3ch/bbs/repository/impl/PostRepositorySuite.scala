@@ -4,7 +4,7 @@ import io._3ch.bbs.domain.entity.*
 import io._3ch.bbs.durable.{SqliteTestKit, ThreadV2DurableObject}
 import io._3ch.bbs.external.sql.SqlRow
 import EntityRows.given
-import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.common.domain.{BoardId, ThreadKey, ThreadTitle}
 import io._3ch.common.domain.posting.ThreadWriteRejection
 import munit.FunSuite
 
@@ -18,7 +18,8 @@ class PostRepositorySuite extends FunSuite {
   private val key = ThreadKey.create(T / 1000).toOption.get
   private val name = s"news/${T / 1000}"
 
-  private def post(n: Int): Post = Post(n, "774", "", "日付", "ID:a", s"本文$n", Option.when(n == 1)("題名"), T + n)
+  private def title(text: String): ThreadTitle = ThreadTitle.create(text).toOption.get
+  private def post(n: Int): Post = Post(n, "774", "", "日付", "ID:a", s"本文$n", Option.when(n == 1)(title("題名")), T + n)
   private def log(n: Int, account: String = "a", expiresAt: Long = Long.MaxValue / 2048): PosterLog = PosterLog(
     n,
     Some(account),
@@ -107,7 +108,7 @@ class PostRepositorySuite extends FunSuite {
       posts <- PostRepository.findPosts(env.worker)(board, key)
     } yield {
       assertEquals((replaced, absent), (true, false))
-      assertEquals(posts, Vector(hidden.copy(subject = Some("題名"), createdAt = T + 1)))
+      assertEquals(posts, Vector(hidden.copy(subject = Some(title("題名")), createdAt = T + 1)))
     }
   }
 

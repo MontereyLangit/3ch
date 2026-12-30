@@ -3,7 +3,7 @@ package io._3ch.bbs.repository.impl
 import io._3ch.bbs.domain.entity.*
 import io._3ch.bbs.durable.SqliteTestKit
 import io._3ch.bbs.external.cloudflare.WorkerEnv
-import io._3ch.common.domain.{BoardId, ThreadKey}
+import io._3ch.common.domain.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 import munit.FunSuite
 
 import scala.concurrent.Future
@@ -17,17 +17,20 @@ class BbsRepositorySuite extends FunSuite {
   private def key(value: Long): ThreadKey = ThreadKey.create(value).toOption.get
   private val now = key(T / 1000)
 
+  private def title(text: String): ThreadTitle = ThreadTitle.create(text).toOption.get
+  private def settings(text: String): BbsSettings = BbsSettings.parse(text, "\n")
+
   private def thread(board: BoardId, threadKey: ThreadKey, subject: String, postedAt: Long): Thread =
-    Thread(board, threadKey, subject, None, 1, 0, 0, ThreadStatus.Active, postedAt)
+    Thread(board, threadKey, title(subject), None, 1, 0, 0, ThreadStatus.Active, postedAt)
 
   private def catalogs(): Future[WorkerEnv] = {
     val env = SqliteTestKit.databaseEnv("bbs")
     for {
       first <- BoardRepository.insertCategory(env)("ニュース", 2)
       second <- BoardRepository.insertCategory(env)("実況", 1)
-      _ <- BoardRepository.insert(env)(Board(news, "ニュース速報", "BBS_TITLE=ニュース速報", "", first, 0, T, T))
-      _ <- BoardRepository.insert(env)(Board(live, "なんでも実況", "", "", second, 0, T, T))
-      _ <- BoardRepository.insert(env)(Board(BoardId.create("924").toOption.get, "全板共通", "", "", None, 0, T, T))
+      _ <- BoardRepository.insert(env)(Board(news, "ニュース速報", settings("BBS_TITLE=ニュース速報"), "", first, 0, T, T))
+      _ <- BoardRepository.insert(env)(Board(live, "なんでも実況", settings(""), "", second, 0, T, T))
+      _ <- BoardRepository.insert(env)(Board(BoardId.create("924").toOption.get, "全板共通", settings(""), "", None, 0, T, T))
     } yield env
   }
 
@@ -36,35 +39,51 @@ class BbsRepositorySuite extends FunSuite {
       env <- catalogs()
       categories <- BoardRepository.findCategories(env)()
       menu <- BoardRepository.findMenu(env)()
-      updated <- BoardRepository.updateSettings(env)(news, "速報", "A=1", "ルール", T + 1)
-      missing <- BoardRepository.updateSettings(env)(BoardId.create("none").toOption.get, "", "", "", T)
+      updated <- BoardRepository.updateSettings(env)(news, "速報", settings("A=1"), "ルール", T + 1)
+      missing <- BoardRepository.updateSettings(env)(BoardId.create("none").toOption.get, "", settings(""), "", T)
       board <- BoardRepository.find(env)(news)
       absent <- BoardRepository.find(env)(BoardId.create("none").toOption.get)
     } yield {
       assertEquals(categories.map(_.name), Vector("実況", "ニュース"))
       assertEquals(menu.map(_.boardId), Vector(live, news))
       assertEquals((updated, missing), (true, false))
-      assertEquals(board, Some(Board(news, "速報", "A=1", "ルール", Some(1), 0, T, T + 1)))
+      assertEquals(board, Some(Board(news, "速報", settings("A=1"), "ルール", Some(1), 0, T, T + 1)))
       assertEquals(absent, None)
+    }
+  }
+
+  test("板設定は記載順と空の値を保って読み書きでき、<DIR_NAME> は板IDに置き換えて保存する") {
+    val written = BbsSettings.create("Z=1\nBBS_TITLE=<DIR_NAME>＠3ch掲示板\nEMPTY=\nA=b=<>c\n", news)
+    for {
+      env <- catalogs()
+      _ <- BoardRepository.updateSettings(env)(news, "速報", written, "", T)
+      found <- BoardRepository.find(env)(news)
+      empty <- BoardRepository.find(env)(live)
+    } yield {
+      assertEquals(
+        found.map(_.settingTxt.value.toList),
+        Some(List("Z" -> "1", "BBS_TITLE" -> "news＠3ch掲示板", "EMPTY" -> "", "A" -> "b=<>c"))
+      )
+      assertEquals(empty.map(_.settingTxt), Some(settings("")))
     }
   }
 
   test("スレッドの追加は同じキーを拒否し、書き込みの反映は古い内容を無視する") {
     for {
       env <- catalogs()
-      inserted <- ThreadRepository.insert(env)(thread(news, now, "題名", T), "BBS_ID=1")
-      duplicated <- ThreadRepository.insert(env)(thread(news, now, "別", T), "")
+      inserted <- ThreadRepository.insert(env)(thread(news, now, "題名", T), settings("BBS_ID=1"))
+      duplicated <- ThreadRepository.insert(env)(thread(news, now, "別", T), settings(""))
       updated <- ThreadRepository.updatePosted(env)(news, now, 3, 10, 2, T + 5)
       stale <- ThreadRepository.updatePosted(env)(news, now, 2, 9, 1, T + 4)
       found <- ThreadRepository.find(env)(news, now)
-      settings <- ThreadRepository.findSettings(env)(news, now)
-      _ <- ThreadRepository.updateSettings(env)(news, now, "BBS_ID=2")
+      initial <- ThreadRepository.findSettings(env)(news, now)
+      _ <- ThreadRepository.updateSettings(env)(news, now, settings("BBS_ID=2"))
       changed <- ThreadRepository.findSettings(env)(news, now)
     } yield {
       assertEquals((inserted, duplicated, updated, stale), (true, false, true, false))
       assertEquals(found, Some(thread(news, now, "題名", T + 5).copy(resnum = 3, pv = 10, ccu = 2)))
-      assertEquals(settings, Some(ThreadSettings("BBS_TITLE=ニュース速報", "BBS_ID=1", "題名", ThreadStatus.Active)))
-      assertEquals(changed.map(_.threadSettingTxt), Some("BBS_ID=2"))
+      assertEquals(initial, Some(ThreadSettings(settings("BBS_TITLE=ニュース速報"), settings("BBS_ID=1"), title("題名"), ThreadStatus.Active)))
+      assertEquals(changed.map(_.threadSettingTxt), Some(settings("BBS_ID=2")))
     }
   }
 
@@ -72,9 +91,9 @@ class BbsRepositorySuite extends FunSuite {
     val old = key(T / 1000 - 90000)
     for {
       env <- catalogs()
-      _ <- ThreadRepository.insert(env)(thread(news, old, "古いスレ", T - 1000), "")
-      _ <- ThreadRepository.insert(env)(thread(news, now, "新しいスレ #tag", T), "")
-      _ <- ThreadRepository.insert(env)(thread(live, now, "実況スレ", T + 1000), "")
+      _ <- ThreadRepository.insert(env)(thread(news, old, "古いスレ", T - 1000), settings(""))
+      _ <- ThreadRepository.insert(env)(thread(news, now, "新しいスレ #tag", T), settings(""))
+      _ <- ThreadRepository.insert(env)(thread(live, now, "実況スレ", T + 1000), settings(""))
       _ <- ThreadRepository.updatePosted(env)(news, old, 1000, 0, 0, T - 1000)
       byBoard <- ThreadRepository.findByBoard(env)(news, 10)
       recent <- ThreadRepository.findRecent(env)(T + 1000, 10)
@@ -88,7 +107,7 @@ class BbsRepositorySuite extends FunSuite {
       assertEquals(recent.map(_.boardId), Vector(news, news))
       assertEquals(byCategory.map(_.threadKey), Vector(now, old))
       assertEquals(trending.map(_.threadKey), Vector(old))
-      assertEquals(searched.map(_.subject), Vector("新しいスレ #tag"))
+      assertEquals(searched.map(_.subject), Vector(title("新しいスレ #tag")))
       assert(deleted)
       assertEquals(rest.map(_.threadKey), Vector(old))
     }
@@ -100,11 +119,11 @@ class BbsRepositorySuite extends FunSuite {
     for {
       env <- catalogs()
       none <- ThreadRepository.findLatestKey(env)(news)
-      _ <- ThreadRepository.insert(env)(thread(news, ancient, "2001年のスレ", T).copy(createrId = Some("ID:a")), "")
-      _ <- ThreadRepository.insert(env)(thread(news, now, "題名", T).copy(createrId = Some("ID:a")), "")
+      _ <- ThreadRepository.insert(env)(thread(news, ancient, "2001年のスレ", T).copy(createrId = Some("ID:a")), settings(""))
+      _ <- ThreadRepository.insert(env)(thread(news, now, "題名", T).copy(createrId = Some("ID:a")), settings(""))
       latest <- ThreadRepository.findLatestKey(env)(news)
-      same <- ThreadRepository.existsSubject(env)(news, "題名", since)
-      past <- ThreadRepository.existsSubject(env)(news, "2001年のスレ", since)
+      same <- ThreadRepository.existsSubject(env)(news, title("題名"), since)
+      past <- ThreadRepository.existsSubject(env)(news, title("2001年のスレ"), since)
       count <- ThreadRepository.countCreated(env)(news, since, Some("ID:a"))
       others <- ThreadRepository.countCreated(env)(news, since, None)
     } yield {
@@ -125,7 +144,7 @@ class BbsRepositorySuite extends FunSuite {
     "",
     "",
     s"本文$resNo",
-    Option.when(resNo == 1)("題名"),
+    Option.when(resNo == 1)(title("題名")),
     Some(1),
     Some(hash),
     Some(account),
