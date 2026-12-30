@@ -26,7 +26,12 @@ object BoardRepository {
   def insertCategory(env: WorkerEnv)(name: String, sortOrder: Int): Future[Option[Int]] =
     sql(env).values[Int]("INSERT INTO categories(name, sort_order) VALUES (?1, ?2) RETURNING id", name, sortOrder).map(_.headOption)
 
-  /** すべてのカテゴリを並び順に取得します */
+  /**
+    * すべてのカテゴリを並び順に取得します
+    *
+    * @param env Workersの実行環境
+    * @return カテゴリ
+    */
   def findCategories(env: WorkerEnv)(): Future[Vector[Category]] =
     sql(env).all[Category](s"SELECT ${SqlText.columns[Category]()} FROM categories ORDER BY sort_order, id")
 
@@ -69,7 +74,12 @@ object BoardRepository {
       now
     ).map(_ > 0)
 
-  /** BBSMENUに載せる板を掲載順に取得します */
+  /**
+    * BBSMENUに載せる板を掲載順に取得します
+    *
+    * @param env Workersの実行環境
+    * @return BBSMENUに載せる板
+    */
   def findMenu(env: WorkerEnv)(): Future[Vector[BoardMenuEntry]] = sql(env).all[BoardMenuEntry](
     """SELECT c.id AS category_id, c.name AS category_name, b.board_id, b.title
 FROM categories c JOIN boards b ON b.categories_id = c.id

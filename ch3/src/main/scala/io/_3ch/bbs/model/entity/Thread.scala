@@ -13,10 +13,18 @@ enum ThreadStatus(val code: String) {
   /** 書き込める */
   case Active extends ThreadStatus("active")
 
-  /** スレスト。閲覧だけできる */
+  /**
+    * スレスト
+    *
+    * 閲覧だけできる
+    */
   case Stopped extends ThreadStatus("stopped")
 
-  /** 削除済み。一覧にも出さない */
+  /**
+    * 削除済み
+    *
+    * 一覧にも出さない
+    */
   case Deleted extends ThreadStatus("deleted")
 }
 
@@ -47,7 +55,11 @@ final case class Thread(
     lastPostedAt: Long
 ) {
 
-  /** 板のスレッド一覧に載せるかを判定します */
+  /**
+    * 板のスレッド一覧に載せるかを判定します
+    *
+    * @return スレッド一覧に載せるか
+    */
   def isListed: Boolean = status != ThreadStatus.Deleted
 }
 

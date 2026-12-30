@@ -7,7 +7,11 @@ import scala.scalajs.js.typedarray.*
 /** SQLに渡せる値 */
 type SqlScalar = String | Int | Long | Double | Boolean | Vector[Byte]
 
-/** SQLに渡せる値。NoneはNULLになる */
+/**
+  * SQLに渡せる値
+  *
+  * NoneはNULLになる
+  */
 type SqlParam = SqlScalar | Option[SqlScalar]
 
 /**

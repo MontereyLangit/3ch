@@ -29,18 +29,28 @@ object SqliteTestKit {
     def readdirSync(path: String): js.Array[String] = js.native
   }
 
-  /** リポジトリのルート。`docs/bd/DDL.sql` を持つディレクトリを上へ辿って探す */
+  /**
+    * リポジトリのルート
+    *
+    * `docs/bd/DDL.sql` を持つディレクトリを上へ辿って探す
+    */
   private val root: String = Iterator.iterate(".")(dir => s"$dir/..").take(8).find(dir => NodeFs.existsSync(s"$dir/docs/bd/DDL.sql"))
     .getOrElse(throw new IllegalStateException("docs/bd/DDL.sql が見つからない"))
 
-  /** docs/bd/DDL.sql の節。見出しから本文を引く */
+  /**
+    * docs/bd/DDL.sql の節
+    *
+    * 見出しから本文を引く
+    */
   lazy val ddlSections: Map[String, String] =
     NodeFs.readFileSync(s"$root/docs/bd/DDL.sql", "utf8").split("""/\* =+\n \* """).toVector.drop(1).map { section =>
       val Array(title, rest) = section.split("\n", 2): @unchecked
       title -> rest.drop(rest.indexOf("*/") + 2)
     }.toMap
 
-  /** migrations/<name>/ の SQL を適用順に読む */
+  /**
+    * migrations/<name>/ の SQL を適用順に読みます
+    */
   def migrations(name: String): Vector[String] =
     NodeFs.readdirSync(s"$root/migrations/$name").toVector.sorted.map(file => NodeFs.readFileSync(s"$root/migrations/$name/$file", "utf8"))
 
@@ -52,7 +62,11 @@ object SqliteTestKit {
     db
   }
 
-  /** 作成された表とインデックスの定義。空白の違いは無視する */
+  /**
+    * 作成された表とインデックスの定義
+    *
+    * 空白の違いは無視する
+    */
   def schemaOf(db: DatabaseSync): Vector[(String, String)] =
     db.prepare(
       "SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite_%' ORDER BY name"
@@ -61,14 +75,18 @@ object SqliteTestKit {
 
   private def failing[A](body: => A): js.Promise[A] = Future(body).toJSPromise
 
-  /** 可変長の引数を受け取る JavaScript の関数にする */
+  /**
+    * 可変長の引数を受け取る JavaScript の関数にします
+    */
   private def variadic(body: Seq[js.Any] => js.Any): js.Any =
     new js.Function("body", "return (...values) => body(values)").call(
       null,
       ((values: js.Array[js.Any]) => body(values.toSeq)): js.Function1[js.Array[js.Any], js.Any]
     )
 
-  /** D1 のテストダブル */
+  /**
+    * D1 のテストダブル
+    */
   def d1(db: DatabaseSync): D1Database = {
     def result(sql: String, values: Seq[js.Any]): js.Any = {
       val before = db.prepare("SELECT total_changes() AS n").all()(0)("n").asInstanceOf[Int]
@@ -105,14 +123,20 @@ object SqliteTestKit {
     ).asInstanceOf[D1Database]
   }
 
-  /** migrations/<name>/ を適用した D1 */
+  /**
+    * migrations/<name>/ を適用した D1 だけを持つ実行環境を作ります
+    */
   def databaseEnv(name: String): WorkerEnv = {
     val env = js.Dynamic.literal()
     env.updateDynamic(s"${name.toUpperCase}_DB")(d1(open(migrations(name))))
     env.asInstanceOf[WorkerEnv]
   }
 
-  /** SQLite 形式の DO の状態。alarm には設定されたアラームの時刻が入る */
+  /**
+    * SQLite 形式の DO の状態
+    *
+    * alarm には設定されたアラームの時刻が入る
+    */
   final class SqliteState(val db: DatabaseSync = open()) {
     var alarm: Option[Double] = None
 
@@ -143,7 +167,11 @@ object SqliteTestKit {
     ).asInstanceOf[DurableObjectState]
   }
 
-  /** RPC のスタブ。引数と戻り値を複製し、同期で投げられた例外も Promise の失敗にする */
+  /**
+    * RPC のスタブ
+    *
+    * 引数と戻り値を複製し、同期で投げられた例外も Promise の失敗にする
+    */
   private def rpcStub(target: js.Object): js.Any = new js.Function(
     "target",
     """return new Proxy(target, {
@@ -159,10 +187,16 @@ object SqliteTestKit {
     private val states = scala.collection.mutable.Map.empty[String, SqliteState]
     private val objects = scala.collection.mutable.Map.empty[String, js.Object]
 
-    /** 名前に対応する DO の状態 */
+    /**
+      * 名前に対応する DO の状態
+      */
     def state(name: String): SqliteState = states.getOrElseUpdate(name, new SqliteState())
 
-    /** DO のインスタンスを捨てる。保存した内容は残る */
+    /**
+      * DO のインスタンスを捨てます
+      *
+      * 保存した内容は残る
+      */
     def evict(name: String): Unit = objects.remove(name)
 
     private def namespace(create: DurableObjectState => js.Object): js.Any = js.Dynamic.literal(

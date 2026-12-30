@@ -11,10 +11,22 @@ import scala.scalajs.js
   */
 trait SqlColumn[A] {
 
-  /** SQLに渡す値にします */
+  /**
+    * SQLに渡す値にします
+    *
+    * @param value 値
+    * @return SQLに渡す値
+    */
   def encode(value: A): SqlParam
 
-  /** 列の値を読みます。形が合わなければNone */
+  /**
+    * 列の値を読みます
+    *
+    * 形が合わなければNone
+    *
+    * @param value 列の値
+    * @return 読んだ値
+    */
   def decode(value: js.Any): Option[A]
 }
 

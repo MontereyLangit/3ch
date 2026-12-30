@@ -27,10 +27,18 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
   /** Account DOのSQLite */
   private val sql = new DurableSql(state.storage)
 
-  /** sessions表から読む列。照合用のハッシュは含まない */
+  /**
+    * sessions表から読む列
+    *
+    * 照合用のハッシュは含まない
+    */
   private val sessionColumns = SqlText.columns[SessionRow]()
 
-  /** client_tokens表から読む列。照合用のハッシュは含まない */
+  /**
+    * client_tokens表から読む列
+    *
+    * 照合用のハッシュは含まない
+    */
   private val tokenColumns = SqlText.columns[ClientTokenRow]()
 
   /** latest_posts表から読む列 */
@@ -110,27 +118,59 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     scheduleCleanup().toFuture.map(_ => bound).toJSPromise
   }
 
-  /** 照合用のハッシュからセッションを返します。無ければ空。期限切れと失効済みも返す */
+  /**
+    * 照合用のハッシュからセッションを返します
+    *
+    * 無ければ空
+    * 期限切れと失効済みも返す
+    *
+    * @param hash 照合用のハッシュ
+    * @return Promise(セッションの行)
+    */
   def findSession(hash: String): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[SessionRow](s"SELECT $sessionColumns FROM sessions WHERE session_hash = ?1", hash)
   )
 
-  /** 照合用のハッシュから専ブラトークンを返します。無ければ空。期限切れと失効済みも返す */
+  /**
+    * 照合用のハッシュから専ブラトークンを返します
+    *
+    * 無ければ空
+    * 期限切れと失効済みも返す
+    *
+    * @param hash 照合用のハッシュ
+    * @return Promise(専ブラトークンの行)
+    */
   def findClientToken(hash: String): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[ClientTokenRow](s"SELECT $tokenColumns FROM client_tokens WHERE token_hash = ?1", hash)
   )
 
-  /** すべてのセッションを発行の新しい順に返します */
+  /**
+    * すべてのセッションを発行の新しい順に返します
+    *
+    * @return Promise(セッションの行)
+    */
   def getSessions(): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[SessionRow](s"SELECT $sessionColumns FROM sessions ORDER BY created_at DESC, id DESC")
   )
 
-  /** すべての専ブラトークンを発行の新しい順に返します */
+  /**
+    * すべての専ブラトークンを発行の新しい順に返します
+    *
+    * @return Promise(専ブラトークンの行)
+    */
   def getClientTokens(): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[ClientTokenRow](s"SELECT $tokenColumns FROM client_tokens ORDER BY created_at DESC, id DESC")
   )
 
-  /** セッションと、紐づく専ブラトークンを失効させます。失効済みなら false を返す */
+  /**
+    * セッションと、紐づく専ブラトークンを失効させます
+    *
+    * 失効済みなら false を返す
+    *
+    * @param id セッションID
+    * @param now 現在時刻（Unixミリ秒）
+    * @return Promise(失効させたか)
+    */
   def revokeSession(id: String, now: Double): js.Promise[Boolean] = js.Promise.resolve[Boolean](sql.transaction {
     val revoked = sql.values[String](
       "UPDATE sessions SET is_disabled = 1, revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL RETURNING id",
@@ -141,7 +181,15 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     revoked
   })
 
-  /** 専ブラトークンと、紐づくセッションを失効させます。失効済みなら false を返す */
+  /**
+    * 専ブラトークンと、紐づくセッションを失効させます
+    *
+    * 失効済みなら false を返す
+    *
+    * @param id トークンID
+    * @param now 現在時刻（Unixミリ秒）
+    * @return Promise(失効させたか)
+    */
   def revokeClientToken(id: String, now: Double): js.Promise[Boolean] = js.Promise.resolve[Boolean](sql.transaction {
     val revoked = sql.values[String](
       "UPDATE client_tokens SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL RETURNING id",
@@ -178,12 +226,25 @@ ON CONFLICT(id) DO UPDATE SET post_count = post_count + 1, updated_at = excluded
     js.Promise.resolve[Unit](())
   }
 
-  /** 投稿規制の状態を返します。まだ書き込みが無ければ空 */
+  /**
+    * 投稿規制の状態を返します
+    *
+    * まだ書き込みが無ければ空
+    *
+    * @return Promise(投稿規制の状態の行)
+    */
   def getPostAudit(): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[AccountPostAuditRow](s"SELECT ${SqlText.columns[AccountPostAuditRow]()} FROM account_post_audits WHERE id = 1")
   )
 
-  /** 経験値を返します。まだ無ければ、now を現在のLvの開始時刻として作る */
+  /**
+    * 経験値を返します
+    *
+    * まだ無ければ、now を現在のLvの開始時刻として作る
+    *
+    * @param now 現在時刻（Unixミリ秒）
+    * @return Promise(経験値の行)
+    */
   def getExp(now: Double): js.Promise[js.Dictionary[js.Any]] = {
     sql.execute("INSERT INTO account_exps(id, lv_started_at, updated_at) VALUES (1, ?1, ?1) ON CONFLICT(id) DO NOTHING", now)
     val exp = sql.all[AccountExpRow]("SELECT post_count, lv_started_at, updated_at FROM account_exps WHERE id = 1").headOption
@@ -191,7 +252,11 @@ ON CONFLICT(id) DO UPDATE SET post_count = post_count + 1, updated_at = excluded
     js.Promise.resolve[js.Dictionary[js.Any]](SqlRow[AccountExpRow].encode(exp))
   }
 
-  /** Lvの変更に合わせて経験値を初期化します */
+  /**
+    * Lvの変更に合わせて経験値を初期化します
+    *
+    * @param now 現在時刻（Unixミリ秒）
+    */
   def resetExp(now: Double): js.Promise[Unit] = Future {
     sql.execute(
       """INSERT INTO account_exps(id, lv_started_at, updated_at) VALUES (1, ?1, ?1)
@@ -200,13 +265,23 @@ ON CONFLICT(id) DO UPDATE SET post_count = 0, lv_started_at = excluded.lv_starte
     )
   }.toJSPromise
 
-  /** 最新投稿を新しい順に返します。sessionId を渡すと、そのセッションの投稿だけを返す */
+  /**
+    * 最新投稿を新しい順に返します
+    *
+    * sessionId を渡すと、そのセッションの投稿だけを返す
+    *
+    * @param limit 件数の上限
+    * @param sessionId セッションID（省略時は絞り込まない）
+    * @return Promise(最新投稿の行)
+    */
   def getLatestPosts(limit: Int, sessionId: js.UndefOr[String]): js.Promise[js.Array[js.Dictionary[js.Any]]] =
     rows(sessionId.fold(sql.all[LatestPostRow](s"SELECT $latestPostColumns FROM latest_posts ORDER BY id DESC LIMIT ?1", limit)) { id =>
       sql.all[LatestPostRow](s"SELECT $latestPostColumns FROM latest_posts WHERE sessions_id = ?1 ORDER BY id DESC LIMIT ?2", id, limit)
     })
 
-  /** 期限切れのセッションと専ブラトークンを削除し、次の期限にアラームを設定します */
+  /**
+    * 期限切れのセッションと専ブラトークンを削除し、次の期限にアラームを設定します
+    */
   def alarm(): js.Promise[Unit] = {
     val now = js.Date.now().toLong
     sql.transaction {
@@ -227,7 +302,9 @@ WHERE expires_at <= ?1 AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.client_t
   private def insertSession(session: SessionRow, hash: String): Unit =
     sql.insert("sessions", session, extra = Seq("session_hash" -> hash))
 
-  /** 上限を超えた有効なセッションを、発行の古い順に失効させる */
+  /**
+    * 上限を超えた有効なセッションを、発行の古い順に失効させます
+    */
   private def revokeExcessSessions(now: Long, limit: Int): Unit = sql.execute(
     """UPDATE sessions SET is_disabled = 1, revoked_at = ?1
 WHERE id IN (
@@ -237,7 +314,9 @@ WHERE id IN (
     limit
   )
 
-  /** 専ブラトークンが失効・期限切れのセッションを失効させる */
+  /**
+    * 専ブラトークンが失効・期限切れのセッションを失効させます
+    */
   private def revokeSessionsOfInactiveTokens(now: Long): Unit = sql.execute(
     """UPDATE sessions SET is_disabled = 1, revoked_at = ?1
 WHERE revoked_at IS NULL
@@ -245,7 +324,11 @@ WHERE revoked_at IS NULL
     now
   )
 
-  /** 専ブラトークンを専ブラに紐づける。紐づけ済み、失効済み、期限切れなら false */
+  /**
+    * 専ブラトークンを専ブラに紐づけます
+    *
+    * 紐づけ済み、失効済み、期限切れなら false
+    */
   private def bindToken(id: String, userAgent: String, now: Long): Boolean = sql.values[String](
     """UPDATE client_tokens SET bound_at = ?2, user_agent = ?3
 WHERE id = ?1 AND bound_at IS NULL AND revoked_at IS NULL AND expires_at > ?2 RETURNING id""",
@@ -254,7 +337,9 @@ WHERE id = ?1 AND bound_at IS NULL AND revoked_at IS NULL AND expires_at > ?2 RE
     userAgent
   ).nonEmpty
 
-  /** 上限を超えた有効な専ブラトークンを、発行の古い順に失効させる */
+  /**
+    * 上限を超えた有効な専ブラトークンを、発行の古い順に失効させます
+    */
   private def revokeExcessTokens(now: Long, limit: Int): Unit = sql.execute(
     """UPDATE client_tokens SET revoked_at = ?1
 WHERE id IN (
@@ -264,7 +349,9 @@ WHERE id IN (
     limit
   )
 
-  /** 同じUser-Agentで上限を超えた有効な専ブラトークンを、発行の古い順に失効させる */
+  /**
+    * 同じUser-Agentで上限を超えた有効な専ブラトークンを、発行の古い順に失効させます
+    */
   private def revokeExcessTokensOfUserAgent(userAgent: String, now: Long, limit: Int): Unit = sql.execute(
     """UPDATE client_tokens SET revoked_at = ?1
 WHERE id IN (
@@ -276,7 +363,9 @@ WHERE id IN (
     userAgent
   )
 
-  /** 失効したセッションに紐づく専ブラトークンを失効させる */
+  /**
+    * 失効したセッションに紐づく専ブラトークンを失効させます
+    */
   private def revokeTokensOfRevokedSessions(now: Long): Unit = sql.execute(
     """UPDATE client_tokens SET revoked_at = ?1
 WHERE revoked_at IS NULL
@@ -284,7 +373,9 @@ WHERE revoked_at IS NULL
     now
   )
 
-  /** セッションと専ブラトークンの期限のうち、now より後で最も早いもの */
+  /**
+    * セッションと専ブラトークンの期限のうち、now より後で最も早いもの
+    */
   private def nextExpiry(now: Long): Option[Long] = sql.values[Option[Long]](
     """SELECT min(expires_at) AS expires_at FROM (
   SELECT expires_at FROM sessions UNION ALL SELECT expires_at FROM client_tokens
@@ -297,7 +388,11 @@ WHERE revoked_at IS NULL
     sql.insert("account_post_audits", audit, extra = Seq("id" -> 1), suffix = s"ON CONFLICT(id) DO UPDATE SET $assignments")
   }
 
-  /** 最新投稿を追加し、古い投稿を削除する。同じレスが既にあれば追加しない */
+  /**
+    * 最新投稿を追加し、古い投稿を削除します
+    *
+    * 同じレスが既にあれば追加しない
+    */
   private def addLatestPost(post: LatestPostRow): Unit = {
     sql.insert("latest_posts", post, suffix = "ON CONFLICT(board_id, thread_key, res_no) DO NOTHING")
     sql.execute("DELETE FROM latest_posts WHERE id <= (SELECT id FROM latest_posts ORDER BY id DESC LIMIT 1 OFFSET ?1)", latestPostLimit)

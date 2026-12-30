@@ -29,7 +29,15 @@ object PostActivityRepository {
   def recordPost(env: WorkerEnv)(accountId: String, audit: AccountPostAudit, post: LatestPost): Future[Unit] =
     stub(env, accountId).recordPost(SqlRow[AccountPostAudit].encode(audit), SqlRow[LatestPost].encode(post)).toFuture
 
-  /** 投稿規制の状態を取得します。まだ書き込みが無ければNone */
+  /**
+    * 投稿規制の状態を取得します
+    *
+    * まだ書き込みが無ければNone
+    *
+    * @param env Workersの実行環境
+    * @param accountId 内部アカウントID
+    * @return 投稿規制の状態
+    */
   def findPostAudit(env: WorkerEnv)(accountId: String): Future[Option[AccountPostAudit]] =
     stub(env, accountId).getPostAudit().toFuture.map(_.toVector.map(SqlRow[AccountPostAudit].decode).headOption)
 

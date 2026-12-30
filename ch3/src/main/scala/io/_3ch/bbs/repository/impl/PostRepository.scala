@@ -49,7 +49,14 @@ object PostRepository {
       )
     }
 
-  /** すべてのレスをレス番号順に取得します */
+  /**
+    * すべてのレスをレス番号順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @return レス
+    */
   def findPosts(env: WorkerEnv)(board: BoardId, key: ThreadKey): Future[Vector[Post]] =
     stub(env, board, key).getPosts().toFuture.map(_.toVector.map(SqlRow[Post].decode))
 
@@ -146,7 +153,14 @@ object PostRepository {
       key
     ).countRecentPosts(since.toDouble, limit, accountId.orUndefined, ip.orUndefined).toFuture.map(SqlRow[ThreadPostCount].decode)
 
-  /** PV数と状態を取得します */
+  /**
+    * PV数と状態を取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @return PV数と状態
+    */
   def findMeta(env: WorkerEnv)(board: BoardId, key: ThreadKey): Future[ThreadMeta] =
     stub(env, board, key).getMeta().toFuture.map(SqlRow[ThreadMeta].decode)
 

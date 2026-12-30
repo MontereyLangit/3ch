@@ -9,7 +9,14 @@ import scala.scalajs.js
 trait D1Database extends js.Object {
   def prepare(query: String): D1PreparedStatement = js.native
 
-  /** 複数の文を1つのトランザクションで順に実行する。1つでも失敗すると全体をロールバックする */
+  /**
+    * 複数の文を1つのトランザクションで順に実行します
+    *
+    * 1つでも失敗すると全体をロールバックする
+    *
+    * @param statements 実行する文
+    * @return Promise(文ごとの結果)
+    */
   def batch(statements: js.Array[D1PreparedStatement]): js.Promise[js.Array[D1Result]] = js.native
 }
 
@@ -51,7 +58,15 @@ trait D1Meta extends js.Object {
 @js.native
 trait SqlStorage extends js.Object {
 
-  /** SQLを実行する。値を渡さないときは、`;` で区切った複数の文を渡せる */
+  /**
+    * SQLを実行します
+    *
+    * 値を渡さないときは、`;` で区切った複数の文を渡せる
+    *
+    * @param query SQL
+    * @param bindings プレースホルダに渡す値
+    * @return 結果のカーソル
+    */
   def exec(query: String, bindings: js.Any*): SqlStorageCursor = js.native
 }
 
@@ -66,7 +81,11 @@ trait SqlStorageCursor extends js.Object {
 /** `ThreadV2DurableObject.append` の結果 */
 trait ThreadAppendResult extends js.Object {
 
-  /** 確定したレス番号。条件と状態が違い、追記しなかったら undefined */
+  /**
+    * 確定したレス番号
+    *
+    * 条件と状態が違い、追記しなかったら undefined
+    */
   val resNo: js.UndefOr[Int]
 
   /** 追記前のスレッドの状態の行 */
@@ -76,9 +95,17 @@ trait ThreadAppendResult extends js.Object {
 /** Board DO が持つスレッド一覧のキャッシュ */
 trait CachedThreads extends js.Object {
 
-  /** スレッドの行。まだ受け取っていなければ undefined */
+  /**
+    * スレッドの行
+    *
+    * まだ受け取っていなければ undefined
+    */
   val threads: js.UndefOr[js.Array[js.Dictionary[js.Any]]]
 
-  /** 一覧の版。変更のたびに変わる */
+  /**
+    * 一覧の版
+    *
+    * 変更のたびに変わる
+    */
   val revision: Int
 }

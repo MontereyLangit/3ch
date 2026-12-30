@@ -35,15 +35,29 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
   /** スレ立て履歴に残す件数 */
   private val tatesugiLimit = 1000
 
-  /** スレッド一覧のキャッシュ。まだ受け取っていなければNone */
+  /**
+    * スレッド一覧のキャッシュ
+    *
+    * まだ受け取っていなければNone
+    */
   private var threads: Option[Vector[ThreadRow]] = None
 
-  /** スレッド一覧の版。変更のたびに増やす */
+  /**
+    * スレッド一覧の版
+    *
+    * 変更のたびに増やす
+    */
   private var threadsRevision = 0
 
   DurableSchema.migrate(sql, BoardSchema.migrations)
 
-  /** スレッド一覧のキャッシュを更新の新しい順に返します。まだ受け取っていなければ threads は undefined */
+  /**
+    * スレッド一覧のキャッシュを更新の新しい順に返します
+    *
+    * まだ受け取っていなければ threads は undefined
+    *
+    * @return Promise(スレッド一覧と版)
+    */
   def getThreads(): js.Promise[CachedThreads] = js.Promise.resolve[CachedThreads](new CachedThreads {
     val threads: js.UndefOr[js.Array[js.Dictionary[js.Any]]] = BoardV2DurableObject.this.threads.map(encodeAll).orUndefined
     val revision: Int = threadsRevision
@@ -77,10 +91,18 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
     }
   }.toJSPromise
 
-  /** キャッシュしたスレッド一覧から1スレッドを除きます */
+  /**
+    * キャッシュしたスレッド一覧から1スレッドを除きます
+    *
+    * @param key スレッドキー
+    */
   def removeThread(key: Double): js.Promise[Unit] = Future(changeThreads(_.filterNot(_.threadKey == key.toLong))).toJSPromise
 
-  /** スレッド一覧のキャッシュを捨てます。BBS D1を直接変更したときに使う */
+  /**
+    * スレッド一覧のキャッシュを捨てます
+    *
+    * BBS D1を直接変更したときに使う
+    */
   def clearThreads(): js.Promise[Unit] = Future {
     threads = None
     threadsRevision += 1
@@ -106,7 +128,14 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
     js.Promise.resolve[Unit](())
   }
 
-  /** フィードの>>1に載せるPV数と同時接続数を更新します */
+  /**
+    * フィードの>>1に載せるPV数と同時接続数を更新します
+    *
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param pv PV数
+    * @param ccu 同時接続数
+    */
   def updateFeedCounts(board: String, key: Double, pv: Int, ccu: Int): js.Promise[Unit] = Future {
     sql.execute(
       "UPDATE recent_feed_posts SET pv = ?3, ccu = ?4 WHERE board_id = ?1 AND thread_key = ?2 AND res_no = 1",
@@ -117,7 +146,15 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
     )
   }.toJSPromise
 
-  /** フィードを更新の新しい順に limit スレッド分返します。スレッド内はレス番号順 */
+  /**
+    * フィードを更新の新しい順に limit スレッド分返します
+    *
+    * スレッド内はレス番号順
+    *
+    * @param limit スレッドの数
+    * @param offset 読み飛ばすスレッドの数
+    * @return Promise(フィードのレスの行)
+    */
   def getFeed(limit: Int, offset: Int): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[FeedPostRow](
       s"""SELECT ${SqlText.columns[FeedPostRow]("p")} FROM (
@@ -130,7 +167,12 @@ ORDER BY t.last_posted_at DESC, p.board_id, p.thread_key, p.res_no""",
     )
   )
 
-  /** 新着レスを新しい順に返します */
+  /**
+    * 新着レスを新しい順に返します
+    *
+    * @param limit 件数の上限
+    * @return Promise(新着レスの行)
+    */
   def getNewPosts(limit: Int): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[NewPostRow](
       """SELECT p.board_id, p.thread_key, h.subject AS thread_subject, p.res_no, p.name, p.mail, p.date, p.id, p.message, p.created_at
@@ -141,12 +183,21 @@ ORDER BY p.created_at DESC LIMIT ?1""",
     )
   )
 
-  /** フィードからスレッドを削除します */
+  /**
+    * フィードからスレッドを削除します
+    *
+    * @param board 板ID
+    * @param key スレッドキー
+    */
   def removeFeedThread(board: String, key: Double): js.Promise[Unit] = Future {
     sql.execute("DELETE FROM recent_feed_posts WHERE board_id = ?1 AND thread_key = ?2", board, key)
   }.toJSPromise
 
-  /** スレ立ての履歴を追加します */
+  /**
+    * スレ立ての履歴を追加します
+    *
+    * @param entry スレ立ての履歴の行
+    */
   def addThreadTatesugi(entry: js.Dictionary[js.Any]): js.Promise[Unit] = Future {
     val decoded = SqlRow[ThreadTatesugiRow].decode(entry)
     sql.transaction {
@@ -158,7 +209,17 @@ ORDER BY p.created_at DESC LIMIT ?1""",
     }
   }.toJSPromise
 
-  /** 直近 count 件のスレ立てに同じグループの記録があるかを、ThreadTatesugiMatch の行で返します。省略した項目は一致しない */
+  /**
+    * 直近 count 件のスレ立てに同じグループの記録があるかを、ThreadTatesugiMatch の行で返します
+    *
+    * 省略した項目は一致しない
+    *
+    * @param count 直近の件数
+    * @param asn 自律システム番号
+    * @param region 都道府県
+    * @param device 端末情報
+    * @return Promise(一致した項目の行)
+    */
   def findThreadTatesugi(
       count: Int,
       asn: js.UndefOr[Double],
@@ -177,13 +238,19 @@ FROM (SELECT asn, region, device FROM thread_tatesugi_count ORDER BY id DESC LIM
     js.Promise.resolve[js.Dictionary[js.Any]](SqlRow[ThreadTatesugiMatchRow].encode(found))
   }
 
-  /** キャッシュを変更し、読み込み中の一覧を受け取らないように版を進める */
+  /**
+    * キャッシュを変更し、読み込み中の一覧を受け取らないように版を進めます
+    */
   private def changeThreads(change: Vector[ThreadRow] => Vector[ThreadRow]): Unit = {
     threads = threads.map(change)
     threadsRevision += 1
   }
 
-  /** フィードにレスを1件追加する。同じレスがあれば上書きする */
+  /**
+    * フィードにレスを1件追加します
+    *
+    * 同じレスがあれば上書きする
+    */
   private def upsertFeedPost(post: FeedPostRow): Unit = sql.insert(
     "recent_feed_posts",
     post,
@@ -192,7 +259,11 @@ FROM (SELECT asn, region, device FROM thread_tatesugi_count ORDER BY id DESC LIM
   id = excluded.id, message = excluded.message, subject = excluded.subject, pv = excluded.pv, ccu = excluded.ccu, created_at = excluded.created_at"""
   )
 
-  /** スレッド内の古いレスを削除する。>>1は残す */
+  /**
+    * スレッド内の古いレスを削除します
+    *
+    * >>1は残す
+    */
   private def trimFeedPosts(board: String, key: Long, lastResNo: Int): Unit = sql.execute(
     "DELETE FROM recent_feed_posts WHERE board_id = ?1 AND thread_key = ?2 AND res_no > 1 AND res_no <= ?3 - ?4",
     board,
@@ -201,7 +272,9 @@ FROM (SELECT asn, region, device FROM thread_tatesugi_count ORDER BY id DESC LIM
     feedPostLimit
   )
 
-  /** 更新の古いスレッドを削除する */
+  /**
+    * 更新の古いスレッドを削除します
+    */
   private def trimFeedThreads(): Unit = sql.execute(
     """DELETE FROM recent_feed_posts WHERE (board_id, thread_key) IN (
   SELECT board_id, thread_key FROM recent_feed_posts GROUP BY board_id, thread_key ORDER BY max(created_at) DESC LIMIT -1 OFFSET ?1

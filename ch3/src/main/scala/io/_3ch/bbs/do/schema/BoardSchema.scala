@@ -7,7 +7,11 @@ package io._3ch.bbs.`do`.schema
   */
 object BoardSchema {
 
-  /** 適用順に並べたマイグレーション。適用済みのものは書き換えず、変更は末尾に足す */
+  /**
+    * 適用順に並べたマイグレーション
+    *
+    * 適用済みのものは書き換えず、変更は末尾に足す
+    */
   val migrations: Vector[String] = Vector(
     """
 -- 板ごとの DO。総合フィードは __top_feed__ の DO が全板のスレッドを持つため、board_id も主キーに含める。

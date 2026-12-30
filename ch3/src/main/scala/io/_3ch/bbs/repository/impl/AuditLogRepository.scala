@@ -16,22 +16,52 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 object AuditLogRepository {
   private def sql(env: WorkerEnv): D1Sql = new D1Sql(env.LOGGING_DB)
 
-  /** セッションの記録を追加します */
+  /**
+    * セッションの記録を追加します
+    *
+    * @param env Workersの実行環境
+    * @param log 記録
+    */
   def add(env: WorkerEnv)(log: SessionLog): Future[Unit] = insert(env, "session_logs", log)
 
-  /** 専ブラトークンの利用記録を追加します */
+  /**
+    * 専ブラトークンの利用記録を追加します
+    *
+    * @param env Workersの実行環境
+    * @param log 記録
+    */
   def add(env: WorkerEnv)(log: ClientTokenLog): Future[Unit] = insert(env, "client_token_logs", log)
 
-  /** アカウント操作の記録を追加します */
+  /**
+    * アカウント操作の記録を追加します
+    *
+    * @param env Workersの実行環境
+    * @param log 記録
+    */
   def add(env: WorkerEnv)(log: AccountLog): Future[Unit] = insert(env, "account_logs", log)
 
-  /** メール送信の記録を追加します */
+  /**
+    * メール送信の記録を追加します
+    *
+    * @param env Workersの実行環境
+    * @param log 記録
+    */
   def add(env: WorkerEnv)(log: MailSendLog): Future[Unit] = insert(env, "mail_send_logs", log)
 
-  /** 認証失敗の記録を追加します */
+  /**
+    * 認証失敗の記録を追加します
+    *
+    * @param env Workersの実行環境
+    * @param log 記録
+    */
   def add(env: WorkerEnv)(log: AuthFailedLog): Future[Unit] = insert(env, "auth_failed_logs", log)
 
-  /** 管理者操作の記録を追加します */
+  /**
+    * 管理者操作の記録を追加します
+    *
+    * @param env Workersの実行環境
+    * @param log 記録
+    */
   def add(env: WorkerEnv)(log: AdminAudit): Future[Unit] = insert(env, "admin_audits", log)
 
   /**

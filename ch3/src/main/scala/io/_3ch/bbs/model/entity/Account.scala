@@ -114,7 +114,11 @@ final case class AccountAuthState(
     oauthTrust: Option[Int]
 ) {
 
-  /** どの認証手段も持たない未認証のアカウントか */
+  /**
+    * どの認証手段も持たない未認証のアカウントか
+    *
+    * @return 未認証か
+    */
   def isUnauthenticated: Boolean = !hasClientId && !hasPassword && oauthCount == 0
 }
 

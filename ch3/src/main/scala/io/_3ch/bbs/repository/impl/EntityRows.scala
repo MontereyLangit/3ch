@@ -26,7 +26,11 @@ object EntityRows {
     case _            => None
   })
 
-  /** 板設定もスレ設定もSETTING.TXTの形式で保存する。<DIR_NAME> は保存前に BbsSettings.create で置き換えておく */
+  /**
+    * 板設定もスレ設定もSETTING.TXTの形式で保存する
+    *
+    * <DIR_NAME> は保存前に BbsSettings.create で置き換えておく
+    */
   given SqlColumn[BbsSettings] = SqlColumn.of[BbsSettings](_.toString) { case text: String => BbsSettings.parse(text, "\n") }
 
   given SqlColumn[ThreadStatus] = SqlColumn.coded(ThreadStatus.values)(_.code)
@@ -38,7 +42,12 @@ object EntityRows {
   given SqlColumn[SessionType] = SqlColumn.coded(SessionType.values)(_.code)
   given SqlColumn[LogResult] = SqlColumn.coded(LogResult.values)(_.code)
 
-  /** コンマ区切りの板ID。NULLは全板を表す空の並び。同じ組が同じ文字列になるように並べ替えて保存する */
+  /**
+    * コンマ区切りの板ID
+    *
+    * NULLは全板を表す空の並び
+    * 同じ組が同じ文字列になるように並べ替えて保存する
+    */
   given SqlColumn[Vector[BoardId]] = SqlColumn.of[Vector[BoardId]](boards =>
     Option.when(boards.nonEmpty)(boards.map(_.value).distinct.sorted.mkString(","))
   ) {

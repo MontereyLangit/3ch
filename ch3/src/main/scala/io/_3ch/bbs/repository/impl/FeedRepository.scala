@@ -15,7 +15,11 @@ import scala.scalajs.js.JSConverters.*
   */
 object FeedRepository {
 
-  /** 総合フィードを持つBoard DOの名前。板IDには使えない文字を含む */
+  /**
+    * 総合フィードを持つBoard DOの名前
+    *
+    * 板IDには使えない文字を含む
+    */
   private val topFeedName = "__top_feed__"
 
   /**

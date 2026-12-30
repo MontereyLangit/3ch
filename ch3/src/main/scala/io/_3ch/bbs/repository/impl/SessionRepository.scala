@@ -89,11 +89,23 @@ object SessionRepository {
   def findClientToken(env: WorkerEnv)(accountId: String, hash: String): Future[Option[ClientToken]] =
     stub(env, accountId).findClientToken(hash).toFuture.map(_.toVector.map(SqlRow[ClientToken].decode).headOption)
 
-  /** すべてのセッションを発行の新しい順に取得します */
+  /**
+    * すべてのセッションを発行の新しい順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param accountId 内部アカウントID
+    * @return セッション
+    */
   def findSessions(env: WorkerEnv)(accountId: String): Future[Vector[Session]] =
     stub(env, accountId).getSessions().toFuture.map(_.toVector.map(SqlRow[Session].decode))
 
-  /** すべての専ブラトークンを発行の新しい順に取得します */
+  /**
+    * すべての専ブラトークンを発行の新しい順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param accountId 内部アカウントID
+    * @return 専ブラトークン
+    */
   def findClientTokens(env: WorkerEnv)(accountId: String): Future[Vector[ClientToken]] =
     stub(env, accountId).getClientTokens().toFuture.map(_.toVector.map(SqlRow[ClientToken].decode))
 

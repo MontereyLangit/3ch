@@ -7,7 +7,11 @@ package io._3ch.bbs.`do`.schema
   */
 object AccountSchema {
 
-  /** 適用順に並べたマイグレーション。適用済みのものは書き換えず、変更は末尾に足す */
+  /**
+    * 適用順に並べたマイグレーション
+    *
+    * 適用済みのものは書き換えず、変更は末尾に足す
+    */
   val migrations: Vector[String] = Vector(
     """
 -- Per-account SQLite-backed DO. Initialize once, then version migrations.

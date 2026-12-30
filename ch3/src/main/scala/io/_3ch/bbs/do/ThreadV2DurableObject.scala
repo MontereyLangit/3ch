@@ -72,17 +72,32 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
     scheduled.map(_ => result).toJSPromise
   }
 
-  /** すべてのレスをレス番号順に返します */
+  /**
+    * すべてのレスをレス番号順に返します
+    *
+    * @return Promise(レスの行)
+    */
   def getPosts(): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[PostRow](s"SELECT $postColumns FROM posts ORDER BY res_no")
   )
 
-  /** from 以上 to 以下のレスをレス番号順に返します */
+  /**
+    * from 以上 to 以下のレスをレス番号順に返します
+    *
+    * @param from 先頭のレス番号
+    * @param to 末尾のレス番号
+    * @return Promise(レスの行)
+    */
   def getPostsBetween(from: Int, to: Int): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[PostRow](s"SELECT $postColumns FROM posts WHERE res_no BETWEEN ?1 AND ?2 ORDER BY res_no", from, to)
   )
 
-  /** 最新のレスを limit 件、レス番号順に返します */
+  /**
+    * 最新のレスを limit 件、レス番号順に返します
+    *
+    * @param limit 件数の上限
+    * @return Promise(レスの行)
+    */
   def getLatestPosts(limit: Int): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[PostRow](s"SELECT $postColumns FROM posts ORDER BY res_no DESC LIMIT ?1", limit).reverse
   )
@@ -108,12 +123,27 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
     ).nonEmpty)
   }
 
-  /** レスの投稿者情報を返します。無い場合と保存期限が切れた場合は空 */
+  /**
+    * レスの投稿者情報を返します
+    *
+    * 無い場合と保存期限が切れた場合は空
+    *
+    * @param resNo レス番号
+    * @return Promise(投稿者情報の行)
+    */
   def getPosterLog(resNo: Int): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[PosterLogRow](s"SELECT $logColumns FROM logs WHERE res_no = ?1", resNo)
   )
 
-  /** アカウントまたはIPが同じ投稿者情報をレス番号順に返します。省略した項目では探さない */
+  /**
+    * アカウントまたはIPが同じ投稿者情報をレス番号順に返します
+    *
+    * 省略した項目では探さない
+    *
+    * @param accountId 内部アカウントID
+    * @param ip 接続元IP
+    * @return Promise(投稿者情報の行)
+    */
   def getPosterLogs(accountId: js.UndefOr[String], ip: js.UndefOr[String]): js.Promise[js.Array[js.Dictionary[js.Any]]] = rows(
     sql.all[PosterLogRow](
       s"SELECT $logColumns FROM logs WHERE account_id = ?1 OR ip = ?2 ORDER BY res_no",
@@ -122,7 +152,15 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
     )
   )
 
-  /** since より後の書き込みのうち最新 limit 件を数え、ThreadPostCount の行を返します */
+  /**
+    * since より後の書き込みのうち最新 limit 件を数え、ThreadPostCount の行を返します
+    *
+    * @param since この時刻より後を対象にする（Unixミリ秒）
+    * @param limit 件数の上限
+    * @param accountId 内部アカウントID
+    * @param ip 接続元IP
+    * @return Promise(書き込み数の行)
+    */
   def countRecentPosts(
       since: Double,
       limit: Int,
@@ -139,10 +177,19 @@ FROM (SELECT account_id, ip FROM logs WHERE created_at > ?1 ORDER BY res_no DESC
     ).headOption.getOrElse(ThreadPostCountRow(0, 0, 0))
   )
 
-  /** PV数と状態を ThreadMeta の行で返します */
+  /**
+    * PV数と状態を ThreadMeta の行で返します
+    *
+    * @return Promise(PV数と状態の行)
+    */
   def getMeta(): js.Promise[js.Dictionary[js.Any]] = row(findMeta())
 
-  /** PV数を加算し、加算後の値を返します */
+  /**
+    * PV数を加算し、加算後の値を返します
+    *
+    * @param count 加算するPV数
+    * @return Promise(加算後のPV数)
+    */
   def addPageViews(count: Int): js.Promise[Int] = js.Promise.resolve[Int](
     sql.values[Int](
       "UPDATE meta SET pv_count = pv_count + ?1 WHERE id = 1 RETURNING pv_count",
@@ -150,11 +197,19 @@ FROM (SELECT account_id, ip FROM logs WHERE created_at > ?1 ORDER BY res_no DESC
     ).headOption.getOrElse(0)
   )
 
-  /** 状態を変更します。未知の値は表の制約で失敗にする */
+  /**
+    * 状態を変更します
+    *
+    * 未知の値は表の制約で失敗にする
+    *
+    * @param status 状態（ThreadStatusのコード）
+    */
   def setStatus(status: String): js.Promise[Unit] =
     Future(sql.execute("UPDATE meta SET status = ?1 WHERE id = 1", status)).toJSPromise
 
-  /** 保存期限が切れた投稿者情報を削除し、次の期限にアラームを設定します */
+  /**
+    * 保存期限が切れた投稿者情報を削除し、次の期限にアラームを設定します
+    */
   def alarm(): js.Promise[Unit] = {
     sql.execute("DELETE FROM logs WHERE expires_at <= ?1", js.Date.now())
     DurableAlarm.schedule(state, nextLogExpiry()).toJSPromise
@@ -163,7 +218,11 @@ FROM (SELECT account_id, ip FROM logs WHERE created_at > ?1 ORDER BY res_no DESC
   private def findMeta(): ThreadMetaRow = sql.all[ThreadMetaRow]("SELECT pv_count, status FROM meta WHERE id = 1").headOption
     .getOrElse(throw new IllegalStateException("meta表の行がありません"))
 
-  /** 最も古いレスの投稿者情報の保存期限。保存期間は一定で、レス番号順に期限が来る前提 */
+  /**
+    * 最も古いレスの投稿者情報の保存期限
+    *
+    * 保存期間は一定で、レス番号順に期限が来る前提
+    */
   private def nextLogExpiry(): Option[Long] = sql.values[Long]("SELECT expires_at FROM logs ORDER BY res_no LIMIT 1").headOption
 
   private def row[A](value: A)(using codec: SqlRow[A]): js.Promise[js.Dictionary[js.Any]] =

@@ -14,10 +14,21 @@ import scala.scalajs.js
   */
 trait SqlRow[A] {
 
-  /** 列名。フィールドの宣言順 */
+  /**
+    * 列名
+    *
+    * フィールドの宣言順
+    */
   val columns: Vector[String]
 
-  /** SQLに渡す値の並びにします。列名と同じ順 */
+  /**
+    * SQLに渡す値の並びにします
+    *
+    * 列名と同じ順
+    *
+    * @param value 行にする値
+    * @return SQLに渡す値
+    */
   def params(value: A): Vector[SqlParam]
 
   /**
@@ -29,14 +40,24 @@ trait SqlRow[A] {
     */
   def decode(row: js.Dictionary[js.Any]): A
 
-  /** RPCで渡す行にします */
+  /**
+    * RPCで渡す行にします
+    *
+    * @param value 値
+    * @return 行
+    */
   final def encode(value: A): js.Dictionary[js.Any] =
     js.Dictionary(columns.zip(params(value).map(SqlParam.toJs))*)
 }
 
 object SqlRow {
 
-  /** 型に対応する行の変換を取得します */
+  /**
+    * 型に対応する行の変換を取得します
+    *
+    * @param row 行の変換
+    * @return 行の変換
+    */
   def apply[A](using row: SqlRow[A]): SqlRow[A] = row
 
   /**
