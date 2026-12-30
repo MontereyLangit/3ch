@@ -99,7 +99,8 @@ class PostingServiceSuite extends FunSuite {
         }
       },
       users = new PostingUserSource {
-        def findCurrentUser(): Future[Option[PostingUser]] = called("users")(user)
+        def admit(ctx: io._3ch.bbs.model.posting.PostingContext, board: BbsSettings, token: Option[String], proof: String): Future[io._3ch.bbs.service.posting.ports.Admission] =
+          called("users")(io._3ch.bbs.service.posting.ports.Admission.Allowed(ctx, user))
       },
       hasher = new Hasher {
         def sha1Base64(value: String): Future[String] = Future.successful(s"s1($value)")

@@ -75,9 +75,9 @@ class PostingSuite extends FunSuite {
   private def entry(
       env: Env,
       req: Request,
-      resolveUser: PostingUserResolver.Resolver = PostingUserResolver.unresolved
+      resolveUser: TestPosting.Resolver = TestPosting.unresolved
   ): Future[js.Dynamic] =
-    fut[js.Dynamic](Posting.bbscgi(req, env.worker, resolveUser))
+    fut[js.Dynamic](TestPosting.bbscgi(req, env.worker, resolveUser))
 
   /** フィールドを与えて POST リクエストを投稿エントリへ渡す。submit は既定でWebブラウザ相当(UTF-8) */
   private def post(

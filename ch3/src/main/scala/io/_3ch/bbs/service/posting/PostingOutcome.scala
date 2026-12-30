@@ -7,6 +7,7 @@ enum PostingOutcome {
   def context: PostingContext
   def headers: Seq[(String, String)]
 
+  case Confirmation(proof: String, context: PostingContext, headers: Seq[(String, String)])
   case Posted(context: PostingContext, headers: Seq[(String, String)])
   case Rejected(error: PostingError, context: PostingContext, headers: Seq[(String, String)])
 

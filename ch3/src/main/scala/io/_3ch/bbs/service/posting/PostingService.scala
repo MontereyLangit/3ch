@@ -1,5 +1,6 @@
 package io._3ch.bbs.service.posting
 
+import io._3ch.bbs.service.posting.ports.Admission
 import io._3ch.bbs.model.entity.{Post, PosterLog}
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, ClientIdentity, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
@@ -40,14 +41,19 @@ final class PostingService(ports: PostingPorts, salt: String) {
     (for {
       saltHash <- ports.hasher.sha256Hex(salt)
       checked <- checkRequest(initial(request, saltHash), request)
-      read <- readForm(checked, request)
+      (read, token, proof) <- readForm(checked, request)
       capped <- processCap(read)
       _ =
         GlobalThread.postingError(capped.form.key, capped.form.kind == PostKind.NewThread, capped.cap.isDefined).foreach(reject(_, capped))
       (board, boardRead) <- readBoardSettings(capped)
       threadRead <- readThreadSettings(boardRead, board)
-      identified <- identify(threadRead)
-      user <- ports.users.findCurrentUser()
+      prepared <- identify(threadRead)
+      admission <- ports.users.admit(prepared, board.settings, token, proof)
+      (identified, user) = admission match {
+        case Admission.Allowed(ctx, poster) => (ctx, poster)
+        case Admission.Denied(error, ctx) => reject(error, ctx)
+        case Admission.Confirm(signature) => throw Confirm(signature, prepared)
+      }
       userInfo = UserInfo(
         "",
         identified.identity.host,
@@ -76,6 +82,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
         _ <- updateHeadline(written)
       } yield PostingOutcome.Posted(written, headers(written))
     } yield outcome).recover {
+      case Confirm(signature, context) => PostingOutcome.Confirmation(signature, context, Seq("Cache-Control" -> "no-store"))
       case Rejected(error, context) => PostingOutcome.Rejected(error, context, headers(context))
     }
 
@@ -96,7 +103,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
     PostingContext(PostForm(), identity, time = now.toString, unixtime = math.floor(now / 1000).toString)
   }
 
-  private def headers(context: PostingContext): Seq[(String, String)] = context.ponCookie.toList.map("Set-Cookie" -> _)
+  private def headers(context: PostingContext): Seq[(String, String)] = (context.ponCookie.toList ++ context.sessionCookie.toList).map("Set-Cookie" -> _)
 
   private def checkRequest(context: PostingContext, request: PostingRequest): Future[PostingContext] = Future {
     request.validate.foreach(reject(_, context))
@@ -105,11 +112,17 @@ final class PostingService(ports: PostingPorts, salt: String) {
     )
   }
 
-  private def readForm(context: PostingContext, request: PostingRequest): Future[PostingContext] = request.body().map { bytes =>
-    PostingFormDecoder.decode(bytes, request.isMonazilla).flatMap(PostRouting.route(_, context.unixtime)) match {
+  private def readForm(context: PostingContext, request: PostingRequest): Future[(PostingContext, Option[String], String)] = request.body().map { bytes =>
+    PostingFormDecoder.decodeSubmission(bytes, request.isMonazilla).flatMap { (raw, proof) =>
+      PostRouting.route(raw, context.unixtime).map(_ -> proof)
+    } match {
       // 拒否画面にメール欄が出るので、キャップのパスワードを除く
-      case Left((error, form)) => reject(error, context.copy(form = form.copy(mail = CapHandle.withoutPassword(form.mail))))
-      case Right(form)         => context.copy(form = form)
+      case Left((error, form)) => reject(error, context.copy(form = form.copy(mail = CapHandle.withoutPassword(form.mail.split("!#", 2).headOption.getOrElse("")))))
+      case Right((form, proof)) =>
+        val marker = form.mail.indexOf("!#")
+        val token = Option.when(marker >= 0)(form.mail.drop(marker + 2).trim)
+        val clean = if (marker < 0) form else form.copy(mail = form.mail.take(marker))
+        (context.copy(form = clean), token, proof)
     }
   }
 
@@ -320,7 +333,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
         log = PosterLog(
           resNo = spaced.number,
           accountId = user.map(_.accountKey),
-          sessionsId = None,
+          sessionsId = spaced.auth.map(_.session.id),
           actorId = None,
           ip = canonicalIp(request),
           clientPort = None,
@@ -329,7 +342,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
           asn = request.asn.flatMap(_.toLongOption).filter(_ >= 0),
           country = request.country,
           region = request.region,
-          devicesId = None,
+          devicesId = spaced.auth.flatMap(_.profile.account.devicesId),
           userAgent = Some(spaced.identity.userAgent),
           createdAt = now,
           expiresAt = now + PosterLogLifetimeMillis
@@ -436,6 +449,7 @@ final class PostingService(ports: PostingPorts, salt: String) {
 object PostingService {
 
   /** 段の途中で拒否したときの理由とその時点の状態。post の中だけで使う */
+  private final case class Confirm(signature: String, context: PostingContext) extends RuntimeException
   private final case class Rejected(error: PostingError, context: PostingContext) extends RuntimeException
 
   /** 書き込み先の板と、スレ設定で上書きする前の板設定 */

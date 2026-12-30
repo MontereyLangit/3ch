@@ -40,6 +40,8 @@ final case class FailureSite(clock: FailureClock, time: String, bbs: String, key
 
 /** 投稿の拒否理由。文言は持たず、code で種別を英小文字の識別子として表す */
 enum PostingError {
+  case Authentication
+  case MinimumLevel(required: Int)
   case MethodNotPost
   case BrokenBody(contentType: String)
   case InvalidReferer(referer: String)
@@ -95,6 +97,8 @@ enum PostingError {
 
   /** 拒否理由の識別子。種別:詳細 の形の文字列 */
   def code: String = this match {
+    case Authentication => "auth:required"
+    case MinimumLevel(_) => "auth:level"
     case MethodNotPost               => "request:method"
     case BrokenBody(_)               => "request:content-type"
     case InvalidReferer(_)           => "request:referer"

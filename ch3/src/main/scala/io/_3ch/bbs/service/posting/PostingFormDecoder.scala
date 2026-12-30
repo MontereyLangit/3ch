@@ -34,7 +34,11 @@ object PostingFormDecoder {
    * @return 整形済みの投稿フォーム（拒否時は理由と、その時点のフォーム）
    * @throws js.JavaScriptException UTF-8 の本文のパーセント符号化が不正な場合
    */
-  def decode(body: Uint8Array, isMonazilla: Boolean): Either[(PostingError, PostForm), PostForm] = {
+  def decode(body: Uint8Array, isMonazilla: Boolean): Either[(PostingError, PostForm), PostForm] =
+    decodeSubmission(body, isMonazilla).map(_._1)
+
+  /** 確認署名は通常のフォームに含めない */
+  def decodeSubmission(body: Uint8Array, isMonazilla: Boolean): Either[(PostingError, PostForm), (PostForm, String)] = {
     val text = new TextDecoder("utf-8").decode(body)
     val empty = PostForm(isMonazilla = isMonazilla)
     val isSJIS = !text.toLowerCase.contains("submit=%e6%9b%b8")
@@ -52,7 +56,7 @@ object PostingFormDecoder {
       val form = FormSanitizer.fromFields(fields, isSJIS, isMonazilla)
       FormSanitizer.forbiddenField(fields) match {
         case Some(field) => Left(PostingError.ForbiddenReference(field) -> form)
-        case None        => Right(form)
+        case None        => Right((form, fields.getOrElse("_confirm", "")))
       }
     }
   }
