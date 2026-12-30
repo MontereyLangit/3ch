@@ -88,5 +88,5 @@ SSR 側は `app/islands/*.tsx` を import せず、生成 API が `hx4s.react.Is
 宣言・props の型・検証は `docs/islands-ssr.md` を参照。
 
 props は HonoX が JSON 化できる JS オブジェクトにする。Scala のケースクラスや関数は渡さない。
-サーバーとクライアントは別々にリンクするため、`bbs` のコードを `bbs-client` に依存させない。
+ブラウザ用のバンドルは `bbsClient` だけをリンクして作るため、`bbsClient` を `bbs` に依存させない。`bbs` は SSR 用に `bbsClient` を runtime だけでリンクし、island は `IslandComponents` から使う。
 ブラウザ側は `app/client.ts` の HonoX `createClient` が React の `hydrateRoot` で hydration する。

@@ -1,3 +1,3 @@
 # 使う hx4s の commit（完全な SHA）と版。scripts/setup-hx4s.mjs と project/plugins.sbt が読む（docs/development.md）
-commit=61dfd73238467408d0562d92ea21f51960b0db28
-version=0.1.0-local.g61dfd73238
+commit=1abd29d670f922ad5e9b93548ecfe07481198a23
+version=0.1.0-local.g1abd29d670
