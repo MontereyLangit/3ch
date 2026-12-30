@@ -18,7 +18,56 @@ Scala.js 版の `cats-core` は `build.sbt` の `bbs` にだけ追加する。hx
 
 ## 書き方
 
-ユースケース名に `Env` を付けた不変の型に、必要なポートや関数をまとめる。値を取得する関数は `getSettings` のように `get` で始める。取得元の詳細は依存を受け取る側に関係ないので、`load` や `fetch` は使わない。板 ID などの入力は処理の引数にする。ハンドラまたはリクエストごとのファクトリが Cloudflare のバインディングから具体的な依存を組み立てる。
+Application Service の依存は、次の節のとおり `Dependencies` で受け取る。画面固有の読み取りでは、画面名に `Env` を付けた不変の型に、必要なポートや関数をまとめる。値を取得する関数は `getSettings` のように `get` で始める。取得元の詳細は依存を受け取る側に関係ないので、`load` や `fetch` は使わない。板 ID などの入力は処理の引数にする。ハンドラまたはリクエストごとのファクトリが Cloudflare のバインディングから具体的な依存を組み立てる。
+
+## Application Service と Repository
+
+Repository の契約と実装は、trait と `Impl` ではなく関数の注入で分ける。各層の依存の範囲は [AGENTS.md](../AGENTS.md) の Design principles に従う。
+
+- Application Service ごとに `Dependencies` を定義し、使う Repository の操作だけを関数として持たせる。この関数の型が契約になる。
+- 複数の Application Service が同じ契約を使うときは、`repository/` 直下に型エイリアスとして切り出す。1か所でしか使わない契約は `Dependencies` に直接書く。
+- 実装は `repository/impl/` の `object` にまとめる。最初の引数リストで `WorkerEnv` を受け取り、部分適用した関数をそのまま `Dependencies` に渡せるようにする。
+- 実装は、利用するストレージよりも板・スレッド・レス・アカウントなどのドメイン分野で分ける。
+- ドメインモデルと行の変換は Repository が行う。DO は `do/schema/` の行モデルだけを扱う。
+
+次は書き方の例で、`ThreadService` はまだ無い。
+
+```scala
+// service/
+object ThreadService {
+
+  final case class Dependencies(
+      findThread: (BoardId, ThreadKey) => Future[Option[Thread]],
+      findPosts: (BoardId, ThreadKey) => Future[Vector[Post]]
+  )
+
+  def show(deps: Dependencies): Kleisli[Future, (BoardId, ThreadKey), Option[(Thread, Vector[Post])]] =
+    Kleisli { (board, key) =>
+      (deps.findThread(board, key), deps.findPosts(board, key)).mapN((thread, posts) => thread.map((_, posts)))
+    }
+}
+
+// handler/ での組み立て
+ThreadService.Dependencies(
+  findThread = ThreadRepository.find(env),
+  findPosts = PostRepository.findPosts(env)
+)
+```
+
+契約を共有するときの型エイリアスは次の形にする。
+
+```scala
+// repository/
+object ThreadRepository {
+  type Find = (BoardId, ThreadKey) => Future[Option[Thread]]
+}
+```
+
+### 状態に依存する業務ルール
+
+DO は `model/` を参照しないので、業務ルールを判定しない。保存中の状態と照らす必要があるルールは、条件付き更新にする。
+
+レスの追記では、`PostRepository.append` がドメインの `ThreadState.writable` で「追記できる状態」を求めて DO に渡す。DO は同じトランザクションの中で現在の状態と比べ、一致したときだけ採番して追記し、追記前の状態を返す。一致しなかった理由は、返された状態から `ThreadState.writeRejection` で判定する。条件に版番号ではなく状態を使うので、同時の返信どうしは競合せず、再試行も要らない。
 
 ## データを取得する SSR 画面の実装規約
 
