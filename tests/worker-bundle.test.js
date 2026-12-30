@@ -15,3 +15,11 @@ test('Worker ビルドが全 Durable Object クラスを公開する', {
     assert.ok(names.includes(name), `Worker ビルドに ${name} の export がない`);
   }
 });
+
+test('Scala のランタイムを 1 組だけ同梱する', {
+  skip: existsSync(bundle) ? false : 'dist/index.js がありません（npm run v6:build を先に実行）',
+}, () => {
+  // Scala.js のランタイムの文字列。リンク成果物ごとに 1 回現れる
+  const count = readFileSync(bundle, 'utf8').split('java.vm.specification.name').length - 1;
+  assert.equal(count, 1, 'サーバーと island が別々にリンクされている（build.sbt の hx4sLinkClientInServer と vite.config.ts の ssrLink）');
+});

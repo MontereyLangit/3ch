@@ -293,7 +293,7 @@ Worker のビルドの流れ：
 
 7.4 特記事項
 
-- 動作の確認は、3ch の 2c33c0f のコピーに MontereyLangit/hx4s#28 のコードをローカル公開して行った。3ch 本体の切り替えはまだ行っていない。
+- 3ch は、MontereyLangit/hx4s#28 のマージ後の commit（1abd29d）で切り替えた。#146 を含まない `dist/index.js` は 2,263 kB から 1,866 kB になった。
 - Test は Runtime を継承するため、`bbs` のテストコードからは `bbsClient` の実装が見える。main の境界には影響しない。
 - 実装の順序は、hx4s のマージ、3ch の `hx4s.lock` 更新、3ch の切り替えとする。
 
