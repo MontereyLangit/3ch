@@ -29,7 +29,10 @@ final case class PostingRequest(
     country: Option[String],
     region: Option[String],
     city: Option[String],
-    body: () => Future[Uint8Array] = () => Future.successful(new Uint8Array(0))
+    body: () => Future[Uint8Array] = () => Future.successful(new Uint8Array(0)),
+    clientPort: Option[Int] = None,
+    serverIp: Option[String] = None,
+    serverPort: Option[Int] = None
 ) {
 
   /** UA に Client Hints（完全版があればそちら）を連結したもの */
@@ -73,7 +76,28 @@ object PostingRequest {
       val value = c.selectDynamic(name)
       if (value == null || js.isUndefined(value)) None else Some(js.Dynamic.global.String(value).asInstanceOf[String])
     }
+    // 利用者が任意に送れる同名のヘッダーは参照しない
+    def edgeValue(name: String): Option[String] = cf.flatMap { c =>
+      val edge = c.selectDynamic("edge")
+      if (edge == null || js.isUndefined(edge)) None
+      else {
+        val v = edge.selectDynamic(name)
+        Option.when(js.typeOf(v) == "string" || js.typeOf(v) == "number")(v.toString)
+      }
+    }
+    def port(name: String): Option[Int] =
+      edgeValue(name).filter(_.matches("[0-9]{1,5}")).flatMap(_.toIntOption).filter(p => p >= 1 && p <= 65535)
+    def address(ip: String): Boolean =
+      if (ip.contains(":")) ip.matches("[0-9a-fA-F:]{2,39}") &&
+        scala.util.Try(new io._3ch.bbs.external.web.URL(s"http://[$ip]/")).isSuccess
+      else {
+        val octets = ip.split("[.]", -1)
+        octets.length == 4 && octets.forall(s => s.matches("0|[1-9][0-9]{0,2}") && s.toInt <= 255)
+      }
     PostingRequest(
+      clientPort = port("client_port"),
+      serverPort = port("server_port"),
+      serverIp = edgeValue("server_ip").filter(address),
       method = request.method,
       contentType = header("content-type"),
       referer = header("referer"),
