@@ -63,6 +63,38 @@ clone 直後には無いので、先に `npm run v6:generate`（`sbt bbs/hx4sGen
 `app/` は書き換えない。`generatedAppCheck` は `set` でその sbt の実行の出力先を変えるので、同じ実行の中では最後に置く。
 CI は clean checkout で 1 度だけ生成し、最後に `git status --porcelain` が空であること（追跡対象の差分も意図しない未追跡ファイルも無いこと）を確かめる。
 
+### D1 と Durable Object のスキーマ
+
+設計は [bd/BBS.md](bd/BBS.md) と [bd/PHOEBE.md](bd/PHOEBE.md)、DDL は [bd/DDL.sql](bd/DDL.sql)。実際に適用するのは次の 2 つで、DDL.sql と一致することを `SchemaSuite` で確かめる。
+
+| 対象 | ファイル | 適用 |
+| --- | --- | --- |
+| D1（`BBS_DB`・`PHOEBE_DB`・`ACTIVITYPUB_DB`・`LOGGING_DB`） | `migrations/<DB>/` | `wrangler d1 migrations apply` |
+| SQLite 形式の DO（`BoardV2`・`ThreadV2`・`AccountV2`） | `ch3/.../do/schema/` | DO の起動時に未適用のものだけを適用する（`DurableSchema.migrate`） |
+
+適用済みのファイルや要素は書き換えず、変更は末尾に足して DDL.sql も合わせる。
+
+ローカルの D1（`.wrangler/`）は、DB ごとに次のように作る（`ch3-phoebe`・`ch3-activitypub`・`ch3-logging` も同じ）。
+
+```bash
+npx wrangler d1 migrations apply ch3-bbs --local
+```
+
+本番の D1 はまだ作成していない。最初のデプロイの前に `wrangler d1 create` で 4 つを作り、`wrangler.jsonc` に `database_id` を書いてから `--remote` で適用する。
+
+設計書の想定 SQL の実行計画と結果は、一時的なローカル環境で確かめられる。
+
+```bash
+node scripts/bbs-sql-check.mjs docs/bd/BBS.md
+```
+
+```bash
+node scripts/phoebe-sql-check.mjs docs/bd/PHOEBE.md
+```
+
+旧 PHOEBE の DO（`AccountDurableObject`・`AccountIndexDurableObject`・`AuthRateDurableObject`）は実装を削除したが、マイグレーション v2・v3 で作成したクラスなので `app/server.ts` に空の export を残している。
+廃止するには `deleted_classes` のマイグレーションを足して export を消す。デプロイすると保存済みのデータも消えるので、本番のデータが不要なことを確かめてから行う。
+
 ### workerd 統合テスト（Vitest）
 
 `tests/integration/` は、本番ビルドの `dist/`（`dist/index.js` と Static Assets）をローカルの workerd で動かす統合テスト。
@@ -85,7 +117,7 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 - 開発者の `.dev.vars`・`.env` は読まない（設定の基準ディレクトリを `tests/integration/support` にしている）。そこに `.dev.vars*`・`.env*` を置くと実行前に失敗する。
 - Worker からループバック以外への fetch は拒否する（`support/deny-outbound.js`）。外部サービスはテスト専用 Worker で差し替える。
   ループバックはポートを問わず通すので、手元で `npm run dev` を動かしていると Worker から届きうる。テストからそこへ通信しないこと。
-  `vars`・KV・R2・Durable Objects・Static Assets 以外のバインディングや `remote` 指定がある設定では起動しない。
+  `vars`・KV・R2・D1・Durable Objects・Static Assets 以外のバインディングや `remote` 指定がある設定では起動しない。
 - テストが失敗すると `server.debug()` が workerd のログとイベントの時系列を出す。
 
 本番デプロイ（`npm run deploy`）も、ローカル依存の間は hx4s を公開した手元の環境からだけ行える。

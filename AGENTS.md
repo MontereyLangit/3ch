@@ -20,7 +20,7 @@ Instructions for contributors and coding agents (Codex, Claude Code and Gemini C
 - hx4s, the independent Scala.js/HonoX integration framework: https://github.com/MontereyLangit/hx4s. It provides typed route/island wiring, SSR integration, props validation and Vite support. Keep reusable framework functionality in hx4s, not in the application.
 - HonoX / Hono / Vite for routing, rendering, hydration, bundling and the Workers entry point. Public pages use server-side rendering with interactive React islands where migrated; a legacy HTML frontend remains for unmigrated pages. The admin scalajs-react SPA is a migration target, not a description of the entire current admin UI.
 - Cloudflare Workers, Durable Objects, R2 and KV. Consult wrangler.jsonc for actual bindings, compatibility flags and migrations, and build.sbt, package.json and hx4s.lock for dependency versions.
-- The current Board and Thread DOs use the legacy KV-backed storage model. D1 catalog/feed projections are planned, not deployed by the current configuration.
+- Pages and posting still run on the legacy KV-backed DOs (`BoardDurableObject`, `ThreadDurableObject`; bindings `BOARD_LEGACY_DO`, `THREAD_LEGACY_DO`). The SQLite-backed DOs (`BoardV2DurableObject`, `ThreadV2DurableObject`, `AccountV2DurableObject`; bindings `BOARD_DO`, `THREAD_DO`, `ACCOUNT_DO`), the D1 databases (`BBS_DB`, `PHOEBE_DB`, `ACTIVITYPUB_DB`, `LOGGING_DB`) and their entities and repositories exist, but no page or service uses them yet and the production D1 databases have not been created.
 - R2 (ch3www) stores board settings, static resources, archive indexes and other legacy data. CAP and TEST are KV bindings.
 - Monazilla-compatible dat, subject.txt, SETTING.TXT, BBSMENU and bbs.cgi interfaces. Shift_JIS conversion uses the project's own SjisEncoding implementation.
 
@@ -35,6 +35,7 @@ Scala packages use `io._3ch.*`. The directory layout preserves existing package 
 | ch3-client/ | Scala.js browser islands and client-side behavior. |
 | codegen/ | JVM-only 3ch-specific generation of DO TypeScript declarations and Scala RPC stubs. |
 | app/ | HonoX/Vite integration. Only the handwritten files are tracked; generated route/island files and DO TS types are untracked (see section 4, hx4s and generated code). |
+| migrations/ | D1 migrations per database. Kept identical to docs/bd/DDL.sql (checked by SchemaSuite). |
 | public/ | Static assets, including the remaining legacy 3chiko.html. |
 | tests/ | Node/workerd integration tests, SSR/hydration tests, generator checks and shared golden fixtures. |
 | docs/ | Specifications, development guides, design decisions, historical notes and UI mockups. |
@@ -47,9 +48,9 @@ Within `ch3/src/main/scala/io/_3ch/bbs/`:
 - handler/: HTTP/protocol adapters and their @route declarations, including monazilla/. PublicRoutes handles requests that match no file route.
 - views/, views/components/, MonazillaRenderer.scala: page and protocol views, reusable UI and layouts, and the renderer for Shift_JIS/UTF-8 protocol responses. BbsMenuView is shared by Web and Monazilla clients (Web re-renders it with the bbs-menu island in ch3-client).
 - service/: use-case orchestration; service/*/ports defines external capabilities.
-- model/: typed domain models and rules, including posting-specific rules; platform-independent rules belong in ch3-common/.
-- repository/: persistence and external service adapters implementing ports.
-- do/: BoardDurableObject and ThreadDurableObject; codecs in do/codec/ and infrastructure helpers in do/support/.
+- model/: typed domain models and rules, including posting-specific rules; model/entity/ holds the entities stored in D1 and the SQLite-backed DOs; platform-independent rules belong in ch3-common/.
+- repository/: persistence and external service adapters implementing ports. sql/ is the typed SQL layer, d1/ the D1 repositories, durable/ the repositories used inside the SQLite-backed DOs, and *V2Repository the Worker-side access to those DOs.
+- do/: Durable Objects; codecs in do/codec/, SQLite schemas in do/schema/ and infrastructure helpers in do/support/.
 - external/cloudflare/: Cloudflare facades and generated RPC interfaces; util/ contains hashing and encoding utilities.
 
 The server and browser Scala.js projects link separately. Do not introduce dependencies from bbsClient to bbs or vice versa, or ship server logic and secrets to browsers.
@@ -183,6 +184,7 @@ Read only the task-relevant documents, then verify against source, tests and new
 | docs/v6s実装メモ.md | Scala.js implementation background. |
 | docs/sjis差異一覧.md | Shift_JIS compatibility rationale. |
 | docs/トリップ・ID廃止とスレ主表示.md | Tripcode/date-field ID removal, !id and thread-owner display. |
+| docs/bd/BBS.md, docs/bd/PHOEBE.md, docs/bd/DDL.sql | Current storage design for boards/threads and accounts/ActivityPub: tables, expected queries, index decisions and the combined DDL. |
 | docs/auth-phoebe-rate-limit-design.md | Authentication, PHOEBE levels, posting restrictions and UI design. |
 | docs/claude-handoff.md | Historical authentication implementation handoff and remaining work; newer issues may supersede plans. |
 | docs/auth-integration.md | Auth configuration and integration checks for the removed PHOEBE implementation (historical; reference for the redesign). |

@@ -382,7 +382,7 @@ D1・DO とも読み書きした行数で課金され、インデックス1つ�
 
 | インデックス | 対象 | 判断 |
 | --- | --- | --- |
-| `threads(board_id, last_posted_at)` | B-08、B-11 | subject.txt・subback・フィードの基本。無いと板の全スレを毎回読む（14,081行 → 300行） |
+| `threads(board_id, last_posted_at)` | B-08、B-11 | subject.txt・subback・フィードの基本。無いと板の全スレを毎回読む（約14,000行 → 300行） |
 | `threads(last_posted_at)` | B-09、B-10 | 全板のフィード。無いと全板の全スレを読む（600,000行 → 20行） |
 | `recent_posts(created_at)` | R-02～R-05 | 書き込みごとの連投・CoPiPe 判定と古い行の削除。無いと書き込みのたびに表全体を読む |
 | `regulation_logs(counted_until)`（NULL 以外） | R-07 | 書き込みごとの補助規制の判定。期限内の行だけを読む |

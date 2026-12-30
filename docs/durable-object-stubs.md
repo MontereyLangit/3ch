@@ -2,7 +2,7 @@
 
 `bbs` のコンパイル（`sbt compile` / `sbt test` / `npm run v6:build`）のたびに、
 `bbs / Compile / sourceGenerators` が DO クラスの公開メソッドから `@js.native` の RPC スタブ
-（`BoardDoStub` / `ThreadDoStub`）を生成する。
+（`BoardDoStub` / `ThreadV2DoStub` など）を生成する。
 計画は [durable-object-stub-generation-plan.md](durable-object-stub-generation-plan.md)。
 
 - 生成器: `codegen/src/main/scala/io/_3ch/codegen/GenerateDurableObjectStubs.scala`
@@ -10,7 +10,7 @@
 - 入力: `ch3/src/main/scala/io/_3ch/bbs/do/` 配下の `.scala`（Scalameta の Scala 3 パーサで構文解析）。
 - 出力: `ch3/target/scala-*/src_managed/main/io/_3ch/bbs/external/cloudflare/DurableObjectStubs.scala`。
   Git 管理しない。手編集しない。内容が同じなら書き直さない（Zinc の再コンパイルを避ける）。
-- 利用側: `WorkerEnv` の `THREAD_DO: DurableObjectNamespace[ThreadDoStub]` 等（`Bindings.scala`）。
+- 利用側: `WorkerEnv` の `THREAD_DO: DurableObjectNamespace[ThreadV2DoStub]` 等（`Bindings.scala`）。
   `get` が型付きスタブを返すので、呼び出し側の `asInstanceOf[...DoStub]` は不要。
 - `ThreadInspectResult` のような結果オブジェクトの facade は `Bindings.scala` に手書きのまま残す。
 - `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`）はルート（hx4s）と TS 型（`codegen/run`）の生成のみ。Scala スタブは生成しない。
