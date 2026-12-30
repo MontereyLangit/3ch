@@ -1,10 +1,12 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.ServiceDependencies
+import io._3ch.bbs.{AuthDependencies, ServiceDependencies}
 import io._3ch.bbs.external.cloudflare.*
 import io._3ch.bbs.external.web.{Request, Response, TextEncoder}
 import io._3ch.bbs.util.WebHash
-import io._3ch.bbs.model.entity.ThreadStatus
+import io._3ch.bbs.handler.AdminAccess.Target
+import io._3ch.bbs.model.auth.AdminOperation
+import io._3ch.bbs.model.entity.{Role, ThreadStatus}
 import io._3ch.bbs.model.posting.moderation.{ModerationRuleSet, ThreadCreationSettings, ThreadModeration, ThreadModerationError}
 import io._3ch.bbs.service.{BoardAdminService, BoardService, ThreadAdminService}
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey}
@@ -74,6 +76,22 @@ object AdminHandler {
       case _           => fail("操作が不正です。")
     }
   }
+  private def boardTarget(bbs: BoardId): Target = Target(Seq(Some(bbs)), "board", bbs.value)
+
+  /**
+    * スレッドの操作の対象
+    *
+    * 移動は移動先の板の権限も要る
+    */
+  private def threadTarget(input: ThreadAdminService.ModerationInput): Target = {
+    val (boards, details) = input.action match {
+      case ThreadModeration.Move(bbs, k)              => (Seq(Some(bbs)), Map("to" -> s"${bbs.value}/${k.value}"))
+      case ThreadModeration.EditPost(number, _, _, _) => (Nil, Map("res" -> number.toString))
+      case ThreadModeration.DeletePost(number)        => (Nil, Map("res" -> number.toString))
+      case ThreadModeration.Delete | ThreadModeration.Stop | ThreadModeration.Resume => (Nil, Map.empty[String, String])
+    }
+    Target(Some(input.board) +: boards, "thread", s"${input.board.value}/${input.key.value}", details)
+  }
   private def creationForm(settings: BbsSettings): String = {
     val parsed = ThreadCreationSettings.fromSettings(settings)
     val values = parsed.toOption.map { p =>
@@ -105,8 +123,10 @@ object AdminHandler {
     * 管理画面
     *
     * 管理者を認証し、パスとメソッドに応じて画面の表示と操作を振り分けます
-    * 管理者パスワードが未設定 -> 503
-    * 認証失敗 -> 401
+    * 権限を付与されたアカウントのセッションか、サーバーの管理者のBasic認証を受け付ける
+    * 管理者パスワードも認証の設定も無い -> 503
+    * どちらの認証にも失敗 -> 401
+    * 権限の無い操作と、対象外の板への操作 -> 403
     *
     * @param r リクエスト
     * @param e Workersの実行環境
@@ -122,90 +142,121 @@ object AdminHandler {
       "content-security-policy" ->
         "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
-    if !truth(env.ADMIN_PASSWORD) then js.Promise.resolve(Responses.response("管理者パスワードが未設定です。", 503, headers))
-    else authorized(r, e, env, headers)
+    val hasPassword = truth(env.ADMIN_PASSWORD)
+    if !hasPassword && AuthDependencies.from(e).isEmpty then js.Promise.resolve(Responses.response("管理者パスワードが未設定です。", 503, headers))
+    else
+      (for {
+        isOperator <- if hasPassword then verifyBasic(r, env) else Future.successful(false)
+        access <- AdminAccess.resolve(r, e, isOperator)
+        response <- if access.isAllowed then serve(r, e, access, headers)
+        else {
+          if hasPassword then headers("www-authenticate") = "Basic realm=\"3ch admin\", charset=\"UTF-8\""
+          Future.successful(Responses.response("管理者認証が必要です。権限のあるアカウントでログインしてから開き直してください。", 401, headers))
+        }
+      } yield response).toJSPromise
   }
 
-  private def authorized(r: Request, e: WorkerEnv, env: js.Dynamic, headers: js.Dictionary[String]): js.Promise[Response] = {
+  /**
+    * サーバーの管理者のBasic認証を確かめます
+    */
+  private def verifyBasic(r: Request, env: js.Dynamic): Future[Boolean] = {
     val username = if truth(env.ADMIN_USER) then str(env.ADMIN_USER) else "admin"
     val credentialBytes = new TextEncoder().encode(s"$username:${str(env.ADMIN_PASSWORD)}")
     val credentials = (0 until credentialBytes.length).map(i => credentialBytes(i).toChar).mkString
     val expected = "Basic " + js.Dynamic.global.btoa(credentials).asInstanceOf[String]
-    val a = WebHash.hash("SHA-256", expected).toFuture
-    val b = WebHash.hash("SHA-256", Option(r.headers.get("authorization")).getOrElse("")).toFuture
-    a.zip(b).flatMap { (left, right) =>
-      if left != right then {
-        headers("www-authenticate") = "Basic realm=\"3ch admin\", charset=\"UTF-8\""
-        Future.successful(Responses.response("管理者認証が必要です。", 401, headers))
-      } else if r.method != "GET" && r.method != "POST" then Future.successful(Responses.response("Method not allowed", 405, headers))
-      else {
-        val url = js.Dynamic.newInstance(js.Dynamic.global.URL)(r.url)
-        val path = str(url.pathname).stripSuffix("/")
-        def page(content: String, status: Int = 200): Response = Responses.response(AdminText.page(content), status, headers)
-        val action = Future.unit.flatMap { _ =>
-          if r.method == "POST" then {
-            val origin = r.headers.get("origin")
-            if js.Dynamic.global.Number(r.headers.get("content-length")).asInstanceOf[Double] > 262144 then fail("入力が大きすぎます。")
-            r.asInstanceOf[js.Dynamic].text().asInstanceOf[js.Promise[String]].toFuture.flatMap { body =>
-              if new TextEncoder().encode(body).length > 262144 then fail("入力が大きすぎます。")
-              val data = js.Dynamic.global.Object.fromEntries(js.Dynamic.newInstance(js.Dynamic.global.URLSearchParams)(body))
-              val save: Future[Unit] = path match {
-                case "/admin/board" =>
-                  val bbs = board(url.searchParams.get("bbs"))
-                  str(data.action) match {
-                    case "save" =>
-                      val input = BoardAdminService.SaveInput(bbs, blank(data.settings), blank(data.head))
+    for {
+      left <- WebHash.hash("SHA-256", expected).toFuture
+      right <- WebHash.hash("SHA-256", Option(r.headers.get("authorization")).getOrElse("")).toFuture
+    } yield left == right
+  }
+
+  /** ページ全体の権限を確かめる。無ければ403のページにする */
+  private def require(allowed: Boolean): Unit = if !allowed then throw new AdminAccess.Denied
+
+  private def serve(r: Request, e: WorkerEnv, access: AdminAccess, headers: js.Dictionary[String]): Future[Response] = {
+    // アカウントのセッションの操作では Origin を確かめるので、フォームの送信で Origin が null にならないようにする
+    if access.member.nonEmpty then headers("referrer-policy") = "same-origin"
+    if r.method != "GET" && r.method != "POST" then Future.successful(Responses.response("Method not allowed", 405, headers))
+    else {
+      val url = js.Dynamic.newInstance(js.Dynamic.global.URL)(r.url)
+      val path = str(url.pathname).stripSuffix("/")
+      def page(content: String, status: Int = 200): Response = Responses.response(AdminText.page(content), status, headers)
+      val action = Future.unit.flatMap { _ =>
+        if r.method == "POST" then {
+          // Cookie のセッションが別のサイトから使われないようにする。Basic認証だけの操作は従来どおり Origin を問わない
+          if access.member.nonEmpty && !AdminAccess.isSameOrigin(r) then throw new AdminAccess.Denied
+          if js.Dynamic.global.Number(r.headers.get("content-length")).asInstanceOf[Double] > 262144 then fail("入力が大きすぎます。")
+          r.asInstanceOf[js.Dynamic].text().asInstanceOf[js.Promise[String]].toFuture.flatMap { body =>
+            if new TextEncoder().encode(body).length > 262144 then fail("入力が大きすぎます。")
+            val data = js.Dynamic.global.Object.fromEntries(js.Dynamic.newInstance(js.Dynamic.global.URLSearchParams)(body))
+            val save: Future[Unit] = path match {
+              case "/admin/board" =>
+                val bbs = board(url.searchParams.get("bbs"))
+                str(data.action) match {
+                  case "save" =>
+                    val input = BoardAdminService.SaveInput(bbs, blank(data.settings), blank(data.head))
+                    access.authorize(AdminOperation.SaveBoard, boardTarget(bbs)).flatMap { _ =>
                       saved(BoardAdminService.save(ServiceDependencies.boardAdmin(e)).run(input))
-                    case "saveCreationLimit" =>
-                      val fields = creationSettingFields.map { (name, _) =>
-                        val value = blank(data.selectDynamic(name))
-                        if (value.contains('\r') || value.contains('\n')) fail("スレ立て規制の入力に改行は使用できません。")
-                        name -> value.trim
-                      }
-                      val input = BoardAdminService.CreationLimitInput(bbs, fields)
+                    }
+                  case "saveCreationLimit" =>
+                    val fields = creationSettingFields.map { (name, _) =>
+                      val value = blank(data.selectDynamic(name))
+                      if (value.contains('\r') || value.contains('\n')) fail("スレ立て規制の入力に改行は使用できません。")
+                      name -> value.trim
+                    }
+                    val input = BoardAdminService.CreationLimitInput(bbs, fields)
+                    access.authorize(AdminOperation.SaveCreationLimit, boardTarget(bbs)).flatMap { _ =>
                       saved(BoardAdminService.saveCreationLimit(ServiceDependencies.boardAdmin(e)).run(input))
-                    case _ => fail("操作が不正です。")
-                  }
-                case "/admin/access" | "/admin/ngwords" =>
-                  ModerationRuleSet.parse(blank(data.rules)).left.foreach(error => fail(AdminText.ruleError(error)))
-                  e.ch3www.put(if path.endsWith("access") then "deny.cgi" else "ngwords.cgi", blank(data.rules)).toFuture.map(_ => ())
-                case "/admin/thread" =>
-                  val bbs = board(url.searchParams.get("bbs")); val k = key(url.searchParams.get("key"))
-                  val input = ThreadAdminService.ModerationInput(bbs, k, moderation(data))
-                  ThreadAdminService.moderate(ServiceDependencies.threadAdmin(e)).run(input).map(_.fold(
-                    error => fail(AdminText.moderationError(error)),
-                    identity
-                  ))
-                case _ => fail("操作先が不正です。")
-              }
-              save.map { _ => headers("location") = path + str(url.search); Responses.response(null, 303, headers) }
+                    }
+                  case _ => fail("操作が不正です。")
+                }
+              case "/admin/access" | "/admin/ngwords" =>
+                ModerationRuleSet.parse(blank(data.rules)).left.foreach(error => fail(AdminText.ruleError(error)))
+                val (operation, file) =
+                  if path.endsWith("access") then (AdminOperation.SaveAccessRules, "deny.cgi")
+                  else (AdminOperation.SaveNgWords, "ngwords.cgi")
+                access.authorize(operation, Target(Seq(None), "rules", file))
+                  .flatMap(_ => e.ch3www.put(file, blank(data.rules)).toFuture).map(_ => ())
+              case "/admin/thread" =>
+                val bbs = board(url.searchParams.get("bbs")); val k = key(url.searchParams.get("key"))
+                val input = ThreadAdminService.ModerationInput(bbs, k, moderation(data))
+                access.authorize(AdminOperation.of(input.action), threadTarget(input))
+                  .flatMap(_ => ThreadAdminService.moderate(ServiceDependencies.threadAdmin(e)).run(input))
+                  .map(_.fold(error => fail(AdminText.moderationError(error)), identity))
+              case _ => fail("操作先が不正です。")
             }
-          } else render(path, url, e).map { case (html, status) => page(html, status) }
-        }
-        action.recover { case ex =>
+            save.map { _ => headers("location") = path + str(url.search); Responses.response(null, 303, headers) }
+          }
+        } else render(path, url, e, access).map { case (html, status) => page(html, status) }
+      }
+      action.recover {
+        case ex: AdminAccess.Denied => page(s"<h1>権限がありません</h1><p>${escape(ex.getMessage)}</p>", 403)
+        case ex                     =>
           val message = ex match {
             case x: js.JavaScriptException => x.exception.asInstanceOf[js.Dynamic].message
             case _                         => ex.getMessage.asInstanceOf[js.Any]
           }
           page(s"<h1>処理できませんでした</h1><p>${escape(message)}</p><p>ブラウザーで戻り、入力内容を確認してください。</p>", 400)
-        }
       }
-    }.toJSPromise
+    }
   }
 
-  private def render(path: String, url: js.Dynamic, e: WorkerEnv): Future[(String, Int)] = {
+  private def render(path: String, url: js.Dynamic, e: WorkerEnv, access: AdminAccess): Future[(String, Int)] = {
     val html: PartialFunction[String, Future[String]] = {
       case "/admin" | "/admin/" =>
-        Future.successful("<h1>管理画面top</h1><p>板名を指定して管理対象を開いてください。</p><form action=\"/admin/board\">" + input("bbs", "", "板名") +
+        Future.successful("<h1>管理画面top</h1>" + AdminText.principal(access) + "<p>板名を指定して管理対象を開いてください。</p><form action=\"/admin/board\">" +
+          input("bbs", "", "板名") +
           "<button>板管理</button></form><form action=\"/admin/threads\">" + input("bbs", "", "板名") + "<button>スレ管理</button></form>")
       case "/admin/board" =>
         val bbs = board(url.searchParams.get("bbs"))
+        require(access.permits(Role.Regulater, Some(bbs)))
         BoardService.board(ServiceDependencies.board(e)).run(bbs).map(found =>
           s"<h1>板管理: ${bbs.value}</h1>" + creationForm(found.settingTxt) +
             form(area("head", found.headTxt, "head.txt") + area("settings", found.settingTxt.toString, "SETTING.TXT"), "save")
         )
       case "/admin/threads" =>
         val bbs = board(url.searchParams.get("bbs"))
+        require(access.covers(bbs))
         val deps = ServiceDependencies.board(e)
         for {
           subjects <- BoardService.subjects(deps).run(bbs)
@@ -226,7 +277,14 @@ object AdminHandler {
         }
       case "/admin/thread" =>
         val bbs = board(url.searchParams.get("bbs")); val k = key(url.searchParams.get("key"))
-        ThreadAdminService.inspect(ServiceDependencies.threadAdmin(e)).run((bbs, k)).map(_.fold(
+        require(access.covers(bbs))
+        val canModerate = access.permits(Role.Deleter, Some(bbs))
+        val canInspect = access.permits(Role.Inspector, Some(bbs))
+        val audited =
+          if canInspect && access.member.nonEmpty then
+            access.authorize(AdminOperation.InspectPosters, Target(Seq(Some(bbs)), "thread", s"${bbs.value}/${k.value}"))
+          else Future.unit
+        audited.flatMap(_ => ThreadAdminService.inspect(ServiceDependencies.threadAdmin(e)).run((bbs, k))).map(_.fold(
           fail(AdminText.moderationError(ThreadModerationError.ThreadMissing))
         ) { found =>
           val stopped = found.thread.status == ThreadStatus.Stopped
@@ -239,34 +297,42 @@ object AdminHandler {
           val out = new StringBuilder(
             s"""<h1>スレ管理: $name/$number</h1><p><a href="/admin/threads?bbs=$name">一覧へ</a></p><p>状態: $state</p>"""
           )
-          out.append(form("", if stopped then "resume" else "stop", if stopped then "スレ停止解除" else "スレ停止"))
-          out.append("<details><summary>スレッド削除（本文・投稿者ログは保持）</summary>" + form("", "delete", "公開一覧とdatから削除") + "</details>")
-          out.append("<details><summary>スレッド移動（板移動 / key変更）</summary>" +
-            form(input("targetBoard", name, "移動先の板") + input("targetKey", number, "移動先key"), "move", "移動する") +
-            "</details><h2>レス一覧・編集・削除</h2>")
+          if canModerate then {
+            out.append(form("", if stopped then "resume" else "stop", if stopped then "スレ停止解除" else "スレ停止"))
+            out.append("<details><summary>スレッド削除（本文・投稿者ログは保持）</summary>" + form("", "delete", "公開一覧とdatから削除") + "</details>")
+            out.append("<details><summary>スレッド移動（板移動 / key変更）</summary>" +
+              form(input("targetBoard", name, "移動先の板") + input("targetKey", number, "移動先key"), "move", "移動する") + "</details>")
+          }
+          out.append(if canModerate then "<h2>レス一覧・編集・削除</h2>" else "<h2>レス一覧</h2>")
           found.posts.foreach { post =>
             out.append(
               s"<details><summary>${post.resNo}: ${escape(post.name)} ${escape(post.date)}</summary><pre>${escape(post.message)}</pre>"
             )
-            val hidden = s"""<input type="hidden" name="number" value="${post.resNo}">"""
-            out.append(form(
-              hidden + input("name", editable(post.name), "名前") +
-                s"""<label>メール<input name="mail" value="${escape(editable(post.mail))}"></label>""" +
-                area("message", editable(post.message), "本文（テキスト入力）"),
-              "editRes",
-              "レスを編集"
-            ))
-            out.append(form(hidden, "deleteRes", "レスをあぼーん化") + "</details>")
+            if canModerate then {
+              val hidden = s"""<input type="hidden" name="number" value="${post.resNo}">"""
+              out.append(form(
+                hidden + input("name", editable(post.name), "名前") +
+                  s"""<label>メール<input name="mail" value="${escape(editable(post.mail))}"></label>""" +
+                  area("message", editable(post.message), "本文（テキスト入力）"),
+                "editRes",
+                "レスを編集"
+              ))
+              out.append(form(hidden, "deleteRes", "レスをあぼーん化"))
+            }
+            out.append("</details>")
           }
-          val log = found.logs.map(AdminText.posterLog(_) + "\n").mkString
+          val log =
+            if canInspect then s"<pre>${escape(found.logs.map(AdminText.posterLog(_) + "\n").mkString)}</pre>"
+            else "<p>この板の投稿者情報を閲覧する権限がありません。</p>"
           val dat = found.posts.map(_.datLine + "\n").mkString
-          out.append(s"<h2>投稿者ログ（削除後も保持）</h2><pre>${escape(log)}</pre><h2>datログ</h2><pre>${escape(dat)}</pre>")
+          out.append(s"<h2>投稿者ログ（削除後も保持）</h2>$log<h2>datログ</h2><pre>${escape(dat)}</pre>")
           out.toString
         })
       case "/admin/access" | "/admin/ngwords" =>
-        val access = path.endsWith("access")
-        text(e, if access then "deny.cgi" else "ngwords.cgi").map(rules =>
-          AdminText.rules(access) + form(area("rules", rules, "規制ルール"), "save")
+        require(access.permits(Role.Regulater, None))
+        val isAccess = path.endsWith("access")
+        text(e, if isAccess then "deny.cgi" else "ngwords.cgi").map(rules =>
+          AdminText.rules(isAccess) + form(area("rules", rules, "規制ルール"), "save")
         )
     }
     html.lift(path).fold(Future.successful(("<h1>ページがありません。</h1>", 404)))(_.map(_ -> 200))

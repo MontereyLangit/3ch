@@ -67,4 +67,18 @@ final case class AuthContext(profile: AccountProfile, session: Session) {
     */
   def rolesOn(board: BoardId): Vector[Role] =
     if (profile.isActive) profile.roles.filter(_.covers(board)).map(_.rolesId).distinct else Vector.empty
+
+  /**
+    * 行使できる権限の付与を求めます
+    *
+    * 利用できないアカウントでは空
+    *
+    * @param role 権限
+    * @param board 対象の板。特定の板に属さない操作ならNoneで、全板の権限だけが当てはまる
+    * @return 権限の付与
+    */
+  def grantsOf(role: Role, board: Option[BoardId]): Vector[AccountRole] =
+    if (profile.isActive)
+      profile.roles.filter(granted => granted.rolesId == role && board.fold(granted.targetBoards.isEmpty)(granted.covers))
+    else Vector.empty
 }

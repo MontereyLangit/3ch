@@ -53,11 +53,8 @@ object AdminAuditService {
     * @return 入力から、操作してよいか（権限が無ければfalse）へのKleisli射
     */
   def authorize(deps: Dependencies): Kleisli[Future, Input, Boolean] = Kleisli { input =>
-    val profile = input.context.profile
-    val exercised = profile.roles.filter { granted =>
-      granted.rolesId == input.role && input.board.fold(granted.targetBoards.isEmpty)(granted.covers)
-    }
-    if (exercised.isEmpty || !profile.isActive) Future.successful(false)
+    val exercised = input.context.grantsOf(input.role, input.board)
+    if (exercised.isEmpty) Future.successful(false)
     else deps.addAudit(AdminAudit(
       deps.newId(),
       input.context.accountId,
