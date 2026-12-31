@@ -557,7 +557,7 @@ object PostingService {
     *
     * createPost の中だけで使う
     *
-    * @param cookie 確認署名を渡す Set-Cookie の値
+    * @param cookie 発行したセッションの Set-Cookie の値
     * @param context 打ち切った時点の状態
     */
   private final case class Confirm(cookie: String, context: PostingContext) extends RuntimeException

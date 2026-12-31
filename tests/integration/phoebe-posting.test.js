@@ -144,9 +144,10 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     assert.match(prompt.html, /<title>■ 書き込み確認 ■<\/title>/);
     assert.equal(prompt.error, '0001 Confirmation phase;');
     assert.doesNotMatch(prompt.html, /<input/);
-    assert.ok(guest.cookies.has('WrtConfirmKey'));
+    const session = guest.cookies.get('WrtAgreementKey');
+    assert.ok(session);
     const key = await accepted(guest, 'guests', '', 'first', 1);
-    assert.ok(guest.cookies.has('WrtAgreementKey'));
+    assert.equal(guest.cookies.get('WrtAgreementKey'), session);
     await accepted(guest, 'guests', key, 'next', 2);
     const dat = await (await fetch(worker().origin + '/guests/dat/' + key + '.dat')).text();
     const ids = [...dat.matchAll(/ (ID:[A-Za-z0-9+/]{10})<>/g)].map(match => match[1]);

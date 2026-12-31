@@ -1,7 +1,7 @@
 package io._3ch.bbs.handler
 
 import io._3ch.bbs.model.posting.{PostingContext, PostingError, PostingIdentity}
-import io._3ch.bbs.service.auth.AuthTestKit
+import io._3ch.bbs.service.auth.{AuthTestKit, ClientTokenService}
 import io._3ch.bbs.service.posting.ports.Admission
 import io._3ch.common.model.BbsSettings
 import io._3ch.common.model.posting.PostForm
@@ -62,34 +62,36 @@ class PostingUserResolverSuite extends munit.FunSuite {
     }
   }
 
-  test("専ブラの投稿確認は、確認画面の Cookie と同じ内容の再送だけを受け付ける") {
+  test("専ブラには確認画面と一緒にセッションを発行し、その Cookie を付けた再送だけを受け付ける") {
     val kit = new AuthTestKit
-    // 投稿の認証は実時刻を読むので、期限切れは Date.now を差し替えて確かめる
-    val date = js.Dynamic.global.Date
-    val clock = date.now
-    val started = js.Date.now().toLong
-    kit.now = started
-    def resolve(cookie: Option[String], message: String = "example") = {
+    kit.now = js.Date.now().toLong
+    val browser = kit.client.copy(userAgent = "Monazilla/1.00 (Test)")
+    def resolve(cookie: Option[String], token: Option[String] = None) = {
       val request = HandlerTestKit.request(
         "https://www.3ch.io/test/bbs.cgi",
-        Seq("User-Agent" -> "Monazilla/1.00 (Test)", "CF-Connecting-IP" -> kit.client.ip) ++ cookie.map("Cookie" -> _)
+        Seq("User-Agent" -> browser.userAgent, "CF-Connecting-IP" -> browser.ip) ++ cookie.map("Cookie" -> _)
       )
-      PostingUserResolver.live(request, kit.env)
-        .admit(ctx.copy(form = form.copy(isMonazilla = true, message = message)), settings(0), None)
+      PostingUserResolver.live(request, kit.env).admit(ctx.copy(form = form.copy(isMonazilla = true)), settings(0), token)
     }
     def sent(admission: Admission): String = admission.asInstanceOf[Admission.Confirm].cookie.takeWhile(_ != ';')
     for {
-      first <- resolve(None)
-      cookie = sent(first)
-      changed <- resolve(Some(cookie), message = "changed")
-      forged <- resolve(Some(s"WrtConfirmKey=$started.forged"))
-      _ = date.updateDynamic("now")((() => (started + 600000L).toDouble): js.Function0[Double])
-      expired <- resolve(Some(cookie)).andThen { case _ => date.updateDynamic("now")(clock) }
-      confirmed <- resolve(Some(cookie))
+      prompt <- resolve(None)
+      confirmed <- resolve(Some(sent(prompt)))
+      again <- resolve(None)
+      forged <- resolve(Some("WrtAgreementKey=forged"))
+      web <- kit.clientAccount().flatMap(kit.signIn(_))
+      token <- ClientTokenService.issue(kit.tokens).run(ClientTokenService.IssueInput(web.context, kit.client))
+        .map(_.toOption.get.credential.value)
+      exchanged <- resolve(None, Some(token))
+      paired <- resolve(Some(sent(exchanged)), Some(token))
+      reused <- resolve(None, Some(token))
     } yield {
-      assert(first.asInstanceOf[Admission.Confirm].cookie.endsWith("; Max-Age=300; Path=/; Secure; HttpOnly; SameSite=Lax"))
-      Seq(changed, forged, expired).foreach(outcome => assert(outcome.isInstanceOf[Admission.Confirm]))
-      assert(confirmed.isInstanceOf[Admission.Allowed])
+      assert(prompt.asInstanceOf[Admission.Confirm].cookie.matches(
+        "WrtAgreementKey=[^;]+; Max-Age=[0-9]+; Path=/; Secure; HttpOnly; SameSite=Lax"
+      ))
+      Seq(confirmed, paired).foreach(outcome => assert(outcome.isInstanceOf[Admission.Allowed], outcome.toString))
+      assertNotEquals(sent(again), sent(prompt))
+      Seq(forged, reused).foreach(outcome => assert(outcome.isInstanceOf[Admission.Denied], outcome.toString))
     }
   }
 }

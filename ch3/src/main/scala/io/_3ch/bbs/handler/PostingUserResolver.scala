@@ -3,7 +3,7 @@ package io._3ch.bbs.handler
 import io._3ch.bbs.AuthDependencies
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.{Request, URL}
-import io._3ch.bbs.handler.auth.{ConfirmationCookie, SessionCookie}
+import io._3ch.bbs.handler.auth.SessionCookie
 import io._3ch.bbs.model.auth.AuthContext
 import io._3ch.bbs.model.posting.moderation.PostingAccess
 import io._3ch.bbs.repository.impl.PostingBanRepository
@@ -27,6 +27,7 @@ object PostingUserResolver {
     * 認証経路で投稿者を判定する PostingUserSource を生成します
     *
     * Webと専ブラのセッションは相互に流用しない
+    * 専ブラにはセッションを発行して確認画面を出し、そのCookieを付けた再送を確認済みとして扱う
     *
     * @param request リクエスト
     * @param env Workersの実行環境
@@ -41,8 +42,8 @@ object PostingUserResolver {
       val cookie = SessionCookie.read(request)
       val required = PhoebeLevel.required(board, ctx.settings)
       val denied = Admission.Denied(PostingError.Authentication, ctx)
-      def active(auth: AuthContext, issued: Option[String]): Admission = {
-        val resolved = ctx.copy(auth = Some(auth), sessionCookie = issued)
+      def active(auth: AuthContext): Admission = {
+        val resolved = ctx.copy(auth = Some(auth))
         if (
           !auth.profile.isActive || (auth.sessionType == SessionType.Client) != form.isMonazilla ||
           (!auth.isAuthenticated && (!form.isMonazilla || required >= 3))
@@ -57,42 +58,13 @@ object PostingUserResolver {
       }
 
       def confirm(deps: AuthDependencies): Future[Admission] = {
-        val now = deps.sessions.nowMillis()
-        val proof = ConfirmationCookie.read(request)
-        val stamp = proof.flatMap(_.takeWhile(_ != '.').toLongOption)
-          .filter(t => t <= now && t > now - ConfirmationCookie.LifetimeMillis)
-        val at = stamp.getOrElse(now)
-        val target = if (ctx.creating) "" else form.key
-        val fields = List(
-          at.toString,
-          client.ip,
-          client.userAgent,
-          token.getOrElse(""),
-          form.bbs,
-          target,
-          form.subject,
-          form.name,
-          form.mail,
-          form.message,
-          form.showId.toString,
-          form.noNusi.toString
-        )
-        val input = fields.map(s => s"${s.length}:$s").mkString
-        deps.crypto.mac("posting-confirm", input).flatMap { mac =>
-          val expected = s"$at.$mac"
-          if (stamp.isEmpty || !proof.contains(expected))
-            Future.successful(ConfirmationCookie.issue(request.url, expected).fold[Admission](denied)(Admission.Confirm(_)))
-          else {
-            val exchange = token match {
-              case Some(value) => ClientTokenService.redeem(deps.clientTokens)
-                  .run(ClientTokenService.Attempt(value, client)).map(_.toOption)
-              case None => PostingAuthenticationService.issueAnonymous(deps.posting).run(client).map(_.toOption)
-            }
-            exchange.map(_.fold[Admission](denied) { issued =>
-              active(issued.context, SessionCookie.issue(request.url, issued.credential.value, issued.context.session.expiresAt, now))
-            })
-          }
+        val issued = token match {
+          case Some(value) => ClientTokenService.redeem(deps.clientTokens).run(ClientTokenService.Attempt(value, client)).map(_.toOption)
+          case None        => PostingAuthenticationService.issueAnonymous(deps.posting).run(client).map(_.toOption)
         }
+        issued.map(_.flatMap { session =>
+          SessionCookie.issue(request.url, session.credential.value, session.context.session.expiresAt, deps.sessions.nowMillis())
+        }.fold[Admission](denied)(Admission.Confirm(_)))
       }
 
       val origin = Option(request.headers.get("Origin"))
@@ -103,7 +75,7 @@ object PostingUserResolver {
       else AuthDependencies.from(env).fold(Future.successful[Admission](denied)) { deps =>
         PostingAuthenticationService.authenticate(deps.posting)
           .run(PostingAuthenticationService.Attempt(cookie, token, client)).flatMap {
-            case Outcome.Active(auth)     => Future.successful(active(auth, None))
+            case Outcome.Active(auth)     => Future.successful(active(auth))
             case Outcome.Restricted(auth) => Future.successful(Admission.Denied(PostingError.Authentication, ctx.copy(auth = Some(auth))))
             case Outcome.ConfirmToken(profile) if form.isMonazilla && profile.isActive && profile.account.lv >= required => confirm(deps)
             case Outcome.Anonymous(None) if cookie.isEmpty && form.isMonazilla && required == 0                          => confirm(deps)
