@@ -11,13 +11,6 @@ import io._3ch.common.model.BbsSettings
 final case class IdPeriod(days: Int, index: Long) {
 
   /**
-    * 次の期間が始まる日の番号を返します
-    *
-    * @return 日の番号
-    */
-  def endDay: Long = (index + 1) * days
-
-  /**
     * ハッシュの入力に使う文字列を返します
     *
     * @return 日数と番号
@@ -62,14 +55,6 @@ object IdPeriod {
     */
   def at(settings: BbsSettings, epochSeconds: Long): IdPeriod = {
     val length = days(settings).getOrElse(1)
-    IdPeriod(length, Math.floorDiv(day(epochSeconds), length.toLong))
+    IdPeriod(length, Math.floorDiv(epochSeconds + 32400L, length * 86400L))
   }
-
-  /**
-    * 日本時間の日の番号を返します
-    *
-    * @param epochSeconds 日時（Unix秒）
-    * @return 日の番号
-    */
-  def day(epochSeconds: Long): Long = Math.floorDiv(epochSeconds + 32400L, 86400L)
 }

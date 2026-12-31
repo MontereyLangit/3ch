@@ -15,7 +15,6 @@ import io._3ch.bbs.model.posting.moderation.{
 }
 import io._3ch.bbs.external.web.URL
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
-import io._3ch.common.model.identity.IdPeriod
 import io._3ch.common.model.posting.{ArchiveIndexText, CapHandle, DatLineFormatter, NameField, PostForm, PostKind, SageRule, UserInfo}
 import io._3ch.common.util.JsNumber
 
@@ -31,7 +30,7 @@ import scala.util.control.NonFatal
   * 処理の順序はこのクラスの createPost だけで決まる
   *
   * @param ports 外部の読み書き、時計、乱数、記録先
-  * @param salt 投稿者の照合値に混ぜる秘密の値（空ならIDと識別子には期間ごとに生成したソルトを使う）
+  * @param salt 投稿者の照合値に混ぜる秘密の値（空ならIDと識別子には月ごとに生成したソルトを使う）
   * @param activity 投稿後のAccount DOとD1への記録（無ければ記録しない）
   */
 final class PostingService(ports: PostingPorts, salt: String, activity: Option[PostingActivity] = None) {
@@ -243,7 +242,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     val identity = context.identity
     val seconds = JsNumber.parseInt(context.unixtime).toLong
     def secret =
-      if (salt.isEmpty) ports.generatedSalt(board.id, IdPeriod.at(context.settings, seconds), IdPeriod.day(seconds))
+      if (salt.isEmpty) ports.generatedSalt(PosterIdentityService.month(seconds))
       else Future.successful(identity.salt)
     val derived =
       if (context.cap.isDefined) Future.successful(PosterIdentityService.PublicIdentity("", PosterName.CapShikibetsu))

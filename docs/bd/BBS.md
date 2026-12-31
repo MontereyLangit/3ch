@@ -87,6 +87,7 @@ BBS_ID = none/0で非表示、BBS_ID = 1以上の数値で、その日数ごと�
 BBS_SLIP = noneで非表示、checkedでID末尾9桁目、verboseで10桁目まで表示
 　vvv -> ID末尾10桁目まで+識別子（PHOEBE未認証・認証のみの場合ニックネーム+16桁、それ以外はニックネーム）
   16桁識別子もBBS_IDの日数ごとに変化する（BBS_IDが非表示の板は1日ごと）
+  環境変数saltが未設定なら、月ごと（日本時間）に乱数のsaltを1つ生成してKVに記録し、それを使う
   ID末尾9桁目はasnから、10桁目はregionから生成する。1か月周期で変化
   defalut はvvv
   
@@ -312,10 +313,6 @@ ERROR: 別の人が同時刻にスレッドを立てようとしています。�
     - subject (>>1のみ)
     - pv: 書き込み時点でのPV数記録 (>>1のみ)
     - ccu: 書き込み時点での同時接続数記録 (>>1のみ)
-- poster_salts: `salt` が未設定のときに ID・識別子の生成に使う乱数。BBS_ID の日数（非表示の板は1日）ごとに作る
-    - days: 周期の日数。end_day との組で PKEY
-    - end_day: 次の周期が始まる日の番号（日本時間）。過ぎた行は翌日以降に消す
-    - salt
 - thread_tatesugi_count
     - asn（asn×region の判定は asn と region の組で行う）
     - region

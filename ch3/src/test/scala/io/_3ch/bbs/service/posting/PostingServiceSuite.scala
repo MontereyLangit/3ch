@@ -124,7 +124,7 @@ class PostingServiceSuite extends FunSuite {
         ): Future[Admission] =
           called("users")(if (confirmation) Admission.Confirm("proof") else Admission.Allowed(ctx.copy(auth = auth), user))
       },
-      generatedSalt = (board, period, today) => called(s"salt ${board.value}/${period.label}/$today")("generated"),
+      generatedSalt = month => called(s"salt $month")("generated"),
       hasher = hash.getOrElse(new Hasher {
         def sha1Base64(value: String): Future[String] = Future.successful(s"s1($value)")
         def sha256Hex(value: String): Future[String] = { sha256Inputs += value; Future.successful(s"s2($value)") }
@@ -440,14 +440,14 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("salt が未設定なら、BBS_ID の日数ごとに生成したソルトで ID と識別子を作る") {
+  test("salt が未設定なら、月ごとに生成したソルトで ID と識別子を作る") {
     val poster = Some(PostingUser("account", ""))
     val fake = Fake(secret = "", hash = Some(WebHasher), user = poster)
     for {
       daily <- fake.post(reply()*)()
       configured <- Fake(hash = Some(WebHasher), user = poster).post(reply()*)()
     } yield {
-      assert(fake.calls.contains("salt sample/7:2810/19676"), fake.calls.toString)
+      assert(fake.calls.contains("salt 2023-11"), fake.calls.toString)
       assert(daily.context.posterId.matches("ID:.{10}"), daily.context.posterId)
       assertNotEquals(daily.context.posterId, configured.context.posterId)
     }

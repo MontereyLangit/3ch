@@ -43,6 +43,5 @@ class IdentitySettingsSuite extends FunSuite {
     assertEquals((at("BBS_ID=1", midnight - 1), at("BBS_ID=1", midnight)), (IdPeriod(1, 0), IdPeriod(1, 1)))
     assertEquals((at("BBS_ID=none", midnight - 1), at("BBS_ID=0", midnight)), (IdPeriod(1, 0), IdPeriod(1, 1)))
     assertEquals((at("", midnight + 86400L * 5), at("", midnight + 86400L * 6)), (IdPeriod(7, 0), IdPeriod(7, 1)))
-    assertEquals(IdPeriod(7, 1).endDay, 14L)
   }
 }

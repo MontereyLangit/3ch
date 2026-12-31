@@ -49,7 +49,7 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     return result.key;
   };
 
-  test('salt が未設定でも、同じ期間の同じ人には同じ ID と識別子を付ける', async () => {
+  test('salt が未設定でも、同じ月の同じ人には同じ ID と識別子を付ける', async () => {
     await save('daily');
     const page = open('192.0.2.80');
     await login(page);

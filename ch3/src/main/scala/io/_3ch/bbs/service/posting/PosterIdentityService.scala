@@ -73,6 +73,14 @@ object PosterIdentityService {
   private val Mobile = "(?i).*(?:android|iphone|ipad|ipod).*"
 
   /**
+    * 日本時間の年月を返します
+    *
+    * @param epochSeconds 日時（Unix秒）
+    * @return 年月（yyyy-MM）
+    */
+  def month(epochSeconds: Long): String = new js.Date((epochSeconds + 32400d) * 1000).toISOString().take(7)
+
+  /**
     * IDと識別子を生成します
     *
     * どの値も、用途・板・期間ごとに分けた鍵付きハッシュで作り、互いに照合できないようにする
@@ -95,8 +103,7 @@ object PosterIdentityService {
     val mode = SlipMode.from(effective)
     val span = IdPeriod.at(effective, input.epochSeconds)
     val period = span.label
-    // 末尾は日本時間の暦月ごとに変える
-    val month = new js.Date((input.epochSeconds + 32400d) * 1000).toISOString().take(7)
+    val tailMonth = month(input.epochSeconds)
     val area = Seq(input.country, input.region)
     val hashed = input.source.filter(_ => IdPeriod.days(effective).isDefined).fold(Future.successful("")) { source =>
       token(8, "id", period, source.kind, source.id).map("ID:" + _)
@@ -133,8 +140,8 @@ object PosterIdentityService {
     }
     for {
       id <- hashed
-      asn <- token(mode.tailLength.min(1), "tail-asn", month, input.asn)
-      region <- token(mode.tailLength - mode.tailLength.min(1), "tail-region", month, area*)
+      asn <- token(mode.tailLength.min(1), "tail-asn", tailMonth, input.asn)
+      region <- token(mode.tailLength - mode.tailLength.min(1), "tail-region", tailMonth, area*)
       name <- slip
       creator <- creatorId(id + asn + region, name)
     } yield PublicIdentity(id + asn + region, name, creator)

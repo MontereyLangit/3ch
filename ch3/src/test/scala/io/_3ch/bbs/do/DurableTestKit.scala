@@ -88,7 +88,13 @@ object DurableTestKit {
             js.Promise.resolve[js.Any](capStore.get(key) match {
               case Some(v) => v
               case None    => null.asInstanceOf[js.Any]
-            })): js.Function1[String, js.Promise[js.Any]]
+            })): js.Function1[String, js.Promise[js.Any]],
+          put = (
+              (key: String, value: String) => {
+                capStore.update(key, value)
+                js.Promise.resolve[Unit](())
+              }
+          ): js.Function2[String, String, js.Promise[Unit]]
         ),
         ASSETS = js.Dynamic.literal(
           fetch = ((req: js.Dynamic) => {

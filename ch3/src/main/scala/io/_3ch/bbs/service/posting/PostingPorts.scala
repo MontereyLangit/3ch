@@ -3,7 +3,6 @@ package io._3ch.bbs.service.posting
 import io._3ch.bbs.model.posting.{ThreadPosting, ThreadSnapshot, ThreadWriteResult}
 import io._3ch.bbs.service.posting.ports.{ArchiveIndexStore, CapStore, Clock, Hasher, PostRateLog, PostingUserSource, Random, RuleStore}
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey}
-import io._3ch.common.model.identity.IdPeriod
 
 import scala.concurrent.Future
 
@@ -19,7 +18,7 @@ import scala.concurrent.Future
   * @param caps キャップの照合先
   * @param archive 過去ログ目次の読み書き先
   * @param users 投稿者の認証
-  * @param generatedSalt saltが未設定のときに使う、板の期間ごとのソルトの取得（最後の引数は今日の日の番号）
+  * @param generatedSalt saltが未設定のときに使う、年月（yyyy-MM）ごとのソルトの取得
   * @param hasher ハッシュ
   * @param clock 時計
   * @param random 乱数
@@ -35,7 +34,7 @@ final case class PostingPorts(
     caps: CapStore,
     archive: ArchiveIndexStore,
     users: PostingUserSource,
-    generatedSalt: (BoardId, IdPeriod, Long) => Future[String],
+    generatedSalt: String => Future[String],
     hasher: Hasher,
     clock: Clock,
     random: Random,

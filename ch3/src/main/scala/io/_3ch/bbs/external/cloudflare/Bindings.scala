@@ -239,7 +239,7 @@ trait WorkerEnv extends js.Object {
     */
   val POSTING_BANS: js.UndefOr[KVNamespace] = js.native
 
-  /** キャップのKV */
+  /** キャップと、月ごとに生成したソルトのKV */
   val CAP: KVNamespace = js.native
 
   /** Workers Static Assetsのバインディング */

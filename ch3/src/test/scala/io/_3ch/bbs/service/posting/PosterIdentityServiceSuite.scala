@@ -57,6 +57,10 @@ class PosterIdentityServiceSuite extends FunSuite {
     }
   }
 
+  test("年月は日本時間で区切る") {
+    assertEquals(Seq(1701356399L, 1701356400L).map(PosterIdentityService.month), Seq("2023-11", "2023-12"))
+  }
+
   test("作成者 ID はスレ立てだけに付け、登録ユーザーは ID、それ以外は識別子から作る9桁の数字にする") {
     val guest = poster.copy(creating = true)
     val member = guest.copy(registered = true)

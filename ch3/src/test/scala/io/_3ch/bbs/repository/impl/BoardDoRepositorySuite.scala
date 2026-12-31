@@ -5,7 +5,6 @@ import io._3ch.bbs.`do`.SqliteTestKit
 import io._3ch.bbs.external.sql.SqlRow
 import EntityRows.given
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
-import io._3ch.common.model.identity.IdPeriod
 import munit.FunSuite
 
 import scala.concurrent.Future
@@ -236,26 +235,6 @@ class BoardDoRepositorySuite extends FunSuite {
       assertEquals(mixed, ThreadTatesugiMatch(byIspRange = false, byAsn = true, byRegion = true, byDevice = false))
       val none = ThreadTatesugiMatch(byIspRange = false, byAsn = false, byRegion = false, byDevice = false)
       assertEquals((passed, unknown), (none, none))
-    }
-  }
-
-  test("ソルトは同じ期間なら同じ値で、期間・日数・板で変わり、終わった期間のものは翌日に消す") {
-    val env = new SqliteTestKit.Env().worker
-    val week = IdPeriod(7, 10) // 70日目から76日目まで
-    def salt(board: BoardId, period: IdPeriod, today: Long): Future[String] = PosterSaltRepository.resolve(env)(board, period, today)
-    for {
-      first <- salt(news, week, 70)
-      last <- salt(news, week, 76)
-      day <- salt(news, IdPeriod(1, 76), 76)
-      board <- salt(live, week, 76)
-      next <- salt(news, IdPeriod(7, 11), 77)
-      late <- salt(news, week, 77)
-      _ <- salt(news, IdPeriod(7, 11), 78)
-      expired <- salt(news, week, 77)
-    } yield {
-      assert(first.matches("[0-9a-f]{64}"), first)
-      assertEquals((last, late), (first, first))
-      assertEquals(Set(first, day, board, next, expired).size, 5)
     }
   }
 }
