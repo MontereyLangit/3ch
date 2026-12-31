@@ -1,5 +1,6 @@
 package io._3ch.bbs.views
 
+import io._3ch.bbs.model.entity.BoardMenuEntry
 import io._3ch.bbs.generated.IslandComponents
 import io._3ch.bbs.views.monazilla.LegacyHtml
 import japgolly.scalajs.react.vdom.html_<^.*
@@ -32,9 +33,30 @@ object BbsMenuView {
     * @param updated 表示用に整形済みの更新日時
     * @return 板一覧のHTML要素
     */
-  def apply(boards: Seq[(String, String)], updated: String): VdomElement = {
-    val entries = boards.map { case (board, title) =>
-      TagMod(<.a(^.href := s"https://www.3ch.io/$board/", title), <.br, "\n")
+  def apply(boards: Seq[(String, String)], updated: String): VdomElement =
+    render(Seq("３ちゃんねる" -> boards), updated)
+
+  /**
+    * カテゴリと板を掲載順に描画します
+    *
+    * @param rows カテゴリ順・板順に並んだ掲載対象の板
+    * @param generated 表示用に整形した生成日時
+    * @return 板一覧のHTML要素
+    */
+  def categorized(rows: Vector[BoardMenuEntry], generated: String): VdomElement = {
+    val groups = rows.groupBy(_.categoryId)
+    val categories = rows.distinctBy(_.categoryId).map { row =>
+      row.categoryName -> groups(row.categoryId).map(board => board.boardId.value -> board.title)
+    }
+    render(categories, generated)
+  }
+
+  private def render(categories: Seq[(String, Seq[(String, String)])], updated: String): VdomElement = {
+    val entries = categories.map { case (category, boards) =>
+      val links = boards.map { case (board, title) =>
+        TagMod(<.a(^.href := s"https://www.3ch.io/$board/", title), <.br, "\n")
+      }
+      TagMod(<.b(category), <.br, "\n", links.toTagMod)
     }
     <.html(
       <.head(
@@ -60,9 +82,6 @@ object BbsMenuView {
           <.br,
           <.br,
           <.br,
-          <.b("３ちゃんねる"),
-          <.br,
-          "\n",
           entries.toTagMod,
           <.br,
           <.br,

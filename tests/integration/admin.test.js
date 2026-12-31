@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import { postingLogin } from './support/posting.js';
 import { describe, test } from 'vitest';
 import assert from 'node:assert/strict';
@@ -163,11 +164,28 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.ok(listHtml.includes(`/test/read.cgi/sandbox/${key}/`));
     assert.match(listHtml, /https:\/\/github.com\/MontereyLangit\/3ch/);
     assert.match(await (await fetch(origin + '/sandbox/')).text(), /thread title/, '既定はスレ一覧');
+    const threadPath = origin + '/test/read.cgi/sandbox/' + key + '/';
+    for (const selection of ['', '1', '1/', '1-1', '1-', 'l50']) {
+      const page = await fetch(threadPath + selection);
+      assert.equal(page.status, 200, selection);
+      assert.match(page.headers.get('content-type'), /text\/html/i);
+      const html = await page.text();
+      assert.match(html, /thread title/);
+      assert.match(html, /original message/);
+      assert.match(html, /<dt id="1">/);
+      assert.match(html, /id="reply"/);
+      assert.match(html, /<header[^>]*class="site-header[ "]/);
+      assert.doesNotMatch(html, /<dt[^>]*>.*&lt;\/?b&gt;/);
+      assert.doesNotMatch(html, /<!-- 3chiko\.html -->/);
+    }
+    for (const selection of ['0', '2-1', '2', 'l0']) {
+      assert.equal((await fetch(threadPath + selection)).status, 404, selection);
+    }
     const menuResponse = await fetch(origin + '/bbsmenu.html');
     assert.equal(menuResponse.status, 200);
     assert.equal(menuResponse.headers.get('content-type'), 'text/html;charset=Shift_JIS');
     const menuHtml = new TextDecoder('shift_jis').decode(await menuResponse.arrayBuffer());
-    assert.match(menuHtml, /<a href="https:\/\/www\.3ch\.io\/sandbox\/">sandbox<\/a><br\/>/, 'BBSMENU は headline.txt から生成する');
+    assert.doesNotMatch(menuHtml, /href="https:\/\/www\.3ch\.io\/sandbox\/"/, 'カテゴリ未設定の板は投稿後も掲載しない');
     assert.match(menuHtml, /<script type="module" src="\/static\/client\.js"><\/script><\/head><body[^>]*><honox-island component-name="\/app\/islands\/bbs-menu\.tsx"[^>]*><\/honox-island><font/, 'BBSMENU は island の入口だけを足す');
     const feedResponse = await fetch(origin + '/sandbox/?type=feed&sort=new');
     assert.equal(feedResponse.status, 200);
@@ -196,6 +214,14 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.doesNotMatch(rateLimitedHtml, /運用情報板|ログファイルに書けませんでした/);
     assert.equal(await publicText('/sandbox/subject.txt'), subject);
     assert.match(await post('sandbox', key, 'second message'), /書きこみました/);
+    const dat = await publicText(`/sandbox/dat/${key}.dat`);
+    const replies = dat.trimEnd().split('\n').map((row, i) => [String(i + 1), row.split('<>')[3]]);
+    assert.equal(replies.length, 2);
+    for (const [selection, expected] of [['', replies], ['2-', replies.slice(1)], ['l1/', replies.slice(1)]]) {
+      const document = JSDOM.fragment(await (await fetch(threadPath + selection)).text());
+      const rendered = [...document.querySelectorAll('dl > dt')].map(dt => [dt.id, dt.nextElementSibling.textContent]);
+      assert.deepEqual(rendered, expected, selection);
+    }
     assert.equal((await save(path, {action: 'stop'})).status, 303);
     assert.match(await post('sandbox', key), /停止/);
     assert.match(await publicText('/sandbox/subject.txt'), /\(2\)/);

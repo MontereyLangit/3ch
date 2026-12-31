@@ -1,0 +1,107 @@
+package io._3ch.bbs.handler
+
+import cats.data.Kleisli
+import hx4s.annotation.route
+import io._3ch.bbs.ServiceDependencies
+import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
+import io._3ch.bbs.external.hono.HonoContextFacade.*
+import io._3ch.bbs.external.web.Response
+import io._3ch.bbs.model.posting.GlobalThread
+import io._3ch.bbs.service.DatService
+import io._3ch.bbs.views.{ThreadPageProps, ThreadPageView}
+import io._3ch.bbs.views.components.subback.PostingFormProps
+import io._3ch.common.model.{BoardId, ThreadKey}
+
+import scala.concurrent.Future
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
+import scala.scalajs.js
+import scala.scalajs.js.annotation.JSExportTopLevel
+import scala.scalajs.js.JSConverters.*
+
+/** スレッド表示ハンドラ */
+object ReadHandler {
+  private final case class Env(
+      show: ((BoardId, ThreadKey)) => Future[Option[DatService.Dat]],
+      form: PostingFormProps
+  )
+
+  /**
+    * 全レス表示
+    *
+    * @param c リクエストコンテキスト
+    * @return スレッド画面
+    */
+  @route("test/read.cgi/[bbs]/[key]/index")
+  @JSExportTopLevel("readThreadHandler", "server")
+  def index(c: HonoContextFacade): js.Promise[Response] = serve(c, "")
+
+  /**
+    * レス範囲指定表示
+    *
+    * @param c リクエストコンテキスト
+    * @return 指定した範囲のスレッド画面
+    */
+  @route("test/read.cgi/[bbs]/[key]/[selection]/index")
+  @JSExportTopLevel("readRangeHandler", "server")
+  def range(c: HonoContextFacade): js.Promise[Response] = serve(c, c.req.param("selection").getOrElse(""))
+
+  private val latest = "l([1-9][0-9]{0,8})".r
+  private val single = "([1-9][0-9]{0,8})".r
+  private val interval = "([1-9][0-9]{0,8})-([1-9][0-9]{0,8})?".r
+
+  private def bounds(selection: String): Option[Int => (Int, Int)] = selection match {
+    case ""            => Some(size => (0, size))
+    case latest(count) => Some(size => (math.max(0, size - count.toInt), size))
+    case single(n)     => Some(_ => (n.toInt - 1, n.toInt))
+    case interval(from, to) if to == null || from.toInt <= to.toInt =>
+      Some(size => (from.toInt - 1, Option(to).fold(size)(_.toInt)))
+    case _ => None
+  }
+
+  private def serve(c: HonoContextFacade, selection: String): js.Promise[Response] = {
+    val req = PublicRequest.from(c)
+    val target = for {
+      raw <- PublicRequest.param(c, "bbs", "^[a-zA-Z0-9_-]+$")
+      key <- PublicRequest.param(c, "key", "^[0-9]{10}$")
+      board <- BoardId.create(raw).toOption
+      owner <- BoardId.create(if GlobalThread.kindOf(key).isDefined then GlobalThread.board else raw).toOption
+      thread <- ThreadKey.parse(key).toOption
+      select <- bounds(selection)
+    } yield (board, owner, thread, key, select)
+
+    PublicSupport.guard(req.path) {
+      target match {
+        case None => Future.successful(PublicSupport.notFound(req.path))
+        case Some((board, owner, thread, key, select)) =>
+          val time = math.floor(js.Date.now() / 1000).toLong.toString
+          val form = PostingFormProps(board, time, Some(thread), req.env.IMGUR_CLIENT_ID.getOrElse(""))
+          val env = Env(DatService.show(ServiceDependencies.dat(req.env)).run, form)
+          load(owner, thread, s"/test/read.cgi/${board.value}/$key/", select).run(env).flatMap {
+            case None => Future.successful(PublicSupport.notFound(req.path))
+            case Some(props) =>
+              val layout = new RenderProps {}
+              layout.title = props.title
+              c.renderPage(ThreadPageView.Component(props).rawElement, layout).toFuture
+          }
+      }
+    }.toJSPromise
+  }
+
+  private def load(
+      owner: BoardId,
+      thread: ThreadKey,
+      url: String,
+      select: Int => (Int, Int)
+  ): Kleisli[Future, Env, Option[ThreadPageProps]] = Kleisli { env =>
+    env.show((owner, thread)).map(_.flatMap { dat =>
+      val rows = dat.text.linesIterator.toVector
+      val (start, end) = select(rows.size)
+      val replies = rows.slice(start, end).zipWithIndex.flatMap { case (row, index) =>
+        val fields = row.split("<>", 5)
+        Option.when(fields.length == 5)((start + index + 1, fields.toVector))
+      }
+      val title = rows.headOption.flatMap(_.split("<>", 5).lift(4)).getOrElse("")
+      Option.when(replies.nonEmpty)(ThreadPageProps(title, replies, url, env.form))
+    })
+  }
+}

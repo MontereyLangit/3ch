@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import { describe, test } from 'vitest';
+import { browser, device } from './support/browser.js';
+import { useWorker } from './support/harness.js';
+
+describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
+  const worker = useWorker({
+    kind: 'production', main: 'phoebe-posting-worker.mjs',
+    vars: {
+      ADMIN_PASSWORD: 'local-integration-password', AUTH_SECRET: 'local-integration-auth-secret-0123456789',
+      TURNSTILE_SECRET_KEY: 'test', TURNSTILE_SITE_KEY: 'site-key', MISSKEY_HOSTS: 'misskey.example',
+    },
+  });
+  const open = (address, agent) => browser(worker().origin, address, agent);
+  const login = async page => {
+    const response = await page.post('/auth/api/client-id/', { turnstileToken: 'ok', device });
+    assert.equal(response.account?.lv, 3);
+  };
+  const save = async (bbs, settings = 'BBS_FR_LEVEL=off') => {
+    const { origin } = worker();
+    const authorization = 'Basic ' + Buffer.from('admin:local-integration-password').toString('base64');
+    const response = await fetch(origin + '/admin/board?bbs=' + bbs, {
+      method: 'POST', headers: { authorization, origin }, redirect: 'manual',
+      body: new URLSearchParams({ action: 'save', head: '', settings: 'BBS_TITLE=' + bbs + '\n' + settings }),
+    });
+    assert.equal(response.status, 303);
+  };
+  const inspect = async (bbs, key, method = 'GET') => {
+    const res = await fetch(worker().origin + '/__test/posting/' + bbs + '/' + key, { method });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const post = async (page, bbs, key, message, proof = '') => {
+    const response = await page.request('/test/bbs.cgi', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', referer: 'http://127.0.0.1:8787/' },
+      body: new URLSearchParams({ bbs, key, MESSAGE: message, subject: key ? '' : 'test thread', FROM: '', mail: '',
+        submit: '書き込む', time: '1', _confirm: proof }),
+    });
+    assert.equal(response.status, 200);
+    const html = new TextDecoder(response.headers.get('content-type').includes('Shift_JIS') ? 'shift_jis' : 'utf-8')
+      .decode(await response.arrayBuffer());
+    return { number: response.headers.get('x-resnum'), key: response.headers.get('x-threadkey'), html };
+  };
+  const accepted = async (page, bbs, key, message, number, proof) => {
+    const result = await post(page, bbs, key, message, proof);
+    assert.equal(result.number, String(number), result.html);
+    if (!key) assert.match(result.key, /^\d{10}$/);
+    return result.key;
+  };
+
+  test('別人の操作は通常の返信になり、作成者は別 Session でもスレの最低 Lv を変更できる', async () => {
+    await save('owners');
+    const owner = open('192.0.2.81');
+    const other = open('192.0.2.82');
+    const second = open('192.0.2.83', 'Mozilla/5.0 Other');
+    await login(owner);
+    const email = 'owner@example.com';
+    const { handle } = await owner.post('/auth/api/email/register/', { username: 'owner', email, turnstileToken: 'ok', device });
+    let mail;
+    for (let i = 0; !mail && i < 100; i++) {
+      mail = (await (await fetch(worker().origin + '/__test/mails')).json()).find(m => m.to === email);
+      if (!mail) await delay(50);
+    }
+    assert.ok(mail);
+    const code = /[0-9]{8}/.exec(mail.text)[0];
+    assert.equal((await owner.post('/auth/api/email/verify/', { handle, code })).account.registered, true);
+    const key = await accepted(owner, 'owners', '', 'first', 1);
+    await login(other);
+    await accepted(other, 'owners', key, '!SETTING:BBS_PHOEBE=2', 2);
+    assert.equal((await inspect('owners', key)).minimum, null);
+    for (const [page, link] of [[owner, true], [second, false]]) {
+      const { url } = await page.post('/auth/api/oauth/start/', { provider: 'misskey.example', returnPath: '/', link });
+      const state = new URL(url).searchParams.get('state');
+      const callback = await page.request('/auth/oauth/misskey.example/callback/?code=code&state=' + state);
+      assert.equal(callback.headers.get('location'), '/#auth=ok');
+    }
+    await accepted(second, 'owners', key, '!バルサン', 3);
+    const result = await inspect('owners', key);
+    assert.equal(result.minimum, '3');
+    assert.deepEqual(result.authors, [true, false, true]);
+    assert.deepEqual(result.sessions, [true, false, false]);
+    assert.equal(result.consistent, true);
+  });
+
+  test('未認証専ブラは許可板で確認後に投稿できるが、同じ Cookie でも必須板では拒否される', async () => {
+    await save('guests', 'BBS_PHOEBE=0\nBBS_FR_LEVEL=off');
+    await save('members', 'BBS_PHOEBE=3\nBBS_FR_LEVEL=off');
+    const guest = open('192.0.2.84', 'Monazilla/1.00 (Test)');
+    const prompt = await post(guest, 'guests', '', 'first');
+    assert.equal(prompt.number, null);
+    assert.match(prompt.html, /2ch_X:cookie/);
+    const proof = /name="_confirm"[^>]*value="([^"]+)"/.exec(prompt.html)[1];
+    const key = await accepted(guest, 'guests', '', 'first', 1, proof);
+    assert.ok(guest.cookies.has('WrtAgreementKey'));
+    await accepted(guest, 'guests', key, 'next', 2);
+    const denied = await post(guest, 'members', '', 'forbidden');
+    assert.equal(denied.number, null);
+    assert.match(denied.html, /2ch_X:error/);
+    const state = await inspect('guests', key);
+    assert.equal(state.experience, 2);
+    assert.deepEqual(state.sessions, [true, true]);
+    assert.equal(state.consistent, true);
+  });
+
+  test('SMB48 拒否では投稿・経験値が増えず、解除後の成功で一度だけ昇格する', async () => {
+    await save('steps');
+    const page = open('192.0.2.85');
+    await login(page);
+    const key = await accepted(page, 'steps', '', 'initial', 1);
+    await inspect('steps', key, 'POST');
+    for (let i = 2; i <= 23; i++) await accepted(page, 'steps', key, 'message ' + i, i);
+    await save('steps', 'BBS_SMB48=5\nBBS_FR_SECOND=0\nBBS_SAMBA24=0\ntimecount=0\nBBS_THREAD_RENTOU=0');
+    const rejected = await post(page, 'steps', key, 'last');
+    assert.equal(rejected.number, null);
+    assert.match(rejected.html, /SMB48:/);
+    const before = await inspect('steps', key);
+    assert.equal(before.consistent, true);
+    assert.deepEqual(before.counts, Array(5).fill(23));
+    assert.deepEqual([before.lv, before.experience], [3, 22]);
+    assert.equal(before.events.length, 1);
+    assert.match(before.events[0][0], /^post_rejected:post-rate:smb48:/);
+    await delay(5100);
+    await accepted(page, 'steps', key, 'last', 24);
+    const after = await inspect('steps', key);
+    assert.equal(after.consistent, true);
+    assert.deepEqual(after.counts, Array(5).fill(24));
+    assert.deepEqual([after.lv, after.experience], [4, 0]);
+    assert.equal(after.events.length, 2);
+    assert.deepEqual(after.events[1], ['lv_changed', 3, 4, true]);
+  }, 120_000);
+});

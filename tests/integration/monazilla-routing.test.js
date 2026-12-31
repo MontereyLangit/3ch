@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import { describe, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { useWorker } from './support/harness.js';
@@ -15,7 +16,6 @@ describe('Wrangler: 専ブラ向けエンドポイントが生成された route
   test('データが無いとき、8 本の URL がそれぞれの handler に届く', async () => {
     // 404 の本文は handler が渡したパスを含む。3chiko.html（フォールバック）や別の route なら含まない
     const missing = {
-      '/bbsmenu.html': '/bbsmenu.html',
       '/headline/subject.txt': 'headline.txt',
       '/board1/dat/1234567890.dat': '/board1/dat/1234567890.dat',
       '/board1/kako/subject.txt': '/board1/kako/subject.txt',
@@ -29,6 +29,9 @@ describe('Wrangler: 専ブラ向けエンドポイントが生成された route
       assert.ok(body.includes(`&quot;${shown}&quot;`), `${path}: ${body}`);
       assert.ok(!body.includes(legacy), path);
     }
+    const menu = await get('/bbsmenu.html');
+    assert.equal(menu.status, 200);
+    assert.match(await sjis(menu), /<title>BBS MENU for 3ch<\/title>/);
     const subject = await get('/board1/subject.txt');
     assert.equal(subject.status, 200);
     assert.equal(subject.headers.get('content-type'), 'text/plain;charset=Shift_JIS');
@@ -99,5 +102,32 @@ describe('Wrangler: /test/bbs.cgi の POST', () => {
     });
     assert.equal(response.status, 200);
     assert.ok(!(await response.text()).includes('<title>Error 404</title>'));
+  });
+});
+
+describe('Wrangler: BBSMENU の掲載対象と順序', () => {
+  const request = requester(useWorker({ kind: 'production', main: 'menu-worker.mjs' }));
+
+  test('Web の island が読む DOM と専ブラの Shift_JIS 一覧が同じ板を同じ順で返す', async () => {
+    assert.equal((await request('/__test/menu', {method: 'POST'})).status, 204);
+    const menu = async userAgent => {
+      const response = await request('/bbsmenu.html', {headers: {'user-agent': userAgent}});
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('content-type'), 'text/html;charset=Shift_JIS');
+      const html = await sjis(response);
+      assert.doesNotMatch(html, /非掲載|\/hidden\//);
+      return html;
+    };
+    const legacy = await menu('Monazilla/1.00');
+    const rows = [...legacy.matchAll(/<b>([^<]+)<\/b>|<a href="https:\/\/www\.3ch\.io\/([a-z]+)\/">([^<]+)<\/a>/g)]
+      .map(([, heading, id, title]) => heading ?? [id, title]);
+    assert.deepEqual(rows, ['案内', ['info', 'お知らせ'], ['faq', '質問板'], '雑談', ['chat', '雑談板'], '他のサイト']);
+    const dom = new JSDOM(await menu('Mozilla/5.0'));
+    const doc = dom.window.document;
+    assert.ok(doc.querySelector('honox-island[component-name="/app/islands/bbs-menu.tsx"]'));
+    const nodes = doc.querySelectorAll('body > font > b, body > font > a:not([target])');
+    assert.deepEqual([...nodes].map(node => node.tagName === 'B'
+      ? node.textContent : [node.pathname.slice(1, -1), node.textContent]), rows);
+    dom.window.close();
   });
 });

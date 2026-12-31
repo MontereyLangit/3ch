@@ -7,6 +7,7 @@ import io._3ch.bbs.handler.PublicRequest
 import io._3ch.bbs.handler.PublicSupport.*
 import io._3ch.bbs.MonazillaRenderer
 import io._3ch.bbs.views.BbsMenuView
+import io._3ch.bbs.repository.impl.BoardRepository
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.*
@@ -30,24 +31,14 @@ private[bbs] object BbsMenuHandler {
   @JSExportTopLevel("bbsMenuHandler", "server")
   def bbsMenu(c: HonoContextFacade): js.Promise[Response] = serveBbsMenu(PublicRequest.from(c)).toJSPromise
 
-  private def serveBbsMenu(req: PublicRequest): Future[Response] = req.cached {
-    guard("/bbsmenu.html") {
-      // v5 captures `lastModified = new Date()` before the R2 fetch below (main.js); mirror that timing.
-      val fallback = new js.Date()
-      read(req.env, "headline.txt").map {
-        case None       => notFound("/bbsmenu.html")
-        case Some(text) =>
-          val rows = text.split("\n", -1)
-          val modified = if rows.length > 1 then parseDate(rows(0), true) else fallback
-          val boards = rows.drop(1).map(row => trim(row).split("<>", -1)).filter(validHead).map(f => f(0) -> f(1)).toSeq
-          val view = BbsMenuView(boards, modified.asInstanceOf[js.Dynamic].toLocaleString("ja-JP").asInstanceOf[String])
-          MonazillaRenderer.respond(
-            view,
-            modified = modified,
-            since = req.header("if-modified-since"),
-            extra = Seq("max-age" -> "60", "s-maxage" -> "60")
-          )
-      }
+  private def serveBbsMenu(req: PublicRequest): Future[Response] = guard("/bbsmenu.html") {
+    BoardRepository.listMenu(req.env)().map { rows =>
+      // カテゴリの変更・板の非掲載化は投稿時刻から判定できないため、古い一覧で304を返さない
+      val generated = new js.Date().asInstanceOf[js.Dynamic].toLocaleString("ja-JP").asInstanceOf[String]
+      MonazillaRenderer.respond(
+        BbsMenuView.categorized(rows, generated),
+        extra = Seq("cache-control" -> "no-store")
+      )
     }
   }
 }
