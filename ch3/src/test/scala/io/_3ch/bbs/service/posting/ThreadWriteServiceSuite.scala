@@ -9,7 +9,7 @@ import io._3ch.bbs.model.posting.moderation.{
   ThreadCreationRejection, ThreadCreationSettings
 }
 import io._3ch.bbs.repository.impl.{PostRepository, RecentPostRepository, ThreadRepository}
-import io._3ch.common.model.{BbsSettings, ThreadTitle}
+import io._3ch.common.model.{BoardId, BbsSettings, ThreadTitle}
 import io._3ch.common.model.posting.ThreadWriteRejection
 import munit.FunSuite
 
