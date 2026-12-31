@@ -54,6 +54,6 @@ object PostRateFlow {
     val rejections = PostRateLimit.checkThread(check.thread, thread, check.identity, now).toList ++
       PostRateLimit.checkBoard(check.boardSettings, board, check.identity, now)
     if (!check.enforce) Verdict.Store(rejections.map(PostRateFinding.Rejected(_)) ++ Option.when(copipe)(PostRateFinding.Copipe))
-    else rejections.headOption.map(Verdict.Refuse(_)).getOrElse(if (copipe) Verdict.Swallow else Verdict.Store(Nil))
+    else rejections.headOption.fold(if (copipe) Verdict.Swallow else Verdict.Store(Nil))(Verdict.Refuse(_))
   }
 }

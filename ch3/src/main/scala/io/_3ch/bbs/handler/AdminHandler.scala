@@ -113,7 +113,7 @@ object AdminHandler {
       s"""<label>$label <input name="$name" value="${escape(values.getOrElse(name, ""))}"></label>"""
     }.mkString
     "<h2>スレ立て規制</h2><p>通常は同一IP・スレタイ、広域は同一UA・AS＋県（海外は海外全体）。件数0でその規制を無効にします。</p>" +
-      parsed.left.toOption.map(reason => s"<p>${escape(PostingText.creationSettingsMessage(reason))}</p>").getOrElse("") +
+      parsed.left.toOption.fold("")(reason => s"<p>${escape(PostingText.creationSettingsMessage(reason))}</p>") +
       form(fields, "saveCreationLimit", "スレ立て規制を保存")
   }
   private def editable(v: String): String = {

@@ -181,7 +181,7 @@ private[bbsclient] object ClientLinkPanel {
             <.p(
               ^.className := NoteClass,
               VdomAttr("data-token-limit") := "",
-              s"有効なトークン ${active} / ${list.limit}個（同じ専ブラでは${list.perUserAgentLimit}個まで）。発行は24時間に10回までです。",
+              s"有効なトークン $active / ${list.limit}個（同じ専ブラでは${list.perUserAgentLimit}個まで）。発行は24時間に10回までです。",
               if (active >= list.limit) " 上限に達しているので、発行すると最も古いトークンが失効し、その専ブラもログアウトします。" else ""
             )
           ),

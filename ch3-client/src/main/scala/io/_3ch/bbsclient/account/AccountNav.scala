@@ -57,7 +57,7 @@ private[bbsclient] object AccountNav {
         )
 
       val menu: VdomNode = auth.value.filter(_.isEnabled).fold[VdomNode](EmptyVdom) { state =>
-        val signedOut = state.account.filter(_.isAuthenticated).isEmpty
+        val signedOut = !state.account.exists(_.isAuthenticated)
         <.nav(
           ^.className := "left-menu-account",
           ^.aria.label := "アカウント",

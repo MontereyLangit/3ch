@@ -13,7 +13,7 @@ import scala.scalajs.js.typedarray.{ArrayBuffer, Uint8Array}
   */
 @js.native
 @JSGlobal("TextEncoder")
-class TextEncoder() extends js.Object {
+class TextEncoder extends js.Object {
 
   /**
     * 文字列をUTF-8のバイト列にします

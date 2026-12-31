@@ -3,6 +3,7 @@ package io._3ch.bbs.util
 import io._3ch.bbs.external.web.{CryptoKey, GlobalAtob, GlobalBtoa, GlobalCrypto, TextDecoder, TextEncoder}
 import io._3ch.bbs.model.auth.{Credential, CredentialKind}
 
+import scala.annotation.tailrec
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
@@ -158,6 +159,7 @@ object AuthCrypto {
     * @param length 桁数
     * @return 数字の列
     */
+  @tailrec
   def randomDigits(length: Int): String = {
     // 250以上を捨てて残りの個数を10の倍数にし、どの数字も同じ確率で出るようにする
     val bytes = GlobalCrypto.getRandomValues(new Uint8Array(length * 2))

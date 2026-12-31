@@ -10,12 +10,12 @@ import japgolly.scalajs.react.vdom.html_<^.*
 object BbsMenuApp {
   final case class Props(menu: Menu)
 
-  val StorageKey = "3ch:bbsmenu:collapsed"
+  private val StorageKey = "3ch:bbsmenu:collapsed"
 
   final val Component = ScalaFnComponent[Props] { props =>
     for {
       query <- useState("")
-      collapsed <- useState(BrowserStorage.read(StorageKey).map(BbsMenuModel.decode).getOrElse(Set.empty[String]))
+      collapsed <- useState(BrowserStorage.read(StorageKey).fold(Set.empty[String])(BbsMenuModel.decode))
     } yield {
       val shown = BbsMenuModel.filter(props.menu, query.value)
       val searching = BbsMenuModel.normalize(query.value).trim.nonEmpty
