@@ -24,6 +24,7 @@ import scala.util.control.NonFatal
   * @param base 投稿と共通の依存
   */
 private[bbs] final class WebAuthDependencies(env: WorkerEnv, ctx: ExecutionContext, hostname: String, base: AuthDependencies) {
+
   /** 認証で使う暗号処理 */
   private val crypto = base.crypto
 

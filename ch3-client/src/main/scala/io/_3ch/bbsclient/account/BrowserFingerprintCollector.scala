@@ -11,6 +11,7 @@ import scala.util.Try
   * Client-ID認証とメールでの登録を送信するときだけ呼び、OAuthを選んだ利用者には使わないこと
   */
 private[bbsclient] object BrowserFingerprintCollector {
+
   /** 有無を調べるフォントの候補 */
   private final val FontCandidates = Vector(
     "MS Gothic",
@@ -29,10 +30,13 @@ private[bbsclient] object BrowserFingerprintCollector {
     "Tahoma",
     "Verdana"
   )
+
   /** 候補の有無を判定する基準の総称フォント */
   private final val FontBaseFamilies = Vector("monospace", "sans-serif", "serif")
+
   /** 幅を計測する文字列 */
   private final val FontProbeText = "mmmmmmmmmmlliWWMMWW漢字ぁアg"
+
   /** 幅を計測するときの文字の大きさ */
   private final val FontProbeSize = "72px"
 

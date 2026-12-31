@@ -40,6 +40,7 @@ object AdminHandler {
     s"""<form method="post">$body<button name="action" value="$action">$label</button></form>"""
   private def text(e: WorkerEnv, file: String): Future[String] =
     e.ch3www.get(file).toFuture.flatMap(o => if o == null then Future.successful("") else o.text().toFuture)
+
   /** スレ立て規制の設定キーと入力欄の名前 */
   private val creationSettingFields = List(
     "BBS_THREAD_TATESUGI" -> "通常規制の件数",

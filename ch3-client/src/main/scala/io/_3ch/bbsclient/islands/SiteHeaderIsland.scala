@@ -11,6 +11,7 @@ import scala.scalajs.js
   * 共通ヘッダー
   */
 object SiteHeaderIsland {
+
   /** header要素のクラス */
   private val headerClass =
     """site-header sticky top-0 z-10 flex min-h-16 items-center gap-5 border-b-[1.5px] border-[#f66] bg-[#f9f9f9] px-[15px]

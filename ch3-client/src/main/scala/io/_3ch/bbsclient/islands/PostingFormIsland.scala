@@ -29,6 +29,7 @@ object PostingFormIsland {
       imgurClientId: String,
       commands: List[ThreadCommand]
   ) {
+
     /**
       * 下書きの保存先のキーを作ります
       *

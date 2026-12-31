@@ -8,6 +8,7 @@ import io._3ch.common.model.posting.ThreadWriteRejection
   * 投稿の拒否理由の文言
   */
 object PostingText {
+
   /** スレ立てを通常規制かアカウント単位の規制で拒否する文言 */
   val threadCreationNarrow: String = "スレッドを立てすぎです。しばらく待ってから投稿してください。"
 
