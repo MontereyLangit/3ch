@@ -4,10 +4,10 @@ import cats.data.Kleisli
 import cats.instances.future.*
 import io._3ch.bbs.{BuildInfo, Main, ServiceDependencies}
 import io._3ch.bbs.`do`.DurableTestKit
-import io._3ch.bbs.model.entity.Board
-import io._3ch.bbs.service.BoardService
+import io._3ch.bbs.model.entity.{Board, BoardMenuEntry, Thread, ThreadStatus}
+import io._3ch.bbs.service.{BoardService, MenuService}
 import io._3ch.bbs.views.BoardIndexProps
-import io._3ch.common.model.{BbsSettings, BbsSubjects, BoardId}
+import io._3ch.common.model.{BbsSettings, BbsSubjects, BoardId, ThreadKey, ThreadTitle}
 import io._3ch.bbs.handler.HandlerTestKit.*
 
 import scala.collection.immutable.ListMap
@@ -24,9 +24,22 @@ class BoardHandlerSuite extends munit.FunSuite {
   private val settings = BbsSettings(ListMap("BBS_TITLE" -> "test"))
   private val subjects = BbsSubjects(Nil)
   private val found = Board(testBoard, "test", settings, "test", None, 0, 0, 0)
+  private val menu = Vector(BoardMenuEntry(1, "雑談", testBoard, "test"))
+  private val recent = Vector(Thread(
+    testBoard,
+    ThreadKey.parse("1800000001").toOption.get,
+    ThreadTitle.create("題名").toOption.get,
+    None,
+    1,
+    0,
+    0,
+    ThreadStatus.Active,
+    1L
+  ))
   private val loadEnv = BoardIndexEnv(
     _ => Future.successful(found),
     _ => Future.successful(subjects),
+    getNavigation = () => Future.successful(MenuService.Navigation(menu, recent)),
     imgurClientId = "client",
     getNowMillis = () => 12345.0
   )
@@ -53,7 +66,9 @@ class BoardHandlerSuite extends munit.FunSuite {
       "speed",
       "12",
       "client",
-      now = 12345.0
+      now = 12345.0,
+      menu = menu,
+      recent = recent
     )
     for {
       id <- requested.future

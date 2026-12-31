@@ -1,26 +1,30 @@
 package io._3ch.bbs
 
 import io._3ch.bbs.handler.HandlerTestKit.*
+import io._3ch.bbs.model.entity.BoardMenuEntry
 import io._3ch.bbs.views.BbsMenuView
+import io._3ch.common.model.BoardId
 import japgolly.scalajs.react.vdom.html_<^.*
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
 class MonazillaRendererSuite extends munit.FunSuite {
 
-  private val MenuHtml =
-    "<html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>" +
-      "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"/><title>BBS MENU for 3ch</title><script type=\"module\" src=\"/static/client.js\"></script></head>" +
-      "<body text=\"#CC3300\" bgcolor=\"#FFFFFF\" link=\"#0000FF\" alink=\"#ff0000\" vlink=\"#660099\"><honox-island component-name=\"/app/islands/bbs-menu.tsx\" data-serialized-props=\"{}\"></honox-island><font size=\"2\">" +
+  private def entries(boards: (String, String)*): Vector[BoardMenuEntry] = boards.toVector.map { (id, title) =>
+    BoardMenuEntry(1, "３ちゃんねる", BoardId.create(id).toOption.get, title)
+  }
+
+  private val MenuList =
+    "<div class=\"bbsmenu\"><font size=\"2\">" +
       "<a href=\"https://www.3ch.io/\" target=\"_blank\">3chの入口</a><br/>" +
       "<a href=\"https://www.3ch.io/html/guide/\" target=\"_blank\">3ch総合案内</a><br/>" +
       "<a href=\"https://wiki.3chbbs.com/\" target=\"_blank\">3ch Wiki</a><br/><br/><br/><b>３ちゃんねる</b><br/>\n" +
       "<a href=\"https://www.3ch.io/sample/\">日本語 &amp; 案内</a><br/>\n" +
       "<a href=\"https://www.3ch.io/sample2/\">次の板</a><br/>\n" +
-      "<br/><br/><b>他のサイト</b><br/><br/>更新日 2026/10/5</font></body></html>"
+      "<br/><br/><b>他のサイト</b><br/><br/>更新日 2026/10/5</font></div>"
 
   test("respondはBBSMENUを静的HTMLのShift_JISバイト列にし、Content-LengthとContent-Typeを付ける") {
-    val view = BbsMenuView(Seq("sample" -> "日本語 & 案内", "sample2" -> "次の板"), "2026/10/5")
+    val view = BbsMenuView(entries("sample" -> "日本語 & 案内", "sample2" -> "次の板"), "2026/10/5")
     val res = MonazillaRenderer.respond(
       view,
       modified = new js.Date(1700000000000d),
@@ -28,7 +32,7 @@ class MonazillaRendererSuite extends munit.FunSuite {
     ).asInstanceOf[js.Dynamic]
     bytes(res).map { body =>
       assertEquals(status(res), 200)
-      assertEquals(body, sjisBytes(MenuHtml))
+      assert(body.containsSlice(sjisBytes(MenuList)))
       assertEquals(header(res, "content-type"), Option("text/html;charset=Shift_JIS"))
       assertEquals(header(res, "content-length"), Option(body.length.toString))
       assertEquals(header(res, "max-age"), Option("60"))
@@ -39,7 +43,7 @@ class MonazillaRendererSuite extends munit.FunSuite {
   }
 
   test("BBSMENUを専ブラと同じ正規表現で読むと、見出しと板リンクが従来と同じ並びで取れる") {
-    val boards = Seq("sample" -> "日本語 & 案内", "sample2" -> "次の板")
+    val boards = entries("sample" -> "日本語 & 案内", "sample2" -> "次の板")
     val res = MonazillaRenderer.respond(BbsMenuView(boards, "2026/10/5")).asInstanceOf[js.Dynamic]
     sjisText(res).map { html =>
       val tokens = new js.RegExp("<b>([^<]*)</b><br/>|<a href=\"([^\"]*)\"[^>]*>([^<]*)</a><br/>", "gi")
@@ -58,12 +62,12 @@ class MonazillaRendererSuite extends munit.FunSuite {
           "[他のサイト]"
         )
       )
-      // 追加した要素は head の viewport と client.js、body 先頭の空の island だけで、見出しと板リンクの並びには入らない
-      val head = html.substring(html.indexOf("<head>"), html.indexOf("</head>"))
-      assert(head.contains("<script type=\"module\" src=\"/static/client.js\"></script>"))
-      assert(!html.substring(html.indexOf("<body")).contains("<script"))
-      assert(
-        html.contains("<honox-island component-name=\"/app/islands/bbs-menu.tsx\" data-serialized-props=\"{}\"></honox-island><font size")
+      // 一覧の外側は空の枠だけで、左メニューとフッターのリンクはislandのpropsにデータとして入れる
+      val outside = html.replace(html.substring(html.indexOf("<div class=\"bbsmenu\">"), html.indexOf("</font></div>")), "")
+      assert(!outside.contains("<a ") && !outside.contains("<b>"), outside)
+      assert(outside.contains("&quot;url&quot;:&quot;/sample/&quot;"), outside)
+      List("topmenu\"></div>", "side-inner\"></div>", "id=\"bbsmenu-footer\"></div>").foreach(frame =>
+        assert(outside.contains(frame), frame)
       )
       assert(!html.toLowerCase.contains("<!doctype"))
     }
@@ -129,7 +133,11 @@ class MonazillaRendererSuite extends munit.FunSuite {
 
   test("respondはViewでもIf-Modified-Since以前なら304を返す") {
     val modified = new js.Date(1700000000000d)
-    val res = MonazillaRenderer.respond(BbsMenuView(Nil, "x"), modified = modified, since = modified.toUTCString()).asInstanceOf[js.Dynamic]
+    val res = MonazillaRenderer.respond(
+      BbsMenuView(Vector.empty, "x"),
+      modified = modified,
+      since = modified.toUTCString()
+    ).asInstanceOf[js.Dynamic]
     bytes(res).map { body =>
       assertEquals(status(res), 304)
       assertEquals(body, List.empty[Int])
@@ -138,16 +146,16 @@ class MonazillaRendererSuite extends munit.FunSuite {
   }
 
   test("BBSMENUは板が無くても骨組み（見出し・更新日）を出力する") {
-    val res = MonazillaRenderer.respond(BbsMenuView(Nil, "2026/10/5")).asInstanceOf[js.Dynamic]
+    val res = MonazillaRenderer.respond(BbsMenuView(Vector.empty, "2026/10/5")).asInstanceOf[js.Dynamic]
     sjisText(res).map { html =>
-      assert(html.contains("<b>３ちゃんねる</b><br/>\n<br/><br/><b>他のサイト</b><br/><br/>更新日 2026/10/5</font></body></html>"))
+      assert(html.contains("3ch Wiki</a><br/><br/><br/><br/><br/><b>他のサイト</b><br/><br/>更新日 2026/10/5</font></div>"))
     }
   }
 
-  test("BBSMENUは板名・表示名・更新日をエスケープし、属性に入れた板名も壊さない") {
-    val res = MonazillaRenderer.respond(BbsMenuView(Seq("a\"b" -> "<script>&</script>"), "<日付>")).asInstanceOf[js.Dynamic]
+  test("BBSMENUは板名と更新日をエスケープする") {
+    val res = MonazillaRenderer.respond(BbsMenuView(entries("sample" -> "<script>&</script>"), "<日付>")).asInstanceOf[js.Dynamic]
     sjisText(res).map { html =>
-      assert(html.contains("<a href=\"https://www.3ch.io/a&quot;b/\">&lt;script&gt;&amp;&lt;/script&gt;</a>"))
+      assert(html.contains("<a href=\"https://www.3ch.io/sample/\">&lt;script&gt;&amp;&lt;/script&gt;</a>"))
       assert(html.contains("更新日 &lt;日付&gt;"))
       assert(!html.contains("<script>"))
     }

@@ -9,11 +9,11 @@ import io._3ch.bbs.service.posting.ports.Admission
 import io._3ch.bbs.service.posting.ports.{ArchiveIndexStore, CapStore, Clock, Hasher, PostRateLog, PostingUserSource, Random, RuleStore}
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, FailureClock, FailureSite, ModerationDenial, PostField, PostRateObservation, PostingError, PostingStage,
-  PostingUser, StoredIndex, ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult
+  PosterName, PostingUser, StoredIndex, ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult
 }
 import io._3ch.bbs.model.posting.moderation.{
   ModerationRuleFile, ModerationRuleSet, ModerationRuleSource, PostRateFinding, PostRateIdentity, PostRateLevel,
-  PostRateRejection, ThreadCreationLimit, ThreadCreationRejection, ThreadCreationRateLimit
+  BypassPoster, PostRateRejection, ThreadCreationLimit, ThreadCreationRejection
 }
 import io._3ch.bbs.handler.PostingText
 import io._3ch.bbs.external.web.TextEncoder
@@ -73,7 +73,8 @@ class PostingServiceSuite extends FunSuite {
       indexWritten: Boolean = true,
       record: PostRateObservation => Unit = _ => (),
       hash: Option[Hasher] = None,
-      secret: String = "salt"
+      secret: String = "salt",
+      stopped: Boolean = false
   ) {
     val calls: mutable.Buffer[String] = mutable.Buffer.empty
     val postings: mutable.Buffer[ThreadPosting] = mutable.Buffer.empty
@@ -87,10 +88,11 @@ class PostingServiceSuite extends FunSuite {
       boardSettings = board => called(s"settings ${board.value}")(BbsSettings.create(Fake.this.boardSettings, board)),
       findThread = (board, key) =>
         called(s"thread ${board.value}/${key.value}")(Option.when(key.value == 1699990000L)(
-          ThreadSnapshot(ExistingTitle, existing, BbsSettings.parse(threadSettings, "<>"), creator)
+          ThreadSnapshot(ExistingTitle, existing, BbsSettings.parse(threadSettings, "<>"), creator, stopped)
         )),
       changeSettings = (_, _, _, next) => called("setting " + next.value.map { case (k, v) => s"$k=$v" }.mkString(","))(true),
       appendToFirstPost = (_, _, text) => called("note" + text)(true),
+      stopThread = (_, _, stop) => called(s"stop $stop")(()),
       writeThread = posting => {
         calls += s"write ${posting.boardId.value}/${posting.threadKey.value}"
         postings += posting
@@ -270,8 +272,8 @@ class PostingServiceSuite extends FunSuite {
       )
       assertEquals(posting.userAgent, "Mozilla/5.0 (Test)")
       assertEquals(initialSettings(posting), Some("BBS_TITLE=看板\nBBS_SHIKIBETSU=off\n"))
-      assertEquals(limitOf(posting).map(_.identity.ip), Some("192.0.2.1"))
-      assertEquals(limitOf(posting).map(_.identity.networkGroup), Some("AS:2516:JP:Tokyo"))
+      assertEquals(posting.poster.ip, Some("192.0.2.1"))
+      assertEquals(limitOf(posting).map(_.lv), Some(0))
       assertEquals(fake.writes.map(_._1).toList, List("BandList(sample)", "ThreadIndex(sample,1700000000)", "headline"))
       assert(fake.writes.last._2.startsWith("1700000000\nsample<>看板<>1700000000<>1700000000<>本文\n"), fake.writes.last._2)
     }
@@ -413,10 +415,10 @@ class PostingServiceSuite extends FunSuite {
 
   test("スレ立て規制の拒否は ThreadCreation にし、過去ログ目次を書かない") {
     val fake = Fake(write =
-      _ => Future.successful(ThreadWriteResult.CreationLimited(ThreadCreationRejection.Narrow(ThreadCreationRateLimit.Reason.Ip)))
+      _ => Future.successful(ThreadWriteResult.CreationLimited(ThreadCreationRejection.Ip))
     )
     fake.post()().map { outcome =>
-      assertEquals(rejected(outcome).error, PostingError.ThreadCreation(ThreadCreationRejection.Narrow(ThreadCreationRateLimit.Reason.Ip)))
+      assertEquals(rejected(outcome).error, PostingError.ThreadCreation(ThreadCreationRejection.Ip))
       assert(!fake.calls.exists(_.startsWith("archive")))
     }
   }
@@ -487,7 +489,7 @@ class PostingServiceSuite extends FunSuite {
       val check = fake.postings.head.rateLimit.getOrElse(fail("rateLimit が無い"))
       assertEquals(check.level, PostRateLevel.Enforce(Some(1)))
       assertEquals(check.identity, PostRateIdentity("192.0.2.1", outcome.context.shikibetsu.stripPrefix("ﾜｯﾁｮｲ "), ""))
-      assertEquals((check.board.timecount, check.board.timeclose, check.board.samba24, check.board.fr), (5, 10, 30, 1))
+      assertEquals((check.board.amount.timecount, check.board.amount.timeclose, check.board.samba24, check.board.fr), (5, 40, 30, 1))
       assertEquals((check.thread.count, check.thread.resetSeconds), (40, 3600d))
       assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
     }
@@ -505,7 +507,7 @@ class PostingServiceSuite extends FunSuite {
     )
     fake.post(reply()*)().map { _ =>
       val check = fake.postings.head.rateLimit.get
-      assertEquals((check.board.samba24, check.board.fr, check.board.timecount, check.thread.count), (20, 4, 18, 7))
+      assertEquals((check.board.samba24, check.board.fr, check.board.amount.timecount, check.thread.count), (20, 4, 200, 7))
     }
   }
 
@@ -514,7 +516,7 @@ class PostingServiceSuite extends FunSuite {
     fake.post()().map { outcome =>
       assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
       val check = fake.postings.head.rateLimit.get
-      assertEquals((check.level, check.board.samba24, check.board.timecount), (PostRateLevel.Enforce(Some(1)), 10, 18))
+      assertEquals((check.level, check.board.samba24, check.board.amount.timecount), (PostRateLevel.Enforce(Some(1)), 10, 200))
     }
   }
 
@@ -586,7 +588,6 @@ class PostingServiceSuite extends FunSuite {
       assertEquals(r.error, PostingError.PostRate(PostRateRejection.Samba24(7)))
       assertEquals(r.error.code, "post-rate:board:samba24:7")
       assertEquals(PostingText.message(r.error), "Samba24 で規制中です。(あと 7 秒) しばらく待ってから投稿してください。")
-      assertEquals(PostingText.message(PostingError.PostRate(PostRateRejection.Gontakure)), "連続投稿ですか？？ しばらく待ってから投稿してください。")
       assertEquals(PostingError.PostRate(PostRateRejection.Fr(1)).code, "post-rate:board:fr:1")
       assertEquals(PostingText.message(PostingError.PostRate(PostRateRejection.Fr(1))), "広域連投規制中です。(あと 1 秒) しばらく待ってから投稿してください。")
       assertEquals(PostingText.message(PostingError.PostRate(PostRateRejection.ThreadRentou)), "このスレッドへの連続投稿が多すぎます。しばらく待ってから投稿してください。")
@@ -770,31 +771,96 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("公開名の星は投稿先のRoleで決まり、キャップや設定変更の権限にはならない") {
-    val kit = new AuthTestKit
+  /** sample板の権限を持つアカウントの認証状態と投稿者 */
+  private def moderator(kit: AuthTestKit): Future[(io._3ch.bbs.model.auth.AuthContext, Option[PostingUser])] = for {
+    profile <- kit.clientAccount()
+    session <- kit.signIn(profile)
+  } yield {
+    val role = io._3ch.bbs.model.entity.AccountRole(
+      "r",
+      profile.account.id,
+      io._3ch.bbs.model.entity.Role.Inspector,
+      Vector(BoardId.create("sample").toOption.get),
+      kit.now
+    )
+    (session.context.copy(profile = profile.copy(roles = Vector(role))), Some(PostingUser(profile.account.id, "alice")))
+  }
+
+  test("公開名の星は投稿先のRoleで決まり、星が出る投稿だけが規制を免除され、コマンドを使える") {
     for {
-      profile <- kit.clientAccount()
-      session <- kit.signIn(profile)
-      role = io._3ch.bbs.model.entity.AccountRole(
-        "r",
-        profile.account.id,
-        io._3ch.bbs.model.entity.Role.Inspector,
-        Vector(BoardId.create("sample").toOption.get),
-        kit.now
-      )
-      context = session.context.copy(profile = profile.copy(roles = Vector(role)))
-      poster = Some(PostingUser(context.accountId, "alice"))
+      (context, poster) <- moderator(new AuthTestKit)
       fake = Fake(auth = Some(context), user = poster)
       public <- fake.post("FROM" -> "test!id")()
       anonymous <- fake.post()()
       other <- fake.post("FROM" -> "test!id", "bbs" -> "other")()
       _ <- fake.post(reply("MESSAGE" -> "!バルサン")*)()
+      silent = fake.calls.count(_.startsWith("setting "))
+      _ <- fake.post(reply("MESSAGE" -> "!バルサン", "FROM" -> "test!id")*)()
     } yield {
       assert(public.context.form.name.startsWith("test ★"), public.context.form.name)
       assert(public.context.cap.isEmpty)
       assert(!anonymous.context.form.name.contains("★"))
       assert(!other.context.form.name.contains("★"))
-      assert(!fake.calls.exists(_.startsWith("setting ")))
+      assertEquals(fake.postings.take(3).map(limitOf(_).isDefined).toList, List(false, true, true))
+      assertEquals(fake.postings.take(3).map(_.rateLimit.isDefined).toList, List(false, true, true))
+      assertEquals(PosterName.bypass(public.context.form.name), BypassPoster(role = true))
+      assertEquals((silent, fake.calls.count(_.startsWith("setting "))), (0, 1))
+    }
+  }
+
+  test("停止中のスレには星が出る投稿だけが書き込め、!stop で停止と解除をする") {
+    val cap = Map("pass" -> "管理人")
+    for {
+      (context, poster) <- moderator(new AuthTestKit)
+      closed = Fake(auth = Some(context), user = poster, stopped = true)
+      hidden <- closed.post(reply("MESSAGE" -> "!stop")*)()
+      forged <- Fake(stopped = true).post(reply("FROM" -> "★!id")*)()
+      shown <- closed.post(reply("MESSAGE" -> "!stop", "FROM" -> "!id")*)()
+      capped = Fake(caps = cap, stopped = true)
+      _ <- capped.post(reply("mail" -> "#!pass")*)()
+      running = Fake(caps = cap)
+      _ <- running.post(reply("mail" -> "#!pass", "MESSAGE" -> "!stop")*)()
+      _ <- running.post("mail" -> "#!pass", "MESSAGE" -> "!stop")()
+    } yield {
+      assertEquals((rejected(hidden).error, rejected(forged).error), (PostingError.Closed, PostingError.Closed))
+      assert(shown.isInstanceOf[PostingOutcome.Posted], shown.toString)
+      assert(closed.postings.forall(_.starred))
+      assertEquals(closed.calls.filter(_.startsWith("stop")).toList, List("stop false"))
+      assertEquals((capped.postings.size, capped.calls.exists(_.startsWith("stop"))), (1, false))
+      assertEquals(running.calls.filter(_.startsWith("stop")).toList, List("stop true"), "スレ立てでは使えない")
+    }
+  }
+
+  test("!add は>>1の末尾に設定の変更内容に続けて足し、スレ主の機能が無効なスレではスレ主のコマンドを使わない") {
+    val kit = new AuthTestKit
+    val command = "!idchange\n!add 次スレ\n2行目"
+    for {
+      profile <- kit.clientAccount()
+      session <- kit.signIn(profile)
+      poster = Some(PostingUser(profile.account.id, ""))
+      creation = Fake(auth = Some(session.context), user = poster, boardSettings = "BBS_DISABLE_NUSI=checked")
+      _ <- creation.post("MESSAGE" -> command)()
+      log = Some(creation.postings.head.log)
+      owner = Fake(auth = Some(session.context), user = poster, creator = log)
+      _ <- owner.post(reply("MESSAGE" -> command)*)()
+      disabled = Seq(
+        Fake(auth = Some(session.context), user = poster, creator = log, boardSettings = "BBS_DISABLE_NUSI=checked"),
+        Fake(auth = Some(session.context), user = poster, creator = log, threadSettings = "BBS_DISABLE_NUSI=checked<>")
+      )
+      _ <- Future.traverse(disabled)(_.post(reply("MESSAGE" -> command)*)())
+      starred = Fake(threadSettings = "BBS_DISABLE_NUSI=checked<>", caps = Map("pass" -> "管理人"))
+      _ <- starred.post(reply("mail" -> "#!pass", "MESSAGE" -> "!SETTING:BBS_DISABLE_NUSI=")*)()
+    } yield {
+      assert(initialSettings(creation.postings.head).exists(_.contains("BBS_IDCHANGE=checked")))
+      assert(!creation.calls.exists(_.startsWith("note")))
+      assertEquals(
+        owner.calls.filter(_.startsWith("note")).toList,
+        List(
+          "note<hr><font color=\"red\">※設定変更 &gt;&gt;2 BBS_IDCHANGE=checked</font> <br> ※追記 &gt;&gt;2 <br> 次スレ<br>2行目"
+        )
+      )
+      disabled.foreach(fake => assert(!fake.calls.exists(call => call.startsWith("setting ") || call.startsWith("note"))))
+      assertEquals(starred.calls.filter(_.startsWith("setting ")).toList, List("setting BBS_DISABLE_NUSI="))
     }
   }
 }

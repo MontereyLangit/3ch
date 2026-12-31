@@ -1,12 +1,11 @@
 package io._3ch.bbsclient.islands
 
 import io._3ch.bbsclient.account.AccountNav
-import io._3ch.bbsclient.client.BbsMenuClient
+import io._3ch.common.islands.SiteHeaderProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
 
-import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
 /**
@@ -14,14 +13,10 @@ import scala.scalajs.js
   */
 object SiteHeaderIsland {
 
-  private def focusSearch(e: ReactMouseEvent): Callback = {
-    Option(dom.document.getElementById("board-search")) match {
-      case Some(input: dom.html.Input) =>
-        e.preventDefaultCB >> Callback {
-          input.focus(js.Dynamic.literal(preventScroll = true).asInstanceOf[dom.FocusOptions])
-          input.asInstanceOf[js.Dynamic].scrollIntoView(js.Dynamic.literal(block = "start"))
-        }
-      case _ => e.preventDefaultCB >> Callback { dom.window.location.href = "/bbsmenu.html#board-search" }
+  private def focusSearch(e: ReactMouseEvent): Callback = e.preventDefaultCB >> Callback {
+    Option(dom.document.getElementById("board-search")).collect { case input: dom.html.Input => input }.foreach { input =>
+      input.focus(js.Dynamic.literal(preventScroll = true).asInstanceOf[dom.FocusOptions])
+      input.asInstanceOf[js.Dynamic].scrollIntoView(js.Dynamic.literal(block = "start"))
     }
   }
 
@@ -37,15 +32,14 @@ object SiteHeaderIsland {
     }.distinct.take(12)
   }
 
-  /** 共通サイドメニュー。サーバーと初回描画は同じ内容にし、開閉状態はマウント後に復元 */
-  final val Component = ScalaFnComponent[js.Object] { _ =>
+  /** 共通サイドメニュー。サーバーと初回描画は同じ内容にし、開閉状態と検索欄の有無はマウント後に反映 */
+  final val Component = ScalaFnComponent[SiteHeaderProps] { props =>
     for {
       header <- AutoHideHeader.useAutoHideHeader
       mode <- useState("")
-      boards <- useState(Vector.empty[(String, String)])
+      searchable <- useState(false)
       popular <- useState(Vector.empty[(String, String)])
       _ <- useEffectOnMount(CallbackTo {
-        val controller = new dom.AbortController()
         def restore(): Unit = {
           val saved = if wide then BrowserStorage.read(storageKey).filter(Set("open", "closed")) else None
           mode.setState(saved.getOrElse("")).runNow()
@@ -68,24 +62,8 @@ object SiteHeaderIsland {
         dom.document.addEventListener("click", outside)
         dom.document.addEventListener("keydown", escape)
         popular.setState(links(".thread-link, .feed-title a")).runNow()
-        def readMenu(document: dom.Document): Unit = BbsMenuClient.read(document).foreach { menu =>
-          val items = menu.categories.filter(_.title.isDefined).flatMap(_.boards)
-          boards.setState(items.map(b => (b.href, b.name))).runNow()
-        }
-        if dom.document.querySelector("body > font") != null then readMenu(dom.document)
-        else if dom.document.querySelector(".public-ui") != null && !js.isUndefined(dom.window.asInstanceOf[js.Dynamic].fetch) then {
-          val init = new dom.RequestInit {}
-          init.signal = controller.signal
-          dom.fetch("/bbsmenu.html", init).toFuture.filter(_.ok).flatMap(_.arrayBuffer().toFuture).foreach { bytes =>
-            if !controller.signal.aborted then {
-              val parser = js.Dynamic.newInstance(js.Dynamic.global.DOMParser)()
-              val html = ThreadListIsland.decodeShiftJis(bytes)
-              readMenu(parser.parseFromString(html, "text/html").asInstanceOf[dom.Document])
-            }
-          }
-        }
+        searchable.setState(dom.document.getElementById("board-search") != null).runNow()
         Callback {
-          controller.abort()
           dom.window.removeEventListener("resize", resize)
           dom.document.removeEventListener("click", outside)
           dom.document.removeEventListener("keydown", escape)
@@ -127,12 +105,14 @@ object SiteHeaderIsland {
             ),
             <.a(^.href := "/", "ホーム"),
             <.a(^.href := "/bbsmenu.html", "板一覧"),
-            <.a(
-              ^.href := "#board-search",
-              ^.onClick ==> ((e: ReactMouseEvent) => focusSearch(e) >> Callback.when(!wide)(mode.setState(""))),
-              "検索"
-            ),
-            group("板一覧", boards.value),
+            if searchable.value then
+              <.a(
+                ^.href := "#board-search",
+                ^.onClick ==> ((e: ReactMouseEvent) => focusSearch(e) >> Callback.when(!wide)(mode.setState(""))),
+                "検索"
+              )
+            else EmptyVdom,
+            group("板一覧", props.boards.map(board => (board.url, board.title)).toVector),
             group("人気スレ", popular.value)
           ),
           AccountNav.Component()
@@ -140,4 +120,7 @@ object SiteHeaderIsland {
       ).withRef(header.ref)
     }
   }
+
+  /** 検証済みのpropsで描画します */
+  def render(raw: SiteHeaderProps): VdomNode = Component(raw)
 }

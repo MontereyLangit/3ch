@@ -63,7 +63,10 @@ describe('Wrangler: SQLite 形式の DO', () => {
     assert.deepEqual(await board('getFeed', 10, 0), [1, 3, 4, 5].map(post));
     assert.deepEqual((await board('getNewPosts', 1)).map(row => [row.res_no, row.thread_subject]), [[5, '題名']]);
     await board('addThreadTatesugi', { asn: 64500, region: '13', device: null, created_at: 1 });
-    assert.deepEqual(await board('findThreadTatesugi', 8, 64500, '27'), { by_isp_range: 0, by_asn: 1, by_region: 0, by_device: 0 });
+    assert.deepEqual(await board('listThreadTatesugi', 8), [{ asn: 64500, region: '13', device: null, created_at: 1 }]);
+    await board('addPostRateRecord', { asn: 64500, region: '13', device: 'dev', created_at: 1 }, 0);
+    await board('addPostRateRecord', { asn: null, region: null, device: null, created_at: 3 }, 1);
+    assert.deepEqual(await board('listPostRateRecords', 0), [{ asn: null, region: null, device: null, created_at: 3 }]);
 
     // 投稿枠は、先に確保されて解放されていないものだけを返す
     const poster = name => ({ name, created_at: 1 });

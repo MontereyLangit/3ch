@@ -2,9 +2,11 @@ package io._3ch.bbs
 
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.repository.impl.{BoardRepository, PostRepository, RecentPostRepository, ThreadRepository}
-import io._3ch.bbs.service.{BoardAdminService, BoardService, DatService, ThreadAdminService}
+import io._3ch.bbs.service.{BoardAdminService, BoardService, DatService, MenuService, ThreadAdminService}
 import io._3ch.bbs.service.posting.{ReplyThreadService, ThreadWriteService}
 
+import scala.concurrent.Future
+import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
 /**
@@ -23,7 +25,20 @@ private[bbs] object ServiceDependencies {
   def board(env: WorkerEnv): BoardService.Dependencies = BoardService.Dependencies(
     findBoard = BoardRepository.find(env),
     listThreads = ThreadRepository.list(env),
-    listRemovedKeys = ThreadRepository.listRemovedKeys(env),
+    listKeys = ThreadRepository.listKeys(env),
+    nowMillis = () => js.Date.now()
+  )
+
+  /**
+    * [[MenuService]]の依存関係を組み立てます
+    *
+    * @param env Workersの実行環境
+    * @return 依存関係
+    */
+  def menu(env: WorkerEnv): MenuService.Dependencies = MenuService.Dependencies(
+    listMenu = BoardRepository.listMenu(env),
+    listTrending = ThreadRepository.listTrending(env),
+    listRecent = ThreadRepository.listRecent(env),
     nowMillis = () => js.Date.now()
   )
 
@@ -87,13 +102,20 @@ private[bbs] object ServiceDependencies {
     * [[ThreadWriteService]]の依存関係を組み立てます
     *
     * @param env Workersの実行環境
+    * @param runInBackground 応答を返した後も続く処理にする関数
     * @return 依存関係
     */
-  def threadWrite(env: WorkerEnv): ThreadWriteService.Dependencies = ThreadWriteService.Dependencies(
+  def threadWrite(env: WorkerEnv, runInBackground: Future[Unit] => Unit): ThreadWriteService.Dependencies = ThreadWriteService.Dependencies(
     reservePost = RecentPostRepository.reserve(env),
     releasePost = RecentPostRepository.release(env),
     listPosters = RecentPostRepository.listPosters(env),
     listThreadCreators = RecentPostRepository.listThreadCreators(env),
+    existsSubject = ThreadRepository.existsSubject(env),
+    findLatestKey = ThreadRepository.findLatestKey(env),
+    listTatesugi = ThreadRepository.listTatesugi(env),
+    addTatesugi = ThreadRepository.addTatesugi(env),
+    listRateRecords = RecentPostRepository.listRateRecords(env),
+    addRateRecord = RecentPostRepository.addRateRecord(env),
     listPosterLogs = PostRepository.listPosterLogs(env),
     listPosts = PostRepository.listPosts(env),
     insertBoard = FederationDependencies.insertBoard(env),
@@ -102,6 +124,7 @@ private[bbs] object ServiceDependencies {
     updatePosted = ThreadRepository.updatePosted(env),
     findThread = ThreadRepository.find(env),
     updateList = ThreadRepository.updateList(env),
+    advanceBoard = (board, postedAt) => runInBackground(Future.delegate(BoardRepository.updateLastPosted(env)(board, postedAt))),
     insertRecentPost = RecentPostRepository.insert(env),
     deleteOldRecentPosts = RecentPostRepository.deleteOld(env)
   )

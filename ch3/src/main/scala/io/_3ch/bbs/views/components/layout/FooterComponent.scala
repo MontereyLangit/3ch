@@ -6,20 +6,33 @@ import japgolly.scalajs.react.vdom.html_<^.*
 
 /** バージョンと更新日を表示する共通フッター */
 object FooterComponent {
+
+  /**
+    * 稼働中の版のソースコードのURLを作ります（AGPL-3.0 第13条）
+    *
+    * 変更のない既知の版はその版のツリー、それ以外はリポジトリのトップを指す
+    *
+    * @param repositoryUrl リポジトリのURL
+    * @param version 稼働中のコミット（不明なら空文字）
+    * @param modified コミットしていない変更を含むか
+    * @return ソースコードのURL
+    */
+  def sourceUrl(repositoryUrl: String, version: String, modified: Boolean): String =
+    if (version.isEmpty || modified) repositoryUrl else s"${repositoryUrl.stripSuffix("/")}/tree/$version"
+
   final val Component = ScalaFnComponent[Unit] { _ =>
     <.footer(
-      ^.className := "site-footer px-2 py-3 text-xs",
-      <.a(^.className := "text-[#06f] hover:underline", ^.href := "https://github.com/MontereyLangit/3ch", "3ch"),
-      s" ver ${BuildInfo.version} ${BuildInfo.updatedDate} ",
+      ^.className := "site-footer",
+      <.a(^.href := "https://github.com/MontereyLangit/3ch", "３ちゃんねる"),
+      " - ",
       <.a(
-        ^.href := "https://github.com/MontereyLangit/",
-        ^.textDecoration := "none",
-        ^.color := "rgb(254, 100, 46)",
-        ^.fontWeight := "700",
-        "†Monterey Langit ★"
+        ^.className := "version",
+        ^.href := sourceUrl(BuildInfo.sourceRepositoryUrl, BuildInfo.sourceVersion, BuildInfo.sourceModified),
+        ^.title := "ソースコード",
+        s"ver ${BuildInfo.version} ${BuildInfo.updatedDate.replace('-', '/')}"
       ),
       " ",
-      SourceCodeLink.Component()
+      <.a(^.className := "author", ^.href := "https://misskey.io/@MontereyLangit", "Monterey Langit ★")
     )
   }
 }

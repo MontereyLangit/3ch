@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler.monazilla
 
+import io._3ch.bbs.model.entity.ThreadStatus
 import hx4s.annotation.route
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.web.Response
@@ -35,7 +36,7 @@ private[bbs] object ArchiveHandler {
   private def serveYear(req: PublicRequest, bbs: String, year: String): Future[Response] = {
     val canonical = s"/$bbs/kako/$year/subject.txt"
     guard(canonical) {
-      removedKeys(req.env, bbs).flatMap { removed =>
+      threadKeys(req.env, bbs, ThreadStatus.Deleted).flatMap { removed =>
         read(req.env, s"$bbs/thread/$year/subject.txt").map {
           case None       => notFound(canonical)
           case Some(text) =>

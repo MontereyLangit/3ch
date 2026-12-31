@@ -5,10 +5,10 @@
 ## bbs.cgi の認証と確認
 
 - `PostingUserResolver.live` は Web で同一 Origin と認証済み Web Session を要求する。既存の Referer 検査も残す。専ブラでは Client Session のみ使う。セッション不正・停止・失効・認証基盤の障害は拒否し、匿名に切り替えない。`AUTH_SECRET` がない場合も拒否する。
-- `PostingService.readForm` はメール欄の最初の `!#` 以降を専ブラトークンとして分離する。画面・投稿・規制ルールへ渡さない。トークン未使用時と、Lv0 を許す板で Cookie がない専ブラには PHP 版（V3）の確認画面（`2ch_X:cookie`）とヘッダ `X-Chx-Error: 0001 Confirmation phase;` を返し、確認署名を Cookie `WrtConfirmKey` で渡す。専ブラはこの Cookie を付けて同じ内容を再送する。hidden の項目は使わない。Cookie を保存しない専ブラは確認を通れない（JaneXeno の外部板は `SimpleCookiePermission.txt` にドメインの登録が要る）。
+- `PostingService.readForm` はメール欄の最初の `!#` 以降を専ブラトークンとして分離する。画面・投稿・規制ルールへ渡さない。トークン未使用時と、Lv0 を許す板で Cookie がない専ブラには PHP 版（V3）の確認画面（`2ch_X:cookie`）とヘッダ `X-Chx-Error: 0001 Confirmation phase;` を返し、同時にセッションを発行して Cookie `WrtAgreementKey` で渡す。この Cookie を付けた再送を確認済みとして扱い、内容の一致は調べない。確認専用の Cookie や hidden の項目は使わない。トークンは確認画面を出した時点で使用済みになる。Cookie を保存しない専ブラは確認を通れず、トークンも再発行が要る（JaneXeno の外部板は `SimpleCookiePermission.txt` にドメインの登録が要る）。
 - 投稿先・本文・資格情報・IP・UA 等に結び付けた署名を5分間有効とする。スレ立てで仮採番した時刻は再送時に変化するため署名に含めない。再検証後に認証側の引換または匿名発行を呼ぶ。発行後に投稿規制に掛かっても Cookie は返す。確認のみではセッションを発行しない。
 - `PhoebeLevel` はスレの `BBS_PHOEBE`（明示的な0を含む）を優先し、スレに指定がなければ板の値を使う。両方とも未指定なら0、採用した値が不正なら拒否する。専ブラの未認証アカウントは Lv2 まで成長できるため、既存セッションは Lv1・2 も実際の Lv で判定する。
-- 名前欄の公開指定と登録名があり、投稿先で有効な Role を持つときだけ公開名に★を付ける。Role からキャップ・規制免除・設定引き下げ権限は導出しない。
+- 名前欄の公開指定と登録名があり、投稿先で有効な Role を持つときだけ公開名に★を付ける。★が出る投稿はキャップと同じく、アクセス規制・NGワード・スレ立て規制・連投規制を免除し、コマンドを使える（`BypassPoster`）。★が出ない投稿は Role があっても免除しない。アカウント停止、焼規制、最低 Lv は★でも検査し、全板共通スレはキャップだけのまま。
 
 ## 成功と記録
 
@@ -20,8 +20,8 @@
 ## 規制
 
 - 認証時に停止と焼を検査し、その後に既存の deny.cgi と ngwords.cgi、スレ立て、連投の判定へ進む。任意の KV `POSTING_BANS` のキーは種別（account または ip）、コロン、`AuthCrypto.mac("burn-" + kind, value)` の順。値は解除時刻の Unix ミリ秒。IP は SessionCookie.client と同じ正規形を使う。Lv10 では IP 焼のみ除外する。未設定なら照会なし、設定済みで不正値や読み込み失敗なら拒否。自動焼・解除時刻の延長や管理画面からの登録は未接続。
-- `BBS_SMB48` を1〜86400秒にした板で、全板の Account DO 最終成功時刻と板の直近履歴・投稿枠を照合する。旧 Samba24 との重複を避けるため未指定・0は従来判定とする。既存の規制段階を尊重する。補助リストや全板をまたぐ同時投稿の排他は未接続。
-- `ThreadCreationLimit` は PHOEBE 経由では `BBS_THREAD_INTERVAL`（秒、既定0）と、`BBS_THREAD_TATESUGI` の件数・期間で同名、同一アカウント、同一IP、回線グループを検査する。期限一致で解除。時刻と進行中の投稿を照合できる既存の recent_posts と板の投稿枠を使う。端末単位の集計は未接続。[BBS.md](bd/BBS.md) の廃止方針に従い、旧 JUNBAN の UA 一致を PHOEBE に重ねない。ASN 単独照合の指定は既存の `BBS_THREAD_JUNBAN_AS_ONLY` を使う。
+- `BBS_SMB48` を1〜86400秒にした板で、全板の Account DO 最終成功時刻と板の直近履歴・投稿枠を照合する。旧 Samba24 との重複を避けるため未指定・0は従来判定とする。既存の規制段階を尊重する。全板をまたぐ同時投稿の排他は未接続。投稿量の通常規制と補助規制は [post-rate-limit.md](post-rate-limit.md)。
+- スレ立て規制（`ThreadCreationLimit`）は間隔、同名、同一アカウント、同一 IP、回線・端末のグループの順に検査する。Lv10 は回線・端末を検査しない。[BBS.md](bd/BBS.md) の廃止方針に従い、旧 JUNBAN と UA の一致は使わない。詳細は [thread-creation-regulation.md](thread-creation-regulation.md)。
 
 ## スレ設定
 
@@ -30,12 +30,16 @@
 - `!SETTING:設定名=値` と旧形式 `!SETTING:設定名:値`。先頭に続く複数の行を読み、コマンドでない行で終える。同じ設定名は後の値を使う。
 - 設定名は英数字と `_`。値は行末までで、空にもできる。`BBS_PHOEBE` は0〜10だけを受け付け、本人の Lv より高い値も低い値も書ける。
 - `BBS_NONAME_NAME` は名前欄と同じく ★ を ☆、◆ を ◇ にし、これらの数値文字参照は不正とする。キャップとトリップの偽装を防ぐため。
+- `!add 文` は >>1 の末尾に `※追記 >>レス番号` と文を足す。設定の変更内容と同じ区切りの後に置くので、管理画面の編集では変わらない。スレ立て時の `!add` と `!stop` は適用しない。
+- `!idchange` はスレ設定 `BBS_IDCHANGE=checked` に変える。ID の元の値にスレッドキーを足し、末尾と識別子は変えない。`!SETTING:BBS_IDCHANGE=` で戻せる。
+- `!stop` は管理画面の停止と同じ状態にする。停止中のスレは一覧・検索・フィード・headline.txt に載せず、read.cgi と dat では読める。解除は★の `!stop` か管理画面で行う。
+- 適用できなかった場合は、書き込みは成功のまま `post_setting_conflict`・`post_setting_note_failed`・`post_stop_failed` を記録する。
 - 不正な `!SETTING` の行が1つでもあれば、その投稿のコマンドはすべて反映せず、通常の本文として書き込む。
 - `!バルサン` は最低 Lv が3未満のときだけ3に上げる。
 - 設定が変わったら、変わった設定ごとに `※設定変更 >>レス番号 設定名=値` の行を >>1 の本文の末尾に足す。本文とは `<hr>` で区切り、専ブラも表示できるように `<font color="red">` で囲む（`SettingNote`）。Web のスレ画面とフィードは、過去ログと同じく dat のタグをそのまま描画する（`DatHtml`。装飾・リンク・画像だけを通し、スクリプトなど他のタグは文字にする）。管理画面の編集では変更しない。スレ立て時は >>1 と一緒に保存し、返信では設定の変更に成功した後に Thread DO の `appendToFirstPost` で足す。足せなければ `post_setting_note_failed` を記録する。>>1 が変わるため、専ブラの差分取得では dat 全体の再取得になることがある。
-- 板全体で数える規制（`timecount`、`timeclose`、`BBS_SMB48`、`BBS_SAMBA24`、`BBS_FR_SECOND`）とスレ立て規制は板設定だけを読むため、スレ設定に書いても変わらない。`BBS_FR_LEVEL=off`、`BBS_LIVE=checked`、`BBS_RENTOU_PASS` は、そのスレへの投稿について連投規制全体の適用を変える。
+- 板全体で数える規制（`timecount`、`timeclose`、`timecount_limit`、`BBS_SMB48`、`BBS_SAMBA24`、`BBS_FR_SECOND`）とスレ立て規制は板設定だけを読むため、スレ設定に書いても変わらない。`BBS_FR_LEVEL=off`、`BBS_LIVE=checked`、`BBS_RENTOU_PASS` は、そのスレへの投稿について連投規制全体の適用を変える。
 
-`PostingService.updateThread` は有効な先頭レスの内部 Account ID が一致する場合とスレ立て時にのみ、本文先頭の設定コマンドをスレ設定へ反映する。板の `BBS_THREAD_SETTINGS` は未指定または on が対象。スレ立て時の >>1 は板設定で、返信は変更前のスレ設定（未指定なら板設定）で判定する。コマンドの変更は投稿成功後の次のレスから有効になる。作成時はスレ登録時、返信時は成功後に D1 の設定が以前と一致する場合だけ反映する。DDL で設定の正本が threads.setting_txt のため。競合時は設定を上書きせず post_setting_conflict を記録する。
+`PostingService.updateThread` は★が出る投稿、有効な先頭レスの内部 Account ID が一致する投稿（`BBS_DISABLE_NUSI=checked` を除く）、スレ立てでのみ、本文先頭の設定コマンドをスレ設定へ反映する。板の `BBS_THREAD_SETTINGS` は未指定または on が対象で、★にも当てはまる。スレ立て時の >>1 は板設定で、返信は変更前のスレ設定（未指定なら板設定）で判定する。コマンドの変更は投稿成功後の次のレスから有効になる。作成時はスレ登録時、返信時は成功後に D1 の設定が以前と一致する場合だけ反映する。DDL で設定の正本が threads.setting_txt のため。競合時は設定を上書きせず post_setting_conflict を記録する。
 
 ## 識別子
 

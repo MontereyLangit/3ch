@@ -23,7 +23,8 @@ CREATE TABLE boards (
     categories_id INTEGER REFERENCES categories(id) ON DELETE RESTRICT, -- NULL = BBSMENU に載せない
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    last_posted_at INTEGER NOT NULL DEFAULT 0
 );
 
 -- 本文は Thread DO が正本。ここは一覧・検索・スレ立て規制用の写しで、setting_txt だけは正本。
@@ -457,6 +458,15 @@ CREATE INDEX idx_recent_feed_posts_created ON recent_feed_posts(created_at);
 
 -- BBS_THREAD_TATESUGI 用のスレ立て履歴。id の新しい順に設定件数だけ見る。asn×region は2列の組で判定する。
 CREATE TABLE thread_tatesugi_count (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    asn INTEGER CHECK (asn >= 0),
+    region TEXT,
+    device TEXT,
+    created_at INTEGER NOT NULL
+);
+
+-- SMB48 の補助規制の別リスト。通常規制に掛かった投稿者のグループを1回ごとに1行残し、timecount × 1時間で消す。
+CREATE TABLE post_rate_records (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     asn INTEGER CHECK (asn >= 0),
     region TEXT,

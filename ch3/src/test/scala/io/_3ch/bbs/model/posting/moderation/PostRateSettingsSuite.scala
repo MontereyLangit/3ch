@@ -16,7 +16,7 @@ class PostRateSettingsSuite extends FunSuite {
         PostRateLevel.Enforce(Some(1)),
         BypassLevel.Privileged,
         live = false,
-        BoardSettings(18, 10, 10, 1, PostRateKey.defaults),
+        BoardSettings(Smb48Settings(200, 40, 86400), 10, 1, PostRateKey.defaults),
         ThreadSettings(40, 3600, PostRateKey.samba24)
       )
     )
@@ -28,17 +28,17 @@ class PostRateSettingsSuite extends FunSuite {
     val settings = PostRateSettings.from(board, merged)
     val check = PostRateCheck(settings.level, settings.pass, PostRateIdentity(), settings.board, settings.thread)
     assertEquals(settings.level, PostRateLevel.Enforce(None))
-    assertEquals((check.boardSettings.fr, check.boardSettings.timecount, check.boardSettings.checksFr), (3600, 18, false))
+    assertEquals((check.boardSettings.fr, check.boardSettings.amount.timecount, check.boardSettings.checksFr), (3600, 200, false))
   }
 
   test("不正な値は既定値で動き、上限を超えた値も既定値にする") {
     val board = parse(
-      "timecount=-1\ntimeclose=abc\nBBS_SAMBA24=86401\nBBS_FR_SECOND=-1\nBBS_THREAD_RENTOU=1.5\nBBS_THREAD_RENTOU_RESET=\nBBS_FR_LEVEL=yes\nBBS_RENTOU_PASS=all\nBBS_RENTOU_KEYS=id\n"
+      "timecount=-1\ntimeclose=abc\ntimecount_limit=-1\nBBS_SAMBA24=86401\nBBS_FR_SECOND=-1\nBBS_THREAD_RENTOU=1.5\nBBS_THREAD_RENTOU_RESET=\nBBS_FR_LEVEL=yes\nBBS_RENTOU_PASS=all\nBBS_RENTOU_KEYS=id\n"
     )
     assertEquals(PostRateSettings.from(board, board), PostRateSettings.from(none, none))
     val maximum = parse("timecount=1000\nBBS_SAMBA24=86400\nBBS_THREAD_RENTOU_RESET=315360000\n")
     val parsed = PostRateSettings.from(maximum, maximum)
-    assertEquals((parsed.board.timecount, parsed.board.samba24, parsed.thread.resetSeconds), (1000, 86400, 315360000d))
+    assertEquals((parsed.board.amount.timecount, parsed.board.samba24, parsed.thread.resetSeconds), (1000, 86400, 315360000d))
   }
 
   test("BBS_FR_SECOND は既定 1 秒、0 で無効、上限 86400 で、不正な値は既定") {
@@ -65,7 +65,7 @@ class PostRateSettingsSuite extends FunSuite {
     val board = parse("timecount=5\nBBS_SAMBA24=20\nBBS_FR_SECOND=3\nBBS_THREAD_RENTOU=3\nBBS_FR_LEVEL=\n")
     val merged = board.merged(parse("timecount=1<>BBS_SAMBA24=0<>BBS_FR_SECOND=0<>BBS_THREAD_RENTOU=7<>BBS_FR_LEVEL=off<>", "<>"))
     val settings = PostRateSettings.from(board, merged)
-    assertEquals((settings.board.timecount, settings.board.samba24, settings.board.fr), (5, 20, 3))
+    assertEquals((settings.board.amount.timecount, settings.board.samba24, settings.board.fr), (5, 20, 3))
     assertEquals((settings.thread.count, settings.level), (7, PostRateLevel.Off))
   }
 

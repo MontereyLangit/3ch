@@ -181,17 +181,10 @@ class PostingSuite extends FunSuite {
       "BBS_THREAD_TATESUGI_RESET" -> "60",
       "BBS_THREAD_JUNBAN_AS_ONLY" -> "AS2516, 0123"
     )).toOption.get
-    assertEquals(parsed.limits.threadTatesugi, 3)
-    assertEquals(parsed.limits.threadTatesugiResetSeconds, 60d)
-    assertEquals(parsed.asOnly, Set("2516", "123"))
-    assertEquals(ThreadCreationSettings.parse(Map.empty).toOption.get.limits.threadJunban, 1)
-    assertEquals(ThreadCreationSettings.parse(Map.empty).toOption.get.limits.threadTatesugi, 1)
-    assertEquals(ThreadCreationSettings.parse(Map.empty).toOption.get.limits.threadTatesugiResetSeconds, 3600d)
-    assertEquals(ThreadCreationSettings.parse(Map.empty).toOption.get.limits.threadJunbanResetSeconds, 3600d)
-    assertEquals(
-      ThreadCreationSettings.parse(Map("BBS_THREAD_TATESUGI" -> "3/86400")).toOption.get.limits.threadTatesugiResetSeconds,
-      86400d
-    )
+    assertEquals((parsed.tatesugi, parsed.reset, parsed.asOnly), (3, 60, Set(2516L, 123L)))
+    val defaults = ThreadCreationSettings.parse(Map.empty).toOption.get
+    assertEquals((defaults.tatesugi, defaults.reset, defaults.interval, defaults.copipeInterval), (1, 3600, 0, 86400))
+    assertEquals(ThreadCreationSettings.parse(Map("BBS_THREAD_TATESUGI" -> "3/86400")).map(_.reset), Right(86400))
     List("-1", "1001", "3/no", "1/2/3", "NaN").foreach { value =>
       assert(ThreadCreationSettings.parse(Map("BBS_THREAD_TATESUGI" -> value)).isLeft)
     }
@@ -203,8 +196,14 @@ class PostingSuite extends FunSuite {
   for (
     (label, secondHeaders, secondCf, sameTitle) <- Seq(
       ("IP", Seq("user-agent" -> "Mozilla/5.0 Other"), Seq("region" -> "Osaka"), false),
-      ("タイトル", Seq("CF-Connecting-IP" -> "192.0.2.2", "user-agent" -> "Mozilla/5.0 Other"), Seq("region" -> "Osaka"), true),
-      ("UA（Client Hints変更でも回避不可）", Seq("CF-Connecting-IP" -> "192.0.2.2", "sec-ch-ua" -> "changed"), Seq("region" -> "Osaka"), false),
+      (
+        "タイトル",
+        Seq("CF-Connecting-IP" -> "192.0.2.2", "user-agent" -> "Mozilla/5.0 Other"),
+        Seq("asn" -> "4713", "region" -> "Osaka"),
+        true
+      ),
+      ("AS", Seq("CF-Connecting-IP" -> "192.0.2.2", "user-agent" -> "Mozilla/5.0 Other"), Seq("region" -> "Osaka"), false),
+      ("県", Seq("CF-Connecting-IP" -> "192.0.2.2", "user-agent" -> "Mozilla/5.0 Other"), Seq("asn" -> "4713"), false),
       ("AS＋県", Seq("CF-Connecting-IP" -> "192.0.2.2", "user-agent" -> "Mozilla/5.0 Other"), Nil, false)
     )
   ) {
@@ -241,14 +240,16 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("スレ立て規制: キャップ(★)のスレ立ては履歴に残らず、後続の通常スレ立てを妨げない") {
+  test("スレ立て規制: キャップ(★)のスレ立ては履歴に残らず、同名でなければ後続の通常スレ立てを妨げない") {
     val env = DurableTestKit.newEnv()
     env.putCap("weakpass", "キャップ")
     for {
       capped <- atSecond(1700000000d)(post(env, Seq("subject" -> "original", "mail" -> "#!weakpass")))
-      normal <- atSecond(1700000001d)(post(env, Seq("subject" -> "original")))
+      same <- atSecond(1700000001d)(post(env, Seq("subject" -> "original")))
+      normal <- atSecond(1700000002d)(post(env, Seq("subject" -> "different")))
     } yield {
       assertEquals(header(capped.res, "x-resnum"), Some("1"))
+      assert(same.text.contains("すでに同じタイトルのスレッドが投稿されています。"))
       assertEquals(header(normal.res, "x-resnum"), Some("1"))
     }
   }
@@ -295,9 +296,9 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("スレ立て規制: RESET経過後は同一IPとUAでも再度作成できる") {
+  test("スレ立て規制: RESET経過後は同一IPでも再度作成できる") {
     val env = DurableTestKit.newEnv()
-    withoutPostRate(env, settings = "BBS_THREAD_TATESUGI_RESET=2\nBBS_THREAD_JUNBAN_RESET=2\n")
+    withoutPostRate(env, settings = "BBS_THREAD_TATESUGI_RESET=2\nBBS_THREAD_COPIPE_INTERVAL=2\n")
     for {
       first <- atSecond(1700000000d)(post(env))
       next <- atSecond(1700000003d)(post(env))
@@ -307,7 +308,7 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("スレ立て規制: 同じ国内ASでも県が異なり他の識別情報も異なれば許可する") {
+  test("スレ立て規制: ASも県も異なり他の識別情報も異なれば許可する") {
     val env = DurableTestKit.newEnv()
     for {
       first <- atSecond(1700000000d)(post(env))
@@ -315,7 +316,7 @@ class PostingSuite extends FunSuite {
         env,
         Seq("subject" -> "other"),
         Seq("CF-Connecting-IP" -> "192.0.2.2", "user-agent" -> "Mozilla/5.0 Other"),
-        Seq("region" -> "Osaka")
+        Seq("asn" -> "4713", "region" -> "Osaka")
       ))
     } yield {
       assertEquals(header(first.res, "x-resnum"), Some("1"))
@@ -325,10 +326,14 @@ class PostingSuite extends FunSuite {
 
   test("スレ立て規制: IPv6の圧縮・大文字表記を変えても同じIPとして拒否する") {
     val env = DurableTestKit.newEnv()
-    env.putSettings("sample", "BBS_THREAD_JUNBAN=0\n")
     for {
       first <- atSecond(1700000000d)(post(env, headers = Seq("CF-Connecting-IP" -> "2001:DB8:0:0:0:0:0:1")))
-      next <- atSecond(1700000001d)(post(env, Seq("subject" -> "other"), Seq("CF-Connecting-IP" -> "2001:db8::1")))
+      next <- atSecond(1700000001d)(post(
+        env,
+        Seq("subject" -> "other"),
+        Seq("CF-Connecting-IP" -> "2001:db8::1"),
+        Seq("asn" -> "4713", "region" -> "Osaka")
+      ))
     } yield {
       assertEquals(header(first.res, "x-resnum"), Some("1"))
       assert(next.text.contains("<!-- 2ch_X:error -->"))
@@ -384,7 +389,7 @@ class PostingSuite extends FunSuite {
 
   test("スレ立て規制: 設定キーの前後空白は管理画面と同じく無視する") {
     val env = DurableTestKit.newEnv()
-    withoutPostRate(env, settings = " BBS_THREAD_TATESUGI =0\n BBS_THREAD_JUNBAN =0\n")
+    withoutPostRate(env, settings = " BBS_THREAD_TATESUGI =0\n BBS_THREAD_COPIPE_INTERVAL =0\n")
     for {
       first <- atSecond(1700000000d)(post(env))
       next <- atSecond(1700000001d)(post(env))
@@ -397,7 +402,7 @@ class PostingSuite extends FunSuite {
   test("スレ立て設定: 値は最初の=以降の全体、重複キーは後勝ちで読む") {
     def parsed(text: String) = ThreadCreationSettings.fromSettings(BbsSettings.parse(text, "\n"))
     assert(parsed("BBS_THREAD_TATESUGI=0=invalid\n").isLeft)
-    assertEquals(parsed("BBS_THREAD_TATESUGI=invalid\r\n BBS_THREAD_TATESUGI=0\r\n").map(_.limits.threadTatesugi), Right(0))
+    assertEquals(parsed("BBS_THREAD_TATESUGI=invalid\r\n BBS_THREAD_TATESUGI=0\r\n").map(_.tatesugi), Right(0))
     assert(parsed(" BBS_THREAD_TATESUGI=0\nBBS_THREAD_TATESUGI=invalid\n").isLeft)
   }
 
@@ -1501,7 +1506,7 @@ class PostingSuite extends FunSuite {
 
   test("updateSubback: onlyIf.etagMatchesの競合注入時は実際にエラーになる（コンディショナルputが機能していることの検証）") {
     val env = DurableTestKit.newEnv()
-    withoutPostRate(env, settings = "BBS_THREAD_TATESUGI=0\nBBS_THREAD_JUNBAN=0\n")
+    withoutPostRate(env, settings = "BBS_THREAD_TATESUGI=0\nBBS_THREAD_COPIPE_INTERVAL=0\n")
     for {
       // 1本目のスレ立てで、同一4桁key帯の目次が作られる
       p1 <- post(env, Seq("subject" -> "conflict1"))
@@ -1553,7 +1558,7 @@ class PostingSuite extends FunSuite {
   test("preparePosting: BBS_LIVEのランダムsage分岐をMath.randomを固定して両側とも検証する") {
     withFixedTime(1700000000d * 1000) {
       val env = DurableTestKit.newEnv()
-      env.putSettings("livetest", "BBS_LIVE=checked\nBBS_THREAD_TATESUGI=0\nBBS_THREAD_JUNBAN=0\n")
+      env.putSettings("livetest", "BBS_LIVE=checked\nBBS_THREAD_TATESUGI=0\nBBS_THREAD_COPIPE_INTERVAL=0\n")
       def subject(): Future[String] = env.subject("livetest")
       def reply(ms: Double, random: Double, key: String, message: String): Future[Posted] =
         withFixedTime(ms * 1000) {
@@ -1621,7 +1626,7 @@ class PostingSuite extends FunSuite {
 
   test("boardSettings: 板のBBS_MAX_MENU_THREADがsubjectの最大スレッド数に効く") {
     val env = DurableTestKit.newEnv()
-    withoutPostRate(env, "maxtest", "BBS_MAX_MENU_THREAD=2\nBBS_THREAD_TATESUGI=0\nBBS_THREAD_JUNBAN=0\n")
+    withoutPostRate(env, "maxtest", "BBS_MAX_MENU_THREAD=2\nBBS_THREAD_TATESUGI=0\nBBS_THREAD_COPIPE_INTERVAL=0\n")
     def create(ms: Double, subject: String): Future[Posted] =
       withFixedTime(ms * 1000)(post(env, Seq("bbs" -> "maxtest", "subject" -> subject)))
     for {

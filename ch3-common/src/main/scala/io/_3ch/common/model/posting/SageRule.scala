@@ -7,12 +7,14 @@ import io._3ch.common.util.JsNumber
 object SageRule {
 
   /**
-    * 返信で、key + BBS_FORCE_SAGE の秒数を過ぎたか、BBS_LIVE で roll（0 以上 1 未満）が 0.1 以上なら sage。
+    * 返信で、key + BBS_FORCE_SAGE の秒数を過ぎたか（0 なら見ない）、BBS_LIVE で roll（0 以上 1 未満）が 0.1 以上なら sage。
     * スレ立ては常に上げる。roll は BBS_LIVE の判定に進んだときだけ読む
     */
-  def sage(number: Int, key: String, unixtime: String, settings: BbsSettings, roll: => Double): Boolean =
+  def sage(number: Int, key: String, unixtime: String, settings: BbsSettings, roll: => Double): Boolean = {
+    val limit = settings.int("BBS_FORCE_SAGE", "0")
     number >= 2 && (
-      JsNumber.parseInt(key) + settings.int("BBS_FORCE_SAGE", "9999999999") < JsNumber.parseInt(unixtime) ||
+      (limit > 0 && JsNumber.parseInt(key) + limit < JsNumber.parseInt(unixtime)) ||
         (settings.checked("BBS_LIVE") && roll * 10 >= 1)
     )
+  }
 }

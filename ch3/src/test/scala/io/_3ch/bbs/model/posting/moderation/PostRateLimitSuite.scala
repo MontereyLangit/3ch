@@ -3,7 +3,7 @@ package io._3ch.bbs.model.posting.moderation
 import io._3ch.bbs.model.posting.PosterName
 import io._3ch.bbs.model.posting.moderation.PostRateLimit.{BoardSettings, Entry, ThreadSettings}
 import io._3ch.bbs.model.entity.{Post, PosterLog, RecentPoster}
-import io._3ch.common.model.BbsSettings
+import io._3ch.common.model.{BbsSettings, BoardId}
 import munit.FunSuite
 
 class PostRateLimitSuite extends FunSuite {
@@ -12,23 +12,8 @@ class PostRateLimitSuite extends FunSuite {
 
   private def who(name: String): PostRateIdentity = PostRateIdentity(s"ip-$name", s"shiki-$name")
   private def entry(name: String, at: Double = t0): Entry = Entry(at, who(name))
-  private def board(timecount: Int = 18, timeclose: Int = 10, samba24: Int = 0, fr: Int = 0, keys: Set[PostRateKey] = keys): BoardSettings =
-    BoardSettings(timecount, timeclose, samba24, fr, keys)
-
-  test("ごんたくれは直近 timecount 件のうち同一投稿者が timeclose 件以上で拒否する") {
-    val history = Seq(entry("a"), entry("b"), entry("a"), entry("c"))
-    assertEquals(PostRateLimit.checkBoard(board(4, 2), history, who("a"), t0), Some(PostRateRejection.Gontakure))
-    assertEquals(PostRateLimit.checkBoard(board(4, 3), history, who("a"), t0), None)
-    assertEquals(PostRateLimit.checkBoard(board(2, 2), history, who("a"), t0), None, "件数窓の外は数えない")
-  }
-
-  test("ごんたくれは 24 時間ちょうどまでを数え、0 で無効") {
-    val history = Seq(entry("a", t0 - 86400), entry("a", t0 - 86401))
-    assertEquals(PostRateLimit.checkBoard(board(18, 1), history.drop(1), who("a"), t0), None)
-    assertEquals(PostRateLimit.checkBoard(board(18, 1), history.take(1), who("a"), t0), Some(PostRateRejection.Gontakure))
-    assertEquals(PostRateLimit.checkBoard(board(0, 1), history, who("a"), t0), None)
-    assertEquals(PostRateLimit.checkBoard(board(18, 0), history, who("a"), t0), None)
-  }
+  private def board(samba24: Int = 0, fr: Int = 0, keys: Set[PostRateKey] = keys): BoardSettings =
+    BoardSettings(Smb48Settings(200, 40, 86400), samba24, fr, keys)
 
   test("Samba24 は秒数以内の同一投稿者で拒否し、残り秒数を切り上げて返す") {
     val history = Seq(entry("a", t0 - 3.5), entry("a", t0 - 8))
@@ -106,25 +91,10 @@ class PostRateLimitSuite extends FunSuite {
     )
   }
 
-  test("ごんたくれ、Samba24、広域連投規制の順に判定する") {
-    assertEquals(PostRateLimit.checkBoard(board(18, 1, 10, 10), Seq(entry("a")), who("a"), t0), Some(PostRateRejection.Gontakure))
-    assertEquals(PostRateLimit.checkBoard(board(18, 10, 10, 10), Seq(entry("a")), who("a"), t0), Some(PostRateRejection.Samba24(10)))
+  test("Samba24、広域連投規制の順に判定する") {
+    assertEquals(PostRateLimit.checkBoard(board(10, 10), Seq(entry("a")), who("a"), t0), Some(PostRateRejection.Samba24(10)))
     val sameShiki = Seq(Entry(t0, PostRateIdentity("other", "shiki-a")))
-    assertEquals(PostRateLimit.checkBoard(board(18, 10, 10, 10), sameShiki, who("a"), t0), Some(PostRateRejection.Fr(10)))
-  }
-
-  test("ごんたくれの照合キーは選んだもののどれかが一致すれば同一で、空の値は照合しない") {
-    val sameIp = Seq(Entry(t0, PostRateIdentity("ip", "other")))
-    val identity = PostRateIdentity("ip", "mine")
-    assert(PostRateLimit.checkBoard(board(timeclose = 1), sameIp, identity, t0).isDefined)
-    assertEquals(PostRateLimit.checkBoard(board(timeclose = 1, keys = Set(PostRateKey.Shiki)), sameIp, identity, t0), None)
-    assertEquals(PostRateLimit.checkBoard(board(timeclose = 1), Seq(Entry(t0, PostRateIdentity())), PostRateIdentity(), t0), None)
-    assert(PostRateLimit.checkBoard(
-      board(timeclose = 1, keys = Set(PostRateKey.Account)),
-      Seq(Entry(t0, PostRateIdentity(aid = "x"))),
-      PostRateIdentity(aid = "x"),
-      t0
-    ).isDefined)
+    assertEquals(PostRateLimit.checkBoard(board(10, 10), sameShiki, who("a"), t0), Some(PostRateRejection.Fr(10)))
   }
 
   test("照合キーの設定は id と知らない値を無視し、何も残らなければ既定") {
@@ -162,11 +132,24 @@ class PostRateLimitSuite extends FunSuite {
   }
 
   test("拒否コード") {
-    val all = Seq(PostRateRejection.Gontakure, PostRateRejection.Samba24(7), PostRateRejection.Fr(3), PostRateRejection.ThreadRentou)
+    val all = Seq(
+      PostRateRejection.Caution(40),
+      PostRateRejection.Violation(9, 1, 10, 30, 60),
+      PostRateRejection.Samba24(7),
+      PostRateRejection.Fr(3),
+      PostRateRejection.ThreadRentou
+    )
     assertEquals(
       all.map(_.code),
-      Seq("post-rate:board:gontakure", "post-rate:board:samba24:7", "post-rate:board:fr:3", "post-rate:thread:rentou")
+      Seq(
+        "post-rate:smb48:caution",
+        "post-rate:smb48:violation",
+        "post-rate:board:samba24:7",
+        "post-rate:board:fr:3",
+        "post-rate:thread:rentou"
+      )
     )
+    assertEquals(all.map(_.isListed), Seq(true, false, true, false, true), "補助規制と広域連投規制は別リストに記録しない")
   }
 
   private val shown = "名前 </b>(ﾜｯﾁｮｲ aB-0123456789abcdef)<b> </b>(主)<b>"
@@ -174,13 +157,13 @@ class PostRateLimitSuite extends FunSuite {
 
   test("板の履歴は名前欄の識別子と、IP・アカウントから作り、免除される投稿者を除く") {
     def poster(name: String, ip: Option[String]) =
-      RecentPoster(name, None, Some("a"), ip, None, None, None, None, 2500)
+      RecentPoster(BoardId.create("sample").toOption.get, name, None, Some("a"), ip, None, None, None, None, 2500)
     val posters = Seq(poster(shown, Some("ip")), poster(capped, None))
     assertEquals(
-      PostRateLimit.boardHistory(posters, BypassLevel.Default),
+      PostRateLimit.postHistory(posters, BypassLevel.Default),
       Seq(Entry(2.5, PostRateIdentity("ip", "aB-0123456789abcdef", "a")))
     )
-    assertEquals(PostRateLimit.boardHistory(posters, BypassLevel.Admin).size, 2)
+    assertEquals(PostRateLimit.postHistory(posters, BypassLevel.Admin).size, 2)
   }
 
   test("ニックネーム・AS番号・KOROKORO だけの識別子は照合値にしない") {

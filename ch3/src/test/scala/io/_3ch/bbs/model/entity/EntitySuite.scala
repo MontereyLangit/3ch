@@ -18,18 +18,26 @@ class EntitySuite extends FunSuite {
       assertEquals(ThreadState(status, lastResNo = 1).writeRejection(creating = true), Some(ThreadWriteRejection.Unavailable))
   }
 
+  test("停止中は★の出る投稿だけが追記でき、削除済みには誰も追記できない") {
+    assertEquals(ThreadState(ThreadStatus.Stopped, 1).writeRejection(creating = false, starred = true), None)
+    assertEquals(
+      ThreadState(ThreadStatus.Deleted, 1).writeRejection(creating = false, starred = true),
+      Some(ThreadWriteRejection.Unavailable)
+    )
+  }
+
   test("writable の状態には拒否の理由が無い") {
     assertEquals(ThreadState.writable(0).writeRejection(creating = true), None)
     assertEquals(ThreadState.writable(5).writeRejection(creating = false), None)
   }
 
   test("先に投稿枠を確保した投稿者を履歴に加え、記録済みなら二重に数えない") {
-    val first = RecentPoster("a", None, None, Some("ip"), None, None, None, None, 10)
+    val first = RecentPoster(BoardId.create("sample").toOption.get, "a", None, None, Some("ip"), None, None, None, None, 10)
     val second = first.copy(createdAt = 20)
     val created = first.copy(subject = ThreadTitle.create("題名").toOption, createdAt = 15)
     val reservation = PostReservation(1, Vector(first, created))
     assertEquals(reservation.history(Vector(second, first)), Vector(second, created, first))
-    assertEquals(reservation.creations.earlier, Vector(created))
+    assertEquals(reservation.creators, Vector(created))
   }
 
   test("権限は対象の板だけで行使でき、対象が空なら全板で行使できる") {

@@ -200,14 +200,14 @@ class BoardDoRepositorySuite extends FunSuite {
     }
   }
 
-  test("停止したスレッドのレスはフィードに残す") {
+  test("停止したスレッドのレスはフィードに載せない") {
     val env = new SqliteTestKit.Env()
     for {
       _ <- withThreads(env)
       _ <- ThreadRepository.updateStatus(env.worker)(news, key(1), ThreadStatus.Stopped)
       _ <- FeedRepository.putPosts(env.worker)(None, Vector(feedPost(news, 1, 1, T)))
       threads <- FeedRepository.listThreads(env.worker)(None, 10, 0)
-    } yield assertEquals(threads.map(_.threadKey), Vector(key(1)))
+    } yield assertEquals(threads, Vector.empty)
   }
 
   test("フィードは500スレッドを超えると更新の古いものから消す") {
@@ -221,20 +221,56 @@ class BoardDoRepositorySuite extends FunSuite {
     }
   }
 
-  test("スレ立ては直近の件数だけを見て、不明な項目は一致させない") {
+  test("スレ立ての履歴は新しい順に直近の件数だけを返す") {
     val env = new SqliteTestKit.Env()
+    val first = RegulationRecord(Some(4294967295L), Some("Tokyo"), Some("dev"), T)
+    val second = RegulationRecord(None, Some("Osaka"), None, T + 1)
     for {
-      _ <- ThreadRepository.addTatesugi(env.worker)(news, ThreadTatesugi(Some(4294967295L), Some("13"), Some("dev"), T))
-      _ <- ThreadRepository.addTatesugi(env.worker)(news, ThreadTatesugi(None, Some("27"), None, T + 1))
-      same <- ThreadRepository.findTatesugi(env.worker)(news, 2, Some(4294967295L), Some("13"), None)
-      mixed <- ThreadRepository.findTatesugi(env.worker)(news, 2, Some(4294967295L), Some("27"), None)
-      passed <- ThreadRepository.findTatesugi(env.worker)(news, 1, Some(4294967295L), Some("13"), Some("dev"))
-      unknown <- ThreadRepository.findTatesugi(env.worker)(news, 2, None, None, None)
+      _ <- ThreadRepository.addTatesugi(env.worker)(news, first)
+      _ <- ThreadRepository.addTatesugi(env.worker)(news, second)
+      all <- ThreadRepository.listTatesugi(env.worker)(news, 5)
+      latest <- ThreadRepository.listTatesugi(env.worker)(news, 1)
+    } yield assertEquals((all, latest), (Vector(second, first), Vector(second)))
+  }
+
+  test("SMB48の別リストは期限が切れた記録を追加時に消し、指定した時刻より後だけを返す") {
+    val env = new SqliteTestKit.Env()
+    def record(at: Long): RegulationRecord = RegulationRecord(Some(2516), Some("Tokyo"), None, at)
+    for {
+      _ <- RecentPostRepository.addRateRecord(env.worker)(news, record(T), 0)
+      _ <- RecentPostRepository.addRateRecord(env.worker)(news, record(T + 1), 0)
+      later <- RecentPostRepository.listRateRecords(env.worker)(news, T)
+      _ <- RecentPostRepository.addRateRecord(env.worker)(news, record(T + 2), T)
+      kept <- RecentPostRepository.listRateRecords(env.worker)(news, 0)
     } yield {
-      assertEquals(same, ThreadTatesugiMatch(byIspRange = true, byAsn = true, byRegion = true, byDevice = false))
-      assertEquals(mixed, ThreadTatesugiMatch(byIspRange = false, byAsn = true, byRegion = true, byDevice = false))
-      val none = ThreadTatesugiMatch(byIspRange = false, byAsn = false, byRegion = false, byDevice = false)
-      assertEquals((passed, unknown), (none, none))
+      assertEquals(later, Vector(record(T + 1)))
+      assertEquals(kept, Vector(record(T + 2), record(T + 1)))
+    }
+  }
+
+  test("板の最終投稿時刻は1秒に1回だけ更新し、古い時刻には戻さず、BBSMENUのカテゴリ内を新しい順にする") {
+    val env = new SqliteTestKit.Env()
+    val other = BoardId.create("aaa").toOption.get
+    val update = BoardRepository.updateLastPosted(env.worker)
+    def stored(): Seq[Int] = env.bbs.prepare("SELECT last_posted_at - 1800000000000 AS n FROM boards WHERE board_id = 'news'").all().toSeq
+      .map(_("n").toString.toInt)
+    val second = 1800000000000L
+    for {
+      category <- BoardRepository.insertCategory(env.worker)("ニュース", 0)
+      _ <- BoardRepository.insert(env.worker)(Board(other, "別の板", settings(""), "", category, 0, T, T))
+      _ <- BoardRepository.insert(env.worker)(Board(news, "ニュース", settings(""), "", category, 1, T, T))
+      before <- BoardRepository.listMenu(env.worker)()
+      _ <- update(news, second)
+      _ <- update(news, second + 999)
+      sameSecond = stored()
+      _ <- update(news, second + 1000)
+      _ <- update(news, second)
+      after <- BoardRepository.listMenu(env.worker)()
+    } yield {
+      assertEquals(before.map(_.boardId), Vector(other, news))
+      assertEquals(sameSecond, Seq(0))
+      assertEquals(stored(), Seq(1000))
+      assertEquals(after.map(_.boardId), Vector(news, other))
     }
   }
 }

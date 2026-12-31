@@ -54,7 +54,7 @@ Hono の API は [render / setRenderer](https://hono.dev/docs/api/context#render
 import io._3ch.bbs.rendering.MonazillaRenderer
 import io._3ch.bbs.views.BbsMenuView
 
-MonazillaRenderer.respond(BbsMenuView(boards, updated), modified = modified, since = ifModifiedSince)
+MonazillaRenderer.respond(BbsMenuView(rows, updated), modified = modified, since = ifModifiedSince)
 MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encoding = "UTF-8")
 ```
 
@@ -65,19 +65,23 @@ MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encodin
 
 ## BBSMENU（Web と専ブラの共用）
 
-`/bbsmenu.html` は User-Agent で分けず、専ブラ互換の HTML 1 つを Web ブラウザにも返す。専ブラは CSS と JS を使わないので、
-見出し（`<b>`）・板リンク（`<a>` と `<br>`）・改行は従来のまま、head に viewport の meta と `/static/client.js`、body の先頭に空の island（`<honox-island>`）だけを足している。
-DOCTYPE は付けない。サーバーの HTML には Tailwind のクラスを付けず、スタイルシートも載せない。
+`/bbsmenu.html` は User-Agent で分けず、Shift_JIS の HTML 1 つを Web ブラウザと専ブラに返す。DOCTYPE は付けず、`cache-control: no-store` にする。
 
-Web ブラウザでは `bbs-menu` island（`@islands` で宣言、`bbs-client/.../client/BbsMenuClient.scala`）が次のように動く。
+- 専ブラが読む見出し（`<b>`）・板リンク（`<a>` と `<br>`）・改行は `.bbsmenu` の中にそのまま出す。Web の見た目は `app/style.css` の `.bbsmenu` だけで付け、ブラウザで読み直さない
+- `.bbsmenu` の外側は `docs/ui/bbsmenu.html` の配置。専ブラがリンクを板と取り違えないように、サーバーは空の枠（`BbsMenuFrame` の id）だけを出す
+- `bbs-menu` island はサーバーでは何も描画せず、マウント後に左メニュー、パンくず、右サイドバー、フッターを描画する。左メニューの板とフッターは props のデータで渡す
+- 右サイドバーのスレッドは `GET /api/threads/` から取得する。`trending`（1日以内に更新されたスレの勢い順）と `recent`（更新の新しい順）を10件まで返し、BBSMENU に載せていない板は除く
+- モックの「話題のスレ（PV上位）」は、PV を数える処理が無いので出していない
 
-- サーバー描画では何も描かない（空の island）。hydration 後に `body > font` から板の一覧を読み取り、`/static/assets/client.css`（他の Web 画面と同じ Tailwind）を読み込んでから、
-  `components/bbsmenu/` の関数コンポーネント（`BbsMenuApp`・`BoardSearch`・`BoardCategory`・`BoardItem`）で一覧を描き直す。元の一覧は DOM に残して `hidden` にする
-- 読み取れる板が無ければ何もしない。JS が無ければスタイルシートも読み込まれず、元の一覧がブラウザの既定の見た目で使える。Tailwind の Preflight は元の一覧に当たらない
-- 検索、カテゴリの開閉、すべて開く／閉じるの判定は、`BbsMenuModel` の純粋関数で決める。検索は大文字小文字・全角半角・ひらがなカタカナを区別せず、
-  空白区切りの複数語を板名と板のパスに照らす。開閉の状態は `localStorage` の `3ch:bbsmenu:collapsed` に保存し、検索中は閉じたカテゴリも開く
-- 専用の JS・CSS・手書きのエントリは持たない。island の配線は `app/islands/bbs-menu.tsx`（生成）で、`/static/client.js` が island を読み込む（このページでは `client.css` はリンクせず island が足す）
-- HTML のキャッシュ（`max-age` / `s-maxage` 60・304）は従来どおり。React 19 の静的出力は viewport の meta を head の先頭に移す
+他の公開画面の左メニューの板一覧は、`HeaderComponent` がサーバーで描画する。
+
+## 板トップ
+
+`docs/ui/board-top.html` に合わせる。見た目は `app/style.css` の `.board-page` にまとめ、書体はモックと同じくブラウザの既定にする。
+
+- 右サイドバーの「最新スレッドたれ流し中。。。」は、BBSMENU に載せた板のスレを更新の新しい順に10件、サーバーで描画する。本文は出さない（`recent_posts` には削除したレスも残るため）
+- 全板共通スレの欄は、共通スレがあるときだけ出す
+- フッターのバージョンは、稼働中のコミットのソースへのリンクにする（AGPL-3.0 第13条）
 
 ## Islands
 

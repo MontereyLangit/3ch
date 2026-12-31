@@ -23,4 +23,9 @@ class SettingNoteSuite extends FunSuite {
     assertEquals(SettingNote.split("本文 <br> 2行目" + note), ("本文 <br> 2行目", note))
     assertEquals(SettingNote.split("本文 &lt;hr&gt;"), ("本文 &lt;hr&gt;", ""))
   }
+
+  test("追記は、区切り線を最初だけ入れて足す") {
+    assertEquals(SettingNote.add("次スレ", 5, "本文"), "<hr>※追記 &gt;&gt;5 <br> 次スレ")
+    assertEquals(SettingNote.add("次スレ", 6, "本文<hr>前の追記"), " <br> ※追記 &gt;&gt;6 <br> 次スレ")
+  }
 }

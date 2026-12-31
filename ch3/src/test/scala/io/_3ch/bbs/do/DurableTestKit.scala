@@ -211,7 +211,7 @@ VALUES (?1, ?2, ?3, '', 0, 0, 0) ON CONFLICT(board_id) DO NOTHING"""
       BoardService.subjects(BoardService.Dependencies(
         BoardRepository.find(worker),
         ThreadRepository.list(worker),
-        ThreadRepository.listRemovedKeys(worker),
+        ThreadRepository.listKeys(worker),
         () => js.Date.now()
       )).run(_).map(_.value.map(line => s"$line\n").mkString)
     )

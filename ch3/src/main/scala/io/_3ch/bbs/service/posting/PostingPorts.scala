@@ -14,6 +14,7 @@ import scala.concurrent.Future
   * @param findThread スレッドの取得（スレッドが無いか削除済みならNone）
   * @param changeSettings 設定が変わっていない場合だけスレ設定を変更
   * @param appendToFirstPost >>1の本文の末尾への追記
+  * @param stopThread スレッドの停止（trueなら停止、falseなら停止の解除）
   * @param writeThread スレッドへの書き込み
   * @param publish 外部サーバへの投稿の配送（失敗しても投稿は失敗にしない）
   * @param rules 規制ルールの読み込み先
@@ -31,6 +32,7 @@ final case class PostingPorts(
     findThread: (BoardId, ThreadKey) => Future[Option[ThreadSnapshot]],
     changeSettings: (BoardId, ThreadKey, BbsSettings, BbsSettings) => Future[Boolean],
     appendToFirstPost: (BoardId, ThreadKey, String) => Future[Boolean],
+    stopThread: (BoardId, ThreadKey, Boolean) => Future[Unit],
     writeThread: ThreadPosting => Future[ThreadWriteResult],
     publish: LocalPost => Future[Unit],
     rules: RuleStore,

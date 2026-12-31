@@ -30,7 +30,7 @@ test('BBSMENU の island は client.js から読み込まれ、Tailwind が Scal
   assert.ok(files.some(file => /^bbs-menu-.*\.js$/.test(file)), 'bbs-menu の island チャンクが出力されていません');
   assert.equal(existsSync(path.join(staticDir, 'bbsmenu.js')), false, '専用の JS エントリは作らない');
   const css = readFileSync(path.join(staticDir, 'assets', 'client.css'), 'utf8');
-  const classes = ['min-[900px]:max-w-[960px]', 'max-[480px]:grid-cols-1', 'text-[#cc3300]', 'border-[#dcdcdc]'];
+  const classes = ['max-[767px]:mt-[15px]', 'text-[#06f]'];
   for (const name of classes) {
     // Tailwind は [ ] : # をバックスラッシュでエスケープしたセレクターを出力する
     const selector = '.' + name.replace(/[[\]:#]/g, ch => `\\${ch}`);

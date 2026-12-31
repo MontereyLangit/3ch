@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler.monazilla
 
+import io._3ch.bbs.model.entity.ThreadStatus
 import hx4s.annotation.route
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.web.Response
@@ -75,7 +76,7 @@ private[bbs] object SubjectHandler {
         val lines = rows.drop(1).map(row => trim(row).split("<>", -1)).filter(validHead)
         lines.foldLeft(Future.successful("")) { (acc, f) =>
           acc.flatMap(s =>
-            removedKeys(req.env, f(0)).map(removed =>
+            threadKeys(req.env, f(0), ThreadStatus.Stopped, ThreadStatus.Deleted).map(removed =>
               s"$s${if removed.contains(f(3)) then "" else s"${f.take(5).mkString("<>")}\n"}"
             )
           )

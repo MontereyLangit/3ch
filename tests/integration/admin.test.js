@@ -85,19 +85,17 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.match(await (await client('')).text(), /2ch_X:error/);
     const mail = 'sage!#' + token.token;
     const prompted = await client(mail);
-    const confirmed = prompted.headers.getSetCookie().find(c => c.startsWith('WrtConfirmKey=')).split(';')[0];
+    const session = prompted.headers.getSetCookie().find(c => c.startsWith('WrtAgreementKey=')).split(';')[0];
     const html = await prompted.text();
     assert.match(html, /2ch_X:cookie/);
     assert.ok(!html.includes(token.token));
-    assert.match(await (await client(mail, confirmed, '', 'changed')).text(), /2ch_X:cookie/);
-    const first = await client(mail, confirmed);
+    const first = await client(mail, session);
     assert.equal(first.headers.get('x-resnum'), '1');
-    const session = first.headers.getSetCookie().find(c => c.startsWith('WrtAgreementKey=')).split(';')[0];
     const thread = first.headers.get('x-threadkey');
     assert.equal((await client('', session, thread, 'second')).headers.get('x-resnum'), '2');
     assert.equal((await api('revoke/', { id: token.id })).revoked, true);
     assert.match(await (await client('', session, thread, 'third')).text(), /2ch_X:error/);
-    assert.match(await (await client(mail, confirmed)).text(), /2ch_X:error/);
+    assert.match(await (await client(mail, session)).text(), /2ch_X:error/);
     assert.match(await publicText('/sandbox/head.txt'), /<b>rules<\/b>/);
     assert.match(await publicText('/sandbox/SETTING.TXT'), /BBS_TITLE=sandbox/);
     const boardResponse = await fetch(origin + '/sandbox/');
@@ -143,8 +141,7 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.equal(confirmation.headers.get('x-resnum'), null);
     const prompt = new TextDecoder('shift_jis').decode(await confirmation.arrayBuffer());
     assert.match(prompt, /2ch_X:cookie/);
-    const monazillaResponse = await monazilla(confirmation.headers.getSetCookie().find(c => c.startsWith('WrtConfirmKey=')).split(';')[0]);
-    assert.match(monazillaResponse.headers.get('set-cookie'), /WrtAgreementKey=/);
+    const monazillaResponse = await monazilla(confirmation.headers.getSetCookie().find(c => c.startsWith('WrtAgreementKey=')).split(';')[0]);
     assert.equal(monazillaResponse.status, 200);
     assert.equal(monazillaResponse.headers.get('content-type'), 'text/html;charset=Shift_JIS');
     const monazillaHtml = new TextDecoder('shift_jis').decode(await monazillaResponse.arrayBuffer());
@@ -187,7 +184,7 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.equal(menuResponse.headers.get('content-type'), 'text/html;charset=Shift_JIS');
     const menuHtml = new TextDecoder('shift_jis').decode(await menuResponse.arrayBuffer());
     assert.doesNotMatch(menuHtml, /href="https:\/\/www\.3ch\.io\/sandbox\/"/, 'カテゴリ未設定の板は投稿後も掲載しない');
-    assert.match(menuHtml, /<script type="module" src="\/static\/client\.js"><\/script><\/head><body[^>]*><honox-island component-name="\/app\/islands\/bbs-menu\.tsx"[^>]*><\/honox-island><font/, 'BBSMENU は island の入口だけを足す');
+    assert.match(menuHtml, /<script type="module" src="\/static\/client\.js"><\/script><\/head><body[^>]*><div[^>]*><honox-island component-name="\/app\/islands\/bbs-menu\.tsx"[^>]*><\/honox-island>/, 'BBSMENU は island の入口だけを足す');
     const feedResponse = await fetch(origin + '/sandbox/?type=feed&sort=new');
     assert.equal(feedResponse.status, 200);
     const feedHtml = await feedResponse.text();
@@ -200,7 +197,7 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     const path = `/admin/thread?bbs=sandbox&key=${key}`;
     const creationSettings = {
       action: 'saveCreationLimit', BBS_THREAD_TATESUGI: '3', BBS_THREAD_TATESUGI_RESET: '180000',
-      BBS_THREAD_JUNBAN: '1', BBS_THREAD_JUNBAN_RESET: '180000', BBS_THREAD_JUNBAN_AS_ONLY: 'AS2516, 4713',
+      BBS_THREAD_JUNBAN_AS_ONLY: 'AS2516, 4713',
     };
     assert.match(await (await get('/admin/board?bbs=sandbox')).text(), /saveCreationLimit/);
     assert.equal((await save('/admin/board?bbs=sandbox', creationSettings)).status, 303);
@@ -229,8 +226,10 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     }
     assert.equal((await save(path, {action: 'stop'})).status, 303);
     assert.match(await post('sandbox', key), /停止/);
-    assert.match(await publicText('/sandbox/subject.txt'), /\(2\)/);
+    assert.equal(await publicText('/sandbox/subject.txt'), '');
+    assert.match(await publicText(`/sandbox/dat/${key}.dat`), /second message/);
     await save(path, {action: 'resume'});
+    assert.match(await publicText('/sandbox/subject.txt'), /\(2\)/);
     assert.match(await post('sandbox', key, 'third message'), /書きこみました/);
     assert.equal((await save(path, {
       action: 'editRes',

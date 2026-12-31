@@ -1,6 +1,6 @@
 package io._3ch.bbs.`do`
 
-import io._3ch.bbs.`do`.schema.{BoardSchema, DurableSchema, FeedPostRow, NewPostRow, ThreadRow, ThreadTatesugiMatchRow, ThreadTatesugiRow}
+import io._3ch.bbs.`do`.schema.{BoardSchema, DurableSchema, FeedPostRow, NewPostRow, RegulationRecordRow, ThreadRow}
 import io._3ch.bbs.`do`.support.DurableSql
 import io._3ch.bbs.external.cloudflare.{CachedThreads, DurableObject, DurableObjectState, ReservedPost}
 import io._3ch.bbs.external.sql.{SqlRow, SqlText}
@@ -32,8 +32,8 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
   /** フィードに残すスレッドごとの最新レスの数 */
   private val feedPostLimit = 3
 
-  /** スレ立て履歴に残す件数 */
-  private val tatesugiLimit = 1000
+  /** スレ立て履歴とSMB48の別リストに残す件数 */
+  private val recordLimit = 1000
 
   /**
     * スレッド一覧のキャッシュ
@@ -59,7 +59,28 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
     */
   private var reservations: Vector[(Double, js.Dictionary[js.Any])] = Vector.empty
 
+  /**
+    * BBS D1に反映した板の最終投稿時刻（Unix秒）
+    *
+    * DOの起動後にまだ投稿がなければ0
+    */
+  private var lastPosted = 0d
+
   DurableSchema.migrate(sql, BoardSchema.migrations)
+
+  /**
+    * 板の最終投稿時刻が覚えている時刻より新しければ覚えます
+    *
+    * 同じ秒の2件目以降はfalseになるので、呼び出し側はtrueのときだけBBS D1を更新する
+    *
+    * @param seconds 投稿時刻（Unix秒）
+    * @return Promise(覚えている時刻を進めたか)
+    */
+  def advanceLastPosted(seconds: Double): js.Promise[Boolean] = {
+    val advanced = seconds > lastPosted
+    if (advanced) lastPosted = seconds
+    js.Promise.resolve[Boolean](advanced)
+  }
 
   /**
     * スレッド一覧のキャッシュを更新の新しい順に返します
@@ -227,44 +248,60 @@ ORDER BY p.created_at DESC LIMIT ?1""",
     * @param entry スレ立ての履歴の行
     */
   def addThreadTatesugi(entry: js.Dictionary[js.Any]): js.Promise[Unit] = Future {
-    val decoded = SqlRow[ThreadTatesugiRow].decode(entry)
+    val decoded = SqlRow[RegulationRecordRow].decode(entry)
     sql.transaction {
       sql.insert("thread_tatesugi_count", decoded)
       sql.execute(
         "DELETE FROM thread_tatesugi_count WHERE id <= (SELECT id FROM thread_tatesugi_count ORDER BY id DESC LIMIT 1 OFFSET ?1)",
-        tatesugiLimit
+        recordLimit
       )
     }
   }.toJSPromise
 
   /**
-    * 直近 count 件のスレ立てに同じグループの記録があるかを、ThreadTatesugiMatch の行で返します
+    * 直近のスレ立ての履歴を新しい順に返します
     *
-    * 省略した項目は一致しない
-    *
-    * @param count 直近の件数
-    * @param asn 自律システム番号
-    * @param region 都道府県
-    * @param device 端末情報
-    * @return Promise(一致した項目の行)
+    * @param count 件数
+    * @return Promise(スレ立ての履歴の行)
     */
-  def findThreadTatesugi(
-      count: Int,
-      asn: js.UndefOr[Double],
-      region: js.UndefOr[String],
-      device: js.UndefOr[String]
-  ): js.Promise[js.Dictionary[js.Any]] = {
-    val found = sql.all[ThreadTatesugiMatchRow](
-      """SELECT coalesce(max(asn = ?2 AND region = ?3), 0) AS by_isp_range, coalesce(max(asn = ?2), 0) AS by_asn,
-       coalesce(max(region = ?3), 0) AS by_region, coalesce(max(device = ?4), 0) AS by_device
-FROM (SELECT asn, region, device FROM thread_tatesugi_count ORDER BY id DESC LIMIT ?1)""",
-      count,
-      asn.toOption,
-      region.toOption,
-      device.toOption
-    ).headOption.getOrElse(ThreadTatesugiMatchRow(byIspRange = false, byAsn = false, byRegion = false, byDevice = false))
-    js.Promise.resolve[js.Dictionary[js.Any]](SqlRow[ThreadTatesugiMatchRow].encode(found))
-  }
+  def listThreadTatesugi(count: Int): js.Promise[js.Array[js.Dictionary[js.Any]]] = Future {
+    sql.all[RegulationRecordRow](
+      s"SELECT ${SqlText.columns[RegulationRecordRow]()} FROM thread_tatesugi_count ORDER BY id DESC LIMIT ?1",
+      count
+    ).map(SqlRow[RegulationRecordRow].encode).toJSArray
+  }.toJSPromise
+
+  /**
+    * SMB48の別リストに記録を追加し、期限が切れた記録を削除します
+    *
+    * @param entry 記録の行
+    * @param expired この時刻以前の記録を削除する（Unixミリ秒）
+    */
+  def addPostRateRecord(entry: js.Dictionary[js.Any], expired: Double): js.Promise[Unit] = Future {
+    val decoded = SqlRow[RegulationRecordRow].decode(entry)
+    sql.transaction {
+      sql.insert("post_rate_records", decoded)
+      sql.execute(
+        """DELETE FROM post_rate_records WHERE created_at <= ?1
+  OR id <= (SELECT id FROM post_rate_records ORDER BY id DESC LIMIT 1 OFFSET ?2)""",
+        expired,
+        recordLimit
+      )
+    }
+  }.toJSPromise
+
+  /**
+    * SMB48の別リストの記録を新しい順に返します
+    *
+    * @param since この時刻より後を対象にする（Unixミリ秒）
+    * @return Promise(記録の行)
+    */
+  def listPostRateRecords(since: Double): js.Promise[js.Array[js.Dictionary[js.Any]]] = Future {
+    sql.all[RegulationRecordRow](
+      s"SELECT ${SqlText.columns[RegulationRecordRow]()} FROM post_rate_records WHERE created_at > ?1 ORDER BY id DESC",
+      since
+    ).map(SqlRow[RegulationRecordRow].encode).toJSArray
+  }.toJSPromise
 
   /**
     * キャッシュを変更し、読み込み中の一覧を受け取らないように版を進めます

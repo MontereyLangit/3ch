@@ -1,123 +1,95 @@
 package io._3ch.bbs.model.posting.moderation
 
-import io._3ch.bbs.model.entity.RecentPoster
-import io._3ch.bbs.model.posting.{ClientIdentity, PosterName}
-import io._3ch.bbs.model.posting.moderation.ThreadCreationRateLimit.{Entry, Reason}
+import io._3ch.bbs.model.entity.{RecentPoster, RegulationRecord}
+import io._3ch.bbs.model.posting.PosterName
+import io._3ch.common.model.{ThreadKey, ThreadTitle}
 
 /**
-  * スレ立て規制の設定と、このスレ立ての照合値
+  * スレ立て規制の判定に使う履歴
+  *
+  * @param duplicated BBS_THREAD_COPIPE_INTERVALの期間内に同名のスレッドがあるか
+  * @param latestKey 板で最後に立ったスレッドのキー
+  * @param creators 新しい順に並べた、板の直近の>>1の投稿者
+  * @param records 新しい順に並べた、板のスレ立て履歴
+  * @param pending 先に投稿枠を確保し、まだ記録されていないスレ立ての投稿者
+  */
+final case class ThreadCreationHistory(
+    duplicated: Boolean,
+    latestKey: Option[ThreadKey],
+    creators: Vector[RecentPoster],
+    records: Vector[RegulationRecord],
+    pending: Vector[RecentPoster]
+)
+
+/**
+  * スレ立て規制の設定と、投稿者のLv
   *
   * @param settings スレ立て規制の設定
-  * @param pass 規制を免除する投稿者の段階（免除した投稿者のスレ立ては履歴に数えない）
-  * @param identity 投稿者の識別情報
-  * @param title スレッドタイトル
-  * @param account PHOEBEで認証した投稿者の内部アカウントID
-  * @param interval BBS_THREAD_INTERVALの秒数（0なら無効）
+  * @param pass 規制を免除する投稿者の段階（免除した投稿者のスレ立ては、投稿者の照合では数えない）
+  * @param lv 投稿者のLv（未認証なら0）
   */
-final case class ThreadCreationLimit(
-    settings: ThreadCreationSettings.Parsed,
-    pass: BypassLevel,
-    identity: ClientIdentity,
-    title: String,
-    account: Option[String] = None,
-    interval: Int = 0
-) {
-
-  /**
-    * 判定に使う期間を返します
-    *
-    * @return スレ立て間隔、狭域、広域の期間のうち最も長い秒数
-    */
-  def windowSeconds: Double = math.max(
-    interval.toDouble,
-    math.max(settings.limits.threadTatesugiResetSeconds, settings.limits.threadJunbanResetSeconds)
-  )
+final case class ThreadCreationLimit(settings: ThreadCreationSettings.Parsed, pass: BypassLevel, lv: Int) {
 
   /**
     * 直近のスレ立てと照合します
     *
-    * accountがある場合は内部アカウントIDでも照合し、User-Agentでは照合しない
+    * スレ立ての間隔、同名、アカウント、IP、回線、端末の順に判定する
+    * 回線と端末はLv10なら判定しない
     *
-    * @param creators 新しい順に並べた、同じ板の直近の>>1の投稿者
-    * @param now 現在時刻（UNIX秒）
+    * @param title スレッドタイトル
+    * @param poster 投稿者
+    * @param history 判定に使う履歴
     * @return 拒否理由
     */
-  def check(creators: Seq[RecentPoster], now: Double): Option[ThreadCreationRejection] = {
-    account match {
-      case None     => legacy(creators, now)
-      case Some(id) =>
-        val limits = settings.limits
-        val history = creators.filterNot(c => pass.exempts(PosterName.bypass(c.name))).take(limits.threadTatesugi)
-          .filter(_.createdAt > math.round((now - limits.threadTatesugiResetSeconds) * 1000))
-        val group = identity.networkGroup
-        if (creators.exists(_.createdAt > math.round((now - interval) * 1000)) && interval > 0)
-          Some(ThreadCreationRejection.Interval)
-        else if (history.exists(_.subject.exists(_.value == title))) Some(ThreadCreationRejection.Narrow(Reason.Title))
-        else if (id.nonEmpty && history.exists(_.accountId.contains(id))) Some(ThreadCreationRejection.Account)
-        else if (identity.ip.nonEmpty && history.exists(_.ip.contains(identity.ip))) Some(ThreadCreationRejection.Narrow(Reason.Ip))
-        else Option.when(group.nonEmpty && history.exists { c =>
-          ThreadCreationNetwork.group(c.country, c.asn.map(_.toString), c.region, settings.asOnly) == group
-        })(ThreadCreationRejection.Broad(Reason.NetworkGroup))
-    }
+  def check(title: ThreadTitle, poster: RecentPoster, history: ThreadCreationHistory): Option[ThreadCreationRejection] = {
+    def within(at: Long, seconds: Int): Boolean = at > poster.createdAt - seconds * 1000L
+    def same(value: Option[String], other: Option[String]): Boolean = value.exists(_.nonEmpty) && value == other
+    val pending = history.pending.filterNot(isExempted)
+    val creators = pending ++
+      history.creators.filterNot(isExempted).take(settings.tatesugi).filter(c => within(c.createdAt, settings.reset))
+    val group = PosterGroup.of(poster)
+    val records = pending.map(creator => PosterGroup.of(creator).record(creator.createdAt)) ++
+      history.records.take(settings.tatesugi).filter(record => within(record.createdAt, settings.reset))
+    val matches =
+      if (settings.tatesugi <= 0 || lv >= PosterGroup.ExemptLv) Vector.empty else records.flatMap(group.matched(_, lv, settings.asOnly))
+    val enabled = settings.tatesugi > 0
+    if (
+      settings.interval > 0 &&
+      (history.latestKey.map(_.value * 1000L).toList ++ history.pending.map(_.createdAt)).exists(within(_, settings.interval))
+    ) Some(ThreadCreationRejection.Interval)
+    else if (settings.copipeInterval > 0 && (history.duplicated || history.pending.exists(_.subject.contains(title))))
+      Some(ThreadCreationRejection.Title)
+    else if (enabled && creators.exists(creator => same(poster.accountId, creator.accountId))) Some(ThreadCreationRejection.Account)
+    else if (enabled && creators.exists(creator => same(poster.ip, creator.ip))) Some(ThreadCreationRejection.Ip)
+    else if (matches.contains(PosterGroupMatch.Network)) Some(ThreadCreationRejection.Network)
+    else Option.when(matches.nonEmpty)(ThreadCreationRejection.Device)
   }
 
-  private def legacy(creators: Seq[RecentPoster], now: Double): Option[ThreadCreationRejection] = {
-    val history = creators.filterNot(creator => pass.exempts(PosterName.bypass(creator.name))).map { creator =>
-      val network = ThreadCreationNetwork.group(creator.country, creator.asn.map(_.toString), creator.region, settings.asOnly)
-      Entry(
-        creator.createdAt / 1000.0,
-        creator.subject.fold("")(_.value),
-        ClientIdentity(creator.ip.getOrElse(""), creator.userAgent.getOrElse(""), network)
-      )
-    }
-    ThreadCreationRateLimit.check(settings.limits, history, identity, title, now).map {
-      case reason @ (Reason.Ip | Reason.Title) => ThreadCreationRejection.Narrow(reason)
-      case reason                              => ThreadCreationRejection.Broad(reason)
-    }
-  }
+  private def isExempted(creator: RecentPoster): Boolean = pass.exempts(PosterName.bypass(creator.name))
 }
 
 /**
   * スレ立て規制の拒否理由
+  *
+  * @param code 拒否理由の識別子
   */
-enum ThreadCreationRejection {
-  case Account, Interval
+enum ThreadCreationRejection(val code: String) {
 
-  /**
-    * 同一IPと同一スレタイによる規制
-    *
-    * @param reason 規制理由
-    */
-  case Narrow(reason: Reason)
+  /** 板全体のスレ立ての間隔（BBS_THREAD_INTERVAL） */
+  case Interval extends ThreadCreationRejection("thread-creation:interval")
 
-  /**
-    * 同一UAと同一ネットワークグループによる規制
-    *
-    * @param reason 規制理由
-    */
-  case Broad(reason: Reason)
+  /** 同名のスレッド（BBS_THREAD_COPIPE_INTERVAL） */
+  case Title extends ThreadCreationRejection("thread-creation:title")
 
-  /**
-    * 拒否理由の識別子を返します
-    *
-    * @return 拒否理由の識別子
-    */
-  def code: String = this match {
-    case Account        => "thread-creation:account"
-    case Interval       => "thread-creation:interval"
-    case Narrow(reason) => s"thread-creation:narrow:${ThreadCreationRejection.reasonCode(reason)}"
-    case Broad(reason)  => s"thread-creation:broad:${ThreadCreationRejection.reasonCode(reason)}"
-  }
-}
+  /** 同じアカウントによるスレ立て */
+  case Account extends ThreadCreationRejection("thread-creation:account")
 
-/**
-  * スレ立て規制の拒否理由の識別子を作る補助
-  */
-object ThreadCreationRejection {
-  private def reasonCode(reason: Reason): String = reason match {
-    case Reason.Ip           => "ip"
-    case Reason.Title        => "title"
-    case Reason.UserAgent    => "user-agent"
-    case Reason.NetworkGroup => "network-group"
-  }
+  /** 同じIPからのスレ立て */
+  case Ip extends ThreadCreationRejection("thread-creation:ip")
+
+  /** 同じ回線グループからのスレ立て（BBS_THREAD_TATESUGI） */
+  case Network extends ThreadCreationRejection("thread-creation:network")
+
+  /** 同じ端末からのスレ立て（BBS_THREAD_TATESUGI） */
+  case Device extends ThreadCreationRejection("thread-creation:device")
 }

@@ -31,7 +31,7 @@
     "sample/1700000000": {
       "dat": "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ kA-8822f1da46eaf47e)<b><><>2023/11/15(水) 07:13:20 ZI<> テスト本文 <>テストスレ [558775852]\n",
       "log": "1<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n",
-      "settings": "BBS_THREAD_TATESUGI_RESET=1\nBBS_THREAD_JUNBAN=1/1\nBBS_SHIKIBETSU=off\n"
+      "settings": "BBS_THREAD_TATESUGI_RESET=1\nBBS_THREAD_COPIPE_INTERVAL=1\nBBS_SHIKIBETSU=off\n"
     },
     "sample/1699990000": {
       "dat": "",

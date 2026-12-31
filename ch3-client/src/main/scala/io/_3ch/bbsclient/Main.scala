@@ -2,17 +2,15 @@ package io._3ch.bbsclient
 
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
-import io._3ch.bbsclient.client.BbsMenuClient
 import io._3ch.bbsclient.islands.*
-import io._3ch.common.islands.{BoardDetailsProps, PostingFormProps, ThreadListProps}
+import io._3ch.common.islands.{BbsMenuProps, BoardDetailsProps, PostingFormProps, SiteHeaderProps, ThreadListProps}
 
 import scala.scalajs.js.annotation.JSExportTopLevel
 
 object SiteHeaderEntry {
-  @islands[scala.scalajs.js.Object]("site-header")
+  @islands[io._3ch.common.islands.SiteHeaderProps]("site-header")
   @JSExportTopLevel("SiteHeaderJs", "island-site-header")
-  def siteHeader(): IslandExport[scala.scalajs.js.Object] =
-    SiteHeaderIsland.Component.toJsComponent.raw.asInstanceOf[IslandExport[scala.scalajs.js.Object]]
+  def siteHeader(): IslandExport[SiteHeaderProps] = IslandExport("SiteHeaderJs", SiteHeaderProps.fields)(SiteHeaderIsland.render)
 }
 
 object BoardDetailsEntry {
@@ -34,8 +32,7 @@ object ThreadListEntry {
 }
 
 object BbsMenuEntry {
-  @islands[scala.scalajs.js.Object]("bbs-menu")
+  @islands[io._3ch.common.islands.BbsMenuProps]("bbs-menu")
   @JSExportTopLevel("BbsMenuJs", "island-bbs-menu")
-  def bbsMenu(): IslandExport[scala.scalajs.js.Object] =
-    BbsMenuClient.Component.toJsComponent.raw.asInstanceOf[IslandExport[scala.scalajs.js.Object]]
+  def bbsMenu(): IslandExport[BbsMenuProps] = IslandExport("BbsMenuJs", BbsMenuProps.fields)(BbsMenuIsland.render)
 }

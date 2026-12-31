@@ -6,6 +6,7 @@ import io._3ch.bbs.external.cloudflare.{QueueBatch, QueueMessage, WorkerEnv}
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{JsonObject, Request, Response, URL}
+import io._3ch.bbs.handler.PostingDependencies
 import io._3ch.bbs.handler.Responses
 import io._3ch.bbs.model.federation.{InboundActivity, SignatureRejection, SignedRequest}
 import io._3ch.bbs.repository.impl.DeliveryRepository
@@ -138,7 +139,8 @@ private[bbs] object FederationHandler {
     */
   @route("ap/inbox/index", "POST")
   @JSExportTopLevel("federationSharedInboxHandler", "server")
-  def sharedInbox(c: HonoContextFacade): js.Promise[Response] = serve(c)(receive(c.request, _))
+  def sharedInbox(c: HonoContextFacade): js.Promise[Response] =
+    serve(c)(receive(c.request, _, PostingDependencies.runInBackground(c.executionCtx)))
 
   /**
     * Actorごとの受信口
@@ -150,7 +152,8 @@ private[bbs] object FederationHandler {
     */
   @route("ap/actors/[name]/inbox/index", "POST")
   @JSExportTopLevel("federationInboxHandler", "server")
-  def inbox(c: HonoContextFacade): js.Promise[Response] = serve(c)(receive(c.request, _))
+  def inbox(c: HonoContextFacade): js.Promise[Response] =
+    serve(c)(receive(c.request, _, PostingDependencies.runInBackground(c.executionCtx)))
 
   /**
     * WebFinger
@@ -251,7 +254,7 @@ private[bbs] object FederationHandler {
       }
   }
 
-  private def receive(request: Request, deps: FederationDependencies): Future[Response] = {
+  private def receive(request: Request, deps: FederationDependencies, runInBackground: Future[Unit] => Unit): Future[Response] = {
     val declared = Option(request.headers.get("content-length")).flatMap(_.toLongOption).getOrElse(0L)
     if (declared > MaxBodyLength) Future.successful(empty(413))
     else request.text().toFuture.flatMap { body =>
@@ -267,7 +270,7 @@ private[bbs] object FederationHandler {
             js.Dynamic.global.console.warn(s"""{"event":"federation_rejected","reason":"${rejection.code}"}""")
             Future.successful(empty(401))
           case Right(signer) =>
-            FederationInboxService.receive(deps.inbox).run(FederationInboxService.Input(signer, activity, body)).map {
+            FederationInboxService.receive(deps.inbox(runInBackground)).run(FederationInboxService.Input(signer, activity, body)).map {
               case FederationInboxService.Result.Accepted  => empty(202)
               case FederationInboxService.Result.Forbidden => empty(403)
             }

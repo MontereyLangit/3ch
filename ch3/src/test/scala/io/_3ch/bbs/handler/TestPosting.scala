@@ -21,6 +21,7 @@ object TestPosting {
         def admit(ctx: PostingContext, board: BbsSettings, token: Option[String]): Future[Admission] =
           resolveUser(request, env).map(Admission.Allowed(ctx, _))
       },
-      None
+      None,
+      _ => ()
     )
 }

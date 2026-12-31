@@ -108,7 +108,7 @@ describe('Wrangler: /test/bbs.cgi の POST', () => {
 describe('Wrangler: BBSMENU の掲載対象と順序', () => {
   const request = requester(useWorker({ kind: 'production', main: 'menu-worker.mjs' }));
 
-  test('Web の island が読む DOM と専ブラの Shift_JIS 一覧が同じ板を同じ順で返す', async () => {
+  test('Web と専ブラに同じ板を同じ順で返し、一覧の外にはリンクを出さない', async () => {
     assert.equal((await request('/__test/menu', {method: 'POST'})).status, 204);
     const menu = async userAgent => {
       const response = await request('/bbsmenu.html', {headers: {'user-agent': userAgent}});
@@ -125,9 +125,17 @@ describe('Wrangler: BBSMENU の掲載対象と順序', () => {
     const dom = new JSDOM(await menu('Mozilla/5.0'));
     const doc = dom.window.document;
     assert.ok(doc.querySelector('honox-island[component-name="/app/islands/bbs-menu.tsx"]'));
-    const nodes = doc.querySelectorAll('body > font > b, body > font > a:not([target])');
+    const nodes = doc.querySelectorAll('.bbsmenu > font > b, .bbsmenu > font > a:not([target])');
     assert.deepEqual([...nodes].map(node => node.tagName === 'B'
       ? node.textContent : [node.pathname.slice(1, -1), node.textContent]), rows);
+    assert.equal(doc.querySelectorAll('a').length, doc.querySelectorAll('.bbsmenu a').length);
     dom.window.close();
+    const board = new JSDOM(await (await request('/info/')).text());
+    assert.deepEqual([...board.window.document.querySelectorAll('.left-menu details a')].map(a => [a.getAttribute('href'), a.textContent]),
+      [['/info/', 'お知らせ'], ['/faq/', '質問板'], ['/chat/', '雑談板']], '左メニューの板一覧はサーバーが描画する');
+    board.window.close();
+    const threads = await request('/api/threads/');
+    assert.equal(threads.headers.get('content-type'), 'application/json; charset=UTF-8');
+    assert.deepEqual(await threads.json(), {trending: [], recent: []});
   });
 });

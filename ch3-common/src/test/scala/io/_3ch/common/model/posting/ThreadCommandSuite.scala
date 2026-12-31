@@ -1,10 +1,10 @@
 package io._3ch.common.model.posting
 
 import io._3ch.common.model.BbsSettings
-import io._3ch.common.model.posting.ThreadSettingCommand.{applyTo, parse, Balsan, Setting}
+import io._3ch.common.model.posting.ThreadCommand.{applyTo, parse, Add, Balsan, IdChange, Setting, Stop}
 import munit.FunSuite
 
-class ThreadSettingCommandSuite extends FunSuite {
+class ThreadCommandSuite extends FunSuite {
   private def settings(text: String): BbsSettings = BbsSettings.parse(text, "\n")
 
   test("新旧の形式で任意の設定名と値を読む") {
@@ -50,6 +50,23 @@ class ThreadSettingCommandSuite extends FunSuite {
       "!SETTING:BBS_PHOEBE:100",
       "!SETTING:BBS_LIVE=checked<br>!SETTING:BBS_PHOEBE=11"
     ).foreach(message => assertEquals(parse(message), Nil, message))
+  }
+
+  test("!stop と !idchange は1行、!add は残りの本文すべてを読む") {
+    assertEquals(parse("!stop<br>!idchange 今日から<br>本文"), List(Stop, IdChange))
+    assertEquals(
+      parse("!SETTING:X=1<br>!add 次スレ<br><br>!stop<br>"),
+      List(Setting("X", "1"), Add("次スレ<br><br>!stop")),
+      "!add より後の行はコマンドにしない"
+    )
+    assertEquals(parse("!add<br>2行目"), List(Add("2行目")))
+    Seq("!stopped", "!STOP", "!address 1", "!add次スレ", "!idchanged", "本文<br>!stop", "!stop<br>!add", "!add <br> ")
+      .foreach(message => assertEquals(parse(message), Nil, message))
+  }
+
+  test("!idchange だけがスレ設定を変える") {
+    assertEquals(applyTo(List(Stop, Add("文")), settings("X=1"), 0), settings("X=1"))
+    assertEquals(applyTo(List(IdChange), settings("X=1"), 0).toString, "X=1\nBBS_IDCHANGE=checked\n")
   }
 
   test("名無しの名前でキャップとトリップの印を偽装できない") {

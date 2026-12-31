@@ -7,7 +7,8 @@ import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.model.posting.GlobalThread
-import io._3ch.bbs.model.entity.{Post, ThreadSettings, ThreadStatus}
+import io._3ch.bbs.model.entity.{BoardMenuEntry, Post, ThreadSettings, ThreadStatus}
+import io._3ch.bbs.service.MenuService
 import io._3ch.bbs.views.{ThreadPageProps, ThreadPageView}
 import io._3ch.bbs.views.components.subback.PostingFormProps
 import io._3ch.common.model.{BoardId, ThreadKey}
@@ -29,11 +30,13 @@ object ReadHandler {
     *
     * @param settings 板設定とスレ設定の取得
     * @param posts レス一覧の取得
+    * @param menu 左メニューに出す板の取得
     * @param form 返信フォームの設定
     */
   private final case class Env(
       settings: (BoardId, ThreadKey) => Future[Option[ThreadSettings]],
       posts: (BoardId, ThreadKey) => Future[Vector[Post]],
+      menu: () => Future[Vector[BoardMenuEntry]],
       form: PostingFormProps
   )
 
@@ -101,7 +104,7 @@ object ReadHandler {
           val time = math.floor(js.Date.now() / 1000).toLong.toString
           val form = PostingFormProps(board, time, Some(thread), req.env.IMGUR_CLIENT_ID.getOrElse(""))
           val deps = ServiceDependencies.replyThread(req.env)
-          val env = Env(deps.findSettings, deps.listPosts, form)
+          val env = Env(deps.findSettings, deps.listPosts, () => MenuService.boards(ServiceDependencies.menu(req.env)), form)
           load(owner, thread, s"/test/read.cgi/${board.value}/$key/", select).run(env).flatMap {
             case None        => Future.successful(PublicSupport.notFound(req.path))
             case Some(props) =>
@@ -121,7 +124,7 @@ object ReadHandler {
   ): Kleisli[Future, Env, Option[ThreadPageProps]] = Kleisli { env =>
     env.settings(owner, thread).flatMap {
       case Some(info) if info.status != ThreadStatus.Deleted =>
-        env.posts(owner, thread).map { posts =>
+        env.posts(owner, thread).zip(env.menu()).map { (posts, menu) =>
           val (start, end) = select(posts.size)
           val replies = posts.slice(start, end).zipWithIndex.flatMap { case (post, index) =>
             val fields = post.datLine.split("<>", 5)
@@ -137,7 +140,8 @@ object ReadHandler {
             env.form,
             boardTitle,
             posts.headOption.flatMap(_.datLine.split("<>", 5).lift(3)).getOrElse(""),
-            visible.flatMap(key => settings.get(key).map(value => s"$key=$value"))
+            visible.flatMap(key => settings.get(key).map(value => s"$key=$value")),
+            menu
           ))
         }
       case _ => Future.successful(None)

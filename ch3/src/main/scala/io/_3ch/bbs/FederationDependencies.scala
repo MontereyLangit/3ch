@@ -136,9 +136,10 @@ private[bbs] final class FederationDependencies private (env: WorkerEnv, val sit
   /**
     * 受信の依存関係を組み立てます
     *
+    * @param runInBackground 応答を返した後も続く処理にする関数
     * @return 依存関係
     */
-  def inbox: FederationInboxService.Dependencies = {
+  def inbox(runInBackground: Future[Unit] => Unit): FederationInboxService.Dependencies = {
     val replyThread = ReplyThreadService.find(ServiceDependencies.replyThread(env))
     FederationInboxService.Dependencies(
       imports = FederationImportService.Dependencies(
@@ -154,7 +155,7 @@ private[bbs] final class FederationDependencies private (env: WorkerEnv, val sit
         hasCap = ActorRepository.hasCap(env),
         boardSettings = BoardService.board(ServiceDependencies.board(env)).map(_.settingTxt).run,
         findThread = (board, key) => replyThread.run((board, key)),
-        writeThread = ThreadWriteService.write(ServiceDependencies.threadWrite(env)).run,
+        writeThread = ThreadWriteService.write(ServiceDependencies.threadWrite(env, runInBackground)).run,
         replacePost = PostRepository.replacePost(env),
         checkModeration = PostingModeration.check(_, ModerationRuleRepository.read(env)(_)),
         datDate = Clock.system.datDate

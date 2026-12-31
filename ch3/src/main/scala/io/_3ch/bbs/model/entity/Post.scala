@@ -168,6 +168,7 @@ final case class RecentPost(
   *
   * 連投規制とスレ立て規制で照合する
   *
+  * @param boardId 板ID
   * @param name 名前欄
   * @param subject スレッドタイトル（>>1のみ）
   * @param accountId 内部アカウントID
@@ -175,10 +176,11 @@ final case class RecentPost(
   * @param asn 自律システム番号
   * @param country 国
   * @param region 都道府県
-  * @param userAgent User-Agent
+  * @param devicesId 端末情報ID
   * @param createdAt 書き込み時刻（Unixミリ秒）
   */
 final case class RecentPoster(
+    boardId: BoardId,
     name: String,
     subject: Option[ThreadTitle],
     accountId: Option[String],
@@ -186,7 +188,7 @@ final case class RecentPoster(
     asn: Option[Long],
     country: Option[String],
     region: Option[String],
-    userAgent: Option[String],
+    devicesId: Option[String],
     createdAt: Long
 )
 
@@ -201,11 +203,11 @@ final case class RecentPoster(
 final case class PostReservation(id: Long, earlier: Vector[RecentPoster]) {
 
   /**
-    * スレ立ての投稿枠だけに絞ります
+    * 先に投稿枠を確保したスレ立ての投稿者を返します
     *
-    * @return スレ立てだけを先の投稿者に含む投稿枠
+    * @return スレ立ての投稿者
     */
-  def creations: PostReservation = copy(earlier = earlier.filter(_.subject.isDefined))
+  def creators: Vector[RecentPoster] = earlier.filter(_.subject.isDefined)
 
   /**
     * 記録済みの投稿者に、先に投稿枠を確保した投稿者を加えます

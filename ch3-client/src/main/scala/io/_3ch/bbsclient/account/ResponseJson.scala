@@ -10,7 +10,7 @@ import scala.util.Try
   *
   * @param values JSONオブジェクトの項目
   */
-private[account] final class ResponseJson private (values: js.Dictionary[js.Any]) {
+private[bbsclient] final class ResponseJson private (values: js.Dictionary[js.Any]) {
 
   /**
     * 文字列の項目を読みます
@@ -83,7 +83,7 @@ private[account] final class ResponseJson private (values: js.Dictionary[js.Any]
 /**
   * [[ResponseJson]]の生成
   */
-private[account] object ResponseJson {
+private[bbsclient] object ResponseJson {
 
   /**
     * JSONのオブジェクトを読みます

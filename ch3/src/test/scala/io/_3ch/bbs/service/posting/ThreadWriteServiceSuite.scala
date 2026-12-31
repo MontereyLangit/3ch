@@ -2,14 +2,14 @@ package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.`do`.DurableTestKit
-import io._3ch.bbs.model.entity.{Post, PosterLog}
-import io._3ch.bbs.model.posting.{ClientIdentity, ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult}
+import io._3ch.bbs.model.entity.{Post, PosterLog, ThreadStatus}
+import io._3ch.bbs.model.posting.{ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult}
 import io._3ch.bbs.model.posting.moderation.{
-  BypassLevel, PostRateCheck, PostRateIdentity, PostRateLevel, PostRateSettings, ThreadCreationLimit, ThreadCreationNetwork,
-  ThreadCreationSettings
+  BypassLevel, PostRateCheck, PostRateIdentity, PostRateLevel, PostRateSettings, PostRateRejection, ThreadCreationLimit,
+  ThreadCreationRejection, ThreadCreationSettings
 }
-import io._3ch.bbs.repository.impl.PostRepository
-import io._3ch.common.model.{BbsSettings, ThreadTitle}
+import io._3ch.bbs.repository.impl.{PostRepository, RecentPostRepository, ThreadRepository}
+import io._3ch.common.model.{BoardId, BbsSettings, ThreadTitle}
 import io._3ch.common.model.posting.ThreadWriteRejection
 import munit.FunSuite
 
@@ -35,8 +35,7 @@ class ThreadWriteServiceSuite extends FunSuite {
     val limit = ThreadCreationLimit(
       ThreadCreationSettings.parse(Map.empty).toOption.get,
       BypassLevel.Default,
-      ClientIdentity(ip, "UA", ThreadCreationNetwork.group(None, None, None, Set.empty)),
-      subject
+      0
     )
     val kind = ThreadPostingKind.Create(BbsSettings.parse("", "\n"), Option.when(limited)(limit))
     ThreadPosting(board, DurableTestKit.threadKey(key), title(subject), None, sage = false, kind, first, log, "UA", None)
@@ -67,7 +66,7 @@ class ThreadWriteServiceSuite extends FunSuite {
     }
 
   private def write(env: DurableTestKit.Env, posting: ThreadPosting): Future[ThreadWriteResult] =
-    ThreadWriteService.write(ServiceDependencies.threadWrite(env.worker)).run(posting)
+    ThreadWriteService.write(ServiceDependencies.threadWrite(env.worker, _ => ())).run(posting)
 
   private def written(result: ThreadWriteResult): Option[Int] = result match {
     case ThreadWriteResult.Written(number, _) => Some(number)
@@ -87,6 +86,23 @@ class ThreadWriteServiceSuite extends FunSuite {
       assertEquals(results.flatMap(written), Vector(999))
       assertEquals(results.count(_ == ThreadWriteResult.Full), 4)
       assertEquals(dat.linesIterator.size, 999)
+    }
+  }
+
+  test("書き込んだら、板の最終投稿時刻を投稿時刻で更新する") {
+    val env = DurableTestKit.newEnv()
+    val deps = ServiceDependencies.threadWrite(env.worker, _ => ())
+    var advanced = Vector.empty[(BoardId, Long)]
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(1))
+      posting <- reply(env, "本文", "192.0.2.1")
+      result <- ThreadWriteService.write(deps.copy(advanceBoard = (board, at) => {
+        advanced = advanced :+ (board, at)
+        deps.advanceBoard(board, at)
+      })).run(posting)
+    } yield {
+      assertEquals(written(result), Some(2))
+      assertEquals(advanced, Vector((posting.boardId, posting.post.createdAt)))
     }
   }
 
@@ -133,6 +149,119 @@ class ThreadWriteServiceSuite extends FunSuite {
       assertEquals(results.flatMap(written), Vector(1))
       assertEquals(results.count { case ThreadWriteResult.CreationLimited(_) => true; case _ => false }, 2)
       assertEquals(subject.linesIterator.size, 1)
+    }
+  }
+
+  test("停止中のスレには★の出る投稿だけを書き込み、読んだ後に停止・再開しても書き直す") {
+    val env = DurableTestKit.newEnv()
+    def status(value: ThreadStatus): Future[Unit] = for {
+      _ <- ThreadRepository.updateStatus(env.worker)(board, DurableTestKit.threadKey(key), value)
+      _ <- PostRepository.updateStatus(env.worker)(board, DurableTestKit.threadKey(key), value)
+    } yield ()
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(1))
+      plain <- reply(env, "一般")
+      starred <- reply(env, "★").map(_.copy(starred = true))
+      _ <- status(ThreadStatus.Stopped)
+      refused <- write(env, plain)
+      first <- write(env, starred)
+      listed <- env.subject("sample")
+      stopped = starred.kind match {
+        case ThreadPostingKind.Reply(thread) => starred.copy(kind = ThreadPostingKind.Reply(thread.copy(stopped = true)))
+        case other                           => fail(other.toString)
+      }
+      _ <- status(ThreadStatus.Active)
+      second <- write(env, stopped)
+    } yield {
+      assertEquals(refused, ThreadWriteResult.Refused(ThreadWriteRejection.Unavailable))
+      assertEquals((written(first), written(second)), (Some(2), Some(3)))
+      assertEquals(listed, "")
+    }
+  }
+
+  test("同時の同名のスレ立ては1件だけ通り、立った後も期間内は拒否する") {
+    val env = DurableTestKit.newEnv()
+    def named(n: Int): ThreadPosting = creation(s"170000000$n", "同じ題名", ip = s"192.0.2.$n", at = Now + n * 1000, limited = true)
+    for {
+      results <- Future.traverse(Vector(0, 1))(n => write(env, named(n)))
+      later <- write(env, named(2))
+    } yield {
+      assertEquals(results.flatMap(written), Vector(1))
+      assertEquals(later, ThreadWriteResult.CreationLimited(ThreadCreationRejection.Title))
+    }
+  }
+
+  test("スレ立ての回線グループは、直近書き込みの記録が消えた後も板の履歴で照合する") {
+    val env = DurableTestKit.newEnv()
+    def from(n: Int, region: String): ThreadPosting = {
+      val posting = creation(s"170000000$n", s"題名$n", ip = s"192.0.2.$n", at = Now + n * 1000, limited = true)
+      posting.copy(log = posting.log.copy(asn = Some(2516L + n), country = Some("JP"), region = Some(region)))
+    }
+    for {
+      first <- write(env, from(0, "Tokyo"))
+      _ <- RecentPostRepository.deleteExpired(env.worker)(Long.MaxValue / 2)
+      same <- write(env, from(1, "Tokyo"))
+      other <- write(env, from(2, "Osaka"))
+    } yield {
+      assertEquals((written(first), written(other)), (Some(1), Some(1)))
+      assertEquals(same, ThreadWriteResult.CreationLimited(ThreadCreationRejection.Network))
+    }
+  }
+
+  test("通常の連投規制に掛かると別リストに残り、同じ回線の別人もLv10を除いて補助規制で拒否する") {
+    val env = DurableTestKit.newEnv()
+    val settings = "BBS_SAMBA24=60\ntimecount=10\ntimeclose=2\n"
+    def sent(message: String, ip: String, lv: Int = 0): Future[ThreadWriteResult] =
+      reply(env, message, ip, Some(settings)).flatMap { posting =>
+        write(
+          env,
+          posting.copy(
+            log = posting.log.copy(asn = Some(2516), country = Some("JP"), region = Some("Tokyo")),
+            rateLimit = posting.rateLimit.map(_.copy(lv = lv))
+          )
+        )
+      }
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(1))
+      first <- sent("一", "192.0.2.1")
+      waiting <- sent("二", "192.0.2.1")
+      again <- sent("三", "192.0.2.1")
+      stranger <- sent("四", "192.0.2.2")
+      trusted <- sent("五", "192.0.2.3", lv = 10)
+      records <- RecentPostRepository.listRateRecords(env.worker)(board, 0)
+    } yield {
+      assertEquals(written(first), Some(2))
+      assertEquals(waiting, ThreadWriteResult.RateLimited(PostRateRejection.Samba24(60)))
+      // 1件の書き込みと別リストの1件で補助規制に掛かり、補助規制は別リストに足さない
+      assertEquals(again, ThreadWriteResult.RateLimited(PostRateRejection.Violation(1, 1, 2, 10, 36000)))
+      assertEquals(written(stranger), Some(3))
+      assertEquals(written(trusted), Some(4))
+      assertEquals(records.map(record => (record.asn, record.region)), Vector((Some(2516L), Some("Tokyo"))))
+    }
+  }
+
+  test("補助規制はLv2以下でもASと県の組だけで照合し、ASだけ・県だけ・端末だけの一致では拒否しない") {
+    val env = DurableTestKit.newEnv()
+    def sent(ip: String, asn: Long, region: String, device: Option[String] = Some("dev")): Future[ThreadWriteResult] =
+      reply(env, ip, ip, Some("BBS_SAMBA24=0\ntimecount=10\ntimeclose=1\n")).flatMap { posting =>
+        write(
+          env,
+          posting.copy(log = posting.log.copy(asn = Some(asn), country = Some("JP"), region = Some(region), devicesId = device))
+        )
+      }
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(1))
+      first <- sent("192.0.2.1", 2516, "Tokyo")
+      refused <- sent("192.0.2.1", 2516, "Tokyo")
+      both <- sent("192.0.2.2", 2516, "Tokyo", None)
+      asnOnly <- sent("192.0.2.3", 2516, "Osaka", None)
+      regionOnly <- sent("192.0.2.4", 9605, "Tokyo", None)
+      deviceOnly <- sent("192.0.2.5", 9605, "Osaka")
+    } yield {
+      assertEquals(written(first), Some(2))
+      assertEquals(refused, ThreadWriteResult.RateLimited(PostRateRejection.Caution(1)))
+      assertEquals(both, ThreadWriteResult.RateLimited(PostRateRejection.Violation(0, 1, 1, 10, 36000)))
+      assertEquals(Seq(asnOnly, regionOnly, deviceOnly).map(written), Seq(Some(3), Some(4), Some(5)))
     }
   }
 

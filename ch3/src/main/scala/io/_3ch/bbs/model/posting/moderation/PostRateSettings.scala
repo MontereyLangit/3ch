@@ -75,13 +75,15 @@ object PostRateLevel {
   * @param identity 投稿者の照合値
   * @param board 板単位の設定
   * @param thread スレ単位の設定
+  * @param lv 投稿者のLv（未認証なら0）
   */
 final case class PostRateCheck(
     level: PostRateLevel,
     pass: BypassLevel,
     identity: PostRateIdentity,
     board: BoardSettings,
-    thread: ThreadSettings
+    thread: ThreadSettings,
+    lv: Int = 0
 ) {
 
   /**
@@ -175,8 +177,11 @@ object PostRateSettings {
       pass = BypassLevel.parse(values.getOrElse("BBS_RENTOU_PASS", "")).getOrElse(BypassLevel.Default),
       live = values.get("BBS_LIVE").exists(value => value == "checked" || value == "1"),
       board = BoardSettings(
-        timecount = integer(boardValues, "timecount", 18, 1000),
-        timeclose = integer(boardValues, "timeclose", 10, 1000),
+        amount = Smb48Settings(
+          timecount = integer(boardValues, "timecount", 200, 1000),
+          timeclose = integer(boardValues, "timeclose", 40, 1000),
+          limitSeconds = integer(boardValues, "timecount_limit", 86400, 315360000)
+        ),
         smb48 = integer(boardValues, "BBS_SMB48", 0, 86400),
         samba24 = integer(boardValues, "BBS_SAMBA24", 10, 86400),
         fr = integer(boardValues, "BBS_FR_SECOND", DefaultFrSeconds, 86400),

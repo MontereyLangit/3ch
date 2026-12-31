@@ -83,7 +83,12 @@ class AdminHandlerSuite extends FunSuite {
       _ <- thread(env, "sample", key, "action" -> "stop")
       stopped <- thread(env, "sample", key)
       listed <- env.subject("sample")
+      threads <- admin(
+        request("https://example.test/admin/threads?bbs=sample", Seq("authorization" -> basic("admin:test"))),
+        env.worker.asInstanceOf[js.Dynamic]
+      ).flatMap(text)
       _ <- thread(env, "sample", key, "action" -> "resume")
+      relisted <- env.subject("sample")
       resumed <- thread(env, "sample", key)
       _ <- thread(env, "sample", key, "action" -> "delete")
       _ <- thread(env, "sample", key, "action" -> "resume")
@@ -95,7 +100,9 @@ class AdminHandlerSuite extends FunSuite {
       ).flatMap(text)
     } yield {
       assert(stopped._2.contains("状態: 停止中"), stopped._2)
-      assertEquals(listed, s"$key.dat<>題名 (2)\n")
+      assertEquals(listed, "")
+      assert(threads.contains(s"停止中</h2><ul><li><a href=\"/admin/thread?bbs=sample&amp;key=$key\">"), threads)
+      assertEquals(relisted, s"$key.dat<>題名 (2)\n")
       assert(resumed._2.contains("状態: 公開中"), resumed._2)
       assert(removed._2.contains("状態: 削除・移動済み"), removed._2)
       assert(removed._2.contains("本文A"), removed._2)
@@ -231,8 +238,6 @@ class AdminHandlerSuite extends FunSuite {
         "action" -> "saveCreationLimit",
         "BBS_THREAD_TATESUGI" -> "5",
         "BBS_THREAD_TATESUGI_RESET" -> "120",
-        "BBS_THREAD_JUNBAN" -> "2",
-        "BBS_THREAD_JUNBAN_RESET" -> "60",
         "BBS_THREAD_JUNBAN_AS_ONLY" -> asn
       )
       val body = fields.map((k, v) => s"$k=${js.URIUtils.encodeURIComponent(v)}").mkString("&")
@@ -323,7 +328,7 @@ class AdminHandlerSuite extends FunSuite {
       if (!injected) { injected = true; env.putSettings("sample", concurrent) }
     }
     val body =
-      "action=saveCreationLimit&BBS_THREAD_TATESUGI=5&BBS_THREAD_TATESUGI_RESET=120&BBS_THREAD_JUNBAN=2&BBS_THREAD_JUNBAN_RESET=60&BBS_THREAD_JUNBAN_AS_ONLY="
+      "action=saveCreationLimit&BBS_THREAD_TATESUGI=5&BBS_THREAD_TATESUGI_RESET=120&BBS_THREAD_JUNBAN_AS_ONLY="
     for {
       res <- admin(
         request("https://example.test/admin/board?bbs=sample", Seq("authorization" -> basic("admin:test")), method = "POST", body = body),
@@ -347,8 +352,6 @@ class AdminHandlerSuite extends FunSuite {
     val fields = Seq(
       "BBS_THREAD_TATESUGI" -> "5",
       "BBS_THREAD_TATESUGI_RESET" -> "120",
-      "BBS_THREAD_JUNBAN" -> "2",
-      "BBS_THREAD_JUNBAN_RESET" -> "60",
       "BBS_THREAD_JUNBAN_AS_ONLY" -> "2516"
     )
     val cases = for ((name, _) <- fields; separator <- Seq("\r", "\n", "\r\n")) yield (name, separator)

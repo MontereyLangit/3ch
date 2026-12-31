@@ -47,7 +47,7 @@ private[bbsclient] object AccountNav {
         }
       })
     } yield {
-      def button(label: VdomNode, view: AccountDialog.View, tab: SignInPanel.Tab) =
+      def button(label: String, view: AccountDialog.View, tab: SignInPanel.Tab) =
         <.button(
           ^.`type` := "button",
           ^.className := "cursor-pointer text-[#333] hover:text-[#2464b5]",
@@ -61,25 +61,22 @@ private[bbsclient] object AccountNav {
         <.nav(
           ^.className := "left-menu-account",
           ^.aria.label := "アカウント",
-          "■ アカウント",
+          <.div(
+            ^.className := "left-menu-label",
+            "■ アカウント：",
+            state.account.filter(_.isAuthenticated).flatMap(_.username).fold[VdomNode](EmptyVdom)(name =>
+              <.div(^.className := "account-name", s"@$name")
+            )
+          ),
           if (signedOut)
             React.Fragment(
               button("認証・登録", AccountDialog.View.Account, SignInPanel.Tab.Register),
-              <.span("|"),
               button("ログイン", AccountDialog.View.Account, SignInPanel.Tab.Login)
             )
           else
             React.Fragment(
-              button(
-                React.Fragment(
-                  <.b(state.account.flatMap(_.username).fold("アカウント")(name => s"@$name")),
-                  <.span(^.className := "ml-1.5 border border-[#d6dce3] bg-white px-1 text-xs", s"Lv${state.account.fold(0)(_.lv)}")
-                ),
-                AccountDialog.View.Account,
-                SignInPanel.Tab.Login
-              ),
-              <.span("|"),
-              button("専ブラ連携", AccountDialog.View.ClientLink, SignInPanel.Tab.Login)
+              button("アカウント設定", AccountDialog.View.Account, SignInPanel.Tab.Login),
+              button("専ブラ連携管理", AccountDialog.View.ClientLink, SignInPanel.Tab.Login)
             ),
           <.a(^.href := "/admin/", "管理者ログイン")
         )

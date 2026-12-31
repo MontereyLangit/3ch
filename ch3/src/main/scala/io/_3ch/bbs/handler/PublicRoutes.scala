@@ -35,7 +35,7 @@ object PublicRoutes {
     else if new js.RegExp("^/test/read\\.cgi/[a-zA-Z0-9\\-_]+/[0-9]{10}/$").test(path) then LegacyFrontend.serve(req)
     // 過去ログ倉庫 (3chiko.html)。kako の subject.txt は専用の route が先に受ける
     else if new js.RegExp("^/[a-zA-Z0-9\\-_]+/kako(/.*)?$").test(path) && !path.endsWith("/subject.txt") then LegacyFrontend.serve(req)
-    else if new js.RegExp("^/test/(sub)?bbs.cgi").test(path) then Posting.bbscgi(r, e).toFuture
+    else if new js.RegExp("^/test/(sub)?bbs.cgi").test(path) then Posting.bbscgi(r, e, ctx).toFuture
     else if path == "/.well-known/webfinger" then FederationHandler.webfinger(r, e)
     else if path == "/.well-known/nodeinfo" then FederationHandler.nodeInfoLinks(e)
     else if path == "/nodeinfo/2.1" then FederationHandler.nodeInfo(e)

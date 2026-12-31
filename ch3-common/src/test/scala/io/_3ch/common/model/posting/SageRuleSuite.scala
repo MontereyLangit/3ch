@@ -13,10 +13,12 @@ class SageRuleSuite extends munit.FunSuite {
     assert(!SageRule.sage(1, "1", now, settings("BBS_LIVE" -> "checked"), noRoll))
   }
 
-  test("BBS_FORCE_SAGE は key からの秒数を過ぎたら sage、空なら既定の 9999999999 秒") {
+  test("BBS_FORCE_SAGE は key からの秒数を過ぎたら sage、0・空・数でない値なら無効") {
     assert(SageRule.sage(2, "1699990000", now, settings("BBS_FORCE_SAGE" -> "1"), noRoll))
     assert(!SageRule.sage(2, "1699990000", now, settings("BBS_FORCE_SAGE" -> "86400"), noRoll))
-    assert(!SageRule.sage(2, "1699990000", now, settings("BBS_FORCE_SAGE" -> ""), noRoll))
+    Seq("0", "", "-1", "abc").foreach(value =>
+      assert(!SageRule.sage(2, "1699990000", now, settings("BBS_FORCE_SAGE" -> value), noRoll), value)
+    )
   }
 
   test("BBS_LIVE は乱数が 0.1 以上なら sage") {

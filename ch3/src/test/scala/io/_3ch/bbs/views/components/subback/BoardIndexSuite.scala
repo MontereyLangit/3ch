@@ -1,8 +1,9 @@
 package io._3ch.bbs.views.components.subback
 
 import io._3ch.bbs.BuildInfo
+import io._3ch.bbs.model.entity.{Thread, ThreadStatus}
 import io._3ch.bbs.views.{BoardIndexProps, BoardIndexView}
-import io._3ch.common.model.{BbsSubjects, BoardId, ThreadCommand, ThreadKey}
+import io._3ch.common.model.{BbsSubjects, BoardId, ThreadCommand, ThreadKey, ThreadTitle}
 import japgolly.scalajs.react.facade.React
 
 import scala.scalajs.js
@@ -85,10 +86,9 @@ class BoardIndexSuite extends munit.FunSuite {
     assert("<aside[^>]*class=\"side-panel[ \"]".r.findFirstIn(html).isDefined)
     assert(html.contains("<b>ローカルルール</b>"))
     assert(html.contains("https://github.com/MontereyLangit/3ch"))
-    assert(html.contains(s" ver ${BuildInfo.version} ${BuildInfo.updatedDate} "))
-    assert(html.contains("text-decoration:none;color:rgb(254, 100, 46);font-weight:700"))
-    assert(html.contains("†Monterey Langit ★"))
-    assert(html.contains("class=\"source-code-link text-[#06f] hover:underline\""))
+    assert(html.contains(s">ver ${BuildInfo.version} ${BuildInfo.updatedDate.replace('-', '/')}</a>"))
+    assert(html.contains("Monterey Langit ★"))
+    assert(html.contains("class=\"version\""))
     assert(html.contains(BuildInfo.sourceRepositoryUrl))
     assert(html.contains("aria-controls=\"board-new-thread\""))
   }
@@ -159,5 +159,28 @@ class BoardIndexSuite extends munit.FunSuite {
     val html = render(props.copy(subjects = data, sort = "speed"))
     assert(html.indexOf("共通少レス") < html.indexOf("共通多レス"))
     assert(html.indexOf("通常多レス") < html.indexOf("通常少レス"))
+  }
+
+  test("右サイドバーに最新スレッドと経過時間を出し、無ければ欄を出さない") {
+    val thread = Thread(
+      BoardId.create("news").toOption.get,
+      ThreadKey.parse("1800000001").toOption.get,
+      ThreadTitle.create("題名").toOption.get,
+      None,
+      12,
+      0,
+      0,
+      ThreadStatus.Active,
+      props.now.toLong - 120000
+    )
+    val html = render(props.copy(recent = Vector(thread)))
+    assert(html.contains("<a href=\"/test/read.cgi/news/1800000001/\">題名 (12)</a><small> 2分</small>"), html)
+    assert(html.contains("■ 最新スレッドたれ流し中。。。"))
+    assert(!render(props).contains("たれ流し"))
+  }
+
+  test("全板共通スレの欄は、共通スレがあるときだけ出す") {
+    assert(render(props).contains("全板共通スレ"))
+    assert(!render(props.copy(subjects = BbsSubjects.create("1800000001.dat<>題名 (1)\n"))).contains("全板共通スレ"))
   }
 }

@@ -36,8 +36,9 @@ enum ThreadPostingKind {
   * @param kind 書き込みの種類
   * @param post レス（レス番号は追記の時点で決まる。>>1のタイトルは作成者IDを付けたもの）
   * @param log 投稿者情報
-  * @param userAgent スレ立て規制で照合するUser-Agentヘッダー
+  * @param userAgent User-Agentヘッダー
   * @param rateLimit 連投規制（判定しない投稿はNone）
+  * @param starred 停止中のスレッドにも書き込める、★の出る投稿か
   */
 final case class ThreadPosting(
     boardId: BoardId,
@@ -49,7 +50,8 @@ final case class ThreadPosting(
     post: Post,
     log: PosterLog,
     userAgent: String,
-    rateLimit: Option[PostRateCheck]
+    rateLimit: Option[PostRateCheck],
+    starred: Boolean = false
 ) {
 
   /**
@@ -68,7 +70,18 @@ final case class ThreadPosting(
     * @return 直近書込の投稿者
     */
   def poster: RecentPoster =
-    RecentPoster(post.name, plainSubject, log.accountId, log.ip, log.asn, log.country, log.region, Some(userAgent), post.createdAt)
+    RecentPoster(
+      boardId,
+      post.name,
+      plainSubject,
+      log.accountId,
+      log.ip,
+      log.asn,
+      log.country,
+      log.region,
+      log.devicesId,
+      post.createdAt
+    )
 
   /**
     * 保存済みのレスが、この書き込みを前に送ったときのものかを判定します

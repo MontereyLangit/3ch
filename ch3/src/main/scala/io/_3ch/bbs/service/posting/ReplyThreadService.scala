@@ -31,7 +31,6 @@ object ReplyThreadService {
   /**
     * 返信先のスレッドを取得します
     *
-    * 停止中のスレッドには BBS_HEISA=checked を加える
     * スレッドが無いか削除済みならNone
     *
     * @param deps 依存関係
@@ -41,9 +40,7 @@ object ReplyThreadService {
     deps.findSettings(board, key).flatMap {
       case Some(found) if found.status != ThreadStatus.Deleted =>
         (deps.listPosts(board, key), deps.findPosterLog(board, key, 1)).mapN { (posts, creatorLog) =>
-          val settings =
-            if (found.status == ThreadStatus.Stopped) found.threadSettingTxt.updated("BBS_HEISA", "checked") else found.threadSettingTxt
-          Some(ThreadSnapshot(found.subject, posts, settings, creatorLog))
+          Some(ThreadSnapshot(found.subject, posts, found.threadSettingTxt, creatorLog, found.status == ThreadStatus.Stopped))
         }
       case _ => Future.successful(None)
     }

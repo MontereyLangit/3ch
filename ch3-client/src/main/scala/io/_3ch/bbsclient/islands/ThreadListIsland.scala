@@ -148,30 +148,26 @@ object ThreadListIsland {
     val (commonThreads, threads) = sorted.partition(isCommon)
     <.div(
       ^.className := "subback old-list",
-      <.details(
-        ^.className :=
-          """common-threads my-2 border-t border-[#dce1e6] [&>summary]:px-4 [&>summary]:py-[9px]
-          | [&>summary>span]:ml-2.5 [&>summary>span]:text-xs [&>summary>span]:text-[#4d4d4d] max-[660px]:[&>summary]:px-[9px]""".stripMargin.replace(
-            "\n",
-            ""
-          ),
-        <.summary(<.b("全板共通スレ"), <.span(s"${commonThreads.size}件")),
-        heading,
-        commonThreads.toVdomArray(row(_, props, state, true, markSeen)),
-        if commonThreads.isEmpty then <.p(^.className := "empty-state m-2 text-xs text-[#697785]", "全板共通スレはありません。") else EmptyVdom
-      ),
+      if commonThreads.isEmpty then EmptyVdom
+      else
+        <.details(
+          ^.className := "common-threads",
+          <.summary(<.b("全板共通スレ"), <.span(s"${commonThreads.size}件")),
+          heading,
+          commonThreads.toVdomArray(row(_, props, state, true, markSeen))
+        )
+      ,
       <.div(
-        ^.className := "thread-list mt-[5px] border-t border-[#dcdcdc]",
+        ^.className := "thread-list",
         heading,
         <.div(
-          ^.className := s"list-row $rowGrid px-4 py-[11px] text-[13px] hover:bg-[#fafdff]",
+          ^.className := "list-row archive",
           <.a(
-            ^.className := "text-[#06f] hover:underline",
             ^.href := s"/${URIUtils.encodeURIComponent(props.bbs.value)}/kako/",
             "過去ログ倉庫はこちら"
           )
         ),
-        <.b("最新スレッド"),
+        <.div(^.className := "list-row", <.b("最新スレッド")),
         threads.toVdomArray(row(_, props, state, false, markSeen)),
         if threads.isEmpty then <.p(^.className := "empty-state m-2 text-xs text-[#697785]", "該当するスレッドはありません。") else EmptyVdom
       )

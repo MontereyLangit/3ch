@@ -1,7 +1,7 @@
 package io._3ch.bbs.repository.impl
 
 import io._3ch.bbs.model.entity.{Board, BoardMenuEntry, Category}
-import io._3ch.bbs.external.cloudflare.WorkerEnv
+import io._3ch.bbs.external.cloudflare.{BoardV2DoStub, WorkerEnv}
 import io._3ch.bbs.external.sql.SqlText
 import EntityRows.given
 import io._3ch.common.model.{BbsSettings, BoardId}
@@ -14,6 +14,8 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
   */
 object BoardRepository {
   private def sql(env: WorkerEnv): D1Sql = new D1Sql(env.BBS_DB)
+
+  private def boardStub(env: WorkerEnv, board: BoardId): BoardV2DoStub = env.BOARD_DO.get(env.BOARD_DO.idFromName(board.value))
 
   /**
     * カテゴリを追加します
@@ -101,12 +103,33 @@ object BoardRepository {
   /**
     * BBSMENUに載せる板を掲載順に取得します
     *
+    * カテゴリ内は最終投稿時刻の新しい順、同じ時刻なら板の並び順
+    *
     * @param env Workersの実行環境
     * @return BBSMENUに載せる板
     */
   def listMenu(env: WorkerEnv)(): Future[Vector[BoardMenuEntry]] = sql(env).all[BoardMenuEntry](
     """SELECT c.id AS category_id, c.name AS category_name, b.board_id, b.title
 FROM categories c JOIN boards b ON b.categories_id = c.id
-ORDER BY c.sort_order, c.id, b.sort_order, b.board_id"""
+ORDER BY c.sort_order, c.id, b.last_posted_at DESC, b.sort_order, b.board_id"""
   )
+
+  /**
+    * 板の最終投稿時刻を進めます
+    *
+    * 板のDOが覚えている時刻より新しい場合だけBBS D1を更新するので、更新は1秒に1回までになる
+    * 記録済みの時刻より古い時刻には戻さない
+    *
+    * @param env Workersの実行環境
+    * @param id 板ID
+    * @param postedAt 投稿時刻（Unixミリ秒）
+    */
+  def updateLastPosted(env: WorkerEnv)(id: BoardId, postedAt: Long): Future[Unit] =
+    boardStub(env, id).advanceLastPosted((postedAt / 1000).toDouble).toFuture.flatMap { advanced =>
+      if (advanced)
+        sql(env).execute("UPDATE boards SET last_posted_at = ?2 WHERE board_id = ?1 AND last_posted_at < ?2", id.value, postedAt).map(_ =>
+          ()
+        )
+      else Future.unit
+    }
 }
