@@ -119,10 +119,9 @@ class PostingServiceSuite extends FunSuite {
         def admit(
             ctx: io._3ch.bbs.model.posting.PostingContext,
             board: BbsSettings,
-            token: Option[String],
-            proof: String
+            token: Option[String]
         ): Future[Admission] =
-          called("users")(if (confirmation) Admission.Confirm("proof") else Admission.Allowed(ctx.copy(auth = auth), user))
+          called("users")(if (confirmation) Admission.Confirm("confirm=value") else Admission.Allowed(ctx.copy(auth = auth), user))
       },
       generatedSalt = month => called(s"salt $month")("generated"),
       hasher = hash.getOrElse(new Hasher {
@@ -654,6 +653,7 @@ class PostingServiceSuite extends FunSuite {
       refused <- Fake(activity = Some(sink), confirmation = true).post()()
     } yield {
       assert(prompt.isInstanceOf[PostingOutcome.Confirmation])
+      assert(prompt.headers.contains("Set-Cookie" -> "confirm=value"))
       assertEquals(prompt.context.form.mail, "sage")
       assertEquals(rejected(denied).error, PostingError.ThreadFull)
       assertEquals(before.postCount, 22)

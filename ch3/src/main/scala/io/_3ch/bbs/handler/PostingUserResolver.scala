@@ -3,7 +3,7 @@ package io._3ch.bbs.handler
 import io._3ch.bbs.AuthDependencies
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.{Request, URL}
-import io._3ch.bbs.handler.auth.SessionCookie
+import io._3ch.bbs.handler.auth.{ConfirmationCookie, SessionCookie}
 import io._3ch.bbs.model.auth.AuthContext
 import io._3ch.bbs.model.posting.moderation.PostingAccess
 import io._3ch.bbs.repository.impl.PostingBanRepository
@@ -35,7 +35,7 @@ object PostingUserResolver {
   def live(request: Request, env: WorkerEnv): PostingUserSource = new PostingUserSource {
     import PostingAuthenticationService.Outcome
 
-    def admit(ctx: PostingContext, board: BbsSettings, token: Option[String], proof: String): Future[Admission] = {
+    def admit(ctx: PostingContext, board: BbsSettings, token: Option[String]): Future[Admission] = {
       val form = ctx.form
       val client = SessionCookie.client(request)
       val cookie = SessionCookie.read(request)
@@ -58,8 +58,9 @@ object PostingUserResolver {
 
       def confirm(deps: AuthDependencies): Future[Admission] = {
         val now = deps.sessions.nowMillis()
-        val window = 300000L
-        val stamp = proof.takeWhile(_ != '.').toLongOption.filter(t => t <= now && t > now - window)
+        val proof = ConfirmationCookie.read(request)
+        val stamp = proof.flatMap(_.takeWhile(_ != '.').toLongOption)
+          .filter(t => t <= now && t > now - ConfirmationCookie.LifetimeMillis)
         val at = stamp.getOrElse(now)
         val target = if (ctx.creating) "" else form.key
         val fields = List(
@@ -79,7 +80,8 @@ object PostingUserResolver {
         val input = fields.map(s => s"${s.length}:$s").mkString
         deps.crypto.mac("posting-confirm", input).flatMap { mac =>
           val expected = s"$at.$mac"
-          if (stamp.isEmpty || proof != expected) Future.successful(Admission.Confirm(expected))
+          if (stamp.isEmpty || !proof.contains(expected))
+            Future.successful(ConfirmationCookie.issue(request.url, expected).fold[Admission](denied)(Admission.Confirm(_)))
           else {
             val exchange = token match {
               case Some(value) => ClientTokenService.redeem(deps.clientTokens)

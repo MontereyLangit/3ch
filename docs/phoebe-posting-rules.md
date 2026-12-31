@@ -5,7 +5,7 @@
 ## bbs.cgi の認証と確認
 
 - `PostingUserResolver.live` は Web で同一 Origin と認証済み Web Session を要求する。既存の Referer 検査も残す。専ブラでは Client Session のみ使う。セッション不正・停止・失効・認証基盤の障害は拒否し、匿名に切り替えない。`AUTH_SECRET` がない場合も拒否する。
-- `PostingService.readForm` はメール欄の最初の `!#` 以降を専ブラトークンとして分離する。画面・投稿・規制ルールへ渡さない。トークン未使用時と、Lv0 を許す板で Cookie がない専ブラには `2ch_X:cookie` と hidden の `_confirm` を返す。専ブラは元の投稿にこの値を追加して再送する。
+- `PostingService.readForm` はメール欄の最初の `!#` 以降を専ブラトークンとして分離する。画面・投稿・規制ルールへ渡さない。トークン未使用時と、Lv0 を許す板で Cookie がない専ブラには PHP 版（V3）の確認画面（`2ch_X:cookie`）とヘッダ `X-Chx-Error: 0001 Confirmation phase;` を返し、確認署名を Cookie `WrtConfirmKey` で渡す。専ブラはこの Cookie を付けて同じ内容を再送する。hidden の項目は使わない。Cookie を保存しない専ブラは確認を通れない（JaneXeno の外部板は `SimpleCookiePermission.txt` にドメインの登録が要る）。
 - 投稿先・本文・資格情報・IP・UA 等に結び付けた署名を5分間有効とする。スレ立てで仮採番した時刻は再送時に変化するため署名に含めない。再検証後に認証側の引換または匿名発行を呼ぶ。発行後に投稿規制に掛かっても Cookie は返す。確認のみではセッションを発行しない。
 - `PhoebeLevel` はスレの `BBS_PHOEBE`（明示的な0を含む）を優先し、スレに指定がなければ板の値を使う。両方とも未指定なら0、採用した値が不正なら拒否する。専ブラの未認証アカウントは Lv2 まで成長できるため、既存セッションは Lv1・2 も実際の Lv で判定する。
 - 名前欄の公開指定と登録名があり、投稿先で有効な Role を持つときだけ公開名に★を付ける。Role からキャップ・規制免除・設定引き下げ権限は導出しない。

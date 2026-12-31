@@ -77,26 +77,27 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     })).json();
     const token = await api('', { turnstileToken: 'ok' });
     assert.ok(token.token);
-    const client = (mail, proof = '', session = '', key = '', message = 'first') => fetch(origin + '/test/bbs.cgi', {
-      method: 'POST', headers: { cookie: session, 'user-agent': 'Monazilla/1.00 (Test)', referer: 'http://127.0.0.1:8787/',
+    const client = (mail, cookies = '', key = '', message = 'first') => fetch(origin + '/test/bbs.cgi', {
+      method: 'POST', headers: { cookie: cookies, 'user-agent': 'Monazilla/1.00 (Test)', referer: 'http://127.0.0.1:8787/',
         'CF-Connecting-IP': '192.0.2.4' },
-      body: new URLSearchParams({ bbs: 'client', key, subject: 'example', MESSAGE: message, mail, time: '1', submit: '書き込む', _confirm: proof })
+      body: new URLSearchParams({ bbs: 'client', key, subject: 'example', MESSAGE: message, mail, time: '1', submit: '書き込む' })
     });
     assert.match(await (await client('')).text(), /2ch_X:error/);
     const mail = 'sage!#' + token.token;
-    const html = await (await client(mail)).text();
+    const prompted = await client(mail);
+    const confirmed = prompted.headers.getSetCookie().find(c => c.startsWith('WrtConfirmKey=')).split(';')[0];
+    const html = await prompted.text();
     assert.match(html, /2ch_X:cookie/);
     assert.ok(!html.includes(token.token));
-    const signature = /name="_confirm"[^>]*value="([^"]+)"/.exec(html)[1];
-    assert.match(await (await client(mail, signature, '', '', 'changed')).text(), /2ch_X:cookie/);
-    const first = await client(mail, signature);
+    assert.match(await (await client(mail, confirmed, '', 'changed')).text(), /2ch_X:cookie/);
+    const first = await client(mail, confirmed);
     assert.equal(first.headers.get('x-resnum'), '1');
     const session = first.headers.getSetCookie().find(c => c.startsWith('WrtAgreementKey=')).split(';')[0];
     const thread = first.headers.get('x-threadkey');
-    assert.equal((await client('', '', session, thread, 'second')).headers.get('x-resnum'), '2');
+    assert.equal((await client('', session, thread, 'second')).headers.get('x-resnum'), '2');
     assert.equal((await api('revoke/', { id: token.id })).revoked, true);
-    assert.match(await (await client('', '', session, thread, 'third')).text(), /2ch_X:error/);
-    assert.match(await (await client(mail, signature)).text(), /2ch_X:error/);
+    assert.match(await (await client('', session, thread, 'third')).text(), /2ch_X:error/);
+    assert.match(await (await client(mail, confirmed)).text(), /2ch_X:error/);
     assert.match(await publicText('/sandbox/head.txt'), /<b>rules<\/b>/);
     assert.match(await publicText('/sandbox/SETTING.TXT'), /BBS_TITLE=sandbox/);
     const boardResponse = await fetch(origin + '/sandbox/');
@@ -127,22 +128,22 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.match(rejectedHtml, /アクセス規制/);
     assert.match(rejectedHtml, /<!-- 2ch_X:error -->/);
     assert.doesNotMatch(rejectedHtml, /static\/client\.js/, '専ブラ向けの画面にクライアントスクリプトは要らない');
-    const monazilla = proof => fetch(origin + '/test/bbs.cgi', {
+    const monazilla = (cookie = '') => fetch(origin + '/test/bbs.cgi', {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
+        cookie,
         'user-agent': 'Monazilla/1.00 (IntegrationBrowser)',
         referer: 'http://127.0.0.1:8787/',
         'CF-Connecting-IP': '192.0.2.2',
       },
-      body: 'bbs=sandbox&key=&MESSAGE=hello&FROM=&mail=&subject=blocked&time=1&submit=%8F%91%82%AB%8D%9E%82%DE&_confirm=' + proof,
+      body: 'bbs=sandbox&key=&MESSAGE=hello&FROM=&mail=&subject=blocked&time=1&submit=%8F%91%82%AB%8D%9E%82%DE',
     });
-    const confirmation = await monazilla('');
+    const confirmation = await monazilla();
     assert.equal(confirmation.headers.get('x-resnum'), null);
     const prompt = new TextDecoder('shift_jis').decode(await confirmation.arrayBuffer());
     assert.match(prompt, /2ch_X:cookie/);
-    const proof = /name="_confirm"[^>]*value="([^"]+)"/.exec(prompt)[1];
-    const monazillaResponse = await monazilla(proof);
+    const monazillaResponse = await monazilla(confirmation.headers.getSetCookie().find(c => c.startsWith('WrtConfirmKey=')).split(';')[0]);
     assert.match(monazillaResponse.headers.get('set-cookie'), /WrtAgreementKey=/);
     assert.equal(monazillaResponse.status, 200);
     assert.equal(monazillaResponse.headers.get('content-type'), 'text/html;charset=Shift_JIS');

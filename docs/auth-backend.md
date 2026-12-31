@@ -53,7 +53,7 @@ AuthDependencies.from(env).map { auth =>
 
 - 応答には `SessionCookie.issue(request.url, issued.credential.value, issued.context.session.expiresAt, now)` を `Set-Cookie` として付ける。
   HTTPS か開発用のホスト（`localhost`・`127.0.0.1`）でなければ `None` になる。引換でトークンは使用済みになるので、**引き換える前に** `None` にならないことを確かめる。
-- `authenticate` は `ConfirmToken` を返してもトークンを使用済みにしない。確認画面にトークンを埋め込む場合も、確認の後にもう一度同じ手順で検証する。
+- `authenticate` は `ConfirmToken` を返してもトークンを使用済みにしない。確認の後の要求でも、もう一度同じ手順で検証する。
 - 引換済みのトークンがメール欄に残っていても、その引換で発行した Cookie が一緒に届けば `Active` になる。
 - `issueAnonymous` は、板が認証不要か、専ブラかを確かめない。投稿側で確かめてから呼ぶ。
 - トークンの利用は `client_token_logs` に記録する。投稿側で記録する必要はない。

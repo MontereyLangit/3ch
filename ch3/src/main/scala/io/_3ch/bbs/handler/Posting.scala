@@ -11,7 +11,7 @@ import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.{Request, Response}
 import io._3ch.bbs.util.WebHasher
 import io._3ch.bbs.MonazillaRenderer
-import io._3ch.bbs.views.monazilla.{PostingErrorView, PostingSuccessView}
+import io._3ch.bbs.views.monazilla.{PostingConfirmationView, PostingErrorView, PostingSuccessView}
 import japgolly.scalajs.react.vdom.html_<^.VdomElement
 import io._3ch.bbs.repository.impl.{ArchiveIndexRepository, CapRepository, ModerationRuleRepository, PosterSaltRepository}
 
@@ -26,6 +26,9 @@ import scala.scalajs.js.JSConverters.*
   * リクエストを PostingRequest にしてサービスに渡し、結果を画面にする
   */
 object Posting {
+
+  /** 確認画面であることを示すヘッダ */
+  private val ConfirmationPhase = "X-Chx-Error" -> "0001 Confirmation phase;"
 
   /**
     * bbs.cgi
@@ -81,27 +84,17 @@ object Posting {
   private def respond(outcome: PostingOutcome): Response = {
     val context = outcome.context
     val charset = if (context.form.isSJIS) "Shift_JIS" else "UTF-8"
-    val result = outcome match {
-      case PostingOutcome.Rejected(_, _, _) | PostingOutcome.Confirmation(_, _, _) => Nil
-      case _ => Seq("x-threadkey" -> context.form.key, "x-resnum" -> context.number.toString)
+    def page(view: VdomElement, extra: Seq[(String, String)]): Response =
+      MonazillaRenderer.respond(view, encoding = charset, extra = outcome.headers ++ extra)
+    outcome match {
+      case PostingOutcome.Confirmation(_, _) =>
+        val html = PostingConfirmationView(context.form, charset)
+        MonazillaRenderer.respondHtml(html, encoding = charset, extra = outcome.headers :+ ConfirmationPhase)
+      // 拒否ならその時点のフォームとホストを出す
+      case PostingOutcome.Rejected(error, _, _) =>
+        page(PostingErrorView(context.form, context.identity.host, PostingText.message(error), charset), Nil)
+      case _ =>
+        page(PostingSuccessView(context.form, charset), Seq("x-threadkey" -> context.form.key, "x-resnum" -> context.number.toString))
     }
-    MonazillaRenderer.respond(view(outcome, charset), encoding = charset, extra = outcome.headers ++ result)
-  }
-
-  /**
-    * 投稿処理の結果を画面にします
-    *
-    * 拒否ならその時点のフォームとホストを出す
-    *
-    * @param outcome 投稿処理の結果
-    * @param charset 応答の文字コード名
-    * @return 画面
-    */
-  private def view(outcome: PostingOutcome, charset: String): VdomElement = outcome match {
-    case PostingOutcome.Confirmation(proof, _, _) =>
-      io._3ch.bbs.views.monazilla.PostingConfirmationView(proof, charset)
-    case PostingOutcome.Rejected(error, context, _) =>
-      PostingErrorView(context.form, context.identity.host, PostingText.message(error), charset)
-    case done => PostingSuccessView(done.context.form, charset)
   }
 }

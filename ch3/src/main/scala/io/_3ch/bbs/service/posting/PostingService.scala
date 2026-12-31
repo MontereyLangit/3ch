@@ -50,18 +50,18 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     (for {
       saltHash <- ports.hasher.sha256Hex(salt)
       checked <- checkRequest(initial(request, saltHash), request)
-      (read, token, proof) <- readForm(checked, request)
+      (read, token) <- readForm(checked, request)
       capped <- processCap(read)
       _ =
         GlobalThread.postingError(capped.form.key, capped.form.kind == PostKind.NewThread, capped.cap.isDefined).foreach(reject(_, capped))
       (board, boardRead) <- readBoardSettings(capped)
       threadRead <- readThreadSettings(boardRead, board)
       prepared <- identify(threadRead)
-      admission <- ports.users.admit(prepared, board.settings, token, proof)
+      admission <- ports.users.admit(prepared, board.settings, token)
       (identified, user) = admission match {
         case Admission.Allowed(ctx, poster) => (ctx, poster)
         case Admission.Denied(error, ctx)   => reject(error, ctx)
-        case Admission.Confirm(signature)   => throw Confirm(signature, prepared)
+        case Admission.Confirm(cookie)      => throw Confirm(cookie, prepared)
       }
       userInfo = UserInfo(
         "",
@@ -91,11 +91,11 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         _ <- updateHeadline(written)
       } yield PostingOutcome.Posted(written, headers(written))
     } yield outcome).recover {
-      case Confirm(signature, context) => PostingOutcome.Confirmation(signature, context, Seq("Cache-Control" -> "no-store"))
-      case Rejected(error, context)    => PostingOutcome.Rejected(error, context, headers(context))
+      case Confirm(cookie, context) => PostingOutcome.Confirmation(context, Seq("Cache-Control" -> "no-store", "Set-Cookie" -> cookie))
+      case Rejected(error, context) => PostingOutcome.Rejected(error, context, headers(context))
     }.flatMap { result =>
       val event = result match {
-        case PostingOutcome.Confirmation(_, _, _) => Some("post_confirmation")
+        case PostingOutcome.Confirmation(_, _)    => Some("post_confirmation")
         case PostingOutcome.Swallowed(_, _)       => Some("post_swallowed")
         case PostingOutcome.Rejected(error, _, _) => Some("post_rejected:" + error.code)
         case PostingOutcome.Posted(_, _)          => None
@@ -133,19 +133,17 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     )
   }
 
-  private def readForm(context: PostingContext, request: PostingRequest): Future[(PostingContext, Option[String], String)] =
+  private def readForm(context: PostingContext, request: PostingRequest): Future[(PostingContext, Option[String])] =
     request.body().map { bytes =>
-      PostingFormDecoder.decodeSubmission(bytes, request.isMonazilla).flatMap { (raw, proof) =>
-        PostRouting.route(raw, context.unixtime).map(_ -> proof)
-      } match {
+      PostingFormDecoder.decode(bytes, request.isMonazilla).flatMap(PostRouting.route(_, context.unixtime)) match {
         // 拒否画面にメール欄が出るので、キャップのパスワードを除く
         case Left((error, form)) =>
           reject(error, context.copy(form = form.copy(mail = CapHandle.withoutPassword(form.mail.split("!#", 2).headOption.getOrElse("")))))
-        case Right((form, proof)) =>
+        case Right(form) =>
           val marker = form.mail.indexOf("!#")
           val token = Option.when(marker >= 0)(form.mail.drop(marker + 2).trim)
           val clean = if (marker < 0) form else form.copy(mail = form.mail.take(marker))
-          (context.copy(form = clean), token, proof)
+          (context.copy(form = clean), token)
       }
     }
 
@@ -559,10 +557,10 @@ object PostingService {
     *
     * createPost の中だけで使う
     *
-    * @param signature 確認署名
+    * @param cookie 確認署名を渡す Set-Cookie の値
     * @param context 打ち切った時点の状態
     */
-  private final case class Confirm(signature: String, context: PostingContext) extends RuntimeException
+  private final case class Confirm(cookie: String, context: PostingContext) extends RuntimeException
 
   /**
     * 投稿を拒否して処理を打ち切る例外

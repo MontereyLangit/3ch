@@ -31,19 +31,22 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     assert.equal(res.status, 200);
     return res.json();
   };
-  const post = async (page, bbs, key, message, proof = '') => {
+  const post = async (page, bbs, key, message) => {
     const response = await page.request('/test/bbs.cgi', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', referer: 'http://127.0.0.1:8787/' },
       body: new URLSearchParams({ bbs, key, MESSAGE: message, subject: key ? '' : 'test thread', FROM: '', mail: '',
-        submit: '書き込む', time: '1', _confirm: proof }),
+        submit: '書き込む', time: '1' }),
     });
     assert.equal(response.status, 200);
     const html = new TextDecoder(response.headers.get('content-type').includes('Shift_JIS') ? 'shift_jis' : 'utf-8')
       .decode(await response.arrayBuffer());
-    return { number: response.headers.get('x-resnum'), key: response.headers.get('x-threadkey'), html };
+    return {
+      number: response.headers.get('x-resnum'), key: response.headers.get('x-threadkey'),
+      error: response.headers.get('x-chx-error'), html,
+    };
   };
-  const accepted = async (page, bbs, key, message, number, proof) => {
-    const result = await post(page, bbs, key, message, proof);
+  const accepted = async (page, bbs, key, message, number) => {
+    const result = await post(page, bbs, key, message);
     assert.equal(result.number, String(number), result.html);
     if (!key) assert.match(result.key, /^\d{10}$/);
     return result.key;
@@ -138,8 +141,11 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     const prompt = await post(guest, 'guests', '', 'first');
     assert.equal(prompt.number, null);
     assert.match(prompt.html, /2ch_X:cookie/);
-    const proof = /name="_confirm"[^>]*value="([^"]+)"/.exec(prompt.html)[1];
-    const key = await accepted(guest, 'guests', '', 'first', 1, proof);
+    assert.match(prompt.html, /<title>■ 書き込み確認 ■<\/title>/);
+    assert.equal(prompt.error, '0001 Confirmation phase;');
+    assert.doesNotMatch(prompt.html, /<input/);
+    assert.ok(guest.cookies.has('WrtConfirmKey'));
+    const key = await accepted(guest, 'guests', '', 'first', 1);
     assert.ok(guest.cookies.has('WrtAgreementKey'));
     await accepted(guest, 'guests', key, 'next', 2);
     const dat = await (await fetch(worker().origin + '/guests/dat/' + key + '.dat')).text();

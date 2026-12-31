@@ -51,6 +51,22 @@ class PostingViewsSuite extends munit.FunSuite {
     assert(html.contains("<b>ERROR: 書き込めません。<br><a href=\"/sample/\">板へ戻る</a></b>"))
   }
 
+  test("確認画面はタイトルとプロトコルコメントを持ち、エスケープ済みの入力値を二重にエスケープせずに出す") {
+    val html = PostingConfirmationView(Form, "Shift_JIS")
+    assert(html.startsWith("<html><!-- 2ch_X:cookie --><head><title>■ 書き込み確認 ■</title>"))
+    assert(html.contains("content=\"text/html; charset=Shift_JIS\""))
+    assert(html.contains(
+      "<b>題名 &lt;test&gt; </b><br>名前： 名前 &amp;<br>E-mail： a&amp;b<br>内容：<br>本文 &lt;script&gt;<br>次行<br><br></ul>"
+    ))
+    assert(!html.contains("<input"))
+  }
+
+  test("確認画面はメール欄のキャップのパスワードを出さない") {
+    val html = PostingConfirmationView(Form.copy(mail = "sage#secret"), "Shift_JIS")
+    assert(html.contains("E-mail： sage<br>"))
+    assert(!html.contains("secret"))
+  }
+
   test("ホストは未加工の接続元表示なので、転送ヘッダ由来の山括弧もエスケープする") {
     val html = render(PostingErrorView(Form, "192.0.2.1<198.51.100.1,<script>>", "x", "Shift_JIS"))
     assert(html.contains("ホスト<b>192.0.2.1&lt;198.51.100.1,&lt;script&gt;&gt;</b>"))

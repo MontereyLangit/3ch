@@ -26,11 +26,10 @@ enum PostingOutcome {
   /**
     * 投稿の確認を求める
     *
-    * @param proof 確認署名
     * @param context 最後の状態
     * @param headers 応答に足すヘッダ
     */
-  case Confirmation(proof: String, context: PostingContext, headers: Seq[(String, String)])
+  case Confirmation(context: PostingContext, headers: Seq[(String, String)])
 
   /**
     * 書き込んだ

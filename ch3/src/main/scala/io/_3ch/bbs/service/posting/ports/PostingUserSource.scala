@@ -28,9 +28,9 @@ enum Admission {
   /**
     * 投稿の確認を求める
     *
-    * @param proof 確認署名（クライアントに返すのはこの値だけ）
+    * @param cookie 確認署名を渡す Set-Cookie の値
     */
-  case Confirm(proof: String)
+  case Confirm(cookie: String)
 }
 
 /**
@@ -47,8 +47,7 @@ trait PostingUserSource {
     * @param context 投稿処理の途中の状態
     * @param board 板設定
     * @param token メール欄で指定した専ブラトークン
-    * @param proof 投稿の確認で返された確認署名
     * @return 認証結果
     */
-  def admit(context: PostingContext, board: BbsSettings, token: Option[String], proof: String): Future[Admission]
+  def admit(context: PostingContext, board: BbsSettings, token: Option[String]): Future[Admission]
 }
