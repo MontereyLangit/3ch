@@ -570,7 +570,7 @@ class PostingSuite extends FunSuite {
         // unixtime=1700000000固定)。末尾の改行1つも含めdat全体を厳密一致させる。
         assertEquals(
           d,
-          "名前太郎 </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ZI<> テスト本文 <>たておき\n"
+          "名前太郎 </b>(ﾜｯﾁｮｲ kA-8822f1da46eaf47e)<b><><>2023/11/15(水) 07:13:20 ZI<> テスト本文 <>たておき [558775852]\n"
         )
         val fields = d.stripSuffix("\n").split("<>", -1)
         assertEquals(fields.length, 5)
@@ -597,8 +597,8 @@ class PostingSuite extends FunSuite {
         // (fields[4])はどちらも空文字になる。
         assertEquals(
           d,
-          "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ZI<> テスト本文 <>たておき2\n" +
-            "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ZI<> 2番目の返信 <>\n"
+          "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ kA-8822f1da46eaf47e)<b><><>2023/11/15(水) 07:13:20 ZI<> テスト本文 <>たておき2 [558775852]\n" +
+            "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ kA-8822f1da46eaf47e)<b><><>2023/11/15(水) 07:13:20 ZI<> 2番目の返信 <>\n"
         )
         val lines = d.stripSuffix("\n").split("\n", -1)
         assertEquals(lines.length, 2)
@@ -837,11 +837,11 @@ class PostingSuite extends FunSuite {
 
   // ==================== 10. ID・識別ID生成 ====================
 
-  test("日付の後に末尾2文字が付き、スレタイには付かない") {
+  test("日付の後に末尾2文字が付き、スレタイには識別子から作った9桁の数字が付く") {
     withFixedTime(1700000000d * 1000) {
       firstRow(DurableTestKit.newEnv(), "subject" -> "idfreetest").map { fields =>
         assertEquals(fields(2), "2023/11/15(水) 07:13:20 ZI")
-        assertEquals(fields(4), "idfreetest") // スレタイにも[ID:...★]が付かない
+        assertEquals(fields(4), "idfreetest [558775852]")
       }
     }
   }
@@ -871,7 +871,7 @@ class PostingSuite extends FunSuite {
         assertEquals(f1(0), f2(0)) // 名前欄(識別ID込み)が一致
         // 実測値(salt='test-salt-12345', asn=999, country=US, region=CA,
         // unixtime=1700000000固定)。
-        assertEquals(f1(0), "samename </b>(ﾜｯﾁｮｲ Ft-1b20c5a5aa53247c)<b>")
+        assertEquals(f1(0), "samename </b>(ﾜｯﾁｮｲ D2-8822f1da46eaf47e)<b>")
       }
     }
   }
@@ -893,7 +893,7 @@ class PostingSuite extends FunSuite {
   private val Alice = Some(PostingUser("aid1", "alice"))
   private val OtherHeaders = Seq("CF-Connecting-IP" -> "192.0.2.2", "user-agent" -> "Mozilla/5.0 Other")
   private val OtherCf = Seq("region" -> "Osaka", "city" -> "Osaka")
-  private val Shiki = "(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)"
+  private val Shiki = "(ﾜｯﾁｮｲ kA-8822f1da46eaf47e)"
 
   /**
     * 時刻を固定して実行します
@@ -1135,7 +1135,7 @@ class PostingSuite extends FunSuite {
     } yield {
       val fields = fieldsOf(d)
       assertEquals(fields(3), " 本文本文 ") // 題名直後の改行は本文に残さない
-      assertEquals(fields(4), "議題ですね")
+      assertEquals(fields(4), "議題ですね [677536276]")
     }
   }
 
@@ -1277,7 +1277,7 @@ class PostingSuite extends FunSuite {
       assert(before.nonEmpty)
       assertEquals(header(p.res, "x-threadkey"), Some("1700000000"))
       assertEquals(fieldsOf(d)(3), " 本文 ")
-      assertEquals(fieldsOf(d)(4), "題名")
+      assertEquals(fieldsOf(d)(4), "題名 [558775852]")
       assertEquals(after, before) // 元スレにはレスを付けない
     }
   }
@@ -1567,14 +1567,14 @@ class PostingSuite extends FunSuite {
         }
         // 実測値: スレ立て直後は新しい方(ThreadB)が先頭に来る。
         s1 <- subject()
-        _ = assertEquals(s1, "1700000001.dat<>ThreadB (1)\n1700000000.dat<>ThreadA (1)\n")
+        _ = assertEquals(s1, "1700000001.dat<>ThreadB [952401407] (1)\n1700000000.dat<>ThreadA [952401407] (1)\n")
         _ = assertEquals(env.r2Text("headline.txt"), Some("1700000001\nlivetest<>undefined<>1700000001<>1700000001<>first\n"))
 
         // 閾値以上(0.5 >= 0.1) -> 強制sage。板の並び順は変わらず(indexそのまま更新)、headlineも更新されない。
         high <- reply(1700000002d, 0.5, keyA, "reply-high")
         _ = assertEquals(header(high.res, "x-resnum"), Some("2"))
         s2 <- subject()
-        _ = assertEquals(s2, "1700000001.dat<>ThreadB (1)\n1700000000.dat<>ThreadA (2)\n")
+        _ = assertEquals(s2, "1700000001.dat<>ThreadB [952401407] (1)\n1700000000.dat<>ThreadA [952401407] (2)\n")
         _ = assertEquals(
           env.r2Text("headline.txt"),
           Some("1700000001\nlivetest<>undefined<>1700000001<>1700000001<>first\n"),
@@ -1585,7 +1585,7 @@ class PostingSuite extends FunSuite {
         low <- reply(1700000003d, 0.05, keyA, "reply-low")
         _ = assertEquals(header(low.res, "x-resnum"), Some("3"))
         s3 <- subject()
-        _ = assertEquals(s3, "1700000000.dat<>ThreadA (3)\n1700000001.dat<>ThreadB (1)\n")
+        _ = assertEquals(s3, "1700000000.dat<>ThreadA [952401407] (3)\n1700000001.dat<>ThreadB [952401407] (1)\n")
         _ = assertEquals(
           env.r2Text("headline.txt"),
           Some("1700000003\nlivetest<>undefined<>1700000003<>1700000000<>reply-low\n"),
@@ -1598,7 +1598,7 @@ class PostingSuite extends FunSuite {
         s4 <- subject()
       } yield assertEquals(
         s4,
-        "1700000000.dat<>ThreadA (3)\n1700000001.dat<>ThreadB (2)\n",
+        "1700000000.dat<>ThreadA [952401407] (3)\n1700000001.dat<>ThreadB [952401407] (2)\n",
         "Math.random()===0.1はsage側(閾値ぴったりでも強制sage)"
       )
     }

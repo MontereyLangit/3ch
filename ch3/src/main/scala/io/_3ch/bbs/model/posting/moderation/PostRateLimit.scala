@@ -229,13 +229,18 @@ object PostRateLimit {
     */
   def boardHistory(posters: Seq[RecentPoster], pass: BypassLevel): Seq[Entry] =
     posters.filterNot(poster => pass.exempts(PosterName.bypass(poster.name)))
-      .map(poster => entry(poster.createdAt, poster.name, poster.ip, poster.accountId))
+      .map(poster =>
+        Entry(
+          poster.createdAt / 1000.0,
+          PostRateIdentity(poster.ip.getOrElse(""), PosterName.comparable(poster.name), poster.accountId.getOrElse(""))
+        )
+      )
 
   /**
-    * スレのレスと投稿者情報から履歴を作ります
+    * スレの投稿者情報から履歴を作ります
     *
     * 規制を免除される投稿者の書き込みは除く
-    * 投稿者情報が無いレスは識別子だけで照合する
+    * 照合にはIPと内部アカウントIDだけを使い、投稿者情報が無いレスは数えない
     *
     * @param posts スレのレス
     * @param logs 投稿者情報
@@ -243,15 +248,11 @@ object PostRateLimit {
     * @return 投稿の履歴
     */
   def threadHistory(posts: Seq[Post], logs: Seq[PosterLog], pass: BypassLevel): Seq[Entry] = {
-    val byNumber = logs.map(log => log.resNo -> log).toMap
-    posts.filterNot(post => pass.exempts(PosterName.bypass(post.name))).map { post =>
-      val log = byNumber.get(post.resNo)
-      entry(post.createdAt, post.name, log.flatMap(_.ip), log.flatMap(_.accountId))
+    val exempted = posts.filter(post => pass.exempts(PosterName.bypass(post.name))).map(_.resNo).toSet
+    logs.filterNot(log => exempted(log.resNo)).map { log =>
+      Entry(log.createdAt / 1000.0, PostRateIdentity(ip = log.ip.getOrElse(""), aid = log.accountId.getOrElse("")))
     }
   }
-
-  private def entry(createdAt: Long, name: String, ip: Option[String], accountId: Option[String]): Entry =
-    Entry(createdAt / 1000.0, PostRateIdentity(ip.getOrElse(""), PosterName.comparable(name), accountId.getOrElse("")))
 
   /**
     * 板単位の連投を判定します

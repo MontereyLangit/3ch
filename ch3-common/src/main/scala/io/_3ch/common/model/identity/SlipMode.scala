@@ -20,12 +20,6 @@ enum SlipMode(val tailLength: Int) {
 
   /** ニックネームを出し、登録ユーザーでなければ16桁の識別子を加える（vvv） */
   case Vvv extends SlipMode(2)
-
-  /** ニックネームと、AS番号・地域をそのまま出す（vvvv） */
-  case Vvvv extends SlipMode(2)
-
-  /** ニックネームとKOROKOROを出す（vvvvv） */
-  case Vvvvv extends SlipMode(2)
 }
 
 /**
@@ -45,8 +39,6 @@ object SlipMode {
     case "none" | "off" => Hidden
     case "checked"      => Checked
     case "verbose"      => Verbose
-    case "vvvv"         => Vvvv
-    case "vvvvv"        => Vvvvv
     case _              => Vvv
   }
 }

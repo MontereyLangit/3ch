@@ -50,7 +50,7 @@ object BoardService {
   def subjects(deps: Dependencies): Kleisli[Future, BoardId, BbsSubjects] = Kleisli { id =>
     (deps.listThreads(id), board(deps).run(id)).mapN { (threads, found) =>
       BbsSubjects(listed(threads, found.settingTxt).toList.flatMap(thread =>
-        BbsSubject.create(thread.threadKey, thread.subject, thread.resnum).toOption
+        BbsSubject.create(thread.threadKey, thread.displayTitle, thread.resnum).toOption
       ))
     }
   }

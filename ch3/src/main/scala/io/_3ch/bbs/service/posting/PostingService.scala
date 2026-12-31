@@ -4,7 +4,6 @@ import io._3ch.bbs.service.posting.ports.Admission
 import io._3ch.bbs.model.posting.PhoebeLevel
 import io._3ch.common.model.posting.{SettingNote, ThreadSettingCommand}
 import io._3ch.bbs.model.entity.{Post, PosterLog}
-import io._3ch.bbs.model.posting.IdentityDisclosure
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, ClientIdentity, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
   PostRouting, PosterName, PostingContext, PostingError, PostingIdentity, PostingStage, PostingUser, ReplyThread, ThreadOwner,
@@ -32,7 +31,7 @@ import scala.util.control.NonFatal
   * 処理の順序はこのクラスの createPost だけで決まる
   *
   * @param ports 外部の読み書き、時計、乱数、記録先
-  * @param salt 投稿者の照合値に混ぜる秘密の値（空ならIDと識別子には日替わりのソルトを使う）
+  * @param salt 投稿者の照合値に混ぜる秘密の値（空ならIDと識別子には期間ごとに生成したソルトを使う）
   * @param activity 投稿後のAccount DOとD1への記録（無ければ記録しない）
   */
 final class PostingService(ports: PostingPorts, salt: String, activity: Option[PostingActivity] = None) {
@@ -59,7 +58,6 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       (board, boardRead) <- readBoardSettings(capped)
       threadRead <- readThreadSettings(boardRead, board)
       prepared <- identify(threadRead)
-      _ = confirmDisclosure(prepared, board, request)
       admission <- ports.users.admit(prepared, board.settings, token, proof)
       (identified, user) = admission match {
         case Admission.Allowed(ctx, poster) => (ctx, poster)
@@ -95,14 +93,10 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       } yield PostingOutcome.Posted(written, headers(written))
     } yield outcome).recover {
       case Confirm(signature, context) => PostingOutcome.Confirmation(signature, context, Seq("Cache-Control" -> "no-store"))
-      case Disclose(cookie, context)   =>
-        val notice = s"$cookie; Max-Age=$NoticeSeconds; ${cookieAttributes(context.form.isMonazilla)}"
-        PostingOutcome.Disclosure(context, Seq("Cache-Control" -> "no-store", "Set-Cookie" -> notice))
-      case Rejected(error, context) => PostingOutcome.Rejected(error, context, headers(context))
+      case Rejected(error, context)    => PostingOutcome.Rejected(error, context, headers(context))
     }.flatMap { result =>
       val event = result match {
         case PostingOutcome.Confirmation(_, _, _) => Some("post_confirmation")
-        case PostingOutcome.Disclosure(_, _)      => Some("post_disclosure")
         case PostingOutcome.Swallowed(_, _)       => Some("post_swallowed")
         case PostingOutcome.Rejected(error, _, _) => Some("post_rejected:" + error.code)
         case PostingOutcome.Posted(_, _)          => None
@@ -204,17 +198,6 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     }
   }
 
-  /**
-    * AS番号と地域が表示されるスレなら、承諾していない投稿者に確認を求めます
-    *
-    * 識別子を★にするキャップは対象外
-    */
-  private def confirmDisclosure(context: PostingContext, board: PostingBoard, request: PostingRequest): Unit =
-    if (context.cap.isEmpty && IdentityDisclosure.required(board.settings, context.settings)) {
-      val cookie = IdentityDisclosure.cookie(board.id, threadKey(context))
-      if (!request.hasCookie(cookie)) throw Disclose(cookie, context)
-    }
-
   private def moderate(context: PostingContext, userInfo: UserInfo, bypass: BypassPoster): Future[PostingContext] = {
     val input = ModerationInput(context.form, userInfo, bypass, context.identity.country, context.number.toDouble, context.settings)
     PostingModeration.check(input, ports.rules).map {
@@ -259,7 +242,9 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   private def identifyPublicly(context: PostingContext, user: Option[PostingUser], board: PostingBoard): Future[PostingContext] = {
     val identity = context.identity
     val seconds = JsNumber.parseInt(context.unixtime).toLong
-    def secret = if (salt.isEmpty) ports.dailySalt(board.id, IdPeriod.window(seconds, 1)) else Future.successful(identity.salt)
+    def secret =
+      if (salt.isEmpty) ports.generatedSalt(board.id, IdPeriod.at(context.settings, seconds), IdPeriod.day(seconds))
+      else Future.successful(identity.salt)
     val derived =
       if (context.cap.isDefined) Future.successful(PosterIdentityService.PublicIdentity("", PosterName.CapShikibetsu))
       else secret.flatMap(PosterIdentityService.derive(
@@ -272,12 +257,13 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
           epochSeconds = seconds,
           source = context.auth.filterNot(_.isAuthenticated).map(auth => PosterIdentityService.Source.Session(auth.session.id))
             .orElse(user.map(poster => PosterIdentityService.Source.Account(poster.accountKey))),
-          registered = context.auth.exists(auth => auth.isAuthenticated && auth.profile.account.username.nonEmpty),
+          registered = context.auth.exists(auth => auth.isRegistered),
           asn = identity.asn,
           country = identity.country,
           region = identity.region,
           userAgent = identity.userAgent,
-          monazilla = context.form.isMonazilla
+          monazilla = context.form.isMonazilla,
+          creating = context.creating
         )
       ))
     derived.map { shown =>
@@ -286,6 +272,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       context.copy(
         shikibetsu = shown.slip,
         posterId = shown.id,
+        createrId = shown.creator,
         form = context.form.copy(name = NameField.withIdentity(context.form.name, suffix, shown.slip))
       )
     }
@@ -405,6 +392,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         boardId = board.id,
         threadKey = key,
         title = title,
+        createrId = spaced.createrId,
         sage = spaced.sage,
         kind = spaced.thread.fold(ThreadPostingKind.Create(changed.getOrElse(original), creationLimit))(
           ThreadPostingKind.Reply(_)
@@ -416,7 +404,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
           date = ports.clock.datDate(JsNumber.parseInt(spaced.unixtime)),
           id = spaced.posterId,
           message = form.message + changed.filter(_ => spaced.creating).fold("")(SettingNote.append(original, _, 1, form.message)),
-          subject = Option.when(spaced.creating)(title),
+          subject = Option.when(spaced.creating)(title.withCreator(spaced.createrId)),
           createdAt = now
         ),
         log = PosterLog(
@@ -486,6 +474,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       val form = context.form
       val index = ArchiveIndexFile.ThreadIndex(form.bbs, form.key)
       val bands = ArchiveIndexFile.BandList(form.bbs)
+      val title = ThreadTitle.create(form.subject).fold(message => throw new IllegalStateException(message), identity)
       def save(file: ArchiveIndexFile, value: String, etag: Option[String], label: String): Future[Unit] =
         ports.archive.write(file, value, etag).map { written =>
           if (!written) reject(PostingError.ArchiveConflict(label, site(context, FailureClock.Unixtime, UnsetTime)), context)
@@ -495,7 +484,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         entry = ArchiveIndexText.threadIndex(
           context.unixtime,
           form.key,
-          form.subject,
+          title.withCreator(context.createrId).value,
           form.name,
           context.shikibetsu,
           form.message,
@@ -577,19 +566,6 @@ object PostingService {
   private final case class Confirm(signature: String, context: PostingContext) extends RuntimeException
 
   /**
-    * AS番号と地域の表示の承諾が必要になったときに処理を打ち切る例外
-    *
-    * createPost の中だけで使う
-    *
-    * @param cookie 告知済みを示すCookieの名前と値の組
-    * @param context 打ち切った時点の状態
-    */
-  private final case class Disclose(cookie: String, context: PostingContext) extends RuntimeException
-
-  /** AS番号と地域の表示を承諾した記録の有効期間（秒）。PON Cookieと同じ2年 */
-  private val NoticeSeconds = 63072000
-
-  /**
     * 投稿を拒否して処理を打ち切る例外
     *
     * createPost の中だけで使う
@@ -624,9 +600,7 @@ object PostingService {
   }
 
   private def ponCookie(pon: String, monazilla: Boolean): String =
-    s"PON=$pon; Max-Age=63072000; ${cookieAttributes(monazilla)}"
-
-  private def cookieAttributes(monazilla: Boolean): String = s"path=/; ${if (!monazilla) "Secure;" else ""} HttpOnly"
+    s"PON=$pon; Max-Age=63072000; path=/; ${if (!monazilla) "Secure;" else ""} HttpOnly"
 
   /**
     * 保存と照合に使う接続元IPを返します

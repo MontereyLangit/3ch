@@ -173,7 +173,7 @@ HTML の `style` 属性は CSP（`style-src 'self'`）で弾かれ、`bgcolor` �
 | スレッドタイトル・名前・メール・本文の文字数制限 | `BBS_SUBJECT_COUNT`・`BBS_NAME_COUNT`・`BBS_MAIL_COUNT`・`BBS_MESSAGE_COUNT` | 数値 | 対応 |
 | 投稿行数制限 | `BBS_LINE_NUMBER` | 数値 | 対応。補足は v6 の規則（「>>2 以降、この値の 2 倍の `<br>` 区切り数まで」）に書き換える |
 | IDの方式・発信元表示 | `BBS_ID` | — | 対応なし。日付欄の ID は廃止済みで v6 は読まない（[トリップ・ID廃止とスレ主表示](トリップ・ID廃止とスレ主表示.md)）。キーが残っていれば「その他」に回す |
-| 県名・回線表示 | `BBS_SLIP` | ラジオ（`none` / `checked` / `verbose` / `vvv` / `vvvv` / `vvvvv`） | 対応。既定は `vvv`。`BBS_ID_SHIKIBETSU` は廃止 |
+| 県名・回線表示 | `BBS_SLIP` | ラジオ（`none` / `checked` / `verbose` / `vvv`） | 対応。既定は `vvv`。`BBS_ID_SHIKIBETSU` は廃止 |
 | （モックに無い） | `BBS_ID` | 数値か `none` | 「ID を変える日数」として同じ体裁で追加。`BBS_ID_GROUP`・`BBS_ID_RESET` は廃止 |
 | 個別規制 | `BBS_NO_MADAKANA` | ラジオ | 対応（`checked` で規制の代わりに注意表示） |
 | （モックに無い） | `BBS_NGWORD_PASS` | チェック | 同じ体裁で追加 |

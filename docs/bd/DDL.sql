@@ -430,10 +430,12 @@ CREATE TABLE thread_tatesugi_count (
     created_at INTEGER NOT NULL
 );
 
--- salt が未設定のときに使う、日替わりのソルト。day は日本時間の日の番号。前日より古い行は消す。
-CREATE TABLE daily_salts (
-    day INTEGER PRIMARY KEY,
-    salt TEXT NOT NULL
+-- salt が未設定のときに使う、ID が変わる周期（BBS_ID の日数）ごとのソルト。end_day は次の周期が始まる日の番号（日本時間）で、過ぎた行は翌日以降に消す。
+CREATE TABLE poster_salts (
+    days INTEGER NOT NULL CHECK (days > 0),
+    end_day INTEGER NOT NULL,
+    salt TEXT NOT NULL,
+    PRIMARY KEY (days, end_day)
 );
 
 

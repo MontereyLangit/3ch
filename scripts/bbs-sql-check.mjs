@@ -52,7 +52,7 @@ q("B-06", "bbs", "スレッド登録（スレ立て。同じ秒のキーは拒�
 ON CONFLICT(board_id, thread_key) DO NOTHING`,
   ["news", KEY, "テストスレ", "ID:abcdefghAR", "", T], changes(1));
 again("B-06", ["news", KEY, "同時刻のスレ", null, "", T], changes(0));
-again("B-06", ["livegalileo", KEY, "実況スレ #3ch", null, "BBS_SLIP=vvvv", T + 5 * S], changes(1));
+again("B-06", ["livegalileo", KEY, "実況スレ #3ch", null, "BBS_SLIP=vvv", T + 5 * S], changes(1));
 again("B-06", ["news", T / S - 90000, "古いスレ", "123456789", "", T - 90000 * S], changes(1));
 q("B-07", "bbs", "書き込みの反映（遅れて届いた古い更新は無視）",
   `UPDATE threads SET resnum = ?3, pv = ?4, ccu = ?5, last_posted_at = max(last_posted_at, ?6) WHERE board_id = ?1 AND thread_key = ?2 AND resnum < ?3`,
@@ -81,7 +81,7 @@ ORDER BY t.last_posted_at DESC, t.board_id DESC, t.thread_key DESC LIMIT ?5`,
 q("B-12", "bbs", "書き込み・表示時の設定取得（板設定とスレ設定）",
   `SELECT b.setting_txt AS board_setting_txt, t.setting_txt AS thread_setting_txt, t.subject, t.status
 FROM threads t JOIN boards b ON b.board_id = t.board_id WHERE t.board_id = ?1 AND t.thread_key = ?2`,
-  ["livegalileo", KEY], first({ thread_setting_txt: "BBS_SLIP=vvvv", status: "active" }));
+  ["livegalileo", KEY], first({ thread_setting_txt: "BBS_SLIP=vvv", status: "active" }));
 q("B-13", "bbs", "設定コマンドによるスレ設定の更新",
   `UPDATE threads SET setting_txt = ?3 WHERE board_id = ?1 AND thread_key = ?2`,
   ["news", KEY, "BBS_ID=1"], changes(1));

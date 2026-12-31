@@ -13,7 +13,7 @@
   - BBS_SLIP
     - vvv識別子
     - 新識別子(=1)
-    - その他識別子系(checked ~ vvvvvv)
+    - その他識別子系(checked ~ vvv)
   - Setting Commands
   - Markdown
 - Kakolog
@@ -86,9 +86,7 @@ BBS_ID = none/0で非表示、BBS_ID = 1以上の数値で、その日数ごと�
 　default -> 7　※連合の都合
 BBS_SLIP = noneで非表示、checkedでID末尾9桁目、verboseで10桁目まで表示
 　vvv -> ID末尾10桁目まで+識別子（PHOEBE未認証・認証のみの場合ニックネーム+16桁、それ以外はニックネーム）
-　vvvv -> ID末尾10桁目まで+ニックネーム+ASN+県名そのまま表示
-  vvvvv -> ID末尾10桁目まで+ニックネーム+KOROKORO
-  vvvvvv は実装しない
+  16桁識別子もBBS_IDの日数ごとに変化する（BBS_IDが非表示の板は1日ごと）
   ID末尾9桁目はasnから、10桁目はregionから生成する。1か月周期で変化
   defalut はvvv
   
@@ -266,7 +264,7 @@ ERROR: 別の人が同時刻にスレッドを立てようとしています。�
 - threads
     - thread_key
     - subject
-    - creater_id: スレタイ後ろに付く作成者ID（"ID:xxxxxxxxAR"または"123456789"）
+    - creater_id: スレタイ後ろに付く作成者ID（メール認証・OAuthの登録ユーザーは"ID:xxxxxxxxAR"、それ以外は16桁の識別子から作る9桁の"123456789"。表示は"[ID:xxxxxxxxAR ★]"・"[123456789]"）
     - resnum
     - pv: 書き込み時点でのPV数記録
     - ccu: 書き込み時点での同時接続数記録
@@ -314,9 +312,10 @@ ERROR: 別の人が同時刻にスレッドを立てようとしています。�
     - subject (>>1のみ)
     - pv: 書き込み時点でのPV数記録 (>>1のみ)
     - ccu: 書き込み時点での同時接続数記録 (>>1のみ)
-- daily_salts
-  - day: 日本時間の日の番号。PKEY
-  - salt: `salt` が未設定のときに ID・識別子の生成に使う、日替わりの乱数。前日より古い行は消す
+- poster_salts: `salt` が未設定のときに ID・識別子の生成に使う乱数。BBS_ID の日数（非表示の板は1日）ごとに作る
+    - days: 周期の日数。end_day との組で PKEY
+    - end_day: 次の周期が始まる日の番号（日本時間）。過ぎた行は翌日以降に消す
+    - salt
 - thread_tatesugi_count
     - asn（asn×region の判定は asn と region の組で行う）
     - region

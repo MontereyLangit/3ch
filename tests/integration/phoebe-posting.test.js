@@ -49,7 +49,7 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     return result.key;
   };
 
-  test('salt が未設定でも、同じ日の同じ人には同じ ID と識別子を付ける', async () => {
+  test('salt が未設定でも、同じ期間の同じ人には同じ ID と識別子を付ける', async () => {
     await save('daily');
     const page = open('192.0.2.80');
     await login(page);
@@ -103,18 +103,10 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
       .decode(await (await fetch(worker().origin + '/owners/dat/' + key + '.dat')).arrayBuffer()).split('\n');
     assert.doesNotMatch(dat[3], /^スレの名無し/);
     assert.match(dat[4], /^スレの名無し☆/);
-    assert.match(dat[0], / first<hr><font color="red">※設定変更 &gt;&gt;3 BBS_PHOEBE=3<\/font> <br> <font color="red">※設定変更 &gt;&gt;4 BBS_PHOEBE=0 <br> ※設定変更 &gt;&gt;4 BBS_NONAME_NAME=スレの名無し☆<\/font> <>test thread$/);
+    assert.match(dat[0], / first<hr><font color="red">※設定変更 &gt;&gt;3 BBS_PHOEBE=3<\/font> <br> <font color="red">※設定変更 &gt;&gt;4 BBS_PHOEBE=0 <br> ※設定変更 &gt;&gt;4 BBS_NONAME_NAME=スレの名無し☆<\/font> <>test thread \[ID:[A-Za-z0-9+/]{10} ★\]$/);
     const page = await (await fetch(worker().origin + '/test/read.cgi/owners/' + key + '/')).text();
     assert.match(page, /first<hr><font color="red">※設定変更 <a [^>]*>&gt;&gt;3<\/a> BBS_PHOEBE=3/);
     assert.doesNotMatch(page, /&lt;font/);
-    await accepted(second, 'owners', key, '!SETTING:BBS_SLIP=vvvv', 6);
-    const prompt = await post(second, 'owners', key, 'exposed');
-    assert.equal(prompt.number, null);
-    assert.match(prompt.html, /<title>■ 書き込み確認 ■<\/title>/);
-    assert.match(prompt.html, /2ch_X:cookie/);
-    assert.match(prompt.html, /<ul>[^<]*AS番号[^<]*<\/ul><b>/);
-    await accepted(second, 'owners', key, 'exposed', 7);
-    await accepted(second, 'owners', key, 'again', 8);
     const { origin } = worker();
     const authorization = 'Basic ' + Buffer.from('admin:local-integration-password').toString('base64');
     const edited = await fetch(`${origin}/admin/thread?bbs=owners&key=${key}`, {
@@ -153,6 +145,10 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     const dat = await (await fetch(worker().origin + '/guests/dat/' + key + '.dat')).text();
     const ids = [...dat.matchAll(/ (ID:[A-Za-z0-9+/]{10})<>/g)].map(match => match[1]);
     assert.deepEqual(ids, [ids[0], ids[0]]);
+    const title = /<>(test thread \[[0-9]{9}\])\n/.exec(dat)?.[1];
+    assert.ok(title, dat);
+    const subjects = await (await fetch(worker().origin + '/guests/subject.txt')).text();
+    assert.ok(subjects.includes(key + '.dat<>' + title + ' (2)'), subjects);
     const denied = await post(guest, 'members', '', 'forbidden');
     assert.equal(denied.number, null);
     assert.match(denied.html, /2ch_X:error/);

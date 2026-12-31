@@ -133,9 +133,9 @@ object PostingActivity {
       recentlyPostsCounts = if (posts) old.recentlyPostsCounts + 1 else 1,
       recentlyPostsCountStarted = if (posts) old.recentlyPostsCountStarted else Some(now)
     )
-    post.subject.fold(updated) { title =>
+    post.subject.fold(updated) { _ =>
       updated.copy(
-        lastCreatedSubject = Some(title.value),
+        lastCreatedSubject = Some(posting.title.value),
         lastCreatedMessage = Some(post.message),
         lastCreated = Some(now),
         recentlyThreadCreationsCounts = if (threads) old.recentlyThreadCreationsCounts + 1 else 1,

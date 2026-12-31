@@ -19,11 +19,11 @@ class AsnNicknameSuite extends FunSuite {
     assertEquals(AsnNickname.resolve(settings(""), None).head, "ﾜｯﾁｮｲ")
   }
 
-  test("日本時間の午前0時と実板の境界を区別する") {
-    val key = AsnNickname.input("a", 53999L, 1L)
-    assertEquals(key, AsnNickname.input("a", 0L, 1L))
-    assertNotEquals(key, AsnNickname.input("a", 54000L, 1L))
-    assertNotEquals(key, AsnNickname.input("b", 53999L, 1L))
+  test("期間と実板の境界を区別する") {
+    val key = AsnNickname.input("a", IdPeriod(7, 0), 1L)
+    assertNotEquals(key, AsnNickname.input("a", IdPeriod(7, 1), 1L))
+    assertNotEquals(key, AsnNickname.input("a", IdPeriod(1, 0), 1L))
+    assertNotEquals(key, AsnNickname.input("b", IdPeriod(7, 0), 1L))
     assertEquals(AsnNickname.select(Vector("a", "b", "c"), -1), "a")
   }
 }

@@ -21,6 +21,7 @@ import scala.collection.immutable.ListMap
   * @param cap キャップ
   * @param shikibetsu 識別子
   * @param posterId 日付の後に出すIDと末尾
+  * @param createrId スレ立てならスレッドタイトルの後ろに付ける作成者ID
   * @param thread 返信先のスレ
   * @param sage スレッドを上げないかどうか
   * @param ponCookie 応答に付けるPON Cookie
@@ -38,6 +39,7 @@ final case class PostingContext(
     cap: Option[CapHandle] = None,
     shikibetsu: String = "",
     posterId: String = "",
+    createrId: Option[String] = None,
     thread: Option[ThreadSnapshot] = None,
     sage: Boolean = false,
     ponCookie: Option[String] = None,

@@ -124,7 +124,7 @@ class PostingServiceSuite extends FunSuite {
         ): Future[Admission] =
           called("users")(if (confirmation) Admission.Confirm("proof") else Admission.Allowed(ctx.copy(auth = auth), user))
       },
-      dailySalt = (board, day) => called(s"dailySalt ${board.value}/$day")("daily"),
+      generatedSalt = (board, period, today) => called(s"salt ${board.value}/${period.label}/$today")("generated"),
       hasher = hash.getOrElse(new Hasher {
         def sha1Base64(value: String): Future[String] = Future.successful(s"s1($value)")
         def sha256Hex(value: String): Future[String] = { sha256Inputs += value; Future.successful(s"s2($value)") }
@@ -245,6 +245,9 @@ class PostingServiceSuite extends FunSuite {
     fake.post()().map { outcome =>
       val posting = fake.postings.head
       assertEquals(posting.title.value, "題名")
+      assert(posting.createrId.exists(_.length == 9), posting.createrId.toString)
+      assertEquals(posting.post.subject.map(_.value), posting.createrId.map(id => s"題名 [$id]"))
+      assertEquals((posting.poster.subject, posting.recentPost(1).subject), (Some(posting.title), Some(posting.title)))
       assertEquals(
         posting.post,
         Post(
@@ -254,7 +257,7 @@ class PostingServiceSuite extends FunSuite {
           "date(1700000000)",
           outcome.context.posterId,
           "本文",
-          ThreadTitle.create("題名").toOption,
+          posting.post.subject,
           Now.toLong
         )
       )
@@ -437,14 +440,14 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("salt が未設定なら、板のその日のソルトで ID と識別子を作る") {
+  test("salt が未設定なら、BBS_ID の日数ごとに生成したソルトで ID と識別子を作る") {
     val poster = Some(PostingUser("account", ""))
     val fake = Fake(secret = "", hash = Some(WebHasher), user = poster)
     for {
       daily <- fake.post(reply()*)()
       configured <- Fake(hash = Some(WebHasher), user = poster).post(reply()*)()
     } yield {
-      assert(fake.calls.contains("dailySalt sample/19676"), fake.calls.toString)
+      assert(fake.calls.contains("salt sample/7:2810/19676"), fake.calls.toString)
       assert(daily.context.posterId.matches("ID:.{10}"), daily.context.posterId)
       assertNotEquals(daily.context.posterId, configured.context.posterId)
     }
@@ -504,11 +507,11 @@ class PostingServiceSuite extends FunSuite {
   }
 
   test("shiki は 16 桁の識別子がある表示方式だけで照合値にする（ニックネームや AS 単位で別人が一致するため）") {
-    Future.traverse(Seq("vvv", "none", "checked", "verbose", "vvvv", "vvvvv")) { mode =>
+    Future.traverse(Seq("vvv", "none", "checked", "verbose")) { mode =>
       val fake = Fake(boardSettings = s"BBS_SLIP=$mode\n", hash = Some(WebHasher))
       fake.post(reply()*)().map(_ => mode -> fake.postings.head.rateLimit.map(_.identity.shiki.nonEmpty))
     }.map(results =>
-      assertEquals(results, Seq("vvv", "none", "checked", "verbose", "vvvv", "vvvvv").map(mode => mode -> Some(mode == "vvv")))
+      assertEquals(results, Seq("vvv", "none", "checked", "verbose").map(mode => mode -> Some(mode == "vvv")))
     )
   }
 
@@ -714,28 +717,6 @@ class PostingServiceSuite extends FunSuite {
       assert(replyByOwner.postings.head.rateLimit.nonEmpty, "コマンドを書いた投稿自体は規制を判定する")
       assert(!disabled.calls.exists(_.startsWith("setting ")))
       assert(!denied.calls.exists(_.startsWith("setting ")))
-    }
-  }
-
-  test("スレ主が AS 番号と地域を出す設定にしたスレでは、承諾の Cookie が無い投稿を認証や書き込みの前に確認画面へ回す") {
-    val fake = Fake(threadSettings = "BBS_SLIP=vvvv<>", caps = Map("pass" -> "管理人"))
-    val notice = "IdNotice_sample_1699990000=vvvv"
-    for {
-      prompt <- fake.post(reply()*)()
-      stale <- fake.post(reply()*)(_.copy(cookie = "PON=x; IdNotice_sample_1699990000=x"))
-      before = fake.calls.toList
-      agreed <- fake.post(reply()*)(_.copy(cookie = s"PON=x; $notice"))
-      board <- Fake(boardSettings = "BBS_SLIP=vvvv\n", threadSettings = "BBS_SLIP=vvvv<>").post(reply()*)()
-    } yield {
-      prompt match {
-        case PostingOutcome.Disclosure(_, headers) =>
-          assert(headers.contains("Set-Cookie" -> s"$notice; Max-Age=63072000; path=/; Secure; HttpOnly"))
-        case other => fail(s"確認画面にならなかった: $other")
-      }
-      assert(stale.isInstanceOf[PostingOutcome.Disclosure])
-      assert(!before.exists(call => call == "users" || call.startsWith("write ")))
-      assert(agreed.isInstanceOf[PostingOutcome.Posted])
-      assert(board.isInstanceOf[PostingOutcome.Posted])
     }
   }
 

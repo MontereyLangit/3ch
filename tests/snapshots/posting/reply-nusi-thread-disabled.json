@@ -34,17 +34,17 @@
       "settings": ""
     },
     "sample/1699990000": {
-      "dat": "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 04:26:40 ZI<> テスト本文 <>テストスレ\n名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ZI<> 返信本文 <>\n",
+      "dat": "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ kA-8822f1da46eaf47e)<b><><>2023/11/15(水) 04:26:40 ZI<> テスト本文 <>テストスレ [558775852]\n名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ kA-8822f1da46eaf47e)<b><><>2023/11/15(水) 07:13:20 ZI<> 返信本文 <>\n",
       "log": "1<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n2<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n",
       "settings": "BBS_DISABLE_NUSI=checked\n"
     }
   },
   "boards": {
-    "sample": "1699990000.dat<>テストスレ (2)\n"
+    "sample": "1699990000.dat<>テストスレ [558775852] (2)\n"
   },
   "r2": {
     "sample/thread/1700/subject.txt": null,
-    "sample/thread/1699/subject.txt": "1699990000\n1699990000<>テストスレ<>名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><>ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c<><>テスト本文\n",
+    "sample/thread/1699/subject.txt": "1699990000\n1699990000<>テストスレ [558775852]<>名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ kA-8822f1da46eaf47e)<b><>ﾜｯﾁｮｲ kA-8822f1da46eaf47e<><>テスト本文\n",
     "sample/thread/subject.txt": "1699990000\n1699<>1699990000\n",
     "headline.txt": "1700000000\nsample<>sample＠3ch掲示板<>1700000000<>1699990000<>返信本文\n"
   }

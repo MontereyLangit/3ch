@@ -5,7 +5,19 @@ package io._3ch.common.model
  */
 final case class ThreadTitle private (
     value: String
-)
+) {
+
+  /**
+    * 末尾に作成者IDを付けた、表示用のタイトルを返します
+    *
+    * 登録ユーザーのID（ID:で始まるもの）には★も付ける
+    *
+    * @param creator 作成者ID（無ければ何も付けない）
+    * @return 表示用のタイトル
+    */
+  def withCreator(creator: Option[String]): ThreadTitle =
+    creator.fold(this)(id => ThreadTitle(s"$value [$id${if (id.startsWith("ID:")) " ★" else ""}]"))
+}
 
 object ThreadTitle {
 

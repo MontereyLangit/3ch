@@ -35,13 +35,12 @@ object AsnNickname {
     * 戻り値は内部計算用で、画面やログに出力しないこと
     *
     * @param boardId 実板の正規ID
-    * @param epochSeconds 投稿日時（Unix秒）
+    * @param period 表示名が変わらない期間
     * @param asn 自律システム番号
     * @return ハッシュの入力
     */
-  def input(boardId: String, epochSeconds: Long, asn: Long): String = {
-    val day = Math.floorDiv(epochSeconds + 32400L, 86400L)
-    s"asn-nickname:v1:${boardId.length}:$boardId:$day:$asn"
+  def input(boardId: String, period: IdPeriod, asn: Long): String = {
+    s"asn-nickname:v1:${boardId.length}:$boardId:${period.label}:$asn"
   }
 
   /**

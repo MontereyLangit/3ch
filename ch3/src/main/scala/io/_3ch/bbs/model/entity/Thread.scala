@@ -56,6 +56,13 @@ final case class Thread(
 ) {
 
   /**
+    * 一覧に出すタイトルを返します
+    *
+    * @return 作成者IDを付けたタイトル
+    */
+  def displayTitle: ThreadTitle = subject.withCreator(createrId)
+
+  /**
     * 更新の新しい順の一覧で、このスレッドの次から読むための位置を返します
     *
     * @return 一覧での位置

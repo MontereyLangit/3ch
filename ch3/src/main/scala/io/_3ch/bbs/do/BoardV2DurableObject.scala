@@ -141,19 +141,21 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
   }.toJSPromise
 
   /**
-    * その日のソルトを返します
+    * 期間ごとのソルトを返します
     *
-    * まだ無ければ乱数で作って保存し、前日より古いものは消す
+    * まだ無ければ乱数で作って保存し、期間が前日までに終わったものは消す
     *
-    * @param day 日の番号
+    * @param days 期間の日数
+    * @param endDay 次の期間が始まる日の番号
+    * @param today 今日の日の番号
     * @return Promise(ソルト)
     */
-  def resolveDailySalt(day: Double): js.Promise[String] = Future {
+  def resolvePosterSalt(days: Int, endDay: Double, today: Double): js.Promise[String] = Future {
     sql.transaction {
       val random = GlobalCrypto.getRandomValues(new Uint8Array(32)).toSeq.map(byte => f"$byte%02x").mkString
-      sql.execute("INSERT INTO daily_salts(day, salt) VALUES (?1, ?2) ON CONFLICT DO NOTHING", day, random)
-      sql.execute("DELETE FROM daily_salts WHERE day < ?1", day - 1)
-      sql.values[String]("SELECT salt FROM daily_salts WHERE day = ?1", day).mkString
+      sql.execute("INSERT INTO poster_salts(days, end_day, salt) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING", days, endDay, random)
+      sql.execute("DELETE FROM poster_salts WHERE end_day < ?1", today)
+      sql.values[String]("SELECT salt FROM poster_salts WHERE days = ?1 AND end_day = ?2", days, endDay).mkString
     }
   }.toJSPromise
 

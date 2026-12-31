@@ -311,10 +311,8 @@ class PostingSnapshotSuite extends FunSuite {
     create("create-time-nondigits", withFields(_, "time" -> "12a34")),
     create("create-key-with-subject", withFields(_, "key" -> "12345", "subject" -> "題名")),
     // 識別子・ID
-    create("create-slip-vvvv", _.copy(setup = boardSetting("BBS_SLIP=vvvv\n"))),
     create("create-slip-checked", _.copy(setup = boardSetting("BBS_SLIP=checked\n"))),
     create("create-slip-verbose", _.copy(setup = boardSetting("BBS_SLIP=verbose\n"))),
-    create("create-slip-vvvvv", _.copy(setup = boardSetting("BBS_SLIP=vvvvv\n"))),
     create("create-slip-none", _.copy(setup = boardSetting("BBS_SLIP=none\n"))),
     create("create-id-none", _.copy(setup = boardSetting("BBS_ID=none\n"))),
     create("create-id-daily", _.copy(setup = boardSetting("BBS_ID=1\n"))),
@@ -458,10 +456,9 @@ class PostingSnapshotSuite extends FunSuite {
         c.copy(
           setup =
             all(
-              existing(settings = "BBS_NONAME_NAME=a=b<> BBS_ID = off <>BBS_SLIP=vvvv<>"),
+              existing(settings = "BBS_NONAME_NAME=a=b<> BBS_ID = off <>BBS_SLIP=none<>"),
               boardSetting("BBS_NONAME_NAME=板側\nBBS_TITLE=板タイトル\n")
-            ),
-          headers = Seq("Cookie" -> "IdNotice_sample_1699990000=vvvv")
+            )
         )
     ),
     reply("reply-force-sage", _.copy(setup = existing(settings = "BBS_FORCE_SAGE=1<>"))),

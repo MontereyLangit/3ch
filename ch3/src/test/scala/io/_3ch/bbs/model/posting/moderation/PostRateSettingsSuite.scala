@@ -17,7 +17,7 @@ class PostRateSettingsSuite extends FunSuite {
         BypassLevel.Privileged,
         live = false,
         BoardSettings(18, 10, 10, 1, PostRateKey.defaults),
-        ThreadSettings(40, 3600, PostRateKey.defaults)
+        ThreadSettings(40, 3600, PostRateKey.samba24)
       )
     )
   }

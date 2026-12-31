@@ -33,16 +33,6 @@ enum PostingOutcome {
   case Confirmation(proof: String, context: PostingContext, headers: Seq[(String, String)])
 
   /**
-    * AS番号と地域が表示されることの承諾を求める
-    *
-    * ヘッダのCookieを付けた再送で承諾とみなす
-    *
-    * @param context 最後の状態
-    * @param headers 応答に足すヘッダ
-    */
-  case Disclosure(context: PostingContext, headers: Seq[(String, String)])
-
-  /**
     * 書き込んだ
     *
     * @param context 最後の状態

@@ -189,12 +189,13 @@ class PostRateLimitSuite extends FunSuite {
     }
   }
 
-  test("スレの履歴はレスに投稿者情報を番号で合わせ、無ければ識別子だけにする") {
-    val posts = Seq(post(1, "a").copy(name = shown, createdAt = 1000), post(2, "b").copy(name = shown, createdAt = 2000))
-    val log = PosterLog(2, Some("a"), None, None, Some("ip"), None, None, None, None, None, None, None, None, 2000, 9000)
+  test("スレの履歴は投稿者情報だけから作り、識別子は使わず、投稿者情報の無いレスと免除される投稿者を除く") {
+    def log(resNo: Int) =
+      PosterLog(resNo, Some("a"), None, None, Some("ip"), None, None, None, None, None, None, None, None, resNo * 1000L, 9000)
+    val posts = Seq(post(1, "a"), post(2, "b"), post(3, "c").copy(name = capped)).map(p => if (p.resNo < 3) p.copy(name = shown) else p)
     assertEquals(
-      PostRateLimit.threadHistory(posts, Seq(log), BypassLevel.Default),
-      Seq(Entry(1, PostRateIdentity("", "aB-0123456789abcdef", "")), Entry(2, PostRateIdentity("ip", "aB-0123456789abcdef", "a")))
+      PostRateLimit.threadHistory(posts, Seq(log(2), log(3)), BypassLevel.Default),
+      Seq(Entry(2, PostRateIdentity("ip", "", "a")))
     )
   }
 }

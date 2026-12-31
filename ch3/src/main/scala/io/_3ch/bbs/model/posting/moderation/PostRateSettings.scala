@@ -185,7 +185,8 @@ object PostRateSettings {
       thread = ThreadSettings(
         count = integer(values, "BBS_THREAD_RENTOU", 40, 1000),
         resetSeconds = integer(values, "BBS_THREAD_RENTOU_RESET", 3600, 315360000).toDouble,
-        keys = keys
+        // スレの投稿者情報には識別子が無いので、IPと内部アカウントIDで照合する
+        keys = Some(keys - PostRateKey.Shiki).filter(_.nonEmpty).getOrElse(PostRateKey.samba24)
       )
     )
   }

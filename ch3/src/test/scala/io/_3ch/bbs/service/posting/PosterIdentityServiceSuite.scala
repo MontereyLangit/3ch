@@ -10,7 +10,8 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
 class PosterIdentityServiceSuite extends FunSuite {
   // 2023-11-16 07:13:20 JST（7日の区切りの初日）
-  private val poster = Input("sample", 1700086400L, Some(Source.Account("account-1")), false, "2516", "JP", "Tokyo", "Mozilla/5.0", false)
+  private val poster =
+    Input("sample", 1700086400L, Some(Source.Account("account-1")), false, "2516", "JP", "Tokyo", "Mozilla/5.0", false, false)
 
   private def derive(settings: String, input: Input = poster): Future[PublicIdentity] = {
     val effective = BbsSettings.parse(settings, "\n")
@@ -24,8 +25,6 @@ class PosterIdentityServiceSuite extends FunSuite {
       ("BBS_SLIP=none", s"ID:$b{8}", ""),
       ("BBS_SLIP=checked", s"ID:$b{9}", ""),
       ("BBS_SLIP=verbose", s"ID:$b{10}", ""),
-      ("BBS_SLIP=vvvv", s"ID:$b{10}", "ﾜｯﾁｮｲ AS2516 Tokyo"),
-      ("BBS_SLIP=vvvvv", s"ID:$b{10}", s"ﾜｯﾁｮｲ $b{4}-$b{4}"),
       ("BBS_ID=none", s"$b{2}", s"ﾜｯﾁｮｲ $b{2}-[0-9a-f]{16}"),
       ("BBS_ID=0\nBBS_SLIP=none", "", ""),
       ("BBS_ASN_NICKNAMES=船見", s"ID:$b{10}", s"船見 $b{2}-[0-9a-f]{16}")
@@ -58,11 +57,33 @@ class PosterIdentityServiceSuite extends FunSuite {
     }
   }
 
-  test("ID は日数ごと、末尾は月ごと、識別子は日ごとに変わり、板ごとにも変わる") {
+  test("作成者 ID はスレ立てだけに付け、登録ユーザーは ID、それ以外は識別子から作る9桁の数字にする") {
+    val guest = poster.copy(creating = true)
+    val member = guest.copy(registered = true)
+    for {
+      reply <- derive("")
+      number <- derive("", guest)
+      same <- derive("", guest.copy(source = Some(Source.Account("account-2"))))
+      other <- derive("", guest.copy(userAgent = "Other"))
+      id <- derive("", member)
+      hidden <- Future.traverse(Seq("BBS_SLIP=none" -> guest, "BBS_SLIP=checked" -> guest, "BBS_ID=none" -> member))(derive(_, _))
+    } yield {
+      assertEquals(reply.creator, None)
+      assert(number.creator.exists(_.matches("[0-9]{9}")), number.creator.toString)
+      assertEquals((same.slip, same.creator), (number.slip, number.creator))
+      assertNotEquals(other.creator, number.creator)
+      assertEquals(id.creator, Some(id.id))
+      assertEquals(hidden.map(_.creator), Seq(None, None, None))
+    }
+  }
+
+  test("ID と識別子は BBS_ID の日数ごと、末尾は月ごとに変わり、板ごとにも変わる") {
     val day = 86400L
     for {
       now <- derive("")
       tomorrow <- derive("", poster.copy(epochSeconds = poster.epochSeconds + day))
+      hidden <- derive("BBS_ID=none")
+      hiddenTomorrow <- derive("BBS_ID=none", poster.copy(epochSeconds = poster.epochSeconds + day))
       nextWeek <- derive("", poster.copy(epochSeconds = poster.epochSeconds + day * 7))
       nextMonth <- derive("", poster.copy(epochSeconds = poster.epochSeconds + day * 20))
       other <- derive("", poster.copy(board = "other"))
@@ -70,7 +91,9 @@ class PosterIdentityServiceSuite extends FunSuite {
       network <- derive("", poster.copy(asn = "9999", region = "Osaka", country = "US"))
     } yield {
       assertEquals(tomorrow.id, now.id)
-      assertNotEquals(tomorrow.slip, now.slip)
+      assertEquals(tomorrow.slip, now.slip)
+      assertNotEquals(nextWeek.slip, now.slip)
+      assertNotEquals(hiddenTomorrow.slip, hidden.slip)
       assertNotEquals(nextWeek.id.take(11), now.id.take(11))
       assertEquals(nextWeek.id.drop(11), now.id.drop(11))
       assertNotEquals(nextMonth.id.drop(11), now.id.drop(11))

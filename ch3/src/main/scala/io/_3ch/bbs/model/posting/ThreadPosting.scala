@@ -31,9 +31,10 @@ enum ThreadPostingKind {
   * @param boardId 板ID
   * @param threadKey スレッドキー
   * @param title スレッドタイトル
+  * @param createrId スレッドタイトルの後ろに付く作成者ID（返信ならNone）
   * @param sage スレッドを上げないかどうか
   * @param kind 書き込みの種類
-  * @param post レス（レス番号は追記の時点で決まる）
+  * @param post レス（レス番号は追記の時点で決まる。>>1のタイトルは作成者IDを付けたもの）
   * @param log 投稿者情報
   * @param userAgent スレ立て規制で照合するUser-Agentヘッダー
   * @param rateLimit 連投規制（判定しない投稿はNone）
@@ -42,6 +43,7 @@ final case class ThreadPosting(
     boardId: BoardId,
     threadKey: ThreadKey,
     title: ThreadTitle,
+    createrId: Option[String],
     sage: Boolean,
     kind: ThreadPostingKind,
     post: Post,
@@ -55,7 +57,10 @@ final case class ThreadPosting(
     *
     * @return スレッド
     */
-  def createdThread: Thread = Thread(boardId, threadKey, title, None, 1, 0, 0, ThreadStatus.Active, post.createdAt)
+  def createdThread: Thread = Thread(boardId, threadKey, title, createrId, 1, 0, 0, ThreadStatus.Active, post.createdAt)
+
+  /** 規制の履歴に残すタイトル。同名のスレ立てを見つけるため、作成者IDは付けない */
+  private def plainSubject: Option[ThreadTitle] = post.subject.map(_ => title)
 
   /**
     * 規制の判定で照合する投稿者を返します
@@ -63,7 +68,7 @@ final case class ThreadPosting(
     * @return 直近書込の投稿者
     */
   def poster: RecentPoster =
-    RecentPoster(post.name, post.subject, log.accountId, log.ip, log.asn, log.country, log.region, Some(userAgent), post.createdAt)
+    RecentPoster(post.name, plainSubject, log.accountId, log.ip, log.asn, log.country, log.region, Some(userAgent), post.createdAt)
 
   /**
     * 保存済みのレスが、この書き込みを前に送ったときのものかを判定します
@@ -93,7 +98,7 @@ final case class ThreadPosting(
     date = post.date,
     id = post.id,
     message = post.message,
-    subject = post.subject,
+    subject = plainSubject,
     copipeLevel = None,
     copipeHash = None,
     accountId = log.accountId,

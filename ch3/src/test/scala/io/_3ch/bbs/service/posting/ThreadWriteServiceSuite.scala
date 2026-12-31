@@ -39,7 +39,7 @@ class ThreadWriteServiceSuite extends FunSuite {
       subject
     )
     val kind = ThreadPostingKind.Create(BbsSettings.parse("", "\n"), Option.when(limited)(limit))
-    ThreadPosting(board, DurableTestKit.threadKey(key), title(subject), sage = false, kind, first, log, "UA", None)
+    ThreadPosting(board, DurableTestKit.threadKey(key), title(subject), None, sage = false, kind, first, log, "UA", None)
   }
 
   /** 今のスレを読んだ直後の返信。settings を渡すと、その設定で連投を規制する */
@@ -56,6 +56,7 @@ class ThreadWriteServiceSuite extends FunSuite {
         board,
         DurableTestKit.threadKey(key),
         title("題名"),
+        None,
         sage = false,
         ThreadPostingKind.Reply(ThreadSnapshot(title("題名"), posts, BbsSettings.parse("", "\n"), None)),
         next,

@@ -29,7 +29,7 @@
   },
   "threads": {
     "sample/1700000000": {
-      "dat": "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ZI<> テスト本文 <>テストスレ\n",
+      "dat": "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ kA-8822f1da46eaf47e)<b><><>2023/11/15(水) 07:13:20 ZI<> テスト本文 <>テストスレ [558775852]\n",
       "log": "1<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n",
       "settings": "BBS_HEISA=CHECKED\nBBS_SHIKIBETSU=off\n"
     },
@@ -40,10 +40,10 @@
     }
   },
   "boards": {
-    "sample": "1700000000.dat<>テストスレ (1)\n"
+    "sample": "1700000000.dat<>テストスレ [558775852] (1)\n"
   },
   "r2": {
-    "sample/thread/1700/subject.txt": "1700000000\n1700000000<>テストスレ<>名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><>ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c<><>テスト本文\n",
+    "sample/thread/1700/subject.txt": "1700000000\n1700000000<>テストスレ [558775852]<>名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ kA-8822f1da46eaf47e)<b><>ﾜｯﾁｮｲ kA-8822f1da46eaf47e<><>テスト本文\n",
     "sample/thread/1699/subject.txt": null,
     "sample/thread/subject.txt": "1700000000\n1700<>1700000000\n",
     "headline.txt": "1700000000\nsample<>undefined<>1700000000<>1700000000<>テスト本文\n"

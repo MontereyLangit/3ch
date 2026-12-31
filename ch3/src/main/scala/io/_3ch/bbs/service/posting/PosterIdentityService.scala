@@ -39,12 +39,13 @@ object PosterIdentityService {
     * @param board 板ID
     * @param epochSeconds 投稿日時（Unix秒）
     * @param source IDの元にする、アカウントかセッション（セッションの無い投稿は認証で拒否するため、通常は必ずある）
-    * @param registered ユーザーIDを登録したアカウントかどうか
+    * @param registered メールかOAuthで登録したアカウントかどうか
     * @param asn 自律システム番号
     * @param country 国
     * @param region 地域
     * @param userAgent User-Agent
     * @param monazilla 専用ブラウザかどうか
+    * @param creating スレ立てかどうか
     */
   final case class Input(
       board: String,
@@ -55,7 +56,8 @@ object PosterIdentityService {
       country: String,
       region: String,
       userAgent: String,
-      monazilla: Boolean
+      monazilla: Boolean,
+      creating: Boolean
   )
 
   /**
@@ -63,8 +65,9 @@ object PosterIdentityService {
     *
     * @param id 日付の後に出すIDと末尾（どちらも出さなければ空文字列）
     * @param slip 名前欄の括弧に入れる識別子（出さなければ空文字列）
+    * @param creator スレッドタイトルの後ろに付ける作成者ID（スレ立てでないか、元になるIDや識別子を出さなければNone）
     */
-  final case class PublicIdentity(id: String, slip: String)
+  final case class PublicIdentity(id: String, slip: String, creator: Option[String] = None)
 
   /** スマートフォンのUser-Agent */
   private val Mobile = "(?i).*(?:android|iphone|ipad|ipod).*"
@@ -90,16 +93,17 @@ object PosterIdentityService {
       if (length == 0) Future.successful("")
       else digest(purpose, period, values*).flatMap(hasher.sha1Base64).map(_.take(length))
     val mode = SlipMode.from(effective)
-    val day = IdPeriod.window(input.epochSeconds, 1).toString
+    val span = IdPeriod.at(effective, input.epochSeconds)
+    val period = span.label
     // 末尾は日本時間の暦月ごとに変える
     val month = new js.Date((input.epochSeconds + 32400d) * 1000).toISOString().take(7)
     val area = Seq(input.country, input.region)
-    val hashed = IdPeriod.days(effective).zip(input.source).fold(Future.successful("")) { (days, source) =>
-      token(8, "id", s"$days:${IdPeriod.window(input.epochSeconds, days)}", source.kind, source.id).map("ID:" + _)
+    val hashed = input.source.filter(_ => IdPeriod.days(effective).isDefined).fold(Future.successful("")) { source =>
+      token(8, "id", period, source.kind, source.id).map("ID:" + _)
     }
     def nickname: Future[String] = {
       val number = input.asn.toLongOption.getOrElse(0L)
-      digest("nickname", day, AsnNickname.input(input.board, input.epochSeconds, number)).map { value =>
+      digest("nickname", period, AsnNickname.input(input.board, span, number)).map { value =>
         val name = AsnNickname.select(
           AsnNickname.resolve(board, Some(effective)),
           value.take(8).toList.foldLeft(0)((acc, c) =>
@@ -109,29 +113,30 @@ object PosterIdentityService {
         name + (if (!input.monazilla) "" else if (input.userAgent.matches(Mobile)) "WW" else "W")
       }
     }
+    // 登録ユーザーはIDと末尾、それ以外は16桁の識別子から作る9桁の数字
+    def creatorId(id: String, slip: String): Future[Option[String]] =
+      if (!input.creating) Future.successful(None)
+      else if (input.registered) Future.successful(Option.when(id.startsWith("ID:"))(id))
+      else if (slip.isEmpty) Future.successful(None)
+      else digest("creator", period, slip.split(" ").last).map(value =>
+        Some(f"${value.take(16).foldLeft(0L)((acc, c) => Math.floorMod(acc * 16 + Character.digit(c, 16), 1000000000L))}%09d")
+      )
     val slip = mode match {
       case SlipMode.Hidden | SlipMode.Checked | SlipMode.Verbose => Future.successful("")
       case SlipMode.Vvv if input.registered                      => nickname
       case SlipMode.Vvv                                          =>
         for {
           name <- nickname
-          network <- token(2, "slip-network", day, (input.asn +: area)*)
-          device <- digest("slip-device", day, input.userAgent)
+          network <- token(2, "slip-network", period, (input.asn +: area)*)
+          device <- digest("slip-device", period, input.userAgent)
         } yield s"$name $network-${device.take(16)}"
-      case SlipMode.Vvvv  => nickname.map(name => s"$name AS${input.asn} ${input.region}")
-      case SlipMode.Vvvvv =>
-        for {
-          name <- nickname
-          network <- token(2, "korokoro-asn", day, input.asn)
-          region <- token(2, "korokoro-region", day, area*)
-          device <- token(4, "korokoro-device", day, input.userAgent)
-        } yield s"$name $network$region-$device"
     }
     for {
       id <- hashed
       asn <- token(mode.tailLength.min(1), "tail-asn", month, input.asn)
       region <- token(mode.tailLength - mode.tailLength.min(1), "tail-region", month, area*)
       name <- slip
-    } yield PublicIdentity(id + asn + region, name)
+      creator <- creatorId(id + asn + region, name)
+    } yield PublicIdentity(id + asn + region, name, creator)
   }
 }
