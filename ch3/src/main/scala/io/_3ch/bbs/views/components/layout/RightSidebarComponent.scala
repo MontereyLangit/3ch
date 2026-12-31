@@ -40,7 +40,7 @@ object RightSidebarComponent {
         else
           <.section(
             ^.className := "headline",
-            <.h2("■ 最新スレッド"),
+            <.h2("■ 最新スレッドたれ流し中。。。"),
             props.recent.toVdomArray { thread =>
               val url = s"/test/read.cgi/${thread.boardId.value}/${thread.threadKey.value}/"
               <.div(

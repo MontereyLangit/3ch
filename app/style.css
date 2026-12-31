@@ -60,9 +60,9 @@ body {
 .public-ui .left-menu-logo img { width: 95%; height: auto }
 .public-ui .left-menu-head { display: flex; align-items: center; justify-content: space-between; padding-right: 4px }
 .public-ui .left-menu-head button { color: #888 }
-.public-ui .left-menu-account { border-top: 1px solid #bdbdbd; padding: 10px 0 6px; text-indent: 10px }
-.public-ui .left-menu-account > * { text-indent: 0 }
-.public-ui .left-menu-account > span { display: none }
+.public-ui .left-menu-account { border-top: 1px solid #bdbdbd; padding-bottom: 8px }
+.public-ui .left-menu-label { padding: 10px 10px 0 }
+.public-ui .account-name { color: #333; padding-left: 8px; overflow-wrap: anywhere }
 .public-ui .menu-open .left-menu { display: flex; box-shadow: 2px 0 8px #0003 }
 .public-ui .menu-open .left-menu-tab { display: none }
 @media (min-width: 1280px) {

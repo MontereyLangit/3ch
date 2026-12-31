@@ -45,7 +45,7 @@ object BbsMenuIsland {
       val now = js.Date.now()
       <.div(
         section("トレンド（勢い）", found.trending)(_ => ""),
-        section("最新スレッド", found.recent)(thread => s" ${ElapsedTime.format(thread.postedAt, now)}")
+        section("最新スレッドたれ流し中。。。", found.recent)(thread => s" ${ElapsedTime.format(thread.postedAt, now)}")
       )
     }
   }

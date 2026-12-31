@@ -152,7 +152,7 @@ test('かんたん認証: 同意と確認欄が済むまで送れず、二重送
   assert.match(text(), /認証しました。/);
   assert.match(text(), /仮登録/);
   assert.match(text(), /正式に登録する/);
-  assert.match(header.querySelector('nav[aria-label=アカウント]').textContent, /Lv3/);
+  assert.ok(button('アカウント設定', header));
 });
 
 test('失敗の表示: 拒否と通信の失敗を伝え、確認欄を作り直して送り直せる', async () => {
@@ -281,7 +281,7 @@ test('専ブラ連携: 平文は発行した直後だけ出し、4つの状態�
   console.log = (...args) => logs.push(args.join(' '));
   try {
     const header = await mount(SiteHeader, { boards: [] });
-    await click(button('専ブラ連携', header));
+    await click(button('専ブラ連携管理', header));
     const labels = [...dialog().querySelectorAll('[data-token]')].map(item => [item.dataset.token, item.dataset.tokenState, item.querySelector('span span').textContent]);
     assert.deepEqual(labels, [['t1', 'unused', '未使用'], ['t2', 'linked', '連携済み'], ['t3', 'expired', '期限切れ'], ['t4', 'revoked', '失効']]);
     assert.deepEqual(['t1', 't2', 't3', 't4'].map(id => dialog().querySelector(`[data-token=${id}] button`) !== null), [true, true, false, false]);
@@ -307,7 +307,7 @@ test('専ブラ連携: 平文は発行した直後だけ出し、4つの状態�
     assert.equal(dialog().querySelector('[data-session=s2]'), null, '連携したセッションも消える');
 
     await click(dialog().querySelector('button[aria-label=閉じる]'));
-    await click(button('専ブラ連携', header));
+    await click(button('専ブラ連携管理', header));
     assert.equal(issued(), null, '開き直しても平文を出さない');
     assert.ok(!(window.location.href + JSON.stringify({ ...window.localStorage }) + logs.join()).includes('SECRET-TOKEN'));
   } finally { console.log = original; }

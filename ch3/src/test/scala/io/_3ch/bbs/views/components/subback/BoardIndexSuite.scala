@@ -168,7 +168,8 @@ class BoardIndexSuite extends munit.FunSuite {
     )
     val html = render(props.copy(recent = Vector(thread)))
     assert(html.contains("<a href=\"/test/read.cgi/news/1800000001/\">題名 (12)</a><small> 2分</small>"), html)
-    assert(!render(props).contains("■ 最新スレッド"))
+    assert(html.contains("■ 最新スレッドたれ流し中。。。"))
+    assert(!render(props).contains("たれ流し"))
   }
 
   test("全板共通スレの欄は、共通スレがあるときだけ出す") {
