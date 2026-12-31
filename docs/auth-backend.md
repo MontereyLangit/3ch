@@ -183,5 +183,5 @@ OAuth は `/auth/oauth/<provider>/callback/` に戻り、`returnPath` へリダ�
 - `auth_failed_logs`・`session_logs`・`client_token_logs` の `(ip, created_at)` と、`accounts(devices_id)`・`oauth_identities(accounts_id)`・`email_verifications` にインデックスが無く、認証のたびに表を走査する。本番の前に、[bd/PHOEBE.md](bd/PHOEBE.md) の所見に沿って追加する。
 - 接続元ごとの回数は記録を数える方式なので、同時に届いた要求はわずかに上限を超える（#78 が求める原子的な計数ではない）。確認コードの試行回数、送信回数、トークンの引換は原子的に制限する。
 - 登録を途中でやめた未認証のアカウントと、古い監査ログを消す定期処理が無い。
-- 正式登録のときの公開 Actor の作成（ActivityPub）、使い捨てメールのドメインの拒否、アカウントの復旧・退会は実装していない。
+- 使い捨てメールのドメインの拒否、アカウントの復旧・退会は実装していない。
 - Google、Misskey、Turnstile の実サービスと、実際の専ブラでは確認していない。

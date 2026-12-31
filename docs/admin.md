@@ -40,6 +40,7 @@ npx wrangler d1 execute ch3-phoebe --local --command "INSERT INTO account_roles(
 ## 操作
 
 - 板管理: 板名を指定し、BBS D1 の `boards` に head.txt と SETTING.TXT の内容を保存します。SETTING.TXT は設定行だけを保存し、空行・`=` の無い行・重複した設定名（後の値を残す）は除きます。公開時は既存の Shift_JIS 変換を使用します。
+- 連合（`ACTIVITYPUB_ORIGIN` を設定した環境だけ）: 板管理で、板が外部の Actor をフォロー・解除し、Actor をブロック・解除します。`REGULATER` の権限が要ります。フォローした Actor のスレッドは板に取り込みます。詳細は [ActivityPub 連合掲示板](bd/ActivityPub_Threadiverse_Textboard.md)。
 - スレ管理: 公開スレ一覧、削除・移動済み一覧、key 直接指定から選択できます。
 - スレ削除: 本文・投稿者ログを保持し、公開 dat と一覧から除外します。key は再使用しません。
 - スレ移動: 板と10桁のkeyを指定します。本文・投稿者ログ・スレ設定・停止状態を引き継ぎます。使用済みkeyへの上書きは拒否します。元のデータも管理者向けに保持します。

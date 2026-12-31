@@ -1,0 +1,8 @@
+{
+  hostname: "lemmy.localhost"
+  bind: "0.0.0.0"
+  port: 8536
+  tls_enabled: true
+  database: { uri: "postgres://postgres:local-only@postgres:5432/lemmy" }
+  setup: { admin_username: "lemmy_admin", admin_password: "local-only-password", site_name: "lemmy" }
+}

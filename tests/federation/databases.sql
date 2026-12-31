@@ -1,0 +1,3 @@
+CREATE DATABASE mastodon;
+CREATE DATABASE misskey;
+CREATE DATABASE lemmy;

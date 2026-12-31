@@ -63,6 +63,7 @@ THREADIVERSE_774_POST=(off)/allowed　名無し投稿（板匿名actor代理投�
 sageは連合なしという扱いにする
     - 代わりに、sage=上がらない措置は廃止
 ```
+実装した動作は [ActivityPub_Threadiverse_Textboard.md](ActivityPub_Threadiverse_Textboard.md) を参照。
     
 ## 全板共通スレについて
 - スレッドフィードとの相性が悪い

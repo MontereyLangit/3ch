@@ -274,9 +274,9 @@ ON CONFLICT(follower_id, following_id) DO NOTHING`,
   ["https://social.example.com/users/9abc", "https://3ch.io/boards/news", "https://social.example.com/follows/1", T], changes(1));
 seed("activitypub", `INSERT INTO actor_follows(follower_id, following_id, activity_id, status, created_at, updated_at)
 VALUES ('https://3ch.io/users/Alice', 'https://3ch.io/boards/news', NULL, 'accepted', ?1, ?1)`, [T]);
-q("AP-12", "activitypub", "Follow承認・拒否（Activity IDで特定）",
-  `UPDATE actor_follows SET status = ?2, updated_at = ?3 WHERE activity_id = ?1 AND status = 'pending'`,
-  ["https://social.example.com/follows/1", "accepted", T + 1], changes(1));
+q("AP-12", "activitypub", "Follow承認・拒否（Activity IDと、フォローされる側で特定）",
+  `UPDATE actor_follows SET status = ?3, updated_at = ?4 WHERE activity_id = ?1 AND following_id = ?2 AND status = 'pending'`,
+  ["https://social.example.com/follows/1", "https://3ch.io/boards/news", "accepted", T + 1], changes(1));
 q("AP-13", "activitypub", "配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除）",
   `SELECT DISTINCT coalesce(a.shared_inbox, a.inbox) AS inbox
 FROM actor_follows f JOIN actors a ON a.id = f.follower_id
@@ -318,6 +318,49 @@ WHERE c.actors_id > ?1 AND a.type = 'external' ORDER BY c.actors_id LIMIT ?2`, [
 q("AP-22", "activitypub", "外部Actorの★表示を解除",
   `DELETE FROM external_actor_caps WHERE actors_id = ?1`, [remoteActor], changes(1));
 seed("activitypub", hasStar, [remoteActor], first({ starred: 0 }));
+
+const remoteNote = "https://social.example.com/notes/1";
+const claimObject = `INSERT INTO objects(id, actors_id, board_id, thread_key, res_no, community, created_at, deleted_at)
+VALUES (?1, ?2, ?3, ?4, NULL, NULL, ?5, NULL)
+ON CONFLICT(id) DO UPDATE SET board_id = excluded.board_id, thread_key = excluded.thread_key,
+  community = excluded.community, created_at = excluded.created_at
+WHERE objects.res_no IS NULL AND objects.created_at < ?6`;
+const claimParams = [remoteNote, remoteActor, "news", 1798000000, T, T - 60000];
+q("AP-23", "activitypub", "外部投稿の書き込み権の確保（重複取り込みの防止）", claimObject, claimParams, changes(1));
+seed("activitypub", claimObject, claimParams, changes(0));
+q("AP-24", "activitypub", "書き込んだレス番号の記録",
+  `UPDATE objects SET thread_key = ?2, res_no = ?3 WHERE id = ?1 AND res_no IS NULL`, [remoteNote, 1798000000, 1], changes(1));
+seed("activitypub", claimObject, [remoteNote, remoteActor, "news", 1798000000, T + D, T + D], changes(0));
+q("AP-25", "activitypub", "Object URIから対応するレスを取得",
+  `SELECT board_id, thread_key, res_no FROM objects WHERE id = ?1`, [remoteNote], first({ board_id: "news", res_no: 1 }));
+q("AP-26", "activitypub", "レスから対応する投稿を取得",
+  `SELECT id FROM objects WHERE board_id = ?1 AND thread_key = ?2 AND res_no = ?3`,
+  ["news", 1798000000, 1], first({ id: remoteNote }));
+q("AP-27", "activitypub", "外部Actorの直近の投稿数（受信の流量制限）",
+  `SELECT count(*) AS n FROM objects WHERE actors_id = ?1 AND created_at >= ?2`, [remoteActor, T - 60000], first({ n: 1 }));
+seed("activitypub", `INSERT INTO objects(id, actors_id, board_id, thread_key, res_no, created_at)
+VALUES ('https://3ch.io/ap/objects/news/1798000001/1/', 'https://3ch.io/boards/news/774', 'news', 1798000001, 1, ?1)`, [T]);
+q("AP-28", "activitypub", "板のoutboxに出すスレッド一覧",
+  `SELECT o.id FROM objects o JOIN actors a ON a.id = o.actors_id
+WHERE o.board_id = ?1 AND o.res_no = 1 AND o.deleted_at IS NULL AND a.type <> 'external' ORDER BY o.created_at DESC LIMIT ?2`,
+  ["news", 20], rows(1));
+q("AP-29", "activitypub", "投稿の削除を記録",
+  `UPDATE objects SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL`, [remoteNote, T], changes(1));
+q("AP-30", "activitypub", "配送するActivityを保存",
+  `INSERT INTO outbound_activities(id, actors_id, activity_json, created_at) VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT(id) DO UPDATE SET activity_json = excluded.activity_json, created_at = excluded.created_at`,
+  ["https://3ch.io/ap/activities/1/", "https://3ch.io/boards/news", "{}", T], changes(1));
+q("AP-31", "activitypub", "配送するActivityを取得",
+  `SELECT actors_id, activity_json FROM outbound_activities WHERE id = ?1`, ["https://3ch.io/ap/activities/1/"], rows(1));
+q("AP-32", "activitypub", "保存期間を過ぎたActivityの削除",
+  `DELETE FROM outbound_activities WHERE created_at < ?1`, [T + 1], changes(1));
+seed("activitypub", `INSERT INTO actor_follows(follower_id, following_id, activity_id, status, created_at, updated_at)
+VALUES ('https://3ch.io/boards/news/774', ?1, 'https://3ch.io/ap/activities/2/', 'accepted', ?2, ?2)`, [remoteActor, T]);
+q("AP-33", "activitypub", "外部Actorをフォローした板のGroup Actor",
+  `SELECT a.id FROM actor_follows f
+JOIN actors m ON m.id = f.follower_id JOIN actors a ON a.board_id = m.board_id AND a.type = 'board_group'
+WHERE f.following_id = ?1 AND f.status = 'accepted' AND m.type = 'board_anonymous' ORDER BY f.created_at, a.id`,
+  [remoteActor], first({ id: "https://3ch.io/boards/news" }));
 
 // ===== LOGGING D1 =============================================================
 
