@@ -63,7 +63,7 @@ private[bbsclient] object AccountUi {
     )
 
   /**
-    * 日時を利用者の時間帯で表示します
+    * 日時を利用者の時間帯で整形します
     *
     * @param millis Unixミリ秒
     * @return yyyy/MM/dd HH:mm 形式の日時

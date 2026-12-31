@@ -14,6 +14,9 @@ enum PostRateKey(val name: String) {
   case Account extends PostRateKey("aid")
 }
 
+/**
+  * 連投規制の照合キーの読み取り
+  */
 object PostRateKey {
 
   /** 既定の照合キー（ip,shiki,aid） */
@@ -92,6 +95,12 @@ enum PostRateRejection {
     * @param remainingSeconds 文言に出す残り秒数
     */
   case Samba24(remainingSeconds: Int)
+
+  /**
+    * アカウントごとの投稿間隔（BBS_SMB48）
+    *
+    * @param remainingSeconds 文言に出す残り秒数
+    */
   case SmbWait(remainingSeconds: Int)
 
   /**
@@ -109,7 +118,7 @@ enum PostRateRejection {
   /**
     * 拒否理由の識別子を返します
     *
-    * Samba24とFrは末尾に残り秒数を付ける
+    * Samba24、SmbWait、Frは末尾に残り秒数を付ける
     *
     * @return 拒否理由の識別子
     */
@@ -126,6 +135,12 @@ enum PostRateRejection {
   * 試行モード（BBS_FR_LEVEL=log）で拒否せずに記録した判定
   */
 enum PostRateFinding {
+
+  /**
+    * 拒否にあたる判定
+    *
+    * @param rejection 拒否理由
+    */
   case Rejected(rejection: PostRateRejection)
 
   /**
@@ -164,7 +179,7 @@ object PostRateLimit {
   /**
     * 板単位の設定
     *
-    * timecount、timeclose、samba24、frは0なら無効
+    * timecount、timeclose、samba24、fr、smb48は0なら無効
     *
     * @param timecount ごんたくれで見る直近の書き込みの件数
     * @param timeclose ごんたくれで拒否する件数
@@ -172,6 +187,8 @@ object PostRateLimit {
     * @param fr 広域連投規制の間隔（秒）
     * @param keys ごんたくれの照合キー
     * @param checksFr 広域連投規制を判定するかどうか
+    * @param smb48 アカウントごとの投稿間隔（秒）
+    * @param accountLastPosted アカウントが最後に投稿に成功した時刻（Unixミリ秒）
     */
   final case class BoardSettings(
       timecount: Int,
@@ -239,8 +256,9 @@ object PostRateLimit {
   /**
     * 板単位の連投を判定します
     *
-    * ごんたくれ、Samba24、広域連投規制の順に見る
-    * Samba24はIPと内部アカウントID、広域連投規制は識別子だけで照合する
+    * ごんたくれ、投稿間隔、広域連投規制の順に見る
+    * 投稿間隔はsmb48が正ならそれを使い、それ以外はSamba24
+    * 投稿間隔はIPと内部アカウントID、広域連投規制は識別子だけで照合する
     *
     * @param settings 板単位の設定
     * @param history 新しい順に並べた板の履歴

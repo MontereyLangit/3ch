@@ -16,7 +16,11 @@ enum SessionEvent(val code: String) {
   /** 同時セッション数か専ブラトークン数の上限を超えたことによる失効 */
   case LimitExceeded extends SessionEvent("limit_exceeded")
 
-  /** 確認メールの要求。セッションはまだ無い */
+  /**
+    * 確認メールの要求
+    *
+    * この時点ではセッションが無い
+    */
   case EmailRequested extends SessionEvent("email_requested")
 }
 
@@ -57,7 +61,11 @@ enum AccountEvent(val code: String) {
   /** 端末の紐づけ */
   case DeviceBound extends AccountEvent("device_bound")
 
-  /** 1台の端末に多くのアカウントがある（不正の疑い。拒否はしない） */
+  /**
+    * 1台の端末に多くのアカウントがある状態
+    *
+    * 不正の疑いとして記録するが、拒否はしない
+    */
   case DeviceShared extends AccountEvent("device_shared")
 
   /** Lvの変更 */

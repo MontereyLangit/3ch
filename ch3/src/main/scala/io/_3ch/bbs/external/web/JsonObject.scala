@@ -58,6 +58,9 @@ final class JsonObject private (fields: js.Dictionary[js.Any]) {
   private def field(name: String): Option[Any] = fields.get(name).filter(_ != null)
 }
 
+/**
+  * JSONのオブジェクトの読み込み
+  */
 object JsonObject {
 
   /** 項目の無いオブジェクト */
@@ -66,7 +69,7 @@ object JsonObject {
   /**
     * JSONの文字列を読みます
     *
-    * 壊れたJSONと、オブジェクト以外はNone
+    * JSONとして読めない文字列と、オブジェクト以外はNone
     *
     * @param text JSON
     * @return オブジェクト

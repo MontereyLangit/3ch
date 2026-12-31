@@ -10,7 +10,11 @@ package io._3ch.bbs.model.auth
   */
 enum AuthRatePolicy(val limit: Int) {
 
-  /** 認証の失敗。達すると、すべての認証操作を拒否する */
+  /**
+    * 認証の失敗
+    *
+    * 達すると、Client-ID、メール、OAuthの認証と専ブラトークンの発行を拒否する
+    */
   case Failure extends AuthRatePolicy(20)
 
   /** 専ブラトークンの引換の失敗 */
@@ -34,6 +38,9 @@ enum AuthRatePolicy(val limit: Int) {
   def exceeded(count: Int): Boolean = count >= limit
 }
 
+/**
+  * 試行制限の共通の値
+  */
 object AuthRatePolicy {
 
   /** 数える期間（ミリ秒） */

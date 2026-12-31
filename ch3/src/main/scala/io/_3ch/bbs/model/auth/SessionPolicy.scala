@@ -101,6 +101,9 @@ enum ClientTokenState(val code: String) {
   case Revoked extends ClientTokenState("revoked")
 }
 
+/**
+  * 専ブラトークンの状態の判定
+  */
 object ClientTokenState {
 
   /**
@@ -174,6 +177,9 @@ enum ClientTokenRejection(val code: String) {
   case RateLimited extends ClientTokenRejection("rate_limited")
 }
 
+/**
+  * 専ブラトークンの引換の可否の判定
+  */
 object ClientTokenRejection {
 
   /**

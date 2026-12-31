@@ -6,12 +6,22 @@ import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
 /**
- * 書き込みフォーム
- * （板topの新規スレッド作成とスレッドの書き込み欄で共通）
- * 入力値・画像アップロード・送信はそれぞれPostingFields，ImgurUpload，PostingSubmitのHookが持つ
- */
+  * 書き込みフォーム
+  *
+  * 板topの新規スレッド作成とスレッドの書き込み欄で共通
+  * 入力値・画像アップロード・送信・認証の案内は、それぞれPostingFields、ImgurUpload、PostingSubmit、PostingSignInのHooksが受け持つ
+  */
 object PostingFormIsland {
 
+  /**
+    * 書き込みフォームのProps
+    *
+    * @param bbs 板ID
+    * @param time 投稿フォームのtimeに入れる値
+    * @param threadKey スレキー（新規スレッドの作成ではNone）
+    * @param imgurClientId ImgurのクライアントID
+    * @param commands スレ立てで選べるコマンド
+    */
   final case class Props(
       bbs: BoardId,
       time: String,
@@ -19,12 +29,29 @@ object PostingFormIsland {
       imgurClientId: String,
       commands: List[ThreadCommand]
   ) {
+    /**
+      * 下書きの保存先のキーを作ります
+      *
+      * 新規スレッドの作成では、スレキーの代わりに new を使う
+      *
+      * @return 板名とスレキーをつないだキー
+      */
     def draftKey: String = s"${bbs.value}/${threadKey.fold("new")(_.value.toString)}"
   }
 
+  /**
+    * [[Props]]の変換
+    */
   object Props {
 
-    /** 板名かスレキーが不正なら None を返す */
+    /**
+      * islandのpropsを検証して変換します
+      *
+      * 板名かスレキーが不正なら None
+      *
+      * @param raw islandのprops
+      * @return 書き込みフォームのProps
+      */
     def fromJs(raw: PostingFormProps): Option[Props] = {
       val threadKey = raw.threadKey.toOption.map(ThreadKey.parse(_).toOption)
       val commands = raw.commands.toList.map(c => ThreadCommand(c.text, c.label, c.field, c.description))
@@ -35,6 +62,7 @@ object PostingFormIsland {
     }
   }
 
+  /** 入力欄とボタンに共通のクラス */
   private val controlClass = "max-w-full border border-[#d6dce3] bg-white px-2.5 py-1 hover:border-[#b9c4d0]"
 
   private def removeFirst(value: String, target: String): String = {
@@ -106,28 +134,42 @@ object PostingFormIsland {
     )
   }
 
+  /** 送信ボタンのクラス */
   private val buttonClass = s"$controlClass cursor-pointer disabled:cursor-wait"
 
   /** 送信中の送信ボタンの文言 */
   private val PendingLabel = "書き込み中…"
 
-  /** 送信ボタンの props。resend はクッキー確認後の再送ボタン */
+  /**
+    * 送信ボタンのProps
+    *
+    * @param label ボタンの文言
+    * @param phase 送信の段階
+    * @param resend クッキー確認後の再送ボタンか
+    */
   private final case class SubmitButtonProps(label: String, phase: SubmitPhase, resend: Boolean = false)
 
   /**
-   * 送信中・移動中の文言。どちらでもなければ None
-   * pending は useFormStatus の送信中
-   */
+    * 送信中・移動中の文言を返します
+    *
+    * どちらでもなければ None
+    *
+    * @param pending useFormStatus の送信中か
+    * @param phase 送信の段階
+    * @return 送信ボタンに出す文言
+    */
   private def busyLabel(pending: Boolean, phase: SubmitPhase): Option[String] = {
     Option.when(pending || phase == SubmitPhase.Leaving)(PendingLabel)
   }
 
   /**
-   * 書き込む/新規スレッド作成/再送の submit ボタン
-   * 送信中・移動中は文言を PendingLabel にして押せなくし、aria-busy を付ける
-   * 再送ボタンでなければ、支援技術向けに状態を role="status" で読み上げる
-   * autocomplete="off" は Firefox が履歴移動で disabled を復元しないようにするため（button には仕様外だが意図して付ける）
-   * form の子でないと効かないため独立させる */
+    * 書き込む/新規スレッド作成/再送の submit ボタン
+    *
+    * 送信中・移動中は文言を PendingLabel にして押せなくし、aria-busy を付ける
+    * 再送ボタンでなければ、支援技術向けに状態を role="status" で読み上げる
+    * autocomplete="off" は Firefox が履歴移動で disabled を復元しないようにするため（button には仕様外だが意図して付ける）
+    * useFormStatus は form の子でないと効かないため、独立したコンポーネントにする
+    */
   private final val SubmitButton = ScalaFnComponent[SubmitButtonProps] { props =>
     for {
       status <- useFormStatus
@@ -180,6 +222,7 @@ object PostingFormIsland {
     s"$message$separator$url"
   }
 
+  /** 書き込みフォームの描画コンポーネント */
   final val Component = ScalaFnComponent[Props] { props =>
     for {
       fields <- PostingFields.usePostingFields(props)
@@ -197,7 +240,7 @@ object PostingFormIsland {
       val imgurAttr = if props.imgurClientId.nonEmpty then VdomAttr("data-imgur-client-id") := props.imgurClientId else TagMod.empty
       val showCommands = props.threadKey.isEmpty && props.commands.nonEmpty
 
-      // モーダルにもフォームがあるので、書き込みフォームの外に置く
+      // 認証のモーダルにもフォームがあるので、モーダルは書き込みフォームの外に置く
       React.Fragment(
         <.form(
           ^.className := "posting-form mt-2 mb-3 ml-[2em] text-base [&_label]:inline-block [&_label]:max-w-full max-[660px]:ml-3",
@@ -246,6 +289,13 @@ object PostingFormIsland {
     }
   }
 
-  /** 検証済みの props を [[Props]] へ変換して描画する。変換できない値なら何も描画しない */
+  /**
+    * 検証済みの props を [[Props]] へ変換して描画します
+    *
+    * 変換できない値なら何も描画しない
+    *
+    * @param raw islandのprops
+    * @return 書き込みフォーム
+    */
   def render(raw: PostingFormProps): VdomNode = Props.fromJs(raw).fold[VdomNode](EmptyVdom)(Component(_))
 }

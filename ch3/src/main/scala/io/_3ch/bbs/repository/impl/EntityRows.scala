@@ -27,7 +27,7 @@ object EntityRows {
   })
 
   /**
-    * 板設定もスレ設定もSETTING.TXTの形式で保存する
+    * 板設定とスレ設定の列（SETTING.TXTの形式で保存）
     *
     * <DIR_NAME> は保存前に BbsSettings.create で置き換えておく
     */

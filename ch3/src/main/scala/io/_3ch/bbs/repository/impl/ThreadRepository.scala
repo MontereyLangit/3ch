@@ -20,12 +20,13 @@ import scala.scalajs.js.JSConverters.*
 object ThreadRepository {
   private def sql(env: WorkerEnv): D1Sql = new D1Sql(env.BBS_DB)
 
+  /** threads表から読む列 */
   private val columns = SqlText.columns[Thread]()
 
   /** 板のスレッド一覧に載せるスレッドの数 */
   private val listLimit = 1000
 
-  /** どの最終書き込み時刻よりも後の時刻（JavaScriptの整数の上限） */
+  /** どの最終書き込み時刻よりも後の時刻（JavaScriptの安全な整数の上限） */
   private val latestTime = 9007199254740991L
 
   /**
@@ -43,7 +44,18 @@ object ThreadRepository {
     suffix = "ON CONFLICT(board_id, thread_key) DO NOTHING"
   ).map(_ > 0)
 
-  /** 投稿時に読んだ設定のままの有効なスレだけを変更する */
+  /**
+    * スレッド設定が投稿時に読んだ内容のままなら、置き換えます
+    *
+    * 有効なスレッドだけを変更する
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param previous 投稿時に読んだスレッド設定
+    * @param next 置き換え後のスレッド設定
+    * @return 置き換えたか
+    */
   def compareSettings(env: WorkerEnv)(board: BoardId, key: ThreadKey, previous: BbsSettings, next: BbsSettings): Future[Boolean] =
     sql(env).execute(
       """UPDATE threads SET setting_txt = ?4 WHERE board_id = ?1 AND thread_key = ?2 AND status = 'active'
@@ -69,6 +81,7 @@ object ThreadRepository {
     * 書き込みを一覧に反映します
     *
     * 遅れて届いた古い内容は反映せず、最終書き込み時刻も戻さない
+    * sageの書き込みでは、postedAt に元の最終書き込み時刻を渡す
     *
     * @param env Workersの実行環境
     * @param board 板ID
@@ -76,7 +89,7 @@ object ThreadRepository {
     * @param resnum レス数
     * @param pv PV数
     * @param ccu 同時接続数
-    * @param postedAt 書き込み時刻（Unixミリ秒。sageなら元の最終書き込み時刻）
+    * @param postedAt 書き込み時刻（Unixミリ秒）
     * @return 反映したか
     */
   def updatePosted(env: WorkerEnv)(board: BoardId, key: ThreadKey, resnum: Int, pv: Int, ccu: Int, postedAt: Long): Future[Boolean] =
@@ -215,7 +228,8 @@ ORDER BY t.last_posted_at DESC, t.board_id DESC, t.thread_key DESC LIMIT ?5""",
   /**
     * スレッドタイトルに語句を含むスレッドを、更新の新しい順に取得します
     *
-    * 全スレッドを読む。`+` は、表との往復で遅くなる更新順のインデックスを使わせないための指定
+    * 全スレッドを読む
+    * 更新順のインデックスは表との往復で遅くなるので、`+` を付けて使わせない
     *
     * @param env Workersの実行環境
     * @param text 語句
@@ -310,7 +324,9 @@ ORDER BY +last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?5""",
   }
 
   /**
-    * 板のスレッド一覧をBBS D1から読み直すようにします
+    * 板のスレッド一覧のキャッシュを捨てます
+    *
+    * 次の取得でBBS D1から読み直す
     *
     * @param env Workersの実行環境
     * @param board 板ID
@@ -348,6 +364,9 @@ ORDER BY +last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?5""",
     * 一覧の位置を、最終書き込み時刻・板ID・スレッドキーの順のSQLの値にします
     *
     * 最初のページでは、すべてのスレッドより新しい位置にする
+    *
+    * @param after 前のページの最後のスレッドの位置
+    * @return 最終書き込み時刻、板ID、スレッドキー
     */
   private def cursorParams(after: Option[ThreadCursor]): Vector[SqlParam] =
     after.fold(Vector[SqlParam](latestTime, "", 0))(cursor => Vector(cursor.lastPostedAt, cursor.boardId.value, cursor.threadKey.value))

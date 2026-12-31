@@ -17,7 +17,7 @@ object ClientIdService {
     * 依存関係
     *
     * @param signIn 認証に共通する依存関係
-    * @param authenticateClient アカウントへのUser-Agentの記録（内部アカウントID、User-Agent、現在時刻）。正式登録済みならfalse
+    * @param authenticateClient アカウントへのUser-Agentの記録（内部アカウントID、User-Agent、現在時刻を渡し、正式登録済みか利用できないアカウントならfalse）
     */
   final case class Dependencies(signIn: SignInService.Dependencies, authenticateClient: (String, String, Long) => Future[Boolean])
 

@@ -3,7 +3,12 @@ package io._3ch.common.model.device
 /**
   * サーバーが受信した UA Client Hints
   *
-  * mobileHeaderPresent は有効な ?0・?1 が届いたか
+  * @param platform OS名
+  * @param platformVersion OSのバージョン
+  * @param model 機種名
+  * @param cpuArch CPUアーキテクチャ
+  * @param mobile モバイル端末かどうか
+  * @param mobileHeaderPresent 有効な ?0・?1 が届いたかどうか
   */
 final case class ClientHints(
     platform: String = "",
@@ -15,14 +20,21 @@ final case class ClientHints(
 ) {
 
   /**
-    * iOS または iPadOS を名乗っているか
+    * iOS または iPadOS を名乗っているかを判定します
+    *
+    * @return 名乗っているかどうか
     */
   def claimsIos: Boolean = Set("ios", "ipados").contains(DeviceText.lowercase(DeviceStrings.trim(platform)))
 
   /**
-    * 申告と矛盾する最初の規則
+    * 申告と矛盾する最初の規則を返します
     *
-    * 材料が無ければ判定しない
+    * platformが空なら判定しない
+    * 比べる値が無い規則は飛ばす
+    *
+    * @param fingerprint 端末申告
+    * @param headerUserAgent 申告UAが無い場合に使う受信User-Agent
+    * @return 矛盾した規則
     */
   def contradictionRule(fingerprint: Option[ClientFingerprint], headerUserAgent: String = ""): Option[ClientHints.Rule] = {
     import ClientHints.Rule
@@ -46,6 +58,9 @@ final case class ClientHints(
   }
 }
 
+/**
+  * ClientHintsの生成と、矛盾の規則
+  */
 object ClientHints {
 
   /**
@@ -54,7 +69,17 @@ object ClientHints {
   enum Rule { case R4, R5, R6, R7 }
 
   /**
-    * ヘッダの引用符と前後空白を除き、mobile は ?0・?1 だけを有効とする
+    * 受信ヘッダの値からClientHintsを生成します
+    *
+    * 引用符と前後の空白は除く
+    * mobile は ?0・?1 だけが有効
+    *
+    * @param platform platformのヘッダ値
+    * @param platformVersion platformVersionのヘッダ値
+    * @param model modelのヘッダ値
+    * @param cpuArch CPUアーキテクチャのヘッダ値
+    * @param mobile mobileのヘッダ値
+    * @return ClientHints
     */
   def fromHeaders(platform: String, platformVersion: String, model: String, cpuArch: String, mobile: String): ClientHints = {
     def unquote(raw: String): String = {

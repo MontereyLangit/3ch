@@ -10,18 +10,21 @@ import scala.util.Try
 /**
   * Turnstileの確認欄
   *
-  * トークンは一度しか使えない。送信した後は、keyを変えて作り直すこと
+  * トークンは一度しか使えない
+  * 送信した後は、keyを変えて作り直すこと
   */
 private[bbsclient] object TurnstileWidget {
 
-  /** Turnstileのスクリプト */
+  /** TurnstileのスクリプトのURL */
   private val ScriptUrl = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
 
   /**
     * 確認欄のProps
     *
+    * 期限切れと失敗では、onToken に空文字列を渡す
+    *
     * @param siteKey サイトキー
-    * @param onToken トークンを受け取る処理。期限切れと失敗では空文字列
+    * @param onToken トークンを受け取る処理
     */
   final case class Props(siteKey: String, onToken: String => Callback)
 
@@ -35,7 +38,9 @@ private[bbsclient] object TurnstileWidget {
     *
     * 読み込み済みか読み込み中なら、二重に足さない
     *
-    * @return 登録したイベントを外す処理
+    * @param onReady 読み込みに成功したときの処理
+    * @param onError 読み込みに失敗したときの処理
+    * @return 登録したイベントリスナーを外す処理
     */
   private def load(onReady: () => Unit, onError: () => Unit): () => Unit = {
     val existing = Option(dom.document.querySelector(s"script[src='$ScriptUrl']"))

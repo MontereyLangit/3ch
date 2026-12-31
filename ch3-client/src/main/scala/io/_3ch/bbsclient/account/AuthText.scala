@@ -59,7 +59,11 @@ private[bbsclient] object AuthText {
     case TokenState.Revoked => "失効"
   }
 
-  /** 入力欄で受け付けるユーザーIDの形。サーバーの Username と同じ条件（大文字は小文字にそろえる） */
+  /**
+    * 入力欄で受け付けるユーザーIDの形
+    *
+    * サーバーの Username と同じ条件（大文字は小文字にそろえる）
+    */
   private val UsernamePattern = "[a-z0-9_]{3,16}"
 
   /**
@@ -85,7 +89,9 @@ private[bbsclient] object AuthText {
     Option.when(!value.trim.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))(message(AuthError("email_invalid")))
 
   /**
-    * 確認コードの入力から、空白と全角数字の違いを取り除きます
+    * 確認コードの入力を半角の数字だけにします
+    *
+    * 全角数字は半角にし、数字以外は取り除く
     *
     * @param value 入力
     * @return 半角の数字だけの文字列

@@ -13,16 +13,25 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
 /**
- * 投稿パイプライン（`Posting.bbscgi`）の特性テスト (characterization tests)。
- * 「現在の実際の動作」を凍結するものであり、正しさを検証するものではない。既知の不具合
- * （docs/現行システム仕様書.md 11章、docs/既知不具合台帳.md）もそのまま凍結し、修正しない。
- */
+  * 投稿パイプライン（`Posting.handle`）の特性テスト (characterization tests)
+  *
+  * 現在の実際の動作を固定するもので、正しさは検証しない
+  * 既知の不具合（docs/現行システム仕様書.md 11章、docs/既知不具合台帳.md）も修正せず、そのまま固定する
+  */
 class PostingSuite extends FunSuite {
   import HandlerTestKit.*
 
   private final case class Posted(res: js.Dynamic, text: String)
 
-  /** 連投規制を外した板設定を置く。同じ投稿者が続けて書くテストで連投規制に当たらないようにする */
+  /**
+    * 連投規制を外した板設定を置きます
+    *
+    * 同じ投稿者が続けて書くテストで連投規制に当たらないようにする
+    *
+    * @param env テストの環境
+    * @param bbs 板ID
+    * @param settings 元にする板設定
+    */
   private def withoutPostRate(env: Env, bbs: String = "sample", settings: String = BbsSettings.defaultText): Unit =
     env.putSettings(bbs, settings + "BBS_FR_LEVEL=off\n")
 
@@ -32,7 +41,15 @@ class PostingSuite extends FunSuite {
   private def buildBody(fields: Seq[(String, String)], sjisMode: Boolean = false): String =
     fields.map { (k, v) => s"$k=${if sjisMode then sjisPercentEncode(v) else js.URIUtils.encodeURIComponent(v)}" }.mkString("&")
 
-  /** JS の `{...base, ...over}` と同じ並びにする（既存のキーは位置を保って上書きし、新規のキーは末尾に置く） */
+  /**
+    * JS の `{...base, ...over}` と同じ並びで項目を重ねます
+    *
+    * 既存のキーは位置を保って上書きし、新規のキーは末尾に置く
+    *
+    * @param base 元の項目
+    * @param over 上書きする項目
+    * @return 重ねた項目
+    */
   private def merge(base: Seq[(String, String)], over: Seq[(String, String)]): Seq[(String, String)] = {
     val overrides = over.toMap
     val keys = base.map(_._1).toSet
@@ -79,7 +96,20 @@ class PostingSuite extends FunSuite {
   ): Future[js.Dynamic] =
     fut[js.Dynamic](TestPosting.bbscgi(req, env.worker, resolveUser))
 
-  /** フィールドを与えて POST リクエストを投稿エントリへ渡す。submit は既定でWebブラウザ相当(UTF-8) */
+  /**
+    * フィールドを与えた POST リクエストを投稿処理に渡します
+    *
+    * submit は既定でWebブラウザ相当(UTF-8)
+    *
+    * @param env テストの環境
+    * @param fields フォームの項目
+    * @param headers 追加するヘッダー
+    * @param cf リクエストの cf の項目
+    * @param sjisMode Shift_JIS で本文を符号化するか
+    * @param submitText submit の値
+    * @param user 認証した投稿者
+    * @return 応答と本文
+    */
   private def post(
       env: Env,
       fields: Seq[(String, String)] = Nil,
@@ -380,7 +410,13 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  /** スレ立て（既定フィールド＋`fields`）を投稿し、`sample` 板の先頭行の `<>` 区切りフィールドを返す */
+  /**
+    * スレ立て（既定フィールド＋`fields`）を投稿し、`sample` 板の先頭行の `<>` 区切りフィールドを返します
+    *
+    * @param env テストの環境
+    * @param fields フォームの項目
+    * @return datの先頭行のフィールド
+    */
   private def firstRow(env: Env, fields: (String, String)*): Future[Array[String]] =
     for {
       p <- post(env, fields)
@@ -413,8 +449,8 @@ class PostingSuite extends FunSuite {
     val env = DurableTestKit.newEnv()
     post(env, headers = Seq("referer" -> "https://evil.example.com/")).map { p =>
       assertEquals(status(p.res), 200)
-      // dispError に渡す文字列そのものが "ERROR: " から始まっているため、respondError が付ける
-      // "ERROR: " と重複して "ERROR: ERROR: ..." になる。これは仕様書には明記されていない実装上の癖。
+      // エラー文言そのものが "ERROR: " から始まるため、エラー画面が付ける "ERROR: " と重複して "ERROR: ERROR: ..." になる
+      // 仕様書に明記されていない実装上の癖
       assertEquals(errorMessage(p.text), Some("ERROR: あなた騙されてますよ？->https://evil.example.com/<br>\nReferer is invalid."))
     }
   }
@@ -506,7 +542,7 @@ class PostingSuite extends FunSuite {
       val key = threadKey(p)
       assert(key.nonEmpty && key.forall(_.isDigit), key)
       assertEquals(header(p.res, "x-resnum"), Some("1"))
-      // Preserve the refresh target and delay across React attribute formatting.
+      // React が出力する属性でも、refresh の秒数と移動先が保たれることを確かめる
       assert(p.text.contains(s"""content="5;URL=/test/read.cgi/sample/$key/""""))
       assert(p.text.contains("http-equiv=\"refresh\""))
     }
@@ -643,8 +679,8 @@ class PostingSuite extends FunSuite {
   test("KB-03: 既知の不具合: MESSAGE.replace(\"<br>\",\" <br> \")は最初の1箇所のみ整形される（複数行本文で凍結）") {
     val env = DurableTestKit.newEnv()
     firstRow(env, "FROM" -> "名前太郎", "MESSAGE" -> "1行目\n2行目\n3行目", "subject" -> "brbug").map { fields =>
-      // 本来なら全ての<br>前後にスペースが入るべきだが、String.prototype.replaceが第1引数に文字列(非グローバル正規表現)を
-      // 渡されているため最初の1箇所しか置換されない。2つ目以降の<br>は前後スペース無しのまま凍結する。
+      // 本来なら全ての<br>の前後にスペースが入るべきだが、v5に合わせて最初の1箇所だけを整形する
+      // 2つ目以降の<br>は前後のスペースが無いまま固定する
       assertEquals(fields(3), " 1行目 <br> 2行目<br>3行目 ")
     }
   }
@@ -776,9 +812,8 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  // これまでのキャップの例はすべて旧仕様(!接頭辞)の弱キャップだった。!が無い通常パス
-  // (SHA-1(SHA-256(pass+SHA-256(salt)))を27文字に切り詰めてKVキーにする)は一度も通っておらず、
-  // このロジックを移植で丸ごと落とした/間違えた場合でもテストが検知できなかった。
+  // ! の無い通常パスのキャップは、SHA-1(SHA-256(pass+SHA-256(salt))) を27文字に切り詰めた値が KV キーになる
+  // 弱キャップ(! 接頭辞)の例ではこの経路を通らないので、ここで検証する
   test("processCap: !接頭辞が無い通常パスは SHA-1(SHA-256(pass+SHA-256(salt))) の先頭27文字がKVキーになる") {
     val env = DurableTestKit.newEnv()
     val rawPass = "mynormalpass"
@@ -830,11 +865,9 @@ class PostingSuite extends FunSuite {
   }
 
   test("makeShikibetsu: 同じ入力(AS・地域・UA・時刻窓)なら同じ識別IDが再現される（決定性）、かつ実測した具体的な値と一致する") {
-    // 単純な「2回実行して一致するか」だけの比較では、ハッシュの入力順序やソルト、時刻窓の取り方が
-    // 違う実装(同じ入力に対して決定論的でありさえすれば良い実装)でも通ってしまい、移植の検証に
-    // ならない。時刻を固定し、実測した具体的な文字列と一致することまで確認する。
-    // また、時刻を固定しない元のテストは、2回のpostがBBS_ID_RESETの日付境界を跨ぐと
-    // (滅多に起きないが)IDが変わってしまい、テストがフレーキーになる問題があった。
+    // 「2回実行して一致するか」の比較だけでは、ハッシュの入力順序やソルト、時刻窓の取り方が違っても
+    // 決定的な実装なら通ってしまい、移植の検証にならない。時刻を固定し、実測した文字列と一致することまで確認する
+    // 時刻を固定しないと、2回の投稿が BBS_ID_RESET の日付の境界をまたいだときに ID が変わり、テストが不安定になる
     withFixedTime(1700000000d * 1000) {
       val headers = Seq("CF-Connecting-IP" -> "203.0.113.9")
       val cf = Seq("country" -> "US", "asn" -> "999", "region" -> "CA", "city" -> "LA")
@@ -909,7 +942,14 @@ class PostingSuite extends FunSuite {
   private val OtherCf = Seq("region" -> "Osaka", "city" -> "Osaka")
   private val Shiki = "(JP.Tw.oT wA-4bf50373e5a55843)"
 
-  /** 識別子(Shiki)の実測値は時刻に依存するため、時刻を固定して実行する */
+  /**
+    * 時刻を固定して実行します
+    *
+    * 識別子(Shiki)の実測値は時刻に依存する
+    *
+    * @param body 実行する処理
+    * @return 処理の結果
+    */
   private def fixed[A](body: => Future[A]): Future[A] = withFixedTime(1700000000d * 1000)(body)
 
   private def nameOf(d: String, n: Int): String = d.split("\n", -1)(n - 1).split("<>", -1)(0)
@@ -920,7 +960,20 @@ class PostingSuite extends FunSuite {
       d <- dat(env, "sample", threadKey(p))
     } yield fieldsOf(d)
 
-  /** スレを立て、返信し、返信行(>>2)の名前欄を返す。`before` は返信の直前に実行する */
+  /**
+    * スレを立て、返信し、返信行(>>2)の名前欄を返します
+    *
+    * @param env テストの環境
+    * @param create スレ立てのフォームの項目
+    * @param createHeaders スレ立ての追加ヘッダー
+    * @param createUser スレを立てる認証した投稿者
+    * @param before 返信の直前に実行する処理（引数はスレッドキー）
+    * @param reply 返信のフォームの項目
+    * @param replyHeaders 返信の追加ヘッダー
+    * @param replyCf 返信の cf の項目
+    * @param replyUser 返信する認証した投稿者
+    * @return 名前欄
+    */
   private def replyName(
       env: Env,
       create: Seq[(String, String)] = Nil,
@@ -1472,22 +1525,20 @@ class PostingSuite extends FunSuite {
 
   test("KB-25: updateSubback: onlyIf.doesNotExistは実際のR2Conditionalに存在せず無視されるため、初回作成時の重複防止ガードが効かない") {
     val env = DurableTestKit.newEnv()
-    // これから立てるスレのキー(=現在unixtime)のprefixを先読みし、そこにすでに"他者の書き込み"が
-    // あったことにする。updateSubback は subbackObj===null(=このprefixでの初回作成)の時、
-    // onlyIf.doesNotExist を使って「まだ無ければ作る」つもりで put しているが、実際のR2はこの
-    // プロパティを認識せず無条件putになるため、既存の内容があっても構わず上書きしてしまう。
+    // これから立てるスレのキー(=現在unixtime)の上4桁から目次の場所を求め、他者が書いた内容を先に置く
+    // 投稿はこのファイルを読んで etag を条件に書き込み、1行目は更新時刻の行として置き換える
+    // ファイルが無いときの条件 onlyIf.doesNotExist は実際のR2に無いが、このテストはその経路を通らない
     val nowPrefix = math.floor(js.Date.now() / 1000).toLong.toString.take(4)
     val subbackFile = s"sample/thread/$nowPrefix/subject.txt"
     val kakologFile = "sample/thread/subject.txt"
     env.putR2Raw(subbackFile, "foreign-writer-was-here\n", "etag-foreign")
     env.putR2Raw(kakologFile, "foreign-kakolog\n", "etag-foreign-kakolog")
     post(env, Seq("subject" -> "firstpost")).map { p =>
-      // 実際にonlyIf.doesNotExistが機能していれば「既にファイルがある」と判定されエラーになるはずだが、
-      // 現行仕様はエラーにならず、そのまま上書きに成功してしまう。
+      // 投稿はエラーにならず、目次の書き込みに成功する
       assertEquals(status(p.res), 200)
       assertEquals(errorMessage(p.text), None)
       assertEquals(header(p.res, "x-resnum"), Some("1"))
-      // 上書きされ、"foreign-writer-was-here" は跡形もなく消えている。
+      // 1行目にあった "foreign-writer-was-here" は消える
       assert(!env.r2Text(subbackFile).get.contains("foreign-writer-was-here"))
       assert(env.r2Text(subbackFile).get.contains("firstpost"))
     }
@@ -1497,17 +1548,17 @@ class PostingSuite extends FunSuite {
     val env = DurableTestKit.newEnv()
     withoutPostRate(env, settings = "BBS_THREAD_TATESUGI=0\nBBS_THREAD_JUNBAN=0\n")
     for {
-      // 1本目のスレ立て。同一4桁key帯のsubbackFileが作成される。
+      // 1本目のスレ立てで、同一4桁key帯の目次が作られる
       p1 <- post(env, Seq("subject" -> "conflict1"))
       key1 = threadKey(p1)
       _ = assertEquals(header(p1.res, "x-resnum"), Some("1"))
       subbackFile = s"sample/thread/${key1.take(4)}/subject.txt"
       _ = assert(env.r2Text(subbackFile).isDefined)
-      // 秒境界を跨いで2本目のスレのkeyをkey1と異ならせる（同一keyだと後続の投稿がスレッド重複エラーに
-      // なってしまい、updateSubbackのetagMatches分岐(=subbackObjが既に存在する場合)まで到達しない）。
+      // 秒の境界をまたいで2本目のスレのkeyをkey1と異ならせる（同じkeyだと投稿がスレッド重複エラーになり、
+      // updateSubbackのetagMatches分岐(=目次がすでにある場合)まで到達しない）
       _ <- sleep(1100)
-      // 2本目の投稿がsubbackFileを読んだ直後に、別プロセスが同じファイルを書き換えたことを模す。
-      // (readとputの間で実際にetagがズレる状況を注入する)
+      // 2本目の投稿が目次を読んだ直後に、別プロセスが同じファイルを書き換えた状況を作る
+      // (readとputの間でetagがずれる)
       _ = {
         var hijacked = false
         env.onR2Get { key =>
@@ -1519,16 +1570,15 @@ class PostingSuite extends FunSuite {
       }
       p2 <- post(env, Seq("subject" -> "conflict2"))
     } yield {
-      // respondErrorはx-threadkeyヘッダを付けないため、実際に使われたkey(=2本目のgb.unixtime)は
-      // エラー文言中から取り出す。事前にDate.now()から予測せず、実際の出力から確認する。
+      // エラー応答には x-threadkey ヘッダが付かないため、2本目で使われたkey(=投稿時のunixtime)は
+      // Date.now()から予測せず、エラー文言から取り出す
       val errMsg = errorMessage(p2.text)
       val at = errMsg.map(_.indexOf("key:")).getOrElse(-1)
       val key2 = if at < 0 then "" else errMsg.get.substring(at + 4, at + 14)
       assert(key2.length == 10 && key2.forall(_.isDigit), s"key2が取得できなかった: $errMsg")
       assertNotEquals(key2, key1) // 秒境界を跨いでkeyが変わっていること
-      // onlyIf.etagMatchesが実際に機能していれば、読んだ後にetagが変わっているためputが失敗しエラーになる。
-      // このアサーションを外して条件付きロジックを取り除くと（常に無条件putにすると）この投稿は
-      // 成功してしまう。つまりここでの失敗は、コンディショナルputが確かに機能している証拠になる。
+      // 読んだ後にetagが変わったため、onlyIf.etagMatchesの条件でputが失敗してエラーになる
+      // 常に無条件でputするとこの投稿は成功するので、この失敗で条件付きputが働いていることを確かめる
       assertEquals(status(p2.res), 200)
       assertEquals(header(p2.res, "x-resnum"), None)
       assertEquals(
@@ -1542,11 +1592,9 @@ class PostingSuite extends FunSuite {
 
   // ==================== 14. BBS_LIVE (実況板の強制sage) ====================
 
-  // preparePosting: `BBS_LIVE=checked` の板では `Math.random() * 10 >= 1` (=Math.random() >= 0.1)
-  // のときに強制sageされる(10分の9の確率)。乱数を差し替えていないと、テストがどちらの分岐を
-  // 通ったか制御できず、実質この分岐は未検証のまま(実行するたびランダムに通ったり通らなかったり)
-  // になってしまう。ここではMath.randomを両側の値に固定し、sage時は板の並び順が変わらず
-  // headlineも更新されないこと、age時は先頭に移動しheadlineが更新されることを実測して固定する。
+  // preparePosting: `BBS_LIVE=checked` の板の返信は `Math.random() >= 0.1`（10分の9）で強制sageになる
+  // 乱数を固定しないと通る分岐が実行のたびに変わるため、Math.randomを閾値の両側に固定する
+  // sageなら板の並び順が変わらずheadlineも更新されないこと、ageなら先頭に移動してheadlineが更新されることを固定する
   test("preparePosting: BBS_LIVEのランダムsage分岐をMath.randomを固定して両側とも検証する") {
     withFixedTime(1700000000d * 1000) {
       val env = DurableTestKit.newEnv()

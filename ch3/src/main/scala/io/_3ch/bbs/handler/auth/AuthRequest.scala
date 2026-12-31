@@ -21,7 +21,7 @@ import scala.util.control.NonFatal
   *
   * @param request リクエスト
   * @param url 要求のURL
-  * @param body 本文のJSON。GETでは空のオブジェクト
+  * @param body 本文のJSON（GETでは空のオブジェクト）
   * @param client 要求元
   * @param resolution 今のセッション
   * @param base 投稿と共通の依存
@@ -38,9 +38,11 @@ private[auth] final case class AuthRequest(
 ) {
 
   /**
-    * 利用できるWebのセッション
+    * 利用できるWebのセッションを返します
     *
     * 専ブラのCookieが漏れてもアカウントを操作できないように、専ブラのセッションは含めない
+    *
+    * @return Webのセッション
     */
   def current: Option[AuthContext] = resolution match {
     case Resolution.Active(context) if context.sessionType == SessionType.Web => Some(context)
@@ -70,7 +72,8 @@ private[auth] object AuthRequest {
     * 状態を変える要求を受け付けます
     *
     * 自サイトの画面以外からの要求 -> 403
-    * 本文がJSONのオブジェクトでない -> 400
+    * 本文が長すぎるか、JSONのオブジェクトでない -> 400
+    * allowRestricted でないのに停止中のアカウントのセッション -> 403
     * 認証を使えない環境か、Cookieを発行できないHTTPの要求 -> 503
     * ストレージの失敗 -> 503
     *
@@ -171,6 +174,9 @@ private[auth] object AuthRequest {
 
   /**
     * 例外の内容を応答とログに出さず、503にします
+    *
+    * @param work 要求の処理
+    * @return Promise(成功 -> 処理の応答 | 失敗 -> 503の応答)
     */
   private def guarded(work: => Future[Response]): js.Promise[Response] = Future.unit.flatMap(_ => work).recover { case NonFatal(_) =>
     js.Dynamic.global.console.error("""{"event":"auth_request_failed"}""")

@@ -49,7 +49,7 @@ class BrowserFingerprintCollectorSuite extends FunSuite {
     }
   }
 
-  test("原本のフォント順・計測条件とnavigatorの生値を採取する") {
+  test("旧実装と同じフォント順・計測条件と、navigatorの値を採取する") {
     withBrowser(true) { fp =>
       assertEquals(fp.os.asInstanceOf[String], "UA")
       assertEquals(fp.arch.asInstanceOf[String], "MacIntel")
@@ -64,7 +64,7 @@ class BrowserFingerprintCollectorSuite extends FunSuite {
     }
   }
 
-  test("canvasを使えないときはその軸だけ欠損にする") {
+  test("canvasを使えないときはWebGLとフォントだけを空にする") {
     withBrowser(false) { fp =>
       assertEquals(fp.webgl.asInstanceOf[String], "")
       assertEquals(fp.fonts.asInstanceOf[String], "")

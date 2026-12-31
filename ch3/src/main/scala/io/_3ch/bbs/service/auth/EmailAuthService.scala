@@ -39,7 +39,7 @@ object EmailAuthService {
     * 依存関係
     *
     * @param signIn 認証に共通する依存関係
-    * @param sendMail メールの送信。送れたかを返す。送信先の設定が無ければNone
+    * @param sendMail 送れたかを返すメール送信（送信先の設定が無ければNone）
     * @param isUsernameUsed ユーザー名が使われているかの確認（板名を含む）
     * @param findByEmail 確認済みのメールアドレスによるアカウントの取得
     * @param insertVerification 送信回数の上限内での確認コードの保存
@@ -132,16 +132,26 @@ object EmailAuthService {
     */
   private final case class Handle(verificationId: String, action: Action)
 
-  /** 確認コードを確かめた後の処理 */
+  /**
+    * 確認コードを確かめた後の処理
+    */
   private enum Action {
 
-    /** 登録 */
+    /**
+      * 登録
+      *
+      * @param username ユーザー名
+      */
     case Register(username: String)
 
     /** ログイン */
     case Login
 
-    /** 内部アカウントIDのアカウントの、メールアドレスの変更 */
+    /**
+      * メールアドレスの変更
+      *
+      * @param accountId 変更するアカウントの内部ID
+      */
     case Change(accountId: String)
   }
 
@@ -180,7 +190,7 @@ object EmailAuthService {
   /**
     * ログインの確認コードを送ります
     *
-    * ユーザー名とメールアドレスが同じ有効なアカウントのものであるときだけ送り、違っていても同じ応答を返す
+    * ユーザー名とメールアドレスの両方が1つの有効なアカウントのものであるときだけ送り、違っていても同じ応答を返す
     *
     * @param deps 依存関係
     * @return 入力から、verifyに渡す値か拒否の理由へのKleisli射
@@ -279,11 +289,18 @@ object EmailAuthService {
   }
 
   /**
-    * 他のアカウントのものでなければ、確認コードを送ります
+    * メールアドレスが未登録なら、確認コードを送ります
     *
-    * 登録済みのメールアドレスでも、アカウントの送信回数は同じように使う
-    * 使わないと、続けて自分宛てに要求したメールが届くかどうかで、登録済みかどうかが分かってしまう
-    * 持ち主の送信回数を減らさないように、宛先の代わりにメール認証IDを保存する
+    * 登録済みのメールアドレスでも、要求したアカウントの送信回数は同じように消費する
+    * 消費しないと、続けて自分宛てに要求したメールが届くかどうかで、登録済みかどうかが分かってしまう
+    * メールアドレスの持ち主が送れる回数を減らさないように、宛先の代わりにメール認証IDを保存する
+    *
+    * @param deps 依存関係
+    * @param verificationId メール認証ID
+    * @param accountId 内部アカウントID
+    * @param email 宛先
+    * @param purpose メール認証の用途
+    * @param client 要求元
     */
   private def sendIfFree(
       deps: Dependencies,
@@ -306,6 +323,11 @@ object EmailAuthService {
 
   /**
     * それまでのメールアドレスに、変更されたことを知らせます
+    *
+    * 応答を待たせずに送る
+    *
+    * @param deps 依存関係
+    * @param previous 変更前のメールアドレス
     */
   private def notifyChange(deps: Dependencies, previous: String): Unit = deps.sendMail.foreach { sendMail =>
     deps.runInBackground(sendMail(Mail(
@@ -322,6 +344,13 @@ object EmailAuthService {
     * 確認コードを保存して送り、結果を記録します
     *
     * 送信回数の上限を超えていれば送らない
+    * 古くなった期限切れの確認コードも削除する
+    *
+    * @param deps 依存関係
+    * @param verificationId メール認証ID
+    * @param accountId 内部アカウントID
+    * @param email 宛先
+    * @param purpose メール認証の用途
     */
   private def send(
       deps: Dependencies,
@@ -364,9 +393,14 @@ object EmailAuthService {
   )
 
   /**
-    * 確認コードのハッシュ
+    * 確認コードのハッシュを求めます
     *
     * 同じ確認コードでも要求ごとに違う値にする
+    *
+    * @param deps 依存関係
+    * @param verificationId メール認証ID
+    * @param code 確認コード
+    * @return ハッシュ
     */
   private def codeHash(deps: Dependencies, verificationId: String, code: String): Future[String] =
     deps.mac("email_code", s"$verificationId:$code")

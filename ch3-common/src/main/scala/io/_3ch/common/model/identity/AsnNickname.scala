@@ -2,8 +2,12 @@ package io._3ch.common.model.identity
 
 import io._3ch.common.model.BbsSettings
 
-/** 板・スレごとのASN表示名 */
+/**
+  * 板・スレごとのASN表示名
+  */
 object AsnNickname {
+
+  /** 板とスレに使える設定が無いときの候補 */
   private val defaults = Vector("赤座", "歳納", "船見", "吉川", "杉浦", "池田", "大室", "古谷", "松本", "西垣", "なもり")
 
   private def parse(settings: BbsSettings): Option[Vector[String]] =
@@ -15,9 +19,12 @@ object AsnNickname {
   /**
     * 表示名の候補をスレ、板、既定値の順で解決します
     *
+    * 空欄と重複は除く
+    * 不正な候補を含む設定は全体を無視する
+    *
     * @param board 板設定
     * @param thread スレ設定
-    * @return 空でない候補。空欄と重複は除き、不正な候補を含む設定は全体を無視する
+    * @return 空でない候補の一覧
     */
   def resolve(board: BbsSettings, thread: Option[BbsSettings]): Vector[String] =
     thread.flatMap(parse).orElse(parse(board)).getOrElse(defaults)
@@ -25,10 +32,12 @@ object AsnNickname {
   /**
     * 鍵付きハッシュの入力を組み立てます
     *
+    * 戻り値は内部計算用で、画面やログに出力しないこと
+    *
     * @param boardId 実板の正規ID
     * @param epochSeconds 投稿日時（Unix秒）
     * @param asn 自律システム番号
-    * @return 内部計算用の文字列。表示やログへの出力は禁止
+    * @return ハッシュの入力
     */
   def input(boardId: String, epochSeconds: Long, asn: Long): String = {
     val day = Math.floorDiv(epochSeconds + 32400L, 86400L)

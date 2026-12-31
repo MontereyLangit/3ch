@@ -3,7 +3,9 @@ package io._3ch.bbs.model.auth
 /**
   * 資格情報の種類
   *
-  * @param code 鍵の導出に使う値。変えると発行済みの資格情報が使えなくなる
+  * codeを変えると発行済みの資格情報が使えなくなる
+  *
+  * @param code 鍵の導出に使う値
   */
 enum CredentialKind(val code: String) {
 

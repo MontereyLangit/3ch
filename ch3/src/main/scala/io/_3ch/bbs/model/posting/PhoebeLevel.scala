@@ -3,17 +3,46 @@ package io._3ch.bbs.model.posting
 import io._3ch.bbs.model.entity.AccountExp
 import io._3ch.common.model.BbsSettings
 
-/** 投稿前の最低Lvと、成功投稿を記録した後の昇格条件 */
+/**
+  * 投稿に必要な最低Lvと、投稿に成功した後の昇格条件
+  */
 object PhoebeLevel {
 
-  /** 不正な設定は全Lvを拒否する */
+  /**
+    * 設定から最低Lvを読み取ります
+    *
+    * 設定が無ければ0
+    * 不正な値は11にして、全Lvを拒否する
+    *
+    * @param settings 板設定かスレ設定
+    * @return 最低Lv
+    */
   def minimum(settings: BbsSettings): Int =
     settings.orElse("BBS_PHOEBE", "0").toIntOption.filter(n => n >= 0 && n <= 10).getOrElse(11)
 
-  /** 板の最低Lvはスレ設定で緩めない */
+  /**
+    * 投稿に必要なLvを求めます
+    *
+    * 板の最低Lvはスレ設定で緩めない
+    *
+    * @param board 板設定
+    * @param thread スレ設定
+    * @return 必要なLv
+    */
   def required(board: BbsSettings, thread: BbsSettings): Int = minimum(board).max(minimum(thread))
 
-  /** 同じLvでの経過時間と投稿数が共に閾値に達した場合だけ一段上げる */
+  /**
+    * 昇格先のLvを求めます
+    *
+    * 同じLvでの経過時間と投稿数が共に閾値に達した場合だけ一段上げる
+    *
+    * @param lv 現在のLv
+    * @param authenticated 認証手段を持つかどうか
+    * @param verifiedEmail メールアドレスを確認したかどうか
+    * @param exp 経験値
+    * @param now 現在時刻（Unixミリ秒）
+    * @return 昇格先のLv
+    */
   def promotion(lv: Int, authenticated: Boolean, verifiedEmail: Boolean, exp: AccountExp, now: Long): Option[Int] = {
     val hours = lv match {
       case 0                                     => Some(23)

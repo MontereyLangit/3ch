@@ -73,6 +73,7 @@ private[bbsclient] object ClientLinkPanel {
     }
   }
 
+  /** 専ブラでの使い方の区画 */
   private val guide = section("専ブラでの使い方")(
     <.ol(
       ^.className := "ml-5 list-decimal",

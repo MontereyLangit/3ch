@@ -12,7 +12,11 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.scalajs.js.typedarray.{ArrayBuffer, Uint8Array}
 
-/** 外部の認証サービスとのやり取りを、fetch の応答だけを差し替えて確かめる */
+/**
+  * 外部の認証サービスとのやり取りのテスト
+  *
+  * fetch の応答だけを差し替えて確かめる
+  */
 class IdentityProviderSuite extends FunSuite {
   private val Now = 1800000000000L
   private val callback = "https://www.3ch.io/auth/oauth/x/callback/"
@@ -22,7 +26,13 @@ class IdentityProviderSuite extends FunSuite {
   private val sent = mutable.ArrayBuffer.empty[(String, String)]
   private val originalFetch = HandlerTestKit.global.fetch
 
-  /** URL の先頭から応答を引く fetch に差し替える。無ければ通信の失敗にする */
+  /**
+    * fetch を、URL の先頭一致で応答を返す関数に差し替えます
+    *
+    * 一致する応答が無ければ通信の失敗にする
+    *
+    * @param responses URL の先頭と応答の本文の組
+    */
   private def respond(responses: (String, String)*): Unit = {
     sent.clear()
     HandlerTestKit.global.fetch = (
@@ -50,7 +60,13 @@ class IdentityProviderSuite extends FunSuite {
 
   private def encode(value: js.Object): String = Base64Url.encode(new TextEncoder().encode(js.JSON.stringify(value)))
 
-  /** 署名した ID トークンと、その公開鍵の一覧を作る */
+  /**
+    * 署名した ID トークンと、その公開鍵の一覧を作ります
+    *
+    * @param claims トークンのクレーム
+    * @param header トークンのヘッダー
+    * @return ID トークンと公開鍵の一覧の JSON
+    */
   private def signed(claims: js.Object, header: js.Object = js.Dynamic.literal(alg = "RS256", kid = "k1")): Future[(String, String)] = for {
     pair <- keys
     body = s"${encode(header)}.${encode(claims)}"

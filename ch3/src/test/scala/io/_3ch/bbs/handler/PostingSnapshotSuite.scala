@@ -33,9 +33,11 @@ private object SnapshotPath extends js.Object {
 }
 
 /**
- * bbs.cgi 投稿処理の入出力スナップショット（tests/snapshots/posting の JSON）。固定時刻・固定乱数で応答と保存内容を照合する。
- * 再生成は `sbt "bbs/testOnly io._3ch.bbs.handler.PostingSnapshotSuite -- --include-tags=update"`
- */
+  * bbs.cgi 投稿処理の入出力スナップショットテスト
+  *
+  * 固定時刻・固定乱数で、応答と保存内容を tests/snapshots/posting の JSON と照合する
+  * 再生成は `sbt "bbs/testOnly io._3ch.bbs.handler.PostingSnapshotSuite -- --include-tags=update"`
+  */
 class PostingSnapshotSuite extends FunSuite {
   import HandlerTestKit.*
 
@@ -153,15 +155,33 @@ class PostingSnapshotSuite extends FunSuite {
   private def all(steps: (Env => Future[Unit])*): Env => Future[Unit] = env =>
     steps.foldLeft(Future.unit)((acc, step) => acc.flatMap(_ => step(env)))
 
-  /** 準備として at 秒に投稿処理を通し、スレ立て規制の履歴を作る */
+  /**
+    * 準備として at 秒に投稿処理を通し、投稿規制の履歴を作ります
+    *
+    * @param at 投稿する時刻（Unix秒）
+    * @param c 投稿のケース
+    * @return 準備の処理
+    */
   private def priorPost(at: Double, c: Case): Env => Future[Unit] = env =>
     withFixedTime(at * 1000)(fut[js.Dynamic](TestPosting.bbscgi(makeRequest(c), env.worker, resolver(c)))).map(_ => ())
 
-  /** 以後、Thread DO の method の呼び出しを失敗させる */
+  /**
+    * 以後、Thread DO の method の呼び出しを失敗させます
+    *
+    * @param method メソッド名
+    * @param message エラーの内容
+    * @return 準備の処理
+    */
   private def failThread(method: String, message: String): Env => Future[Unit] =
     env => Future.successful(env.failThread(method, message))
 
-  /** 以後、text を含む SQL を BBS D1 で実行すると失敗させる */
+  /**
+    * 以後、text を含む SQL を BBS D1 で実行すると失敗させます
+    *
+    * @param text SQLに含まれる文字列
+    * @param message エラーの内容
+    * @return 準備の処理
+    */
   private def failSql(text: String, message: String): Env => Future[Unit] = env => Future.successful(env.failSql(text, message))
 
   private def failR2Get(key: String): Env => Future[Unit] = env =>
@@ -183,15 +203,33 @@ class PostingSnapshotSuite extends FunSuite {
   /** IP だけが違い、識別子は既定の投稿者と同じになる */
   private val SameShikiClient = Seq("CF-Connecting-IP" -> "192.0.2.78")
 
-  /** 準備として at 秒に ExistingKey へ返信し、連投規制の履歴を作る */
+  /**
+    * 準備として at 秒に ExistingKey へ返信し、連投規制の履歴を作ります
+    *
+    * @param at 返信する時刻（Unix秒）
+    * @param headers 追加するヘッダー
+    * @param fields 上書きするフォームの項目
+    * @return 準備の処理
+    */
   private def priorReply(at: Double, headers: Seq[(String, String)] = Nil, fields: Seq[(String, String)] = Nil): Env => Future[Unit] =
     priorPost(at, Case("prior", fields = merge(ReplyFields, fields), headers = headers))
 
-  /** 準備としてスレ ExistingKey を投稿処理で立て、スレ主の情報を残す */
+  /**
+    * 準備としてスレ ExistingKey を投稿処理で立て、スレ主の情報を残します
+    *
+    * @param headers 追加するヘッダー
+    * @param user 認証した投稿者
+    * @return 準備の処理
+    */
   private def ownThread(headers: Seq[(String, String)] = Nil, user: Option[PostingUser] = None): Env => Future[Unit] =
     priorPost(Now - 10000, Case("prior", headers = headers, user = user))
 
-  /** 板 924 に共通スレ key を置く */
+  /**
+    * 板 924 に共通スレ key を置きます
+    *
+    * @param key スレッドキー
+    * @return 準備の処理
+    */
   private def globalThread(key: String): Env => Future[Unit] =
     existing(bbs = "924", key = key)
 
@@ -561,7 +599,7 @@ class PostingSnapshotSuite extends FunSuite {
           all(boardSetting(" BBS_THREAD_TATESUGI = 0\n BBS_THREAD_JUNBAN =0\nBBS_FR_LEVEL=off\n"), priorPost(Now - 1, Case("prior")))
         )
     ),
-    // 連投規制。キーが無ければ規制し、log は拒否せず記録だけする。BBS_FR_LEVEL が 0 か空なら広域連投規制だけを外す
+    // 連投規制。BBS_FR_LEVEL が無ければ規制し、log なら拒否せず記録だけする。0 か空なら広域連投規制だけを外す
     reply("error-post-rate-samba24", _.copy(setup = all(existing(), boardSetting("BBS_FR_LEVEL=\n"), priorReply(Now - 3)))),
     reply(
       "error-post-rate-gontakure",

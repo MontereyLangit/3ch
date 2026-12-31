@@ -15,12 +15,16 @@ import japgolly.scalajs.react.vdom.html_<^.*
   */
 private[bbs] final case class ThreadPageProps(title: String, rows: Vector[(Int, Vector[String])], url: String, form: PostingFormProps)
 
-/** read.cgi スレッド画面 */
+/**
+  * read.cgiのスレッド画面
+  */
 private[bbs] object ThreadPageView {
+
+  /** 本文中の >>n 形式のレス参照 */
   private val reference = ">>([1-9][0-9]{0,8})".r
 
-  // datの名前欄は外側が太字。主・表示ID等のマーカーだけを通常の太さに戻す。
-  // エスケープされた投稿者の入力はタグ判定の後でテキストとして描画する。
+  // datの名前欄は外側が太字で、主・表示ID等のマーカーだけを通常の太さに戻す
+  // エスケープされた投稿者の入力はタグ判定の後でテキストとして描画する
   private def author(name: String): TagMod =
     name.split("</?b>", -1).toVector.zipWithIndex.map { case (part, index) =>
       val text = part.replace("&gt;", ">").replace("&lt;", "<").replace("&quot;", "\"").replace("&amp;", "&")

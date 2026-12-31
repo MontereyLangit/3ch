@@ -17,14 +17,14 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
   */
 private[bbs] object SignInService {
 
-  /** 1台の端末に、これより多くのアカウントがあれば記録する */
+  /** 記録せずに許す、端末1台あたりのアカウント数の上限 */
   private val DeviceAccountThreshold = 5
 
   /**
     * 依存関係
     *
     * @param sessions セッションの依存関係
-    * @param verifyTurnstile Turnstileの検証（トークン、接続元IP）。設定が無ければNone
+    * @param verifyTurnstile Turnstileの検証（トークンと接続元IPを渡し、設定が無ければNone）
     * @param createAccount 未認証のアカウントの作成（内部アカウントID、端末ID、現在時刻）
     * @param updateLv Lvの変更（内部アカウントID、変更前、変更後、現在時刻）
     * @param resetExp Lvの変更に合わせた経験値の初期化（内部アカウントID、現在時刻）
@@ -51,7 +51,9 @@ private[bbs] object SignInService {
       addFailedLog: AuthFailedLog => Future[Unit]
   )
 
-  /** 拒否か結果を返す認証の処理 */
+  /**
+    * 拒否か結果を返す認証の処理
+    */
   type Result[A] = EitherT[Future, AuthRejection, A]
 
   /**
@@ -268,7 +270,7 @@ private[bbs] object SignInService {
     * @param deps 依存関係
     * @param accountId 内部アカウントID
     * @param event 出来事
-    * @param details 詳細。IDや件数だけを入れ、メールアドレスや認証情報を入れないこと
+    * @param details 詳細（IDや件数だけを入れ、メールアドレスや認証情報を入れないこと）
     */
   def logAccount(deps: Dependencies, accountId: String, event: AccountEvent, details: Map[String, String]): Future[Unit] =
     addAccountLog(deps, accountId, event, None, None, details)
@@ -295,6 +297,10 @@ private[bbs] object SignInService {
     *
     * 下げることはない
     * 他の処理と重なって変えられなければ、そのままにする
+    *
+    * @param deps 依存関係
+    * @param profile アカウント
+    * @return 引き上げた後のアカウント
     */
   private def raiseLv(deps: Dependencies, profile: AccountProfile): Future[AccountProfile] = {
     val account = profile.account

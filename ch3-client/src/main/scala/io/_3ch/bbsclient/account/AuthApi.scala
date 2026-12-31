@@ -15,7 +15,11 @@ import scala.util.control.NonFatal
   */
 private[bbsclient] object AuthApi {
 
-  /** 応答。失敗は理由 */
+  /**
+    * APIの応答
+    *
+    * 失敗は理由（[[AuthError]]）を Left で返す
+    */
   type Reply[A] = Future[Either[AuthError, A]]
 
   /** セッションが変わったことを伝えるイベント名 */
@@ -241,6 +245,9 @@ private[bbsclient] object AuthApi {
 
   /**
     * 成功したら、セッションが変わったことを画面全体に伝えます
+    *
+    * @param reply 応答
+    * @return 受け取った応答
     */
   private def announce[A](reply: Either[AuthError, A]): Either[AuthError, A] = {
     if (reply.isRight) dom.window.dispatchEvent(new dom.Event(ChangedEvent))
@@ -250,9 +257,13 @@ private[bbsclient] object AuthApi {
   /**
     * 要求を送り、応答を読みます
     *
-    * @param path /auth/api/ の後のパス。末尾の / が無いとリダイレクトでPOSTがGETになる
-    * @param body POSTの本文。NoneならGET
+    * path の末尾の / が無いと、リダイレクトでPOSTがGETになる
+    * body が None ならGET
+    *
+    * @param path /auth/api/ の後のパス
+    * @param body POSTの本文
     * @param decode 応答の読み取り
+    * @return 応答
     */
   private def send[A](path: String, body: Option[js.Object])(decode: ResponseJson => Option[A]): Reply[A] = Future.delegate {
     val init = new dom.RequestInit {}

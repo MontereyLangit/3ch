@@ -55,7 +55,7 @@ class AuthModelSuite extends FunSuite {
     Seq("1234567", "123456789", "1234567a", "").foreach(raw => assertEquals(OneTimeCode.parse(raw), None))
   }
 
-  test("OAuthで保持する情報は、書いた文字列から元に戻る") {
+  test("OAuthで保持する情報は、文字列にしたものから元に戻せる") {
     val attempt = OAuthAttempt("google", "s", "n", "v", OAuthPurpose.Link, "/a/", Some("id"), 5)
     assertEquals(OAuthAttempt.parse(OAuthAttempt.serialize(attempt)), Some(attempt))
     assertEquals(OAuthAttempt.parse(OAuthAttempt.serialize(attempt.copy(accountId = None))), Some(attempt.copy(accountId = None)))

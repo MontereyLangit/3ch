@@ -6,7 +6,9 @@ import io._3ch.common.model.BoardId
 /**
   * 認証の要求元
   *
-  * @param ip 接続元IP。IPv6は [[io._3ch.bbs.model.posting.KeyIp.canonical]] で展開した形
+  * IPv6のipは [[io._3ch.bbs.model.posting.KeyIp.canonical]] で展開した形
+  *
+  * @param ip 接続元IP
   * @param userAgent User-Agent
   */
 final case class AuthClient(ip: String, userAgent: String)
@@ -21,7 +23,7 @@ final case class AuthClient(ip: String, userAgent: String)
 final case class AccountProfile(account: Account, state: AccountAuthState, roles: Vector[AccountRole]) {
 
   /**
-    * 停止も削除もされていないか
+    * 停止も削除もされていないかを判定します
     *
     * @return 利用できるか
     */
@@ -32,29 +34,57 @@ final case class AccountProfile(account: Account, state: AccountAuthState, roles
   * サーバー側で確かめたセッションとアカウント
   *
   * セッションがあることと、アカウントが認証済みであることは別なので、認証が必要な処理では [[isAuthenticated]] を見ること
-  * 内部アカウントIDなどを画面、island、ログ以外の外部に出さないこと
+  * 内部アカウントIDなどは画面やislandに出さず、ログを除く外部にも出さないこと
   *
   * @param profile アカウント
   * @param session セッション
   */
 final case class AuthContext(profile: AccountProfile, session: Session) {
 
-  /** 内部アカウントID */
+  /**
+    * 内部アカウントIDを返します
+    *
+    * @return 内部アカウントID
+    */
   def accountId: String = profile.account.id
 
-  /** 現在のLv（0～10） */
+  /**
+    * 現在のLvを返します
+    *
+    * @return Lv（0～10）
+    */
   def lv: Int = profile.account.lv
 
-  /** アカウントの状態。Active以外は規制中 */
+  /**
+    * アカウントの状態を返します
+    *
+    * Active以外は規制中
+    *
+    * @return アカウントの状態
+    */
   def status: AccountStatus = profile.account.status
 
-  /** セッションの種類 */
+  /**
+    * セッションの種類を返します
+    *
+    * @return セッションの種類
+    */
   def sessionType: SessionType = session.`type`
 
-  /** 認証手段を1つでも持つか。未認証の専ブラのセッションではfalse */
+  /**
+    * 認証手段を1つでも持つかを判定します
+    *
+    * 未認証の専ブラのセッションではfalse
+    *
+    * @return 認証済みか
+    */
   def isAuthenticated: Boolean = !profile.state.isUnauthenticated
 
-  /** メールかOAuthで正式に登録しているか */
+  /**
+    * メールかOAuthで正式に登録しているかを判定します
+    *
+    * @return 正式登録済みか
+    */
   def isRegistered: Boolean = profile.state.isRegistered
 
   /**
@@ -72,9 +102,10 @@ final case class AuthContext(profile: AccountProfile, session: Session) {
     * 行使できる権限の付与を求めます
     *
     * 利用できないアカウントでは空
+    * 特定の板に属さない操作ではboardをNoneにし、全板の権限だけを当てはめる
     *
     * @param role 権限
-    * @param board 対象の板。特定の板に属さない操作ならNoneで、全板の権限だけが当てはまる
+    * @param board 対象の板
     * @return 権限の付与
     */
   def grantsOf(role: Role, board: Option[BoardId]): Vector[AccountRole] =

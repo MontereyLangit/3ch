@@ -9,7 +9,11 @@ import munit.FunSuite
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
-/** 専ブラトークンの発行・引換と、bbs.cgi から呼ぶ認証を、実際のリポジトリと DO で確かめる */
+/**
+  * 専ブラトークンの発行・引換と、bbs.cgi から呼ぶ認証のテスト
+  *
+  * 実際のリポジトリと DO で確かめる
+  */
 class PostingAuthenticationServiceSuite extends FunSuite {
   import AuthTestKit.Day
 

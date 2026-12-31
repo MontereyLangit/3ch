@@ -12,7 +12,11 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
-/** 公開ルート（専ブラ向けの route と `PublicRoutes` のフォールバック）の現仕様固定。KB-nn は docs/既知不具合台帳.md を参照 */
+/**
+  * 公開ルート（専ブラ向けの route と `PublicRoutes` のフォールバック）の現仕様を固定するテスト
+  *
+  * KB-nn は docs/既知不具合台帳.md を参照
+  */
 class PublicRoutesSuite extends FunSuite {
 
   override def beforeEach(context: BeforeEach): Unit = installCaches()
@@ -307,7 +311,7 @@ class PublicRoutesSuite extends FunSuite {
   }
 
   test(
-    """KB-06: subject.txt: 既知の不具合 — lastModifiedが常にnew Date()のため、
+    """KB-06: subject.txt: 既知の不具合: lastModifiedが常にnew Date()のため、
       |前回のLast-ModifiedをIf-Modified-Sinceに送っても304にならず200が返る（専ブラの定期巡回が軽減されない）""".stripMargin
   ) {
     // グローバルDateをミリ秒≠0に固定して決定論的にする（ミリ秒が偶然0だと304になりフレーキーになるため）。
@@ -324,8 +328,8 @@ class PublicRoutesSuite extends FunSuite {
   }
 
   test("KB-06: subject.txt: new Date()のミリ秒がちょうど0の瞬間にリクエストが来た場合は、切り捨て誤差が無いため304になる") {
-    // KB-06は「lastModifiedが常に現在時刻」であることそのものが原因ではなく、toUTCString()による
-    // 秒精度への切り捨てが往復比較に誤差を生むことが原因。ミリ秒がちょうど0であれば誤差が生じないため304になる。
+    // 時刻を固定しているので、ミリ秒がちょうど0なら toUTCString() の秒未満の切り捨てで値が変わらず304になる
+    // 実際は時刻が進むため、前回の Last-Modified を送っても304にならない
     withFixedTime(js.Date.UTC(2024, 0, 1, 0, 0, 30, 0)) {
       val env = DurableTestKit.newEnv()
       for {
@@ -338,10 +342,9 @@ class PublicRoutesSuite extends FunSuite {
     }
   }
 
-  test("subject.txt: タスク指示文の想定に反し、意図的に遠い未来のIf-Modified-Sinceを送ると実際には304になる") {
-    // respondPlainTextの比較自体は `lastModified <= new Date(ifModifiedSinceHeader)` という素直な比較であり、
-    // 本当に現在時刻より先の日付を送れば304になる。不具合の原因になっているのは「lastModifiedが常に現在時刻」
-    // であるため前回値を送る通常の巡回では304にならない点で、それは上のテストで固定化した。
+  test("subject.txt: 現在時刻より先のIf-Modified-Sinceを送ると304になる") {
+    // Responses.plain は lastModified が If-Modified-Since 以前なら304を返すので、現在時刻より先の日付なら304になる
+    // lastModified が常に現在時刻のため、前回の値を送る通常の巡回では304にならない（上のテストで固定）
     val env = DurableTestKit.newEnv()
     val farFuture = new js.Date(js.Date.now() + 365d * 24 * 3600 * 1000).toUTCString()
     for {

@@ -8,7 +8,7 @@ class DeviceWhitespaceSuite extends FunSuite {
   private def rows(name: String): List[JsonValue] = golden.field(name).asArr
   private def bool(value: JsonValue): Boolean = value == JsonValue.Bool(true)
 
-  test("KotlinJS原本の空白28文字を全BMP文字の境界と照合する") {
+  test("KotlinJS原本の空白28文字を全BMP文字で照合する") {
     val whitespace = rows("whitespace").map(_.asInt).toSet
     assertEquals(whitespace.size, 28)
     (0 to 0xffff).foreach { code =>
@@ -23,7 +23,7 @@ class DeviceWhitespaceSuite extends FunSuite {
     assertEquals(DeviceStrings.trim(padding + "left middle right" + padding), "left middle right")
   }
 
-  test("モデルのUnicode空白だけを原本通りに取り除いて9軸ハッシュを作る") {
+  test("機種名のUnicode空白だけを原本通りに取り除いて9軸ハッシュを作る") {
     val base = ClientFingerprint(
       os = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0.0.0",
       cores = 8,
@@ -45,7 +45,7 @@ class DeviceWhitespaceSuite extends FunSuite {
     }
   }
 
-  test("引用符の内外のUnicode空白とUAの代替材料を原本通りに照合する") {
+  test("引用符の内外のUnicode空白の除去と、受信UAでの代替を原本通りに照合する") {
     rows("hints").foreach { row =>
       def text(key: String): String = row.field(key).asString
       val hints = ClientHints.fromHeaders(

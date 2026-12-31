@@ -8,12 +8,19 @@ import io._3ch.common.model.posting.ThreadWriteRejection
   * 投稿の拒否理由の文言
   */
 object PostingText {
+  /** スレ立てを通常規制かアカウント単位の規制で拒否する文言 */
   val threadCreationNarrow: String = "スレッドを立てすぎです。しばらく待ってから投稿してください。"
+
+  /** スレ立てを広域規制で拒否する文言 */
   val threadCreationBroad: String = "この接続環境ではスレッドを立てすぎです。しばらく待ってから投稿してください。"
 
+  /** キャップ以外が全板共通スレッドを立てようとしたときの文言 */
   val globalThreadCreateCapOnly: String = "全板共通スレッド(!924 / !900)は★(キャップ)のみ立てられます。"
+
+  /** キャップ以外がキャップ専用の全板共通スレッドに書き込もうとしたときの文言 */
   val globalThreadCapOnly: String = "このスレッドは★(キャップ)のみ書き込めます。"
 
+  /** 板の指定が不正なときの文言 */
   private val boardIncorrect = "板の指定が不正です。<br>\nThe board directory is incorrect..."
 
   private def fieldLabel(field: PostField): String = field match {
@@ -23,7 +30,12 @@ object PostingText {
     case PostField.Message => "本文"
   }
 
-  /** スレ立て設定の誤りを管理画面と投稿エラーの文言にする */
+  /**
+    * スレ立て設定の誤りを管理画面と投稿エラーの文言にします
+    *
+    * @param reason 設定の誤り
+    * @return 文言
+    */
   def creationSettingsMessage(reason: ThreadCreationSettingError): String = reason match {
     case ThreadCreationSettingError.NonNegativeIntegerRequired(setting) => s"$setting は0以上の整数で指定してください。"
     case ThreadCreationSettingError.AboveMaximum(setting, maximum)      => s"$setting は $maximum 以下で指定してください。"
@@ -39,7 +51,14 @@ object PostingText {
     case PostingStage.Headline              => "updateHeadline"
   }
 
-  /** Thread DO が書き込みを拒否した理由。内部エラーの原因の欄に Error: を付けて出す */
+  /**
+    * Thread DO が書き込みを拒否した理由の文言を返します
+    *
+    * 内部エラーの原因の欄に Error: を付けて出す
+    *
+    * @param rejection 拒否の理由
+    * @return 文言
+    */
   private def threadWriteMessage(rejection: ThreadWriteRejection): String = rejection match {
     case ThreadWriteRejection.Unavailable  => "このスレッドは停止・移動または削除されています。"
     case ThreadWriteRejection.DuplicateKey => "同じkeyのスレッドが存在します。"
@@ -52,7 +71,12 @@ object PostingText {
     s"$label error. $description(${site.clock.label}:${site.time} bbs:${site.bbs} key:${site.key} number:${site.number} errmsg:$label->$cause)<br>このメッセージをコピペして、運用情報板で報告していただけるとありがたいです。"
   }
 
-  /** 拒否理由をエラー画面の文言にする */
+  /**
+    * 拒否理由をエラー画面の文言にします
+    *
+    * @param error 拒否理由
+    * @return 文言
+    */
   def message(error: PostingError): String = error match {
     case PostingError.Burned                  => "アクセス規制中です。"
     case PostingError.Authentication          => "認証を確認してください。"

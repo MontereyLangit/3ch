@@ -16,7 +16,7 @@ import scala.concurrent.Future
   * @param rules 規制ルールの読み込み先
   * @param caps キャップの照合先
   * @param archive 過去ログ目次の読み書き先
-  * @param users 投稿者の認証主体
+  * @param users 投稿者の認証
   * @param hasher ハッシュ
   * @param clock 時計
   * @param random 乱数

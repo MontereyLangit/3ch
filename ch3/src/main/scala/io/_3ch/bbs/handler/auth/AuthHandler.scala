@@ -34,6 +34,7 @@ object AuthHandler {
     *
     * 認証画面とヘッダーの表示に使う状態と、使える認証手段を返します
     * セッションがなくても200
+    * 認証を使えない環境では enabled=false だけを返す
     * 期限が近づいたセッションは延長し、Cookieを出し直す
     *
     * @param c リクエストコンテキスト
@@ -108,8 +109,8 @@ object AuthHandler {
   /**
     * ログインの確認コードの送信
     *
-    * ユーザー名とメールアドレスが一致したときだけ確認コードを送り、確認に使う値を返します
-    * 一致しなくても同じ応答になる
+    * 確認に使う値を返します
+    * 確認コードはユーザー名とメールアドレスが一致したときだけ送り、一致しなくても同じ応答になる
     *
     * @param c リクエストコンテキスト
     * @return Promise(成功 -> 確認に使う値 | 失敗 -> エラー)
@@ -377,10 +378,11 @@ object AuthHandler {
     * OAuthの戻り先
     *
     * 外部アカウントを確かめ、セッションを発行して元の画面に戻します
-    * 失敗しても元の画面に戻し、URLの # の後に auth_error で理由を付ける
+    * 認証を拒否した場合も元の画面に戻し、URLの # の後に auth_error で理由を付ける
+    * 認証を使えない環境か、ストレージの失敗 -> 503
     *
     * @param c リクエストコンテキスト
-    * @return Promise(成功 -> 元の画面へのリダイレクト | 失敗 -> 元の画面へのリダイレクト)
+    * @return Promise(成功 -> 元の画面へのリダイレクト | 失敗 -> 元の画面へのリダイレクトかエラー)
     */
   @route("auth/oauth/[provider]/callback/index")
   @JSExportTopLevel("authOAuthCallbackHandler", "server")
@@ -439,6 +441,12 @@ object AuthHandler {
 
   /**
     * 認証済みのWebのセッションだけを通します
+    *
+    * それ以外は401
+    *
+    * @param f 認証済みのセッションでの処理
+    * @param request 認証のAPIの要求
+    * @return 処理の応答
     */
   private def requireAuthenticated(f: (AuthRequest, AuthContext) => Future[Response])(request: AuthRequest): Future[Response] =
     request.current.filter(_.isAuthenticated)
@@ -470,7 +478,10 @@ object AuthHandler {
   /**
     * 自サイトのパスだけを戻り先にします
     *
-    * 別のサイトに移動しうる書き方なら / にする
+    * 長すぎる場合や別のサイトに移動しうる書き方なら / にする
+    *
+    * @param path 指定された戻り先
+    * @return 戻り先のパス
     */
   private def safePath(path: String): String =
     if (path.length <= MaxReturnLength && path.matches("/(?![/\\\\])[!-~&&[^\\\\#]]*")) path else "/"
@@ -482,9 +493,12 @@ object AuthHandler {
   }
 
   /**
-    * 本人に見せるアカウントの状態
+    * 本人に見せるアカウントの状態を生成します
     *
     * 内部アカウントIDは含めない
+    *
+    * @param context 認証の結果
+    * @return アカウントの状態
     */
   private def describe(context: AuthContext): js.Object = {
     val account = context.profile.account

@@ -11,6 +11,7 @@ import scala.util.Try
   * Client-ID認証とメールでの登録を送信するときだけ呼び、OAuthを選んだ利用者には使わないこと
   */
 private[bbsclient] object BrowserFingerprintCollector {
+  /** 有無を調べるフォントの候補 */
   private final val FontCandidates = Vector(
     "MS Gothic",
     "MS Mincho",
@@ -28,8 +29,11 @@ private[bbsclient] object BrowserFingerprintCollector {
     "Tahoma",
     "Verdana"
   )
+  /** 候補の有無を判定する基準の総称フォント */
   private final val FontBaseFamilies = Vector("monospace", "sans-serif", "serif")
+  /** 幅を計測する文字列 */
   private final val FontProbeText = "mmmmmmmmmmlliWWMMWW漢字ぁアg"
+  /** 幅を計測するときの文字の大きさ */
   private final val FontProbeSize = "72px"
 
   private def navigatorNumber(name: String, default: Double): Double = Try {
@@ -50,7 +54,14 @@ private[bbsclient] object BrowserFingerprintCollector {
     }
   }.getOrElse("")
 
-  /** 候補の順序、計測する文字列、サイズは、端末ハッシュの材料として仕様で決まっている */
+  /**
+    * 候補のフォントの有無を調べます
+    *
+    * 候補の順序、計測する文字列、サイズは、端末ハッシュの材料として仕様で決まっている
+    * canvasを使えなければ空文字列
+    *
+    * @return 候補の順に、有れば1、無ければ0を並べた文字列
+    */
   private def fonts(): String = Try {
     val canvas = dom.document.createElement("canvas").asInstanceOf[dom.HTMLCanvasElement]
     Option(canvas.getContext("2d")).fold("") { raw =>
@@ -69,7 +80,13 @@ private[bbsclient] object BrowserFingerprintCollector {
     }
   }.getOrElse("")
 
-  /** osはnavigator.userAgent、archはnavigator.platformをそのまま送る */
+  /**
+    * 認証用の端末情報を採取します
+    *
+    * osはnavigator.userAgent、archはnavigator.platformをそのまま送る
+    *
+    * @return 認証のAPIに送る端末情報
+    */
   def collect(): js.Object = js.Dynamic.literal(
     os = Try(dom.window.navigator.userAgent).getOrElse(""),
     cores = navigatorNumber("hardwareConcurrency", 0).toInt,

@@ -17,7 +17,7 @@ object SessionService {
   /**
     * 依存関係
     *
-    * 最初の引数がStringの関数には内部アカウントIDを渡す
+    * readCredentialを除き、最初の引数がStringの関数には内部アカウントIDを渡す
     *
     * @param issueCredential セッションの資格情報の発行
     * @param readCredential Cookieの値の検証
@@ -79,7 +79,9 @@ object SessionService {
     case Restricted(context: AuthContext)
 
     /**
-      * 有効なセッション。アカウントが未認証の場合もある
+      * 有効なセッション
+      *
+      * アカウントが未認証の場合もある
       *
       * @param context セッションとアカウント
       */
@@ -176,9 +178,11 @@ object SessionService {
     * 利用が続いているセッションの期限を延ばします
     *
     * 延ばしたら、返した期限で同じ値のCookieを出し直すこと
+    * 期限はUnixミリ秒
+    * 延ばさなければNone
     *
     * @param deps 依存関係
-    * @return 検証済みのセッションから新しい期限（Unixミリ秒。延ばさなければNone）へのKleisli射
+    * @return 検証済みのセッションから新しい期限へのKleisli射
     */
   def renew(deps: Dependencies): Kleisli[Future, AuthContext, Option[Long]] = Kleisli { context =>
     val now = deps.nowMillis()
@@ -200,9 +204,10 @@ object SessionService {
     * 1つのセッションを、紐づく専ブラトークンと一緒に失効させます
     *
     * 他のアカウントのセッションは対象にならない
+    * 失効済みか、該当するセッションが無ければfalse
     *
     * @param deps 依存関係
-    * @return 入力から失効させたか（失効済みか無ければfalse）へのKleisli射
+    * @return 入力から失効の成否へのKleisli射
     */
   def revoke(deps: Dependencies): Kleisli[Future, RevokeInput, Boolean] = Kleisli { input =>
     deps.revokeSession(input.accountId, input.sessionId, deps.nowMillis()).flatMap { revoked =>
@@ -222,6 +227,8 @@ object SessionService {
 
   /**
     * 全セッションと、未使用のものを含む全専ブラトークンを失効させます
+    *
+    * keepのセッションと、それに紐づく専ブラトークンは残す
     *
     * @param deps 依存関係
     * @return 入力から失効させたセッションの数へのKleisli射
@@ -296,6 +303,13 @@ object SessionService {
 
   /**
     * セッションの出来事を記録します
+    *
+    * @param deps 依存関係
+    * @param accountId 内部アカウントID
+    * @param sessionId セッションID
+    * @param event 出来事
+    * @param method 使った認証手段
+    * @param client 要求元
     */
   private[auth] def record(
       deps: Dependencies,

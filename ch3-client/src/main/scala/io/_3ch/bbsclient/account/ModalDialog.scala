@@ -12,7 +12,8 @@ import scala.util.Try
   * 共通モーダル
   *
   * 旧画面のrModal（docs/ui/readcgi_v6.html）の見た目に合わせた、画面の上に重ねるダイアログ
-  * 開いている間だけ描画すること。描画すると開き、フォーカスを見出しに移す
+  * 開いている間だけ描画すること
+  * 描画すると開き、フォーカスを見出しに移す
   * Escキーと × で閉じ、フォーカスを開く前の要素に戻す
   */
 private[bbsclient] object ModalDialog {
@@ -26,6 +27,7 @@ private[bbsclient] object ModalDialog {
     */
   final case class Props(title: String, onClose: Callback, content: VdomNode)
 
+  /** dialog要素のクラス */
   private val dialogClass =
     """fixed inset-0 m-auto max-h-[calc(100dvh-24px)] w-[600px] max-w-[94vw] overflow-y-auto overscroll-contain border border-[#888]
       | bg-[#fefefe] p-0 text-left text-sm text-[#333] backdrop:bg-black/40""".stripMargin.replace("\n", "")
@@ -47,7 +49,7 @@ private[bbsclient] object ModalDialog {
         val element = dialog.get.runNow()
         element.foreach { target =>
           target.addEventListener("cancel", onCancel)
-          // showModal が無い環境では、重ねる表示だけにする
+          // showModal が無い環境では、重ねて表示するだけにする
           Try(target.asInstanceOf[js.Dynamic].showModal()).recover { case _ => target.setAttribute("open", "") }
         }
         heading.get.runNow().foreach(_.focus())

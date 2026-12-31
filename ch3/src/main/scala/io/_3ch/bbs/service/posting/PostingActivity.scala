@@ -7,7 +7,19 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.util.control.NonFatal
 
-/** 投稿本体の保存と独立したAccount DO・D1への記録 */
+/**
+  * 投稿本体の保存とは別に行う、Account DOとD1への記録
+  *
+  * @param read アカウントの投稿規制の状態の取得
+  * @param record 投稿規制の状態と直近の投稿の保存
+  * @param experience 経験値の取得
+  * @param promote Lvの変更（変更前のLvが一致する場合だけ）
+  * @param reset 経験値の初期化
+  * @param audit アカウント操作の記録の追加
+  * @param renew セッションの延長と、出し直すCookieの生成
+  * @param newId 記録のIDの生成
+  * @param failure 失敗した記録の通知
+  */
 final class PostingActivity(
     read: String => Future[Option[AccountPostAudit]],
     record: (String, AccountPostAudit, LatestPost) => Future[Unit],
@@ -20,20 +32,49 @@ final class PostingActivity(
     failure: String => Unit
 ) {
 
-  /** 送信済みのレスの再投稿を促さない。失敗時に資格情報や例外本文を出さない */
+  /**
+    * 記録を試み、失敗したら代わりの値を返します
+    *
+    * 送信済みのレスの再投稿を促さないため、失敗は呼び出し元に伝えない
+    * 失敗時に資格情報や例外本文を出さない
+    */
   private def attempt[A](target: String, fallback: A)(f: => Future[A]): Future[A] =
     Future.delegate(f).recover { case NonFatal(_) => failure(target); fallback }
 
-  /** 全板で最後に成功した投稿の時刻 */
+  /**
+    * 全板で最後に成功した投稿の時刻を取得します
+    *
+    * @param id 内部アカウントID
+    * @return 投稿の時刻（Unixミリ秒）
+    */
   def lastPosted(id: String): Future[Option[Long]] = read(id).map(_.flatMap(_.lastPosted))
 
-  /** 投稿拒否・確認・吸い込みの履歴。投稿者が未確定の場合はIDを記録しない */
+  /**
+    * 投稿の拒否、確認、吸い込みなどを履歴に記録します
+    *
+    * 投稿者が未確定の場合はIDを記録しない
+    * 記録に失敗してもFutureは成功
+    *
+    * @param ctx 投稿処理の途中の状態
+    * @param name 出来事の識別子
+    * @param now 現在時刻（Unixミリ秒）
+    */
   def event(ctx: PostingContext, name: String, now: Long): Future[Unit] =
     attempt("account_logs", ()) {
       audit(AccountLog(newId(), ctx.auth.map(_.accountId), name, None, None, None, now))
     }
 
-  /** 保存済みのレス番号でのみ経験値・直近投稿とセッションを更新する */
+  /**
+    * 書き込んだレスをもとに、経験値、直近の投稿、セッションを更新します
+    *
+    * ctxのレス番号は保存済みの番号であること
+    * 条件を満たせばLvを上げる
+    * 記録やセッションの更新に失敗してもFutureは成功
+    *
+    * @param ctx 書き込み後の状態
+    * @param posting 書き込んだ内容
+    * @return セッションのCookieを反映した状態
+    */
   def written(ctx: PostingContext, posting: ThreadPosting): Future[PostingContext] =
     ctx.auth.fold(Future.successful(ctx)) { auth =>
       val now = posting.post.createdAt
@@ -62,9 +103,21 @@ final class PostingActivity(
     }
 }
 
+/**
+  * 投稿規制の状態の組み立て
+  */
 object PostingActivity {
 
-  /** 一時間の集計窓。スレ立て以外では前回のスレ立て情報を維持する */
+  /**
+    * 今回の投稿を反映した投稿規制の状態を作ります
+    *
+    * 投稿数、文字数、スレ立て数は、数え始めから1時間を過ぎたら数え直す
+    * スレ立て以外では前回のスレ立て情報を維持する
+    *
+    * @param previous 直前の状態
+    * @param posting 書き込んだ内容
+    * @return 新しい状態
+    */
   private[posting] def next(previous: Option[AccountPostAudit], posting: ThreadPosting): AccountPostAudit = {
     val post = posting.post
     val now = post.createdAt

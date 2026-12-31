@@ -8,7 +8,11 @@ import munit.FunSuite
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
-/** PHOEBE・ACTIVITYPUB・LOGGING D1 のリポジトリを、migrations/ を適用した SQLite で確かめる */
+/**
+  * PHOEBE・ACTIVITYPUB・LOGGING D1 のリポジトリのテスト
+  *
+  * migrations/ を適用した SQLite で確かめる
+  */
 class PhoebeRepositorySuite extends FunSuite {
   private val T = 1797724800000L
   private val news = BoardId.create("news").toOption.get
@@ -103,7 +107,7 @@ class PhoebeRepositorySuite extends FunSuite {
     }
   }
 
-  test("確認コードは期限・試した回数・使用済みを確かめて一度だけ使え、送信回数を制限する") {
+  test("確認コードは期限・試した回数・使用済みかどうかを確かめて一度だけ使え、送信回数を制限する") {
     val env = SqliteTestKit.databaseEnv("phoebe")
     val verifications = EmailVerificationRepository
     val verification = EmailVerification("v", "a", "a@example.com", EmailVerificationPurpose.Register, 0, T, T + 100, None)
@@ -215,7 +219,7 @@ class PhoebeRepositorySuite extends FunSuite {
     T
   )
 
-  test("ActorはWebFinger・板・アカウントから引け、外部Actorの保存でローカルActorは変わらない") {
+  test("ActorはWebFinger・板・アカウントから取得でき、外部Actorの保存でローカルActorは変わらない") {
     val env = SqliteTestKit.databaseEnv("activitypub")
     val actors = ActorRepository
     val alice = actor("https://3ch.example/a", ActorType.Public, Some("a"), None, "Alice")
@@ -297,7 +301,7 @@ class PhoebeRepositorySuite extends FunSuite {
     }
   }
 
-  test("記録は同じIDの再送を無視し、新しい順に引けて、古いものをまとめて消せる") {
+  test("記録は同じIDの再送を無視し、新しい順に取得でき、古いものをまとめて消せる") {
     val env = SqliteTestKit.databaseEnv("logging")
     val logs = AuditLogRepository
     val session = SessionLog("s1", Some("a"), Some("ses"), "issued", Some("password"), Some("ip"), None, T)

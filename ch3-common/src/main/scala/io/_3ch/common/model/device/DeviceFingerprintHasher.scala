@@ -1,28 +1,51 @@
 package io._3ch.common.model.device
 
 /**
-  * 端末の8軸と受信した機種名から、各軸2桁の18桁ハッシュを作る
+  * 端末の8軸と受信した機種名から作る18桁ハッシュ
   *
+  * 各軸を2桁にしてつなぐ
   * OS・RAMは含めない
   */
 object DeviceFingerprintHasher {
+
+  /** ハッシュの桁数 */
   final val Length: Int = 18
+
+  /** 軸が欠けているかの比較に使う既定値 */
   private val Missing = ClientFingerprint()
 
   /**
-    * 申告された8軸がすべて欠けていれば空文字を返す
+    * 端末申告からハッシュを作ります
     *
+    * 申告が無いか、申告の8軸がすべて欠けていれば空文字列
     * 機種名だけではハッシュを作らない
+    *
+    * @param fingerprint 端末申告
+    * @param model 受信した機種名
+    * @return ハッシュ
     */
   def hash(fingerprint: Option[ClientFingerprint], model: String = ""): String = fingerprint.fold("")(hash(_, model))
 
   /**
-    * 欠けた軸は既定値のまま使い、機種名は前後の空白と大小文字を正規化する
+    * 機種名なしでハッシュを作ります
+    *
+    * 欠けた軸は既定値のまま使う
+    * 8軸がすべて欠けていれば空文字列
+    *
+    * @param fingerprint 端末申告
+    * @return ハッシュ
     */
   def hash(fingerprint: ClientFingerprint): String = hash(fingerprint, "")
 
   /**
-    * 受信した機種名を第9軸に加える
+    * 受信した機種名を第9軸に加えてハッシュを作ります
+    *
+    * 機種名は前後の空白を除いて小文字にする
+    * 申告の8軸がすべて欠けていれば空文字列
+    *
+    * @param fingerprint 端末申告
+    * @param model 受信した機種名
+    * @return ハッシュ
     */
   def hash(fingerprint: ClientFingerprint, model: String): String = {
     val fp = fingerprint

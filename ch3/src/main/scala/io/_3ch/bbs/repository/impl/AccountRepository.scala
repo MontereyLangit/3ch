@@ -114,8 +114,10 @@ FROM accounts a WHERE a.id = ?1""",
   /**
     * ユーザー名の前方一致でアカウントを検索します
     *
+    * prefix の `%` と `_` はLIKEのワイルドカードになる
+    *
     * @param env Workersの実行環境
-    * @param prefix ユーザー名の先頭。`%` と `_` はLIKEのワイルドカードになる
+    * @param prefix ユーザー名の先頭
     * @param limit 件数
     * @return ユーザー名順のアカウント
     */
@@ -188,7 +190,7 @@ WHERE id = ?1 AND username IS NULL AND status = 'active'
   /**
     * 確認済みのメールアドレスを変更するか、追加します
     *
-    * ユーザー名が未定のアカウントと、他のアカウントが使うメールアドレスでは変更しない
+    * 利用できないアカウント、ユーザー名が未定のアカウント、他のアカウントが使うメールアドレスでは変更しない
     *
     * @param env Workersの実行環境
     * @param id 内部アカウントID
@@ -209,6 +211,7 @@ WHERE id = ?1 AND username IS NOT NULL AND status = 'active'
     * OAuthだけで登録したアカウントのユーザー名を決めます
     *
     * 決定済みのユーザー名は変更しない
+    * 利用できないアカウントと、使われているユーザー名でも変更しない
     *
     * @param env Workersの実行環境
     * @param id 内部アカウントID
@@ -282,13 +285,14 @@ WHERE id = ?1""",
 object EmailVerificationRepository {
   private def sql(env: WorkerEnv): D1Sql = new D1Sql(env.PHOEBE_DB)
 
+  /** email_verifications表から読む列 */
   private val columns = SqlText.columns[EmailVerification]()
 
   /**
     * 送信回数の上限内なら、メール認証を追加します
     *
     * 上限は、同じアカウントか同じ宛先への発行数で数える
-    * 判定と追加は1つの文で行うので、同時に要求しても上限を超えない
+    * 判定と追加は1つのSQL文で行うので、同時に要求しても上限を超えない
     *
     * @param env Workersの実行環境
     * @param verification メール認証
@@ -321,7 +325,7 @@ SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE ${conditions.mkString(" AND ")}""",
   /**
     * 確認コードを試し、一致すればメール認証を使用済みにします
     *
-    * 試した回数を先に数えるので、同時に試しても上限を超えず、使えるのは一度だけ
+    * 回数の加算と一致の判定を1つのSQL文で行うので、同時に試しても上限を超えず、使えるのは一度だけ
     * 使用済み、期限切れ、回数の上限に達したものはNone
     *
     * @param env Workersの実行環境
@@ -377,7 +381,7 @@ object OAuthRepository {
   /**
     * プロバイダを追加します
     *
-    * 同じ発行者のプロバイダがあれば変更しない
+    * IDか発行者が同じプロバイダがあれば何もしない
     *
     * @param env Workersの実行環境
     * @param provider プロバイダ
@@ -493,6 +497,7 @@ WHERE id = ?1 AND accounts_id = ?2
 object RoleRepository {
   private def sql(env: WorkerEnv): D1Sql = new D1Sql(env.PHOEBE_DB)
 
+  /** account_roles表から読む列 */
   private val columns = SqlText.columns[AccountRole]()
 
   /**

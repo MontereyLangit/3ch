@@ -13,7 +13,7 @@ private[auth] object AuditDetails {
     *
     * 項目名の順に並べ、空ならNone
     *
-    * @param details 項目名と値。認証情報を含めないこと
+    * @param details 項目名と値（認証情報を含めないこと）
     * @return JSON
     */
   def toJson(details: Map[String, String]): Option[String] =

@@ -12,8 +12,18 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
-/** bbs.cgi専用の依存関係 */
+/**
+  * bbs.cgi専用の依存関係
+  */
 private[handler] object PostingDependencies {
+
+  /**
+    * 投稿の記録に使う PostingActivity を組み立てます
+    *
+    * @param request リクエスト
+    * @param env Workersの実行環境
+    * @return PostingActivity
+    */
   def activity(request: Request, env: WorkerEnv): PostingActivity = new PostingActivity(
     PostActivityRepository.findPostAudit(env),
     PostActivityRepository.recordPost(env),

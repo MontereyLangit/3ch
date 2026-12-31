@@ -24,6 +24,7 @@ import scala.util.control.NonFatal
   * @param base 投稿と共通の依存
   */
 private[bbs] final class WebAuthDependencies(env: WorkerEnv, ctx: ExecutionContext, hostname: String, base: AuthDependencies) {
+  /** 認証で使う暗号処理 */
   private val crypto = base.crypto
 
   /** Client-ID、メール、OAuthに共通する依存関係 */
@@ -106,7 +107,10 @@ private[bbs] final class WebAuthDependencies(env: WorkerEnv, ctx: ExecutionConte
   }.recover { case NonFatal(_) => false }
 
   /**
-    * ユーザー名が、他のアカウントか板名に使われているか
+    * ユーザー名が他のアカウントか板名に使われているかを調べます
+    *
+    * @param username ユーザー名
+    * @return 使われているか
     */
   private def isUsernameUsed(username: String): Future[Boolean] = AccountRepository.existsUsername(env)(username).flatMap { used =>
     if (used) Future.successful(true)
@@ -117,6 +121,8 @@ private[bbs] final class WebAuthDependencies(env: WorkerEnv, ctx: ExecutionConte
     * 応答を返した後も続く処理にします
     *
     * 例外の内容には個人情報が入りうるので、失敗したことだけを残す
+    *
+    * @param work 続ける処理
     */
   private def runInBackground(work: Future[Unit]): Unit = ctx.waitUntil(work.recover { case NonFatal(_) =>
     js.Dynamic.global.console.error("""{"event":"auth_background_failed"}""")

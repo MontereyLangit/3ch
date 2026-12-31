@@ -5,10 +5,13 @@ package io._3ch.bbs.model.auth
   *
   * 登録した後は変更できない
   *
-  * @param value 小文字の英数字とアンダースコア。3文字以上16文字以下
+  * @param value 3文字以上16文字以下の小文字の英数字とアンダースコア
   */
 final case class Username private (value: String)
 
+/**
+  * ユーザー名の検査
+  */
 object Username {
 
   /** 登録に使えない名前 */

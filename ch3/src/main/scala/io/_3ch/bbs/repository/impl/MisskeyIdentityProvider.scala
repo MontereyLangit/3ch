@@ -18,7 +18,11 @@ import scala.scalajs.js
   */
 object MisskeyIdentityProvider {
 
-  /** 登録が無いホストの信頼度。信頼済みにするには、oauth_providersのtrust_levelを変える */
+  /**
+    * 登録が無いホストの信頼度
+    *
+    * 信頼済みにするには、oauth_providersのtrust_levelを変える
+    */
   private val DefaultTrust = 3
 
   /** ホスト名の形式 */

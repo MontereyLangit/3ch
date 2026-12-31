@@ -8,7 +8,7 @@ import scala.collection.immutable.ListMap
 /**
   * 投稿処理の途中の状態
   *
-  * 段ごとにcopyで埋める
+  * 処理が進むごとにcopyで埋める
   * 拒否したときは、その時点のformとidentity.hostをエラー画面に出す
   *
   * @param form 投稿フォームの内容
@@ -23,6 +23,8 @@ import scala.collection.immutable.ListMap
   * @param thread 返信先のスレ
   * @param sage スレッドを上げないかどうか
   * @param ponCookie 応答に付けるPON Cookie
+  * @param auth PHOEBEの認証状態
+  * @param sessionCookie 応答に付けるセッションのCookie
   */
 final case class PostingContext(
     form: PostForm,

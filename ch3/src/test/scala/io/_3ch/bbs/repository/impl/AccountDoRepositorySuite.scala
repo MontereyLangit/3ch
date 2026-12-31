@@ -9,7 +9,11 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
-/** AccountV2DurableObject を、Worker 側のリポジトリから node:sqlite 上で確かめる */
+/**
+  * AccountV2DurableObject のテスト
+  *
+  * Worker 側のリポジトリから呼び、node:sqlite 上で確かめる
+  */
 class AccountDoRepositorySuite extends FunSuite {
   // アラームは実時刻を使うので、期限は十分先の時刻にする
   private val T = 4000000000000L

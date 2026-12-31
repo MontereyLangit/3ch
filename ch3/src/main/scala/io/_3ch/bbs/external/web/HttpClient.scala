@@ -6,6 +6,9 @@ import scala.scalajs.js
 import scala.scalajs.js.annotation.JSGlobal
 import scala.util.control.NonFatal
 
+/**
+  * グローバルの `fetch`
+  */
 @js.native
 @JSGlobal("fetch")
 private object GlobalFetch extends js.Object {

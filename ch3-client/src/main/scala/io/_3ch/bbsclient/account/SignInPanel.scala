@@ -8,13 +8,19 @@ import japgolly.scalajs.react.vdom.html_<^.*
   */
 private[bbsclient] object SignInPanel {
 
-  /** 表示するタブ */
+  /**
+    * 表示するタブ
+    *
+    * @param label タブの文言
+    */
   enum Tab(val label: String) {
     case Register extends Tab("新しく登録する")
     case Login extends Tab("ログイン")
   }
 
-  /** 登録方法 */
+  /**
+    * 登録方法
+    */
   private enum Method {
     case ClientId
     case Email
@@ -29,9 +35,16 @@ private[bbsclient] object SignInPanel {
     */
   final case class Props(auth: AuthState, initialTab: Tab, onDone: Callback)
 
-  /** Client-ID認証のProps */
+  /**
+    * Client-ID認証のProps
+    *
+    * @param siteKey Turnstileのサイトキー
+    * @param isDisabled 送信できないか
+    * @param onDone 認証を終えたときの処理
+    */
   private final case class ClientIdProps(siteKey: String, isDisabled: Boolean, onDone: Callback)
 
+  /** Client-ID認証のフォーム */
   private final val ClientIdForm = ScalaFnComponent[ClientIdProps] { props =>
     for {
       turnstile <- useState("")
@@ -65,6 +78,7 @@ private[bbsclient] object SignInPanel {
     }
   }
 
+  /** 認証できないときの案内 */
   private val help = <.details(
     ^.className := "mt-4 border border-[#d6dce3] bg-[#fafafa] px-3 py-2 text-xs",
     <.summary(^.className := "cursor-pointer", "認証できないとき"),

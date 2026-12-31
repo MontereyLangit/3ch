@@ -18,7 +18,11 @@ final case class ExternalIdentity(issuer: String, subject: String, preferredUser
   */
 enum OAuthPurpose(val code: String) {
 
-  /** ログイン。連携が無ければ登録する */
+  /**
+    * ログイン
+    *
+    * 連携が無ければ登録する
+    */
   case SignIn extends OAuthPurpose("sign_in")
 
   /** ログイン中のアカウントへの連携の追加 */
@@ -50,12 +54,19 @@ final case class OAuthAttempt(
     expiresAt: Long
 )
 
+/**
+  * OAuthで保持する情報の変換
+  */
 object OAuthAttempt {
 
   /** プロバイダに移動してから戻るまでの制限時間（ミリ秒） */
   val Lifetime = 600000L
 
-  /** 項目の区切り。どの項目にも現れない制御文字 */
+  /**
+    * 項目の区切り
+    *
+    * どの項目にも現れない制御文字
+    */
   private val Separator = '\n'
 
   /**

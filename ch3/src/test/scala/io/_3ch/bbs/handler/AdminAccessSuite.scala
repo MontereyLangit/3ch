@@ -12,7 +12,9 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
-/** 権限を付与されたアカウントによる管理操作の、認可と監査を検証する */
+/**
+  * 権限を付与されたアカウントによる管理操作の認可と監査のテスト
+  */
 class AdminAccessSuite extends FunSuite {
   import HandlerTestKit.*
 
@@ -21,16 +23,30 @@ class AdminAccessSuite extends FunSuite {
   private val key = "1800000000"
   private val dat = "名前A<><>日付A<> 本文A <>題名\n名前B<><>日付B<> 本文B <>\n"
 
-  /** ADMIN_PASSWORD の無い、アカウントの権限だけで操作する環境 */
+  /**
+    * ADMIN_PASSWORD の無い、アカウントの権限だけで操作する環境
+    */
   private final class Kit {
     val env: DurableTestKit.Env = DurableTestKit.newEnv()
     env.worker.asInstanceOf[js.Dynamic].AUTH_SECRET = "test-secret-test-secret-test-secret"
     private val sessions = AuthDependencies.from(env.worker).get.sessions
 
-    /** 名前に対応する内部アカウントID */
+    /**
+      * 名前に対応する内部アカウントIDを返します
+      *
+      * @param name 名前
+      * @return 内部アカウントID
+      */
     def idOf(name: String): String = f"00000000-0000-4000-8000-${name.hashCode & 0xffffffL}%012x"
 
-    /** 権限を付与したアカウントでログインし、Cookie を返す */
+    /**
+      * 権限を付与したアカウントでログインし、Cookie を返します
+      *
+      * @param name 名前
+      * @param kind セッションの種別
+      * @param roles 権限と対象の板
+      * @return Cookie
+      */
     def signIn(name: String, kind: SessionType, roles: (Role, Seq[String])*): Future[String] = {
       val id = idOf(name)
       for {

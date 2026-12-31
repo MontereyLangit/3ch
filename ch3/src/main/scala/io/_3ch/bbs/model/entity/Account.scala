@@ -103,7 +103,7 @@ final case class AccountAuthState(
 ) {
 
   /**
-    * 正式に登録したアカウントか
+    * 正式に登録したアカウントかを判定します
     *
     * メールかOAuthのどちらかの認証手段を持つもの
     *
@@ -112,7 +112,7 @@ final case class AccountAuthState(
   def isRegistered: Boolean = hasEmail || oauthCount > 0
 
   /**
-    * どの認証手段も持たない未認証のアカウントか
+    * どの認証手段も持たない未認証のアカウントかを判定します
     *
     * @return 未認証か
     */

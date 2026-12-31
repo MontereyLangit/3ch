@@ -18,8 +18,17 @@ import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.JSConverters.*
 
-/** スレッド表示ハンドラ */
+/**
+  * スレッド表示ハンドラ
+  */
 object ReadHandler {
+
+  /**
+    * スレッド画面の依存
+    *
+    * @param show datの取得
+    * @param form 返信フォームの設定
+    */
   private final case class Env(
       show: ((BoardId, ThreadKey)) => Future[Option[DatService.Dat]],
       form: PostingFormProps
@@ -28,8 +37,12 @@ object ReadHandler {
   /**
     * 全レス表示
     *
+    * スレッドの全レスを表示します
+    * 板IDかスレッドキーの形式が不正か、表示するレスが無い -> 404
+    * 取得失敗 -> 500
+    *
     * @param c リクエストコンテキスト
-    * @return スレッド画面
+    * @return Promise(成功 -> スレッド画面 | 失敗 -> エラー)
     */
   @route("test/read.cgi/[bbs]/[key]/index")
   @JSExportTopLevel("readThreadHandler", "server")
@@ -38,15 +51,24 @@ object ReadHandler {
   /**
     * レス範囲指定表示
     *
+    * 指定した範囲のレスを表示します
+    * 板ID・スレッドキー・範囲の指定が不正か、表示するレスが無い -> 404
+    * 取得失敗 -> 500
+    *
     * @param c リクエストコンテキスト
-    * @return 指定した範囲のスレッド画面
+    * @return Promise(成功 -> 指定した範囲のスレッド画面 | 失敗 -> エラー)
     */
   @route("test/read.cgi/[bbs]/[key]/[selection]/index")
   @JSExportTopLevel("readRangeHandler", "server")
   def range(c: HonoContextFacade): js.Promise[Response] = serve(c, c.req.param("selection").getOrElse(""))
 
+  /** 末尾から件数を指定する範囲（l50 など） */
   private val latest = "l([1-9][0-9]{0,8})".r
+
+  /** レス番号1件の指定 */
   private val single = "([1-9][0-9]{0,8})".r
+
+  /** 開始と終了の番号の指定（終了は省略可） */
   private val interval = "([1-9][0-9]{0,8})-([1-9][0-9]{0,8})?".r
 
   private def bounds(selection: String): Option[Int => (Int, Int)] = selection match {

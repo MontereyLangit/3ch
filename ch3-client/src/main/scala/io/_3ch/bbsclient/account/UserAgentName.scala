@@ -8,7 +8,11 @@ private[bbsclient] object UserAgentName {
   /** 表示名の最大の文字数 */
   private val MaxLength = 60
 
-  /** ブラウザの目印。ほかのブラウザの名前も含むものから順に調べる */
+  /**
+    * ブラウザの目印
+    *
+    * ほかのブラウザの名前も含むものから順に調べる
+    */
   private val Browsers = List(
     "Edg" -> "Edge",
     "OPR/" -> "Opera",
@@ -19,7 +23,11 @@ private[bbsclient] object UserAgentName {
     "Safari/" -> "Safari"
   )
 
-  /** OSの目印。iPhoneのUser-AgentはMac OS Xも含むので先に調べる */
+  /**
+    * OSの目印
+    *
+    * iPhoneのUser-AgentはMac OS Xも含むので先に調べる
+    */
   private val Systems =
     List("iPhone" -> "iPhone", "iPad" -> "iPad", "Android" -> "Android", "Windows" -> "Windows", "Mac OS X" -> "Mac", "Linux" -> "Linux")
 

@@ -10,7 +10,11 @@ import munit.FunSuite
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
-/** メールの確認コードによる登録・ログイン・変更を、実際のリポジトリと、送ったメールを溜める配送処理で確かめる */
+/**
+  * メールの確認コードによる登録・ログイン・変更のテスト
+  *
+  * 実際のリポジトリと、送ったメールを溜める配送処理で確かめる
+  */
 class EmailAuthServiceSuite extends FunSuite {
   private def register(
       kit: AuthTestKit,
@@ -30,7 +34,9 @@ class EmailAuthServiceSuite extends FunSuite {
   private def verify(kit: AuthTestKit, handle: String, code: String, current: Option[AuthContext] = None) =
     EmailAuthService.verify(kit.email).run(VerifyInput(handle, code, kit.client, current))
 
-  /** 登録を最後まで終える */
+  /**
+    * 登録を最後まで終えます
+    */
   private def registered(kit: AuthTestKit, username: String, email: String): Future[SessionService.Issued] = for {
     handle <- register(kit, username, email).map(_.toOption.get)
     issued <- verify(kit, handle, kit.lastCode)

@@ -9,7 +9,11 @@ import munit.FunSuite
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
-/** BBS D1 と LOGGING D1（掲示板側）のリポジトリを、migrations/ を適用した SQLite で確かめる */
+/**
+  * BBS D1 と LOGGING D1（掲示板側）のリポジトリのテスト
+  *
+  * migrations/ を適用した SQLite で確かめる
+  */
 class BbsRepositorySuite extends FunSuite {
   private val T = 1797724800000L
   private val news = BoardId.create("news").toOption.get
@@ -90,7 +94,7 @@ class BbsRepositorySuite extends FunSuite {
     }
   }
 
-  test("一覧は板・全板・カテゴリ・勢い・語句で引け、削除したスレッドを含まない") {
+  test("一覧は板・全板・カテゴリ・勢い・語句で取得でき、削除したスレッドを含まない") {
     val old = key(T / 1000 - 90000)
     for {
       env <- catalogs()
@@ -220,7 +224,7 @@ class BbsRepositorySuite extends FunSuite {
     }
   }
 
-  test("板の投稿者とスレ立ては、その板の期間内の書き込みを新しい順に件数まで読む") {
+  test("板の投稿者とスレ立ては、その板の期間内の書き込みを新しい順に指定の件数まで読む") {
     val env = SqliteTestKit.databaseEnv("logging")
     val posts = RecentPostRepository
     for {

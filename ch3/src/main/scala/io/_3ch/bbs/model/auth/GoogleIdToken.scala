@@ -31,12 +31,19 @@ final case class GoogleIdToken(iss: String, aud: String, sub: String, exp: Doubl
   }
 }
 
+/**
+  * GoogleのIDトークンの検証に使う値
+  */
 object GoogleIdToken {
 
   /** oauth_providersに登録する発行者 */
   val Issuer = "https://accounts.google.com"
 
-  /** issに入る値。Googleはどちらの形も使う */
+  /**
+    * issに入る値
+    *
+    * Googleはどちらの形も使う
+    */
   private val Issuers = Set(Issuer, "accounts.google.com")
 
   /** 発行時刻に許す時計のずれ（秒） */

@@ -20,7 +20,8 @@ private[auth] object DeviceReport {
     *
     * 無い項目は、取得できなかったものとして扱う
     * Client Hintsは本文ではなく、受信したヘッダーから読む
-    * 項目の型や範囲がおかしければNone
+    * 型の合わない項目も無いものとして扱う
+    * 長さ、数値の範囲、画面サイズの書式のどれかが不正ならNone
     *
     * @param body 端末情報のJSON
     * @param request リクエスト

@@ -26,7 +26,11 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.scalajs.js.typedarray.Uint8Array
 
-/** メモリ上のポートで、段の順序・拒否後に後段を呼ばないこと・copy で埋まる内容を確かめる */
+/**
+  * 投稿処理のテスト
+  *
+  * メモリ上のポートで、処理の順序、拒否した後に後続の処理を呼ばないこと、copy で埋まる内容を確かめる
+  */
 class PostingServiceSuite extends FunSuite {
   private val Now = 1700000000000d
   private val ExistingTitle = ThreadTitle.create("既存スレ").toOption.get
@@ -46,7 +50,9 @@ class PostingServiceSuite extends FunSuite {
     case ThreadPostingKind.Reply(_)            => None
   }
 
-  /** 呼ばれた順に記録するメモリ上のポート */
+  /**
+    * 呼ばれた順に記録するメモリ上のポート
+    */
   private final class Fake(
       boardSettings: String = "BBS_TITLE=看板\n",
       existing: Vector[Post] = Vector(post(1)),
@@ -188,7 +194,7 @@ class PostingServiceSuite extends FunSuite {
     }.map(_ => ())
   }
 
-  test("スレ立ては段の順にポートを呼び、確定したレス番号と Set-Cookie を返す") {
+  test("スレ立ては処理の順にポートを呼び、確定したレス番号と Set-Cookie を返す") {
     val fake = Fake()
     fake.post()().map { outcome =>
       assertEquals(
@@ -317,7 +323,7 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("閉鎖中の板はスレを読まず、識別子・規制・書き込みの段に進まない") {
+  test("閉鎖中の板はスレを読まず、識別子・規制・書き込みの処理に進まない") {
     val fake = Fake(boardSettings = "BBS_HEISA=checked\n")
     fake.post(reply()*)().map { outcome =>
       assertEquals(rejected(outcome).error, PostingError.Closed)
@@ -433,7 +439,7 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("連投規制の材料は識別子の後に作り、IP と識別子を書き込みに渡す") {
+  test("連投規制の判定に使う値は識別子の後に作り、IP と識別子を書き込みに渡す") {
     val fake = Fake(boardSettings = "BBS_TITLE=看板\nBBS_SAMBA24=30\ntimecount=5\n")
     fake.post(reply()*)().map { outcome =>
       val check = fake.postings.head.rateLimit.getOrElse(fail("rateLimit が無い"))

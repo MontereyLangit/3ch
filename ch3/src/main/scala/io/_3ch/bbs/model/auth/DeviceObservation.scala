@@ -24,7 +24,7 @@ final case class DeviceObservation(fingerprint: ClientFingerprint, hints: Client
   def check(userAgent: String): Option[DeviceRejection] = DeviceFingerprintCheck.check(fingerprint, hints, userAgent)
 
   /**
-    * 保存する端末にします
+    * 保存する端末を作ります
     *
     * 端末を見分ける項目がすべて欠けていればNone
     *
@@ -48,6 +48,12 @@ final case class DeviceObservation(fingerprint: ClientFingerprint, hints: Client
     ))
   }
 
-  /** 端末の情報がほぼ1台を指すか。同じ機種で共有される情報なら、複数のアカウントがあっても不正とは限らない */
+  /**
+    * 端末の情報がほぼ1台を指すかを判定します
+    *
+    * 同じ機種で共有される情報なら、複数のアカウントがあっても不正とは限らない
+    *
+    * @return ほぼ1台を指すか
+    */
   def isPersonal: Boolean = DeviceGranularity.detect(Some(fingerprint), hints) == DeviceGranularity.Personal
 }

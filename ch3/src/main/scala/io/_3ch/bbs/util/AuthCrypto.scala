@@ -65,7 +65,7 @@ final class AuthCrypto(secret: String) {
   /**
     * 暗号化した文字列を戻します
     *
-    * 改竄された値と別の用途の値はNone
+    * 改竄された値、別の用途の値、長すぎる値はNone
     *
     * @param purpose 用途
     * @param value 暗号化した値
@@ -111,6 +111,10 @@ final class AuthCrypto(secret: String) {
     * 暗号化した値を戻します
     *
     * 認証タグが合わなければ例外になるので、Noneに変える
+    *
+    * @param purpose 用途
+    * @param value 暗号化した値
+    * @return 元のバイト列
     */
   private def decrypt(purpose: String, value: String): Future[Option[Uint8Array]] =
     Base64Url.decode(value.take(IvTextLength)).zip(Base64Url.decode(value.drop(IvTextLength)))
@@ -124,6 +128,9 @@ final class AuthCrypto(secret: String) {
       }
 }
 
+/**
+  * IDと乱数の生成など、秘密鍵を使わない暗号処理
+  */
 object AuthCrypto {
 
   /** AES-GCMの初期化ベクトルのバイト数 */
@@ -152,7 +159,7 @@ object AuthCrypto {
     * @return 数字の列
     */
   def randomDigits(length: Int): String = {
-    // 10の倍数の250以上を捨てて、どの数字も同じ確率で出るようにする
+    // 250以上を捨てて残りの個数を10の倍数にし、どの数字も同じ確率で出るようにする
     val bytes = GlobalCrypto.getRandomValues(new Uint8Array(length * 2))
     val digits = (0 until bytes.length).map(bytes(_).toInt).filter(_ < 250).map(value => (value % 10).toString).mkString.take(length)
     if (digits.length == length) digits else randomDigits(length)

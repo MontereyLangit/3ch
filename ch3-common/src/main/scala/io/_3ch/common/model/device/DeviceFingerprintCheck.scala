@@ -15,7 +15,7 @@ enum DeviceRejection(val code: String) {
 }
 
 /**
-  * 端末申告の論理破綻と、受信ヘッダーとの矛盾の照合
+  * 端末申告の実在しない組み合わせと、受信ヘッダーとの矛盾の照合
   */
 object DeviceFingerprintCheck {
 

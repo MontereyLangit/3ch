@@ -11,10 +11,10 @@ import scala.scalajs.js.JSConverters.*
 import scala.scalajs.js.typedarray.Uint8Array
 
 /**
- * bbs.cgi のフォーム本文の復号
- *
- * submit が「書」で始まれば UTF-8、それ以外は専用ブラウザの Shift_JIS とみなす
- */
+  * bbs.cgi のフォーム本文の復号
+  *
+  * submit が「書」で始まれば UTF-8、それ以外は専用ブラウザの Shift_JIS とみなす
+  */
 object PostingFormDecoder {
 
   /** submit の値を取り出す正規表現 */
@@ -24,20 +24,30 @@ object PostingFormDecoder {
   private val HexByte = new js.RegExp("^[0-9a-fA-F]{2}$")
 
   /**
-   * フォーム本文を復号し、投稿フォームに変換します
-   *
-   * submit がない本文と、専用ブラウザ以外からの Shift_JIS は、復号前に拒否
-   * 使えない数値文字参照を含む投稿は、整形済みのフォームを添えて拒否
-   *
-   * @param body リクエスト本文のバイト列
-   * @param isMonazilla 専用ブラウザからの投稿かどうか
-   * @return 整形済みの投稿フォーム（拒否時は理由と、その時点のフォーム）
-   * @throws js.JavaScriptException UTF-8 の本文のパーセント符号化が不正な場合
-   */
+    * フォーム本文を復号し、投稿フォームに変換します
+    *
+    * submit がない本文と、専用ブラウザ以外からの Shift_JIS は、復号前に拒否
+    * 使えない数値文字参照を含む投稿は、整形済みのフォームを添えて拒否
+    *
+    * @param body リクエスト本文のバイト列
+    * @param isMonazilla 専用ブラウザからの投稿かどうか
+    * @return 整形済みの投稿フォーム（拒否時は理由と、その時点のフォーム）
+    * @throws js.JavaScriptException UTF-8 の本文のパーセント符号化が不正な場合
+    */
   def decode(body: Uint8Array, isMonazilla: Boolean): Either[(PostingError, PostForm), PostForm] =
     decodeSubmission(body, isMonazilla).map(_._1)
 
-  /** 確認署名は通常のフォームに含めない */
+  /**
+    * フォーム本文を復号し、投稿フォームと確認署名に変換します
+    *
+    * 拒否の条件は decode と同じ
+    * 確認署名（_confirm）は投稿フォームに含めない
+    *
+    * @param body リクエスト本文のバイト列
+    * @param isMonazilla 専用ブラウザからの投稿かどうか
+    * @return 整形済みの投稿フォームと確認署名（拒否時は理由と、その時点のフォーム）
+    * @throws js.JavaScriptException UTF-8 の本文のパーセント符号化が不正な場合
+    */
   def decodeSubmission(body: Uint8Array, isMonazilla: Boolean): Either[(PostingError, PostForm), (PostForm, String)] = {
     val text = new TextDecoder("utf-8").decode(body)
     val empty = PostForm(isMonazilla = isMonazilla)

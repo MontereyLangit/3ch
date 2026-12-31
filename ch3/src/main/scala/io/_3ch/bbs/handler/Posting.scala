@@ -20,7 +20,11 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 
-/** bbs.cgi の書き込みを受け付ける。リクエストを PostingRequest にしてサービスに渡し、結果を画面にする */
+/**
+  * bbs.cgiハンドラ
+  *
+  * リクエストを PostingRequest にしてサービスに渡し、結果を画面にする
+  */
 object Posting {
 
   /**
@@ -78,7 +82,15 @@ object Posting {
     MonazillaRenderer.respond(view(outcome, charset), encoding = charset, extra = outcome.headers ++ result)
   }
 
-  /** 投稿処理の結果を画面にする。拒否ならその時点のフォームとホストを出す */
+  /**
+    * 投稿処理の結果を画面にします
+    *
+    * 拒否ならその時点のフォームとホストを出す
+    *
+    * @param outcome 投稿処理の結果
+    * @param charset 応答の文字コード名
+    * @return 画面
+    */
   private def view(outcome: PostingOutcome, charset: String): VdomElement = outcome match {
     case PostingOutcome.Confirmation(proof, _, _) =>
       io._3ch.bbs.views.monazilla.PostingConfirmationView(proof, charset)

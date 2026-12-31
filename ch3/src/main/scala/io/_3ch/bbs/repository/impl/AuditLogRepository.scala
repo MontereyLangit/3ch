@@ -209,7 +209,11 @@ object AuditLogRepository {
     (params :+ limit)*
   )
 
-  /** 接続元のIPキーが ?1 と同じである条件。IPv6はIPキーに続く4ブロックを問わない */
+  /**
+    * 接続元のIPキーが ?1 と同じである条件
+    *
+    * IPv6はIPキーに続く4ブロックを問わない
+    */
   private val sameNetwork = "(ip = ?1 OR ip LIKE ?1 || ':%')"
 
   private def count(env: WorkerEnv, table: String, condition: String, params: SqlParam*): Future[Int] =

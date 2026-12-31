@@ -20,7 +20,7 @@ object ClientTokenService {
   /**
     * 依存関係
     *
-    * 最初の引数がStringの関数には内部アカウントIDを渡す
+    * readCredentialとcountFailuresを除き、最初の引数がStringの関数には内部アカウントIDを渡す
     *
     * @param sessions セッションの依存関係
     * @param issueCredential 専ブラトークンの資格情報の発行
@@ -48,7 +48,11 @@ object ClientTokenService {
       addAccountLog: AccountLog => Future[Unit]
   )
 
-  /** トークンの利用範囲。投稿だけに使える */
+  /**
+    * トークンの利用範囲
+    *
+    * 投稿だけに使える
+    */
   private val PostScope = "post"
 
   /**
@@ -125,7 +129,7 @@ object ClientTokenService {
     * トークンを引き換えられるかを、使用済みにせずに確かめます
     *
     * 投稿確認画面を出す前に使う
-    * 引き換えられない場合は失敗を記録する
+    * 引き換えられない場合は失敗を記録する（試行制限による拒否は記録しない）
     *
     * @param deps 依存関係
     * @return 要求から、アカウントか引き換えられない理由へのKleisli射
@@ -138,7 +142,7 @@ object ClientTokenService {
     *
     * 投稿確認画面で利用者が確認した後に使う
     * 同じトークンが同時に届いても、発行するセッションは1つだけ
-    * 成否を client_token_logs に記録する
+    * 成否を client_token_logs に記録する（試行制限による拒否は記録しない）
     *
     * @param deps 依存関係
     * @return 要求から、発行したセッションか引き換えられない理由へのKleisli射
@@ -172,7 +176,7 @@ object ClientTokenService {
     *
     * @param deps 依存関係
     * @param context 検証済みのセッション
-    * @return トークンの平文から、そのセッションのトークンかへのKleisli射
+    * @return トークンの平文から、そのセッションを発行したトークンかの判定へのKleisli射
     */
   def isPaired(deps: Dependencies, context: AuthContext): Kleisli[Future, String, Boolean] = Kleisli { value =>
     deps.readCredential(value).flatMap {
@@ -200,9 +204,10 @@ object ClientTokenService {
     * トークンと、紐づくセッションを失効させます
     *
     * 未使用のトークンにも使える
+    * 失効済みか、該当するトークンが無ければfalse
     *
     * @param deps 依存関係
-    * @return 入力から失効させたか（失効済みか無ければfalse）へのKleisli射
+    * @return 入力から失効の成否へのKleisli射
     */
   def revoke(deps: Dependencies): Kleisli[Future, RevokeInput, Boolean] = Kleisli { input =>
     val account = input.accountId
@@ -249,6 +254,13 @@ object ClientTokenService {
     * トークンの利用の成否を記録します
     *
     * reason が無ければ成功
+    *
+    * @param deps 依存関係
+    * @param client 要求元
+    * @param accountId 内部アカウントID
+    * @param token 使ったトークン
+    * @param session 発行したセッション
+    * @param reason 引き換えられない理由
     */
   private def recordUse(
       deps: Dependencies,

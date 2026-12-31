@@ -30,14 +30,20 @@ import scala.util.control.NonFatal
 private[handler] final case class AdminAccess(member: Option[AuthContext], isOperator: Boolean, audit: AdminAuditService.Dependencies) {
   import AdminAccess.{Denied, Target}
 
-  /** 管理画面を開けるか */
+  /**
+    * 管理画面を開けるかを判定します
+    *
+    * @return 開けるか
+    */
   def isAllowed: Boolean = isOperator || member.nonEmpty
 
   /**
     * 板で権限を行使できるかを判定します
     *
+    * board が None の場合は全板の権限が要る
+    *
     * @param role 権限
-    * @param board 対象の板。Noneなら全板の権限が要る
+    * @param board 対象の板
     * @return 行使できるか
     */
   def permits(role: Role, board: Option[BoardId]): Boolean = isOperator || member.exists(_.grantsOf(role, board).nonEmpty)
@@ -86,6 +92,9 @@ private[handler] final case class AdminAccess(member: Option[AuthContext], isOpe
     }
 }
 
+/**
+  * 管理画面を操作する人の権限の確認
+  */
 private[handler] object AdminAccess {
 
   /**
@@ -96,7 +105,7 @@ private[handler] object AdminAccess {
   /**
     * 管理操作の対象
     *
-    * @param boards 権限が要る板。Noneは特定の板に属さない操作
+    * @param boards 権限が要る板（Noneは特定の板に属さない操作）
     * @param kind 種類
     * @param id ID
     * @param details 監査ログに残す詳細

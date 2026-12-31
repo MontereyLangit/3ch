@@ -25,7 +25,15 @@ import scala.scalajs.js
 import scala.util.Try
 import scala.util.control.NonFatal
 
-/** bbs.cgi の書き込み。段の並びはこのクラスの createPost だけで決まる。salt は投稿者の照合値に混ぜる秘密の値 */
+/**
+  * bbs.cgi の書き込みサービス
+  *
+  * 処理の順序はこのクラスの createPost だけで決まる
+  *
+  * @param ports 外部の読み書き、時計、乱数、記録先
+  * @param salt 投稿者の照合値に混ぜる秘密の値
+  * @param activity 投稿後のAccount DOとD1への記録（無ければ記録しない）
+  */
 final class PostingService(ports: PostingPorts, salt: String, activity: Option[PostingActivity] = None) {
   import PostingService.*
 
@@ -198,7 +206,12 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     }
   }
 
-  /** スレ立て規制の判定に渡す値を作る。BBS_THREAD_PASS で免除される投稿者は、判定も記録もせず、設定に誤りがあっても拒否しない */
+  /**
+    * スレ立て規制の判定に渡す値を作ります
+    *
+    * 返信では作らない
+    * BBS_THREAD_PASS で免除される投稿者は、判定も記録もせず、設定に誤りがあっても拒否しない
+    */
   private def threadCreationLimit(
       context: PostingContext,
       request: PostingRequest,
@@ -290,7 +303,12 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       if (marked) context.copy(form = context.form.copy(name = context.form.name + NusiMark.suffix)) else context
     }
 
-  /** 連投規制の判定に渡す値を作る。判定しない投稿（off、BBS_LIVE、回避レベルで免除したもの）は None を返す。aid には認証した投稿者の accountKey を入れ（未認証なら空）、キャップの識別子（★）は空にして照合に使わない */
+  /**
+    * 全板で最後に投稿した時刻を、連投規制の判定に渡す値に加えます
+    *
+    * BBS_SMB48 が無効、未認証、記録先が無い場合は値を変えない
+    * 時刻の取得に失敗した場合、判定で拒否する段階なら認証エラーで拒否し、記録だけの段階なら値を変えない
+    */
   private def accountInterval(ctx: PostingContext, limit: Option[PostRateCheck]): Future[Option[PostRateCheck]] =
     (for {
       check <- limit if check.board.smb48 > 0
@@ -302,6 +320,13 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         case NonFatal(_)                   => reject(PostingError.Authentication, ctx)
       }).getOrElse(Future.successful(limit))
 
+  /**
+    * 連投規制の判定に渡す値を作ります
+    *
+    * 判定しない投稿（off、BBS_LIVE、回避レベルで免除したもの）は None
+    * aid には認証した投稿者の accountKey を入れる（未認証なら空）
+    * キャップの識別子（★）は空にして照合に使わない
+    */
   private def postRateCheck(
       context: PostingContext,
       boardSettings: BbsSettings,
@@ -486,7 +511,11 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   private def digest(context: PostingContext, value: String): Future[String] =
     if (value.isEmpty) Future.successful("") else ports.hasher.sha256Hex(value + ":" + context.identity.salt)
 
-  /** 段の途中で起きた例外を内部エラーにする。受付時刻を出すのは BoardSettings とスレの読み込み・書き込みの段だけで、ほかの段では出さない */
+  /**
+    * 処理の途中で起きた例外を内部エラーにします
+    *
+    * 受付時刻を出すのは板設定の読み込みとスレの読み込み・書き込みだけで、ほかの段階では出さない
+    */
   private def guarded[A](context: PostingContext, stage: PostingStage, clock: FailureClock)(f: => Future[A]): Future[A] =
     Future.unit.flatMap(_ => f).recoverWith {
       case e: Rejected => Future.failed(e)
@@ -498,13 +527,37 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     }
 }
 
+/**
+  * 投稿処理の内部で使う型と補助関数
+  */
 object PostingService {
 
-  /** 段の途中で拒否したときの理由とその時点の状態。post の中だけで使う */
+  /**
+    * 投稿の確認が必要になったときに処理を打ち切る例外
+    *
+    * createPost の中だけで使う
+    *
+    * @param signature 確認署名
+    * @param context 打ち切った時点の状態
+    */
   private final case class Confirm(signature: String, context: PostingContext) extends RuntimeException
+
+  /**
+    * 投稿を拒否して処理を打ち切る例外
+    *
+    * createPost の中だけで使う
+    *
+    * @param error 拒否理由
+    * @param context 拒否した時点の状態
+    */
   private final case class Rejected(error: PostingError, context: PostingContext) extends RuntimeException
 
-  /** 書き込み先の板と、スレ設定で上書きする前の板設定 */
+  /**
+    * 書き込み先の板と、スレ設定で上書きする前の板設定
+    *
+    * @param id 板の名前
+    * @param settings 板設定
+    */
   private final case class PostingBoard(id: BoardId, settings: BbsSettings)
 
   /** 投稿者情報を保存する期間（90日） */

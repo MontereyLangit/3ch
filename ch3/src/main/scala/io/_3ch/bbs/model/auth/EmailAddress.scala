@@ -9,6 +9,9 @@ package io._3ch.bbs.model.auth
   */
 final case class EmailAddress private (value: String)
 
+/**
+  * メールアドレスの正規化
+  */
 object EmailAddress {
 
   /** 受け付ける最大の文字数 */

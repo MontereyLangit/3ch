@@ -9,19 +9,24 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
 /**
-  * 書き込みを拒否されたときの、認証への導線
+  * 書き込みを拒否されたときに出す認証の案内
   *
-  * @param button 書き込みフォームの中に出す案内とボタン。認証が要らなければ何も出さない
+  * 認証が要らなければ、button は何も出さない
+  *
+  * @param button 書き込みフォームの中に出す案内とボタン
   * @param dialog 書き込みフォームの外に置くモーダル
   */
 private[islands] final case class PostingSignIn(button: VdomNode, dialog: VdomNode)
 
+/**
+  * [[PostingSignIn]]を作るHooks
+  */
 private[islands] object PostingSignIn {
 
   private given Reusability[SubmitResult] = Reusability.byRef
 
   /**
-    * 書き込みを拒否されたときに、認証済みでなければ認証の案内を出すHooks
+    * 書き込みを拒否されたときに、認証済みでなければ認証の案内を出します
     *
     * 入力した内容は書き込みフォームに残るので、認証した後にもう一度送信できる
     *

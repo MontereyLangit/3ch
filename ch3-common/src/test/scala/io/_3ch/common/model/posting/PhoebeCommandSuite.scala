@@ -32,7 +32,7 @@ class PhoebeCommandSuite extends FunSuite {
       .foreach(message => assertEquals(PhoebeCommand.parse(message), None, message))
   }
 
-  test("スレ立て人は上げるだけ、staff の !SETTING は下げられ、どちらでもなければ要求にしない") {
+  test("スレ立て人は上げるだけで、staff の !SETTING は下げることもでき、どちらでもなければ要求にしない") {
     assertEquals(
       PhoebeCommand.Setting(5).request(owner = true, staff = false, boardLevel = 0, lv = 5),
       Some(ThreadPhoebeRequest(5, lower = false, 0))
@@ -68,13 +68,13 @@ class PhoebeCommandSuite extends FunSuite {
     assertEquals(ThreadPhoebeRequest(1, lower = false, boardLevel = 3).next(Some("3")), None, "上限で頭打ちになった値は現在値を下げない")
   }
 
-  test("スレ設定の値が無ければ板の値を現在値にし、上げるときと許された下げだけ書く") {
+  test("スレ設定の値が無ければ板の値を現在値にし、上げる場合と、下げてよい要求で下げる場合だけ書く") {
     val raise = ThreadPhoebeRequest(3, lower = false, boardLevel = 0)
     assertEquals(raise.next(None), Some(3))
     assertEquals(raise.next(Some("3")), None)
     assertEquals(raise.next(Some("5")), None, "既に 3 より大きければ変えない")
     assertEquals(raise.copy(boardLevel = 5).next(None), None, "板の値が大きければスレ設定に書いて下げない")
-    assertEquals(raise.next(Some("abc")), Some(3), "不正な値は 0 として扱う")
+    assertEquals(raise.next(Some("abc")), Some(3), "不正な値なら板の値（ここでは 0）を現在値にする")
     assertEquals(raise.copy(boardLevel = 5).next(Some("abc")), None)
     val lower = ThreadPhoebeRequest(1, lower = true, boardLevel = 0)
     assertEquals(lower.next(Some("5")), Some(1))

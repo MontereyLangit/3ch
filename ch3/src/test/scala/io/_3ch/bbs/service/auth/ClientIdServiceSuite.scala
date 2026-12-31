@@ -10,7 +10,11 @@ import munit.FunSuite
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
-/** Client-ID 認証と、認証に共通する試行制限・記録を、実際のリポジトリと DO で確かめる */
+/**
+  * Client-ID 認証と、認証に共通する試行制限・記録のテスト
+  *
+  * 実際のリポジトリと DO で確かめる
+  */
 class ClientIdServiceSuite extends FunSuite {
   private def authenticate(
       kit: AuthTestKit,

@@ -17,7 +17,11 @@ object OneTimeCode {
   /** 1つの確認コードを試せる回数 */
   val MaxAttempts = 5
 
-  /** 同じアカウントか同じ宛先に送れる回数。期間（ミリ秒）と、その期間に許す回数の組 */
+  /**
+    * 同じアカウントか同じ宛先に送れる回数
+    *
+    * 期間（ミリ秒）と、その期間に許す回数の組
+    */
   val SendLimits: Vector[(Long, Int)] = Vector(Minute -> 1, 60 * Minute -> 5, 24 * 60 * Minute -> 10)
 
   /**

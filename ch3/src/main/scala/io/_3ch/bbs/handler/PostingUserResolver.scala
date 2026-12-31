@@ -16,10 +16,22 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.util.control.NonFatal
 
-/** 投稿先と通信種別を解決した後でPHOEBEに問い合わせる */
+/**
+  * PHOEBEによる投稿者の認証
+  *
+  * 投稿先と通信種別を解決した後で問い合わせる
+  */
 object PostingUserResolver {
 
-  /** Webと専ブラのセッションは相互に流用しない */
+  /**
+    * 認証経路で投稿者を判定する PostingUserSource を生成します
+    *
+    * Webと専ブラのセッションは相互に流用しない
+    *
+    * @param request リクエスト
+    * @param env Workersの実行環境
+    * @return PostingUserSource
+    */
   def live(request: Request, env: WorkerEnv): PostingUserSource = new PostingUserSource {
     import PostingAuthenticationService.Outcome
 

@@ -26,9 +26,16 @@ private[bbsclient] object AccountPanel {
       onExpired: Callback
   )
 
-  /** ユーザーIDの決定のProps */
+  /**
+    * ユーザーIDを決めるフォームのProps
+    *
+    * @param suggested ユーザーIDの候補
+    * @param onDone ユーザーIDを決めた後の処理
+    * @param onExpired 認証が切れていたときの処理
+    */
   private final case class UsernameProps(suggested: String, onDone: Callback, onExpired: Callback)
 
+  /** ユーザーIDを決めるフォーム */
   private final val UsernameForm = ScalaFnComponent[UsernameProps] { props =>
     for {
       username <- useState(props.suggested)

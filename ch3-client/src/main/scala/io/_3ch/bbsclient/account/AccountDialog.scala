@@ -13,7 +13,11 @@ import scala.scalajs.js
   */
 private[bbsclient] object AccountDialog {
 
-  /** モーダルに出す画面 */
+  /**
+    * モーダルに出す画面
+    *
+    * @param title 画面の見出し
+    */
   enum View(val title: String) {
     case Account extends View("アカウント管理")
     case ClientLink extends View("専ブラ連携")
@@ -30,7 +34,7 @@ private[bbsclient] object AccountDialog {
   final case class Props(view: View, tab: SignInPanel.Tab, result: Option[OAuthReturn], onClose: Callback)
 
   /**
-    * 認証の状態を読み込み、変わるたびに読み込み直すHooks
+    * 認証の状態を読み込み、変わるたびに読み込み直します
     *
     * @return HookResult[認証の状態]
     */

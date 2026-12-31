@@ -3,10 +3,12 @@ package io._3ch.bbsclient.account
 /**
   * 認証の状態
   *
+  * turnstileSiteKey が空なら、Turnstileは使えない
+  *
   * @param isEnabled この環境で認証を使えるか
   * @param isRestricted アカウントが停止中か
   * @param account 今のアカウント
-  * @param turnstileSiteKey Turnstileのサイトキー。空なら使えない
+  * @param turnstileSiteKey Turnstileのサイトキー
   * @param canUseEmail メール認証を使えるか
   * @param providers 使えるOAuthプロバイダ
   */
@@ -19,7 +21,13 @@ private[bbsclient] final case class AuthState(
     providers: List[OAuthProviderView]
 ) {
 
-  /** 操作に使える、認証済みのアカウント */
+  /**
+    * 操作に使える認証済みのアカウントを返します
+    *
+    * 停止中か、認証手段が無ければ None
+    *
+    * @return 認証済みのアカウント
+    */
   def signedIn: Option[AccountView] = account.filter(account => account.isAuthenticated && !isRestricted)
 
   /**
@@ -93,7 +101,9 @@ private[bbsclient] final case class SessionView(
   */
 private[bbsclient] final case class SessionList(sessions: List[SessionView], limit: Int)
 
-/** 専ブラトークンの状態 */
+/**
+  * 専ブラトークンの状態
+  */
 private[bbsclient] enum TokenState {
   case Unused
   case Linked
@@ -120,7 +130,11 @@ private[bbsclient] final case class TokenView(
     usedAt: Option[Double]
 ) {
 
-  /** 使えるか */
+  /**
+    * トークンを使えるかを調べます
+    *
+    * @return 未使用か連携済みならtrue
+    */
   def isActive: Boolean = state == TokenState.Unused || state == TokenState.Linked
 }
 
@@ -136,7 +150,8 @@ private[bbsclient] final case class TokenList(tokens: List[TokenView], limit: In
 /**
   * 発行した専ブラトークン
   *
-  * 平文は発行の応答でしか受け取れない。保存しないこと
+  * 平文は発行の応答でしか受け取れない
+  * 平文は保存しないこと
   *
   * @param id トークンID
   * @param token 平文
@@ -144,7 +159,11 @@ private[bbsclient] final case class TokenList(tokens: List[TokenView], limit: In
   */
 private[bbsclient] final case class IssuedToken(id: String, token: String, expiresAt: Double) {
 
-  /** 専ブラのメール欄に入れる文字列 */
+  /**
+    * 専ブラのメール欄に入れる文字列を作ります
+    *
+    * @return !# を付けた平文
+    */
   def mailText: String = s"!#$token"
 }
 
@@ -161,20 +180,27 @@ private[bbsclient] final case class IdentityView(id: String, provider: String, u
 /**
   * APIの失敗
   *
-  * @param code サーバーが返したコードか、通信の失敗を表す値
+  * @param code サーバーが返したコードか、通信や応答の読み取りの失敗を表す値
   */
 private[bbsclient] final case class AuthError(code: String) {
 
-  /** 認証が切れているか */
+  /**
+    * 認証が切れているかを調べます
+    *
+    * @return codeが sign_in_required ならtrue
+    */
   def isSignInRequired: Boolean = code == "sign_in_required"
 }
 
+/**
+  * クライアント側で決める[[AuthError]]
+  */
 private[bbsclient] object AuthError {
 
   /** 通信の失敗 */
   val Network: AuthError = AuthError("network")
 
-  /** 応答の形が想定と違う */
+  /** 応答の形が想定と違う失敗 */
   val InvalidResponse: AuthError = AuthError("invalid_response")
 }
 
@@ -198,6 +224,9 @@ private[bbsclient] enum OAuthReturn {
   case Failed(error: AuthError)
 }
 
+/**
+  * [[OAuthReturn]]の読み取り
+  */
 private[bbsclient] object OAuthReturn {
 
   /**

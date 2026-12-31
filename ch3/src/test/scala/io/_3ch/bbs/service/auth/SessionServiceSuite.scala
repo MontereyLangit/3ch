@@ -10,7 +10,11 @@ import munit.FunSuite
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
-/** セッションの検証・発行・延長・失効を、実際のリポジトリと DO で確かめる */
+/**
+  * セッションの検証・発行・延長・失効のテスト
+  *
+  * 実際のリポジトリと DO で確かめる
+  */
 class SessionServiceSuite extends FunSuite {
   import AuthTestKit.Day
 

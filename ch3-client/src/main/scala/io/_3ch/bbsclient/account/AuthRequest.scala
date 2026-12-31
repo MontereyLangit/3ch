@@ -12,6 +12,10 @@ import scala.util.control.NonFatal
   * @param isBusy 送信中か
   * @param error 直前の操作の失敗
   * @param fail 失敗を表示する処理
+  * @param running 送信中かを同期で調べるためのref
+  * @param mounted コンポーネントがマウント中かを持つref
+  * @param setState 送信の状態を更新する処理
+  * @param onExpired 認証が切れていたときの処理
   */
 private[bbsclient] final class AuthRequest private (
     val isBusy: Boolean,
@@ -48,6 +52,9 @@ private[bbsclient] final class AuthRequest private (
     })
 }
 
+/**
+  * [[AuthRequest]]を作るHooks
+  */
 private[bbsclient] object AuthRequest {
 
   /**
@@ -59,7 +66,7 @@ private[bbsclient] object AuthRequest {
   private final case class State(isBusy: Boolean, error: Option[AuthError])
 
   /**
-    * 操作の送信を扱うHooks
+    * 操作の送信を扱う[[AuthRequest]]を作ります
     *
     * @param onExpired 認証が切れていたときの処理
     * @return HookResult[AuthRequest]
@@ -84,14 +91,20 @@ private[bbsclient] object AuthRequest {
 }
 
 /**
-  * 一覧の読み込み
+  * APIから読み込んだ値
   *
-  * @param value 読み込んだ値。読み込み中と失敗のときはNone
+  * 一度も読み込めていなければ、value は None
+  * 読み込み直している間と、読み込み直しに失敗した後は、前の値を残す
+  *
+  * @param value 読み込んだ値
   * @param error 読み込みの失敗
-  * @param reload 読み込み直す処理。終わるまでは前の値を残す
+  * @param reload 読み込み直す処理
   */
 private[bbsclient] final case class Remote[A](value: Option[A], error: Option[AuthError], reload: Callback)
 
+/**
+  * [[Remote]]を作るHooks
+  */
 private[bbsclient] object Remote {
 
   /**
@@ -103,9 +116,9 @@ private[bbsclient] object Remote {
   private final case class State[A](value: Option[A], error: Option[AuthError])
 
   /**
-    * マウント時に一覧を読み込むHooks
+    * マウント時に値を読み込みます
     *
-    * 読み込み直しが重なったら、最後の結果だけを使う
+    * 読み込み直しが重なったら、最後に始めた読み込みの結果だけを使う
     *
     * @param load 読み込み
     * @param onExpired 認証が切れていたときの処理

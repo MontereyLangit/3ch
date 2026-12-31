@@ -26,6 +26,8 @@ private[bbsclient] object AccountNav {
 
   /**
     * OAuthから戻ったときの結果を読み、URLから消します
+    *
+    * @return OAuthから戻ったときの結果
     */
   private def takeOAuthReturn(): Option[OAuthReturn] = {
     val location = dom.window.location

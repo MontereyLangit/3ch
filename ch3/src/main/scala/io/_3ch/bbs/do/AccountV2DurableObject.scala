@@ -44,10 +44,10 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
   /** latest_posts表から読む列 */
   private val latestPostColumns = SqlText.columns[LatestPostRow]()
 
-  /** 最新投稿に残す件数 */
+  /** latest_posts表に残す件数 */
   private val latestPostLimit = 100
 
-  /** 期限の過ぎた専ブラトークンを、本人が確かめられるように残す時間（ミリ秒。7日） */
+  /** 期限の過ぎた専ブラトークンを、本人が確かめられるように残す時間（ミリ秒、7日） */
   private val tokenRetention = 604800000L
 
   DurableSchema.migrate(sql, AccountSchema.migrations)
@@ -57,13 +57,14 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     *
     * 上限を超えたセッションは発行の古い順に失効し、紐づく専ブラトークンも失効する
     * 発行したセッション自身は失効しない
+    * 置き換え元のセッションは戻り値に含めない
     *
     * @param session セッションの行
     * @param hash 照合用のハッシュ
     * @param limit 同時セッション数の上限
     * @param userAgentLimit 種類とUser-Agentが同じセッション数の上限
     * @param replacedId 上限を数える前に失効させる、置き換え元のセッションのID（省略時は無し）
-    * @return Promise(上限を超えて失効させたセッションのID。置き換え元は含めない)
+    * @return Promise(上限を超えて失効させたセッションのID)
     */
   def issueSession(
       session: js.Dictionary[js.Any],
@@ -111,8 +112,9 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     * 紐づけ済み、失効済み、期限切れのトークンでは発行せず、undefinedを返す
     * 紐づけたトークンの期限は、セッションの期限にそろえる
     * 上限を超えたトークンとセッションは古い順に失効し、互いに紐づくものも失効する
+    * session は client_tokens_id と user_agent を必ず持つこと
     *
-    * @param session 発行するセッションの行。client_tokens_id と user_agent を必ず持つこと
+    * @param session 発行するセッションの行
     * @param hash セッションの照合用のハッシュ
     * @param sessionLimit 同時セッション数の上限
     * @param userAgentLimit 同じUser-Agentのトークン数とセッション数の上限
@@ -214,7 +216,7 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
   /**
     * セッションと、紐づく専ブラトークンを失効させます
     *
-    * 失効済みなら false を返す
+    * 失効済みか、該当するセッションが無ければ false を返す
     *
     * @param id セッションID
     * @param now 現在時刻（Unixミリ秒）
@@ -233,7 +235,7 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
   /**
     * 専ブラトークンと、紐づくセッションを失効させます
     *
-    * 失効済みなら false を返す
+    * 失効済みか、該当するトークンが無ければ false を返す
     *
     * @param id トークンID
     * @param now 現在時刻（Unixミリ秒）
@@ -280,6 +282,7 @@ WHERE revoked_at IS NULL AND id NOT IN (SELECT client_tokens_id FROM sessions WH
     * 書き込みを記録します
     *
     * 投稿規制の状態を置き換え、経験値・最新投稿・セッションの最終投稿時刻を更新する
+    * latest_posts表に同じレスがあれば何も変えない
     *
     * @param audit 書き込み後の投稿規制の状態の行
     * @param post 投稿の行
@@ -367,7 +370,7 @@ ON CONFLICT(id) DO UPDATE SET post_count = 0, lv_started_at = excluded.lv_starte
   /**
     * 期限切れのセッションと専ブラトークンを削除し、次の期限にアラームを設定します
     *
-    * 専ブラトークンは、期限から7日たってから削除する
+    * 専ブラトークンは、期限から7日たち、紐づくセッションが無くなってから削除する
     */
   def alarm(): js.Promise[Unit] = {
     val now = js.Date.now().toLong
@@ -395,6 +398,9 @@ WHERE expires_at <= ?1 AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.client_t
     * 種類とUser-Agentが同じものの上限を先に当てる
     * 発行したばかりの issued は残す
     *
+    * @param issued 発行したセッションの行
+    * @param limit 同時セッション数の上限
+    * @param userAgentLimit 種類とUser-Agentが同じセッション数の上限
     * @return 失効させたセッションのID
     */
   private def revokeExcessSessions(issued: SessionRow, limit: Int, userAgentLimit: Int): Vector[String] = {
@@ -424,6 +430,7 @@ WHERE id IN (
   /**
     * 専ブラトークンが失効・期限切れのセッションを失効させます
     *
+    * @param now 現在時刻（Unixミリ秒）
     * @return 失効させたセッションのID
     */
   private def revokeSessionsOfInactiveTokens(now: Long): Vector[String] = sql.values[String](
@@ -437,6 +444,12 @@ WHERE revoked_at IS NULL
     * 専ブラトークンを専ブラに紐づけ、期限をセッションの期限にそろえます
     *
     * 紐づけ済み、失効済み、期限切れなら false
+    *
+    * @param id トークンID
+    * @param userAgent 専ブラのUser-Agent
+    * @param now 現在時刻（Unixミリ秒）
+    * @param expiresAt セッションの期限（Unixミリ秒）
+    * @return 紐づけたか
     */
   private def bindToken(id: String, userAgent: String, now: Long, expiresAt: Long): Boolean = sql.values[String](
     """UPDATE client_tokens SET bound_at = ?2, user_agent = ?3, expires_at = ?4
@@ -451,6 +464,10 @@ WHERE id = ?1 AND bound_at IS NULL AND revoked_at IS NULL AND expires_at > ?2 RE
     * 上限を超えた有効な専ブラトークンを、発行の古い順に失効させます
     *
     * 発行したばかりの issuedId は残す
+    *
+    * @param issuedId 発行したトークンのID
+    * @param now 現在時刻（Unixミリ秒）
+    * @param limit 専ブラトークン数の上限
     */
   private def revokeExcessTokens(issuedId: String, now: Long, limit: Int): Unit = sql.execute(
     """UPDATE client_tokens SET revoked_at = ?1
@@ -467,6 +484,11 @@ WHERE id IN (
     * 同じUser-Agentで上限を超えた有効な専ブラトークンを、紐づけの古い順に失効させます
     *
     * 紐づけたばかりの boundId は残す
+    *
+    * @param boundId 紐づけたトークンのID
+    * @param userAgent 専ブラのUser-Agent
+    * @param now 現在時刻（Unixミリ秒）
+    * @param limit 同じUser-Agentのトークン数の上限
     */
   private def revokeExcessTokensOfUserAgent(boundId: String, userAgent: String, now: Long, limit: Int): Unit = sql.execute(
     """UPDATE client_tokens SET revoked_at = ?1
@@ -482,6 +504,8 @@ WHERE id IN (
 
   /**
     * 失効したセッションに紐づく専ブラトークンを失効させます
+    *
+    * @param now 現在時刻（Unixミリ秒）
     */
   private def revokeTokensOfRevokedSessions(now: Long): Unit = sql.execute(
     """UPDATE client_tokens SET revoked_at = ?1
@@ -491,7 +515,10 @@ WHERE revoked_at IS NULL
   )
 
   /**
-    * セッションの期限と専ブラトークンを削除する時刻のうち、now より後で最も早いもの
+    * セッションの期限と専ブラトークンを削除する時刻から、now より後で最も早いものを返します
+    *
+    * @param now 現在時刻（Unixミリ秒）
+    * @return 時刻（Unixミリ秒）
     */
   private def nextExpiry(now: Long): Option[Long] = sql.values[Option[Long]](
     """SELECT min(expires_at) AS expires_at FROM (
@@ -510,6 +537,8 @@ WHERE revoked_at IS NULL
     * 最新投稿を追加し、古い投稿を削除します
     *
     * 同じレスが既にあれば追加しない
+    *
+    * @param post 投稿の行
     */
   private def addLatestPost(post: LatestPostRow): Unit = {
     sql.insert("latest_posts", post, suffix = "ON CONFLICT(board_id, thread_key, res_no) DO NOTHING")

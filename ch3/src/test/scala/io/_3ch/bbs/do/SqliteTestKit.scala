@@ -7,7 +7,9 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js.JSConverters.*
 import scala.concurrent.Future
 
-/** node:sqlite による D1 / DO の SQLite ストレージのテストダブルと、リポジトリ内のファイルの読み込み */
+/**
+  * node:sqlite による D1 / DO の SQLite ストレージのテストダブルと、リポジトリ内のファイルの読み込み
+  */
 object SqliteTestKit {
 
   @js.native
@@ -50,6 +52,9 @@ object SqliteTestKit {
 
   /**
     * migrations/<name>/ の SQL を適用順に読みます
+    *
+    * @param name データベース名
+    * @return ファイルごとの SQL
     */
   def migrations(name: String): Vector[String] =
     NodeFs.readdirSync(s"$root/migrations/$name").toVector.sorted.map(file => NodeFs.readFileSync(s"$root/migrations/$name/$file", "utf8"))
@@ -63,9 +68,12 @@ object SqliteTestKit {
   }
 
   /**
-    * 作成された表とインデックスの定義
+    * 作成された表とインデックスの定義を返します
     *
-    * 空白の違いは無視する
+    * 空白の違いを無視できるように、連続する空白は1つにまとめる
+    *
+    * @param db データベース
+    * @return 名前と定義の組
     */
   def schemaOf(db: DatabaseSync): Vector[(String, String)] =
     db.prepare(
@@ -77,6 +85,9 @@ object SqliteTestKit {
 
   /**
     * 可変長の引数を受け取る JavaScript の関数にします
+    *
+    * @param body 引数の並びを受け取る処理
+    * @return JavaScript の関数
     */
   private def variadic(body: Seq[js.Any] => js.Any): js.Any =
     new js.Function("body", "return (...values) => body(values)").call(
@@ -85,7 +96,10 @@ object SqliteTestKit {
     )
 
   /**
-    * D1 のテストダブル
+    * D1 のテストダブルを作ります
+    *
+    * @param db 読み書きするデータベース
+    * @return D1 のテストダブル
     */
   def d1(db: DatabaseSync): D1Database = {
     def result(sql: String, values: Seq[js.Any]): js.Any = {
@@ -125,6 +139,9 @@ object SqliteTestKit {
 
   /**
     * migrations/<name>/ を適用した D1 だけを持つ実行環境を作ります
+    *
+    * @param name データベース名
+    * @return 実行環境
     */
   def databaseEnv(name: String): WorkerEnv = {
     val env = js.Dynamic.literal()
@@ -136,6 +153,8 @@ object SqliteTestKit {
     * SQLite 形式の DO の状態
     *
     * alarm には設定されたアラームの時刻が入る
+    *
+    * @param db DO の SQLite ストレージ
     */
   final class SqliteState(val db: DatabaseSync = open()) {
     var alarm: Option[Double] = None
@@ -143,7 +162,7 @@ object SqliteTestKit {
     private val exec = variadic { arguments =>
       val query = arguments.head.toString
       val values = arguments.tail
-      // 値の無い複数の文は exec、それ以外は 1 文として実行する
+      // 値が無く SELECT で始まらない SQL は複数の文を含み得るので exec、それ以外は 1 文として実行する
       val rows =
         if (values.isEmpty && !query.trim.startsWith("SELECT")) { db.exec(query); js.Array[js.Dictionary[js.Any]]() }
         else db.prepare(query).all(values*)
@@ -168,9 +187,12 @@ object SqliteTestKit {
   }
 
   /**
-    * RPC のスタブ
+    * RPC のスタブを作ります
     *
     * 引数と戻り値を複製し、同期で投げられた例外も Promise の失敗にする
+    *
+    * @param target 呼び出し先のオブジェクト
+    * @return スタブ
     */
   private def rpcStub(target: js.Object): js.Any = new js.Function(
     "target",
@@ -181,7 +203,9 @@ object SqliteTestKit {
     })"""
   ).call(null, target)
 
-  /** DO と、BBS・PHOEBE・LOGGING の D1 を持つ環境 */
+  /**
+    * DO と、BBS・PHOEBE・LOGGING の D1 を持つ環境
+    */
   final class Env {
     val bbs: DatabaseSync = open(migrations("bbs"))
     val phoebe: DatabaseSync = open(migrations("phoebe"))
@@ -190,7 +214,10 @@ object SqliteTestKit {
     private val objects = scala.collection.mutable.Map.empty[String, js.Object]
 
     /**
-      * 名前に対応する DO の状態
+      * 名前に対応する DO の状態を返します
+      *
+      * @param name DO の名前
+      * @return DO の状態
       */
     def state(name: String): SqliteState = states.getOrElseUpdate(name, new SqliteState())
 
@@ -198,6 +225,8 @@ object SqliteTestKit {
       * DO のインスタンスを捨てます
       *
       * 保存した内容は残る
+      *
+      * @param name DO の名前
       */
     def evict(name: String): Unit = objects.remove(name)
 

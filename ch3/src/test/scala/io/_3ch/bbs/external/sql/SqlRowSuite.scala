@@ -43,7 +43,7 @@ class SqlRowSuite extends FunSuite {
     assertEquals(SqlRow[AccountRole].decode(SqlRow[AccountRole].encode(role())), role())
   }
 
-  test("列が無い行、未知のコード、不正な板IDは読まない") {
+  test("列が無い行、未知のコード、不正な板IDは読み込みに失敗する") {
     val row = SqlRow[ThreadMeta].encode(ThreadMeta(1, ThreadStatus.Active))
     row("status") = "unknown"
     intercept[IllegalStateException](SqlRow[ThreadMeta].decode(row))

@@ -100,6 +100,7 @@ object GoogleIdentityProvider {
   /**
     * RS256の署名を、Googleが公開している鍵で検証します
     *
+    * @param token IDトークン
     * @return 検証できたトークンの内容
     */
   private def verifySignature(token: String): Future[Option[JsonObject]] = token.split("\\.", -1) match {

@@ -30,7 +30,7 @@ object OAuthService {
     * @param findAccount 外部アカウントに連携したアカウントの取得（プロバイダID、プロバイダ側の利用者ID）
     * @param linkIdentity 外部アカウントの連携（連携の内容、アカウントを新しく作るか）
     * @param listIdentities アカウントの連携の取得
-    * @param deleteIdentity 連携の解除（連携ID、内部アカウントID）。最後の認証手段ならfalse
+    * @param deleteIdentity 連携の解除（連携ID、内部アカウントIDを渡し、最後の認証手段か対象が無ければfalse）
     * @param seal 文字列の暗号化（用途、文字列）
     * @param open 暗号化した文字列の復号（用途、値）
     */
@@ -155,6 +155,7 @@ object OAuthService {
     *
     * 連携済みの外部アカウントなら、そのアカウントでログインする
     * 連携が無ければ、未登録のアカウントのセッションを正式なアカウントにするか、新しいアカウントを作る
+    * 連携の追加では、始めたときのアカウントに連携する
     * 信頼済みでないプロバイダでの新規登録は、先にClient-ID認証をした利用者だけに許す
     *
     * @param deps 依存関係
@@ -183,7 +184,7 @@ object OAuthService {
     * 解除してもLvは変えない
     *
     * @param deps 依存関係
-    * @return 入力から、解除か拒否の理由へのKleisli射
+    * @return 入力から、解除の完了か拒否の理由へのKleisli射
     */
   def unlink(deps: Dependencies): Kleisli[Future, UnlinkInput, Either[AuthRejection, Unit]] = Kleisli { input =>
     (for {
@@ -228,7 +229,15 @@ object OAuthService {
   /**
     * 外部アカウントを、連携先のアカウントに連携します
     *
+    * 信頼済みでないプロバイダは、認証済みのセッションのアカウントにしか連携しない
     * 同時に届いた要求で先に連携されていれば拒否する
+    *
+    * @param deps 依存関係
+    * @param provider プロバイダ
+    * @param external 外部アカウント
+    * @param attempt 保持していた情報
+    * @param input 完了の入力
+    * @return 連携先の内部アカウントIDか、拒否
     */
   private def link(
       deps: Dependencies,
@@ -238,7 +247,7 @@ object OAuthService {
       input: CallbackInput
   ): Result[String] = {
     val signIn = deps.signIn
-    // ログインの操作では、登録済みのアカウントに黙って連携を足さない
+    // ログインの操作では、登録済みのアカウントに連携を追加しない
     val target = attempt.accountId.orElse(input.current.filterNot(_.isRegistered).map(_.accountId))
     val verified = input.current.exists(context => context.isAuthenticated && target.contains(context.accountId))
     val accountId = target.getOrElse(signIn.sessions.newId())
@@ -263,6 +272,10 @@ object OAuthService {
 
   /**
     * 登録済みのプロバイダを取得し、無ければ既定の信頼度で登録します
+    *
+    * @param deps 依存関係
+    * @param provider 設定済みのプロバイダ
+    * @return 登録済みのプロバイダ
     */
   private def findOrRegister(deps: Dependencies, provider: ExternalIdentityProvider): Future[Option[OAuthProvider]] =
     deps.findProvider(provider.issuer).flatMap {

@@ -5,7 +5,9 @@ import io._3ch.bbs.model.posting.PostingError
 import io._3ch.bbs.external.web.Request
 import scala.scalajs.js
 
-/** bbs.cgi のヘッダの読み取りと検査を確かめる */
+/**
+  * bbs.cgi のヘッダの読み取りと検査のテスト
+  */
 class PostingRequestSuite extends FunSuite {
   private def makeRequest(
       method: String = "POST",

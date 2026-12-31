@@ -4,6 +4,8 @@ package io._3ch.common.model.device
   * 端末ハッシュが共有される範囲
   *
   * 粒度にかかわらず、規制の照合には使う
+  *
+  * @param code 端末ハッシュの先頭に付けて保存する文字
   */
 enum DeviceGranularity(val code: Char) {
 
@@ -17,10 +19,19 @@ enum DeviceGranularity(val code: Char) {
   case Unknown extends DeviceGranularity('u')
 }
 
+/**
+  * 端末ハッシュが共有される範囲の判定
+  */
 object DeviceGranularity {
 
   /**
-    * Apple GPUとタッチを先に見て、次にヒントと申告UAから共有範囲を判定する
+    * 端末ハッシュが共有される範囲を判定します
+    *
+    * Apple GPUとタッチを先に見て、次にヒントと申告UAで判定する
+    *
+    * @param fingerprint 端末申告
+    * @param hints 受信したClient Hints
+    * @return 共有される範囲
     */
   def detect(fingerprint: Option[ClientFingerprint], hints: ClientHints = ClientHints()): DeviceGranularity = {
     val fp = fingerprint.getOrElse(ClientFingerprint())

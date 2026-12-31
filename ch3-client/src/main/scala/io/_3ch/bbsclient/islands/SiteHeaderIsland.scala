@@ -7,8 +7,11 @@ import org.scalajs.dom
 
 import scala.scalajs.js
 
-/** 共通ヘッダー */
+/**
+  * 共通ヘッダー
+  */
 object SiteHeaderIsland {
+  /** header要素のクラス */
   private val headerClass =
     """site-header sticky top-0 z-10 flex min-h-16 items-center gap-5 border-b-[1.5px] border-[#f66] bg-[#f9f9f9] px-[15px]
       | py-2.5 shadow-[0_1px_4px_#0002] transition-transform duration-200 [&.header-hidden]:-translate-y-full [&.header-hidden]:shadow-none
@@ -26,6 +29,7 @@ object SiteHeaderIsland {
     }
   }
 
+  /** 共通ヘッダーの描画コンポーネント */
   final val Component = ScalaFnComponent[js.Object] { _ =>
     for {
       header <- AutoHideHeader.useAutoHideHeader

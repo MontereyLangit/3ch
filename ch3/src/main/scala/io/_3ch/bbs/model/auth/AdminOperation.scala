@@ -32,7 +32,11 @@ enum AdminOperation(val code: String, val role: Role) {
   /** スレッドの停止解除 */
   case ResumeThread extends AdminOperation("thread.resume", Role.Deleter)
 
-  /** スレッドの移動。移動元と移動先の両方の権限が要る */
+  /**
+    * スレッドの移動
+    *
+    * 移動元と移動先の両方の権限が必要
+    */
   case MoveThread extends AdminOperation("thread.move", Role.Deleter)
 
   /** レスの編集 */
@@ -45,6 +49,9 @@ enum AdminOperation(val code: String, val role: Role) {
   case InspectPosters extends AdminOperation("thread.inspect_posters", Role.Inspector)
 }
 
+/**
+  * 管理画面の操作の対応付け
+  */
 object AdminOperation {
 
   /**

@@ -14,9 +14,12 @@ enum PostRateLevel {
   case Log
 
   /**
-    * 拒否
+    * 拒否する段階
     *
-    * @param flyRibbon 広域連投規制（FlyRibbon）の強さ（Noneなら判定しない。数値の大小は今は使わない）
+    * flyRibbonがNoneなら広域連投規制を判定しない
+    * 数値の大小は今は使わない
+    *
+    * @param flyRibbon 広域連投規制（FlyRibbon）の強さ
     */
   case Enforce(flyRibbon: Option[Int])
 
@@ -34,6 +37,9 @@ enum PostRateLevel {
   }
 }
 
+/**
+  * 連投規制の段階の読み取り
+  */
 object PostRateLevel {
 
   /**
@@ -127,6 +133,9 @@ final case class PostRateSettings(level: PostRateLevel, pass: BypassLevel, live:
     level != PostRateLevel.Off && !live && !pass.exempts(poster)
 }
 
+/**
+  * 連投規制の設定の読み取り
+  */
 object PostRateSettings {
 
   /** BBS_FR_SECOND の既定（秒） */

@@ -19,7 +19,7 @@ object AccountService {
     * @param signIn 認証に共通する依存関係
     * @param tokens 専ブラトークンの依存関係
     * @param isUsernameUsed ユーザー名が使われているかの確認（板名を含む）
-    * @param chooseUsername ユーザー名の決定（内部アカウントID、ユーザー名、現在時刻）。決定済みか、使われていればfalse
+    * @param chooseUsername ユーザー名の決定（内部アカウントID、ユーザー名、現在時刻を渡し、決定済みか使われていればfalse）
     */
   final case class Dependencies(
       signIn: SignInService.Dependencies,

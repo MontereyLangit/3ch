@@ -70,6 +70,7 @@ private[bbs] final class AuthDependencies private (env: WorkerEnv, val crypto: A
     *
     * @param table 表の名前
     * @param saved 記録の保存
+    * @return 記録に失敗しても成功するFuture
     */
   def keepGoing(table: String, saved: Future[Unit]): Future[Unit] = saved.recover { case NonFatal(_) =>
     js.Dynamic.global.console.error(s"""{"event":"auth_log_failed","table":"$table"}""")
@@ -77,6 +78,9 @@ private[bbs] final class AuthDependencies private (env: WorkerEnv, val crypto: A
   }
 }
 
+/**
+  * 認証の依存の生成
+  */
 private[bbs] object AuthDependencies {
 
   /** AUTH_SECRETに求める最小の文字数 */

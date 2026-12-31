@@ -40,6 +40,7 @@ object AdminHandler {
     s"""<form method="post">$body<button name="action" value="$action">$label</button></form>"""
   private def text(e: WorkerEnv, file: String): Future[String] =
     e.ch3www.get(file).toFuture.flatMap(o => if o == null then Future.successful("") else o.text().toFuture)
+  /** スレ立て規制の設定キーと入力欄の名前 */
   private val creationSettingFields = List(
     "BBS_THREAD_TATESUGI" -> "通常規制の件数",
     "BBS_THREAD_TATESUGI_RESET" -> "通常規制の有効期間（秒）",
@@ -79,9 +80,12 @@ object AdminHandler {
   private def boardTarget(bbs: BoardId): Target = Target(Seq(Some(bbs)), "board", bbs.value)
 
   /**
-    * スレッドの操作の対象
+    * スレッドの操作の対象を生成します
     *
     * 移動は移動先の板の権限も要る
+    *
+    * @param input スレッドの操作の入力
+    * @return 操作の対象
     */
   private def threadTarget(input: ThreadAdminService.ModerationInput): Target = {
     val (boards, details) = input.action match {
@@ -127,6 +131,10 @@ object AdminHandler {
     * 管理者パスワードも認証の設定も無い -> 503
     * どちらの認証にも失敗 -> 401
     * 権限の無い操作と、対象外の板への操作 -> 403
+    * アカウントのセッションがある状態での、自サイト以外からのPOST -> 403
+    * GETとPOST以外のメソッド -> 405
+    * GETで存在しないパス -> 404
+    * 入力の誤りや処理の失敗 -> 400
     *
     * @param r リクエスト
     * @param e Workersの実行環境
@@ -158,6 +166,10 @@ object AdminHandler {
 
   /**
     * サーバーの管理者のBasic認証を確かめます
+    *
+    * @param r リクエスト
+    * @param env Workersの実行環境
+    * @return 認証できたか
     */
   private def verifyBasic(r: Request, env: js.Dynamic): Future[Boolean] = {
     val username = if truth(env.ADMIN_USER) then str(env.ADMIN_USER) else "admin"
@@ -170,7 +182,14 @@ object AdminHandler {
     } yield left == right
   }
 
-  /** ページ全体の権限を確かめる。無ければ403のページにする */
+  /**
+    * ページ全体の権限を確かめます
+    *
+    * 権限が無ければ403のページにする
+    *
+    * @param allowed 権限があるか
+    * @throws AdminAccess.Denied 権限が無い
+    */
   private def require(allowed: Boolean): Unit = if !allowed then throw new AdminAccess.Denied
 
   private def serve(r: Request, e: WorkerEnv, access: AdminAccess, headers: js.Dictionary[String]): Future[Response] = {
@@ -183,7 +202,8 @@ object AdminHandler {
       def page(content: String, status: Int = 200): Response = Responses.response(AdminText.page(content), status, headers)
       val action = Future.unit.flatMap { _ =>
         if r.method == "POST" then {
-          // Cookie のセッションが別のサイトから使われないようにする。Basic認証だけの操作は従来どおり Origin を問わない
+          // Cookie のセッションが別のサイトから使われないようにする
+          // Basic認証だけの操作は従来どおり Origin を問わない
           if access.member.nonEmpty && !AdminAccess.isSameOrigin(r) then throw new AdminAccess.Denied
           if js.Dynamic.global.Number(r.headers.get("content-length")).asInstanceOf[Double] > 262144 then fail("入力が大きすぎます。")
           r.asInstanceOf[js.Dynamic].text().asInstanceOf[js.Promise[String]].toFuture.flatMap { body =>

@@ -62,10 +62,11 @@ object SessionRepository {
     * 専ブラトークンを専ブラに紐づけ、セッションを発行します
     *
     * 使えないトークンなら発行せず、Noneを返す
+    * session は clientTokensId と userAgent を必ず持つこと
     *
     * @param env Workersの実行環境
     * @param accountId 内部アカウントID
-    * @param session 発行するセッション。clientTokensIdとuserAgentを必ず持つこと
+    * @param session 発行するセッション
     * @param hash セッションの照合用のハッシュ
     * @param sessionLimit 同時セッション数の上限
     * @param userAgentLimit 同じUser-Agentのトークン数とセッション数の上限
@@ -85,13 +86,14 @@ object SessionRepository {
     * セッションの期限を延ばします
     *
     * 紐づく専ブラトークンの期限もそろえる
+    * 失効済み、期限切れ、新しい期限が今の期限より後でないセッションは変えず、falseを返す
     *
     * @param env Workersの実行環境
     * @param accountId 内部アカウントID
     * @param id セッションID
     * @param now 現在時刻（Unixミリ秒）
     * @param expiresAt 新しい期限（Unixミリ秒）
-    * @return 延ばしたか（失効済みと期限切れならfalse）
+    * @return 延ばしたか
     */
   def renewSession(env: WorkerEnv)(accountId: String, id: String, now: Long, expiresAt: Long): Future[Boolean] =
     stub(env, accountId).renewSession(id, now.toDouble, expiresAt.toDouble).toFuture

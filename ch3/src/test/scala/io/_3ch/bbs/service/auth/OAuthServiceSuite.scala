@@ -9,10 +9,16 @@ import munit.FunSuite
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
-/** OAuth の登録・ログイン・連携・解除を、応答を決めたプロバイダと実際のリポジトリで確かめる */
+/**
+  * OAuth の登録・ログイン・連携・解除のテスト
+  *
+  * 応答を決めたプロバイダと実際のリポジトリで確かめる
+  */
 class OAuthServiceSuite extends FunSuite {
 
-  /** user パラメータの利用者として認証する */
+  /**
+    * user パラメータの利用者として認証するプロバイダを作ります
+    */
   private def provider(key: String, trust: Int): ExternalIdentityProvider = ExternalIdentityProvider(
     key,
     key,
@@ -127,7 +133,7 @@ class OAuthServiceSuite extends FunSuite {
     }
   }
 
-  test("同時に戻っても、作るアカウントは1つだけ") {
+  test("コールバックが同時に届いても、作るアカウントは1つだけ") {
     val kit = new AuthTestKit
     Future.sequence(Seq.fill(3)(run(kit, "trusted", "u1"))).map { results =>
       assert(results.exists(_.isRight))

@@ -11,6 +11,8 @@ import io._3ch.bbs.model.posting.moderation.ThreadCreationRateLimit.{Entry, Reas
   * @param pass 規制を免除する投稿者の段階（免除した投稿者のスレ立ては履歴に数えない）
   * @param identity 投稿者の識別情報
   * @param title スレッドタイトル
+  * @param account PHOEBEで認証した投稿者の内部アカウントID
+  * @param interval BBS_THREAD_INTERVALの秒数（0なら無効）
   */
 final case class ThreadCreationLimit(
     settings: ThreadCreationSettings.Parsed,
@@ -24,7 +26,7 @@ final case class ThreadCreationLimit(
   /**
     * 判定に使う期間を返します
     *
-    * @return 狭域と広域のうち長い方の秒数
+    * @return スレ立て間隔、狭域、広域の期間のうち最も長い秒数
     */
   def windowSeconds: Double = math.max(
     interval.toDouble,
@@ -33,6 +35,8 @@ final case class ThreadCreationLimit(
 
   /**
     * 直近のスレ立てと照合します
+    *
+    * accountがある場合は内部アカウントIDでも照合し、User-Agentでは照合しない
     *
     * @param creators 新しい順に並べた、同じ板の直近の>>1の投稿者
     * @param now 現在時刻（UNIX秒）
@@ -106,6 +110,9 @@ enum ThreadCreationRejection {
   }
 }
 
+/**
+  * スレ立て規制の拒否理由の識別子を作る補助
+  */
 object ThreadCreationRejection {
   private def reasonCode(reason: Reason): String = reason match {
     case Reason.Ip           => "ip"

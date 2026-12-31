@@ -1,12 +1,20 @@
 package io._3ch.common.model.device
 
 /**
-  * 申告された OS・端末区分・GPU の組み合わせを照合する
+  * 申告された OS・端末区分・GPU の組み合わせ
+  *
+  * @param os OSを表す文字列
+  * @param device 端末区分を表す文字列
+  * @param webgl WebGLのレンダラー名
   */
 final case class DeviceInfo(os: String = "", device: String = "", webgl: String = "") {
 
   /**
-    * Mac 系と GeForce、携帯端末とデスクトップ GPU の組み合わせを不整合とする
+    * 実在しない組み合わせかを判定します
+    *
+    * Apple の OS と GeForce、携帯端末とデスクトップ GPU の組み合わせが該当
+    *
+    * @return 実在しないかどうか
     */
   def isLogicalMismatched: Boolean = {
     val osLower = DeviceText.lowercase(os)

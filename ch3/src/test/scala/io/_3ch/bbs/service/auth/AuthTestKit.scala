@@ -14,13 +14,19 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
-/** 実際のリポジトリと DO を node:sqlite 上で動かし、時刻だけを差し替えた認証サービスの環境 */
+/**
+  * 実際のリポジトリと DO を node:sqlite 上で動かし、時刻を差し替えられる認証サービスの環境
+  */
 final class AuthTestKit {
   val sqlite: SqliteTestKit.Env = new SqliteTestKit.Env()
   sqlite.worker.asInstanceOf[js.Dynamic].updateDynamic("AUTH_SECRET")("test-secret-test-secret-test-secret")
   val env: WorkerEnv = sqlite.worker
 
-  /** 現在時刻。DO のアラームは実時刻を使うので、十分先の時刻から始める */
+  /**
+    * 現在時刻
+    *
+    * DO のアラームは実時刻を使うので、十分先の時刻から始める
+    */
   var now: Long = AuthTestKit.Start
 
   private val assembled = AuthDependencies.from(env).getOrElse(throw new IllegalStateException("AUTH_SECRET"))
@@ -45,16 +51,22 @@ final class AuthTestKit {
   val oauth: OAuthService.Dependencies = web.oauth.copy(signIn = signInDeps)
   val account: AccountService.Dependencies = web.account.copy(signIn = signInDeps, tokens = tokens)
 
-  /** 応答の後に続く処理が終わるのを待つ */
+  /**
+    * 応答の後に続く処理が終わるのを待ちます
+    */
   def settle(): Future[Unit] = Future.sequence(background.toVector).map(_ => background.clear())
 
-  /** 最後に送ったメールの確認コード */
+  /**
+    * 最後に送ったメールの確認コードを返します
+    */
   def lastCode: String = "[0-9]{8}".r.findFirstIn(mails.last.text).get
 
   val client: AuthClient = AuthClient("192.0.2.1", "Mozilla/5.0 Test")
   val browser: AuthClient = AuthClient("192.0.2.2", "Monazilla/1.00 Jane")
 
-  /** Client-ID で認証したアカウントを作る */
+  /**
+    * Client-ID で認証したアカウントを作ります
+    */
   def clientAccount(): Future[AccountProfile] = {
     val id = sessions.newId()
     for {
@@ -64,19 +76,27 @@ final class AuthTestKit {
     } yield profile.get
   }
 
-  /** Web のセッションを発行する */
+  /**
+    * Web のセッションを発行します
+    */
   def signIn(profile: AccountProfile, from: AuthClient = client): Future[SessionService.Issued] =
     SessionService.issue(sessions).run(SessionService.IssueInput(profile, SessionType.Web, AuthMethod.ClientId, from, None))
 
-  /** Cookie を検証する */
+  /**
+    * Cookie を検証します
+    */
   def resolve(cookie: String, from: AuthClient = client): Future[SessionService.Resolution] =
     SessionService.resolve(sessions).run(SessionService.Attempt(Some(cookie), from))
 
-  /** LOGGING D1 の表を記録順に読む */
+  /**
+    * LOGGING D1 の表を記録順に読み取ります
+    */
   def logs(table: String): Vector[Map[String, Any]] =
     sqlite.logging.prepare(s"SELECT * FROM $table ORDER BY rowid").all().toVector.map(_.toMap)
 
-  /** 表の1列を記録順に読む */
+  /**
+    * 表の1列を記録順に読み取ります
+    */
   def column(table: String, name: String): Vector[Any] = logs(table).map(_(name))
 }
 

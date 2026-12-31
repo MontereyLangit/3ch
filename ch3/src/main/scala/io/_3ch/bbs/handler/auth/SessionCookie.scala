@@ -44,6 +44,8 @@ object SessionCookie {
   /**
     * Cookieを消すSet-Cookieを作ります
     *
+    * HTTPSか開発用のホストでなければNone
+    *
     * @param requestUrl 要求のURL
     * @return Set-Cookieの値
     */
@@ -64,15 +66,23 @@ object SessionCookie {
 
   /**
     * 指定した名前のCookieの値を読みます
+    *
+    * @param request リクエスト
+    * @param name Cookieの名前
+    * @return Cookieの値
     */
   private[auth] def value(request: Request, name: String): Option[String] =
     Option(request.headers.get("Cookie")).getOrElse("").split(";").iterator.map(_.trim)
       .collectFirst { case pair if pair.startsWith(s"$name=") => pair.drop(name.length + 1) }.filter(_.nonEmpty)
 
   /**
-    * CookieのSecureなどの属性
+    * CookieのSecureなどの属性を返します
     *
     * 開発用のホストのHTTPではSecureを付けない
+    * それ以外のHTTPと不正なURLはNone
+    *
+    * @param requestUrl 要求のURL
+    * @return Set-Cookieの属性の文字列
     */
   private[auth] def attributes(requestUrl: String): Option[String] = Try(new URL(requestUrl)).toOption.flatMap { url =>
     if (url.protocol == "https:") Some("; Path=/; Secure; HttpOnly; SameSite=Lax")

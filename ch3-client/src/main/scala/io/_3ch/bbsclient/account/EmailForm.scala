@@ -10,16 +10,26 @@ import japgolly.scalajs.react.vdom.html_<^.*
   */
 private[bbsclient] object EmailForm {
 
-  /** 手続きの種類 */
+  /**
+    * 手続きの種類
+    */
   enum Purpose {
 
-    /** IDとメールアドレスでの登録。Client-ID認証済みなら正式登録になる */
+    /**
+      * IDとメールアドレスでの登録
+      *
+      * Client-ID認証済みなら正式登録になる
+      */
     case Register
 
-    /** IDとメールアドレスでのログイン */
+    /**
+      * IDとメールアドレスでのログイン
+      */
     case Login
 
-    /** メールアドレスの追加か変更 */
+    /**
+      * メールアドレスの追加か変更
+      */
     case Change
   }
 
@@ -34,18 +44,25 @@ private[bbsclient] object EmailForm {
     */
   final case class Props(purpose: Purpose, siteKey: String, isDisabled: Boolean, onDone: Callback, onExpired: Callback)
 
-  /** 確認コードの桁数。サーバーの OneTimeCode と同じ */
+  /**
+    * 確認コードの桁数
+    *
+    * サーバーの OneTimeCode と同じ
+    */
   private val CodeLength = 8
 
   /**
     * 入力の状態
     *
+    * handle は、確認コードを要求するまで None
+    * attempt が変わるたびに、Turnstileを作り直す
+    *
     * @param username ユーザーID
     * @param email メールアドレス
     * @param code 確認コード
-    * @param handle 確認コードの要求で受け取った値。まだ要求していなければNone
+    * @param handle 確認コードの要求で受け取った値
     * @param turnstile Turnstileのトークン
-    * @param attempt 送信した回数。変わるたびにTurnstileを作り直す
+    * @param attempt 送信した回数
     */
   private final case class Values(username: String, email: String, code: String, handle: Option[String], turnstile: String, attempt: Int)
 
