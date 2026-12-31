@@ -169,7 +169,7 @@ test('リロードは subject.txt（Shift_JIS）で一覧だけ差し替え、�
   let release;
   globalThis.fetch = (url, init) => new Promise(resolve => {
     requests.push({ url, init });
-    release = () => resolve(subjectResponse(sjis('1800000001.dat<>', NIHONGO, ' (8)\n\n  \n1800000003.dat<>', [0x90, 0x56], '&#128512; (1)\n')));
+    release = () => resolve(subjectResponse(sjis('1800000001.dat<>', NIHONGO, ' (8)\n\n  \n1800000003.dat<>', [0x90, 0x56], '&#128512; (1)\n9240000001.dat<>notice (13)\n')));
   });
   const button = query('[data-board-reload]');
   await click(button);

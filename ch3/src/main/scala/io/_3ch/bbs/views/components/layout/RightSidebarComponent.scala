@@ -1,10 +1,22 @@
 package io._3ch.bbs.views.components.layout
 
 import io._3ch.bbs.views.components.subback.BoardSettingsComponent
+import io._3ch.bbs.model.entity.Thread
+import io._3ch.common.model.SubjectText
+import io._3ch.common.util.ElapsedTime
 import japgolly.scalajs.react.ScalaFnComponent
 import japgolly.scalajs.react.vdom.html_<^.*
 
-final case class RightSidebarProps(bbs: String, headText: String, settings: Map[String, String])
+/**
+  * 右サイドバーのprops
+  *
+  * @param bbs 板ID
+  * @param headText head.txtの本文
+  * @param settings 板設定
+  * @param recent 更新の新しい順のスレッド（空なら欄を出さない）
+  * @param now 経過時間の基準の時刻（Unixミリ秒）
+  */
+final case class RightSidebarProps(bbs: String, headText: String, settings: Map[String, String], recent: Vector[Thread], now: Double)
 
 /** 共通右サイドバー。PCは右端、モバイル等は本文の下に表示 */
 object RightSidebarComponent {
@@ -21,9 +33,23 @@ object RightSidebarComponent {
           | [scrollbar-width:thin] transition-[top] duration-200 max-[767px]:static max-[767px]:max-h-none""".stripMargin,
         <.section(
           <.h2("■ 板概要・ローカルルール"),
-          <.div(^.className := "[&_a]:text-[#06f] [&_a:hover]:underline", ^.dangerouslySetInnerHtml := props.headText)
+          <.div(^.dangerouslySetInnerHtml := props.headText)
         ),
-        <.section(<.h2("■ 板設定"), BoardSettingsComponent.content(props.bbs, props.settings))
+        <.section(<.h2("■ 板設定"), BoardSettingsComponent.content(props.bbs, props.settings)),
+        if props.recent.isEmpty then EmptyVdom
+        else
+          <.section(
+            ^.className := "headline",
+            <.h2("■ 最新スレッド"),
+            props.recent.toVdomArray { thread =>
+              val url = s"/test/read.cgi/${thread.boardId.value}/${thread.threadKey.value}/"
+              <.div(
+                ^.key := url,
+                <.a(^.href := url, s"${SubjectText.decode(thread.displayTitle.value)} (${thread.resnum})"),
+                <.small(s" ${ElapsedTime.format(thread.lastPostedAt.toDouble, props.now)}")
+              )
+            }
+          )
       )
     )
   }

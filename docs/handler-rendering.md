@@ -75,6 +75,14 @@ MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encodin
 
 他の公開画面の左メニューの板一覧は、`HeaderComponent` がサーバーで描画する。
 
+## 板トップ
+
+`docs/ui/board-top.html` に合わせる。見た目は `app/style.css` の `.board-page` にまとめ、書体はモックと同じくブラウザの既定にする。
+
+- 右サイドバーの「最新スレッド」は、BBSMENU に載せた板のスレを更新の新しい順に10件、サーバーで描画する。本文は出さない（`recent_posts` には削除したレスも残るため）
+- 全板共通スレの欄は、共通スレがあるときだけ出す
+- フッターのバージョンは、稼働中のコミットのソースへのリンクにする（AGPL-3.0 第13条）
+
 ## Islands
 
 Island は `bbs-client/.../Main.scala` の export に `@islands[P]("x")` を付けて宣言する。hx4s の codegen がブラウザ用の

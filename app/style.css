@@ -114,20 +114,26 @@ body {
 .public-ui .old-list .list-row {
     display: grid;
     grid-template-columns: minmax(0,1fr) auto auto;
+    align-items: start;
     gap: 0 4px;
     padding: 0 10px 5px 8px;
     margin-top: 5px;
+    border: 0;
     border-bottom: .5px solid #dcdcdc;
     font-size: 14px;
     color: #000;
 }
-.public-ui .old-list .list-row:not([data-thread-key]) { display: block; text-align: center; font-weight: bold }
-.public-ui .old-list .created, .public-ui .old-list .speed { display: block; grid-row: 2; font-size: 10px }
-.public-ui .old-list .created { color: #aaa; margin-left: 5px }
-.public-ui .old-list .speed { grid-column: 2 / 4; color: #cc3d3d }
-.public-ui .old-list .new { grid-area: 1/2; color: white; font-size: 10px; background: #1d9bf0; border-radius: 9999px; padding: 0 3px }
+.public-ui .old-list .list-row:not([data-thread-key]) { display: block; padding-inline: 0; color: inherit }
+.public-ui .old-list .archive { margin-top: .5em; text-align: center; font-weight: bold }
+.public-ui .old-list .thread-link { color: #000 }
+.public-ui .old-list .created { display: block; grid-row: 2; margin-top: 1px; margin-left: -3px; color: #ccc; font-size: 13px }
+.public-ui .old-list .speed { display: block; grid-area: 2 / 2 / auto / 4; align-self: center; color: #cc3d3d; font-size: 10px }
+.public-ui .old-list .new { grid-area: 1/2; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 9999px; background: #1d9bf0; color: #fff; font-size: 10px; line-height: 15px; text-align: center }
 .public-ui .old-list .new:empty { display: none }
-.public-ui .old-list .list-row > :last-child.numeric { grid-area: 1/3; color: #757a80; font-size: 10px }
+.public-ui .old-list .list-row > :last-child.numeric { grid-area: 1/3; color: #757a80; font-size: 10px; line-height: 15px }
+.public-ui .old-list .common-threads { margin: 8px 0 }
+.public-ui .old-list .common-threads > summary { padding: 8px }
+.public-ui .old-list .common-threads > summary > span { margin-left: 10px; font-size: 12px }
 .public-ui .thread .post, .public-ui .thread dt { margin-top: 10px; padding: 8px 8px 0; scroll-margin-top: 10px }
 .public-ui .thread .post, .public-ui .thread dd { border-bottom: 1px dotted #dcdcdc; padding-bottom: 8px }
 .public-ui .thread .number, .public-ui .thread dt a { color: #333 }
@@ -211,3 +217,28 @@ body {
 .feed .headed.feed-content { color: #f66; background: white }
 .feed .headed a { display: block; color: #f66 }
 .feed .headed a:hover { text-decoration: underline }
+/* docs/ui/board-top.html の板トップ。書体はモックと同じくブラウザの既定にする */
+.board-page { color: #606d90; font-family: initial; line-height: normal }
+.board-page .left-menu, .board-page .left-menu-tab { line-height: 1.4 }
+.board-page :is(.topmenu, .side-panel, .description, .board-modal, .site-footer) a { text-decoration: underline }
+.board-page .topmenu-sep { margin: 0 0 4px }
+.board-page .board-details { margin-top: 9px; gap: 8px }
+.board-page .board-details > * { font-size: 12px; color: inherit; line-height: normal }
+.board-page .board-details > *:hover { color: #2464b5 }
+.board-page .toolbar { margin: 12px 0 22px }
+.board-page .search-input input, .board-page .search-input select { font-family: "Hiragino Sans", sans-serif; font-weight: lighter }
+.board-page .newposts { border-block: 1px solid #999; padding: 3px 0; margin: 0 }
+.board-page .search-input select {
+    padding: 0 28px 0 10px;
+    border-radius: 0;
+    appearance: none;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23888'/%3E%3C/svg%3E") no-repeat right 10px center;
+}
+.board-page .side-panel { color: #333 }
+.board-page .side-panel .headline { font-size: 10pt }
+.board-page .side-panel .headline h2 { color: tomato; font-size: 12px; font-weight: normal }
+.board-page .side-panel .headline small { color: #666; font-size: inherit }
+.board-page .board-admin { padding: 12px 8px; text-align: right; font-size: 12px }
+.public-ui .site-footer { margin: 12px 8px 8px }
+.public-ui .site-footer .version { color: #333; font-weight: bold; text-decoration: none }
+.public-ui .site-footer .author { color: #fe642e; font-weight: bold; text-decoration: none }

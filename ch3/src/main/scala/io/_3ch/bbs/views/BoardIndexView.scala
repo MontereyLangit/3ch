@@ -2,7 +2,7 @@ package io._3ch.bbs.views
 
 import io._3ch.bbs.views.components.subback.{PostingFormComponent, PostingFormProps}
 import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent, RightSidebarComponent, RightSidebarProps}
-import io._3ch.bbs.model.entity.BoardMenuEntry
+import io._3ch.bbs.model.entity.{BoardMenuEntry, Thread}
 import io._3ch.bbs.generated.IslandComponents
 import io._3ch.common.model.{BbsSubjects, BoardId}
 import io._3ch.common.islands
@@ -28,6 +28,7 @@ import scala.scalajs.js.JSConverters.*
   * @param now スレッド一覧の表示に使う現在時刻（ミリ秒）
   * @param feed スレッドフィードを表示するか
   * @param menu 左メニューに出す板
+  * @param recent 右サイドバーに出す更新の新しい順のスレッド
   */
 final case class BoardIndexProps(
     title: String,
@@ -41,7 +42,8 @@ final case class BoardIndexProps(
     imgurClientId: String = "",
     now: Double = js.Date.now(),
     feed: Boolean = false,
-    menu: Vector[BoardMenuEntry] = Vector.empty
+    menu: Vector[BoardMenuEntry] = Vector.empty,
+    recent: Vector[Thread] = Vector.empty
 )
 
 /**
@@ -128,9 +130,9 @@ object BoardIndexView {
         IslandComponents.BoardDetailsJs(details),
         <.noscript(
           ^.dangerouslySetInnerHtml :=
-            "<style>.board-ui .board-panel[hidden]{display:block!important;position:static}.board-ui .modal-head button,.board-ui .board-details,.board-ui [data-board-reload]{display:none}</style>"
+            "<style>.board-ui .board-panel[hidden]{display:block!important;position:static}.board-ui .modal-head button,.board-ui .board-details button,.board-ui [data-board-reload]{display:none}</style>"
         ),
-        <.div(^.className := "toolbar", <.a(^.href := s"$board?type=feed", "スレッドフィード"), search)
+        <.div(^.className := "toolbar", search)
       )
 
     <.div(
@@ -154,15 +156,20 @@ object BoardIndexView {
           intro,
           IslandComponents.ThreadListJs(list),
           <.div(
-            ^.className := "board-admin p-3 text-right",
+            ^.className := "board-admin",
             <.a(
-              ^.className := "text-[#06f] hover:underline",
               ^.href := s"/admin/board?bbs=${URIUtils.encodeURIComponent(props.bbs.value)}",
               "管理画面へ"
             )
           )
         ),
-        RightSidebarComponent.Component(RightSidebarProps(props.bbs.value, props.headText, props.settings))
+        RightSidebarComponent.Component(RightSidebarProps(
+          props.bbs.value,
+          props.headText,
+          props.settings,
+          if props.feed then Vector.empty else props.recent,
+          props.now
+        ))
       ),
       FooterComponent.Component()
     )

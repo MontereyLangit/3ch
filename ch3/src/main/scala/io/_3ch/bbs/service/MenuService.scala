@@ -53,6 +53,30 @@ object MenuService {
   def boards(deps: Dependencies): Future[Vector[BoardMenuEntry]] = deps.listMenu()
 
   /**
+    * 板トップの左メニューに出す板と、右サイドバーに出すスレッド
+    *
+    * @param boards 掲載順の板
+    * @param recent 更新の新しい順のスレッド
+    */
+  final case class Navigation(boards: Vector[BoardMenuEntry], recent: Vector[Thread])
+
+  /**
+    * 板トップのメニューに出す板とスレッドを取得します
+    *
+    * BBSMENUに載せていない板のスレッドは含めない
+    *
+    * @param deps 依存関係
+    * @return 板とスレッド
+    */
+  def navigation(deps: Dependencies): Future[Navigation] =
+    (deps.listMenu(), deps.listRecent(None, CandidateThreads)).mapN((menu, recent) => Navigation(menu, pick(menu, recent)))
+
+  private def pick(menu: Vector[BoardMenuEntry], threads: Vector[Thread]): Vector[Thread] = {
+    val listed = menu.map(_.boardId).toSet
+    threads.filter(thread => listed(thread.boardId)).take(SidebarThreads)
+  }
+
+  /**
     * 右サイドバーに出すスレッドを取得します
     *
     * BBSMENUに載せていない板のスレッドは含めない
@@ -63,10 +87,6 @@ object MenuService {
   def sidebar(deps: Dependencies): Future[Sidebar] = {
     val now = deps.nowMillis().toLong
     (deps.listMenu(), deps.listTrending(now - TrendMillis, now, CandidateThreads), deps.listRecent(None, CandidateThreads))
-      .mapN { (menu, trending, recent) =>
-        val listed = menu.map(_.boardId).toSet
-        def pick(threads: Vector[Thread]): Vector[Thread] = threads.filter(thread => listed(thread.boardId)).take(SidebarThreads)
-        Sidebar(pick(trending), pick(recent))
-      }
+      .mapN((menu, trending, recent) => Sidebar(pick(menu, trending), pick(menu, recent)))
   }
 }

@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler
 
+import hx4s.hono.ExecutionContext
 import io._3ch.bbs.service.posting.ports.PostingUserSource
 import io._3ch.bbs.model.posting.{ArchiveIndexFile, StoredIndex}
 import io._3ch.bbs.model.posting.moderation.ThreadModeration
@@ -39,16 +40,24 @@ object Posting {
     *
     * @param request リクエスト
     * @param env Workersの実行環境
+    * @param ctx Workersの実行コンテキスト
     * @return Promise(成功 -> 投稿結果の画面 | 失敗 -> エラー)
     */
-  def bbscgi(request: Request, env: WorkerEnv): js.Promise[Response] =
-    handle(request, env, PostingUserResolver.live(request, env), Some(PostingDependencies.activity(request, env)))
+  def bbscgi(request: Request, env: WorkerEnv, ctx: ExecutionContext): js.Promise[Response] =
+    handle(
+      request,
+      env,
+      PostingUserResolver.live(request, env),
+      Some(PostingDependencies.activity(request, env)),
+      PostingDependencies.runInBackground(ctx)
+    )
 
   private[handler] def handle(
       request: Request,
       env: WorkerEnv,
       users: PostingUserSource,
-      activity: Option[io._3ch.bbs.service.posting.PostingActivity]
+      activity: Option[io._3ch.bbs.service.posting.PostingActivity],
+      runInBackground: Future[Unit] => Unit
   ): js.Promise[Response] = {
     val replyThread = ReplyThreadService.find(ServiceDependencies.replyThread(env))
     val ports = PostingPorts(
@@ -62,7 +71,7 @@ object Posting {
           key,
           if (stop) ThreadModeration.Stop else ThreadModeration.Resume
         )).map(_ => ()),
-      writeThread = ThreadWriteService.write(ServiceDependencies.threadWrite(env)).run,
+      writeThread = ThreadWriteService.write(ServiceDependencies.threadWrite(env, runInBackground)).run,
       rules = ModerationRuleRepository.read(env)(_),
       caps = CapRepository.find(env)(_),
       archive = archive(env),

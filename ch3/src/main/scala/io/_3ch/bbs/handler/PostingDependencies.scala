@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler
 
+import hx4s.hono.ExecutionContext
 import io._3ch.bbs.AuthDependencies
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.Request
@@ -11,6 +12,8 @@ import io._3ch.bbs.util.AuthCrypto
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
+import scala.scalajs.js.JSConverters.*
+import scala.util.control.NonFatal
 
 /**
   * bbs.cgi専用の依存関係
@@ -41,4 +44,17 @@ private[handler] object PostingDependencies {
     () => AuthCrypto.randomId(),
     target => { js.Dynamic.global.console.error(s"posting_save_failed: $target"); () }
   )
+
+  /**
+    * 応答を返した後も続く処理にします
+    *
+    * 失敗しても投稿の結果は変えず、失敗したことだけを残す
+    *
+    * @param ctx Workersの実行コンテキスト
+    * @param work 続ける処理
+    */
+  def runInBackground(ctx: ExecutionContext)(work: Future[Unit]): Unit = ctx.waitUntil(work.recover { case NonFatal(_) =>
+    js.Dynamic.global.console.error("""{"event":"posting_background_failed"}""")
+    ()
+  }.toJSPromise)
 }

@@ -85,7 +85,13 @@ object BoardDetailsIsland {
         ^.className := "contents",
         <.div(
           ^.className := "board-details mt-[9px] flex flex-wrap items-center gap-2",
-          buttons.toVdomArray { case (id, label) => button(id, label, current.value.contains(id), toggle(id)) }
+          buttons.toVdomArray { case (id, label) => button(id, label, current.value.contains(id), toggle(id)) },
+          <.a(
+            ^.className := "px-1 py-[3px] text-xs",
+            ^.href := s"/${props.bbs.value}/?type=feed",
+            <.span(^.aria.hidden := true, "▸ "),
+            "スレッドフィード"
+          )
         ),
         buttons.toVdomArray { case (id, label) =>
           HtmlTagOf[dom.html.Element]("dialog")(

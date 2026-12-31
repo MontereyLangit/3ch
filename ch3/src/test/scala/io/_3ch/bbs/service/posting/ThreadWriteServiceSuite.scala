@@ -66,7 +66,7 @@ class ThreadWriteServiceSuite extends FunSuite {
     }
 
   private def write(env: DurableTestKit.Env, posting: ThreadPosting): Future[ThreadWriteResult] =
-    ThreadWriteService.write(ServiceDependencies.threadWrite(env.worker)).run(posting)
+    ThreadWriteService.write(ServiceDependencies.threadWrite(env.worker, _ => ())).run(posting)
 
   private def written(result: ThreadWriteResult): Option[Int] = result match {
     case ThreadWriteResult.Written(number, _) => Some(number)
@@ -86,6 +86,23 @@ class ThreadWriteServiceSuite extends FunSuite {
       assertEquals(results.flatMap(written), Vector(999))
       assertEquals(results.count(_ == ThreadWriteResult.Full), 4)
       assertEquals(dat.linesIterator.size, 999)
+    }
+  }
+
+  test("書き込んだら、板の最終投稿時刻を投稿時刻で更新する") {
+    val env = DurableTestKit.newEnv()
+    val deps = ServiceDependencies.threadWrite(env.worker, _ => ())
+    var advanced = Vector.empty[(BoardId, Long)]
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(1))
+      posting <- reply(env, "本文", "192.0.2.1")
+      result <- ThreadWriteService.write(deps.copy(advanceBoard = (board, at) => {
+        advanced = advanced :+ (board, at)
+        deps.advanceBoard(board, at)
+      })).run(posting)
+    } yield {
+      assertEquals(written(result), Some(2))
+      assertEquals(advanced, Vector((posting.boardId, posting.post.createdAt)))
     }
   }
 

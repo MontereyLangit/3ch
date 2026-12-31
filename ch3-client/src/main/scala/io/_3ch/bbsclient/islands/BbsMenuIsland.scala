@@ -1,6 +1,7 @@
 package io._3ch.bbsclient.islands
 
 import io._3ch.common.islands.{BbsMenuFrame, BbsMenuProps}
+import io._3ch.common.util.ElapsedTime
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -15,18 +16,6 @@ import scala.scalajs.js
   * マウント後に、左メニューと、サーバーが空のまま出した枠の中身を描画する
   */
 object BbsMenuIsland {
-
-  /**
-    * 最終書き込みからの経過時間を表示用に整えます
-    *
-    * @param postedAt 最終書き込み時刻（Unixミリ秒）
-    * @param now 現在時刻（Unixミリ秒）
-    * @return 分・時間・日のうち、1以上になる最も大きい単位の経過時間
-    */
-  private[islands] def elapsed(postedAt: Double, now: Double): String = {
-    val minutes = ((now - postedAt) / 60000).toInt.max(0)
-    if (minutes < 60) s"${minutes}分" else if (minutes < 1440) s"${minutes / 60}時間" else s"${minutes / 1440}日"
-  }
 
   private def section(title: String, threads: List[MenuApi.Thread])(note: MenuApi.Thread => String): VdomNode =
     if (threads.isEmpty) EmptyVdom
@@ -56,7 +45,7 @@ object BbsMenuIsland {
       val now = js.Date.now()
       <.div(
         section("トレンド（勢い）", found.trending)(_ => ""),
-        section("最新スレッド", found.recent)(thread => s" ${elapsed(thread.postedAt, now)}")
+        section("最新スレッド", found.recent)(thread => s" ${ElapsedTime.format(thread.postedAt, now)}")
       )
     }
   }

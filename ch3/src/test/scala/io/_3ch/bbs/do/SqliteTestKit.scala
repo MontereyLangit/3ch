@@ -70,7 +70,7 @@ object SqliteTestKit {
   /**
     * 作成された表とインデックスの定義を返します
     *
-    * 空白の違いを無視できるように、連続する空白は1つにまとめる
+    * 空白の違いを無視できるように、連続する空白は1つにまとめ、閉じ括弧とカンマの前の空白は除く
     *
     * @param db データベース
     * @return 名前と定義の組
@@ -79,7 +79,7 @@ object SqliteTestKit {
     db.prepare(
       "SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite_%' ORDER BY name"
     )
-      .all().toVector.map(row => (row("name").toString, row("sql").toString.replaceAll("\\s+", " ")))
+      .all().toVector.map(row => (row("name").toString, row("sql").toString.replaceAll("\\s+", " ").replaceAll(" ([),])", "$1")))
 
   private def failing[A](body: => A): js.Promise[A] = Future(body).toJSPromise
 

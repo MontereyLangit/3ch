@@ -247,4 +247,30 @@ class BoardDoRepositorySuite extends FunSuite {
       assertEquals(kept, Vector(record(T + 2), record(T + 1)))
     }
   }
+
+  test("板の最終投稿時刻は1秒に1回だけ更新し、古い時刻には戻さず、BBSMENUのカテゴリ内を新しい順にする") {
+    val env = new SqliteTestKit.Env()
+    val other = BoardId.create("aaa").toOption.get
+    val update = BoardRepository.updateLastPosted(env.worker)
+    def stored(): Seq[Int] = env.bbs.prepare("SELECT last_posted_at - 1800000000000 AS n FROM boards WHERE board_id = 'news'").all().toSeq
+      .map(_("n").toString.toInt)
+    val second = 1800000000000L
+    for {
+      category <- BoardRepository.insertCategory(env.worker)("ニュース", 0)
+      _ <- BoardRepository.insert(env.worker)(Board(other, "別の板", settings(""), "", category, 0, T, T))
+      _ <- BoardRepository.insert(env.worker)(Board(news, "ニュース", settings(""), "", category, 1, T, T))
+      before <- BoardRepository.listMenu(env.worker)()
+      _ <- update(news, second)
+      _ <- update(news, second + 999)
+      sameSecond = stored()
+      _ <- update(news, second + 1000)
+      _ <- update(news, second)
+      after <- BoardRepository.listMenu(env.worker)()
+    } yield {
+      assertEquals(before.map(_.boardId), Vector(other, news))
+      assertEquals(sameSecond, Seq(0))
+      assertEquals(stored(), Seq(1000))
+      assertEquals(after.map(_.boardId), Vector(news, other))
+    }
+  }
 }

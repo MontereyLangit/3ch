@@ -59,7 +59,28 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
     */
   private var reservations: Vector[(Double, js.Dictionary[js.Any])] = Vector.empty
 
+  /**
+    * BBS D1に反映した板の最終投稿時刻（Unix秒）
+    *
+    * DOの起動後にまだ投稿がなければ0
+    */
+  private var lastPosted = 0d
+
   DurableSchema.migrate(sql, BoardSchema.migrations)
+
+  /**
+    * 板の最終投稿時刻が覚えている時刻より新しければ覚えます
+    *
+    * 同じ秒の2件目以降はfalseになるので、呼び出し側はtrueのときだけBBS D1を更新する
+    *
+    * @param seconds 投稿時刻（Unix秒）
+    * @return Promise(覚えている時刻を進めたか)
+    */
+  def advanceLastPosted(seconds: Double): js.Promise[Boolean] = {
+    val advanced = seconds > lastPosted
+    if (advanced) lastPosted = seconds
+    js.Promise.resolve[Boolean](advanced)
+  }
 
   /**
     * スレッド一覧のキャッシュを更新の新しい順に返します

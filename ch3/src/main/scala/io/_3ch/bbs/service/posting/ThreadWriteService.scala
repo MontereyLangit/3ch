@@ -52,6 +52,7 @@ object ThreadWriteService {
     * @param updatePosted 書き込みの一覧への反映
     * @param findThread スレッドの取得
     * @param updateList 板のスレッド一覧のキャッシュへの反映
+    * @param advanceBoard 板の最終投稿時刻の更新（応答を待たせずに裏で行う）
     * @param insertRecentPost 直近書き込みの追加
     * @param deleteOldRecentPosts 保持対象から外れた直近書き込みの削除
     */
@@ -74,6 +75,7 @@ object ThreadWriteService {
       updatePosted: (BoardId, ThreadKey, Int, Int, Int, Long) => Future[Boolean],
       findThread: (BoardId, ThreadKey) => Future[Option[Thread]],
       updateList: Thread => Future[Unit],
+      advanceBoard: (BoardId, Long) => Unit,
       insertRecentPost: RecentPost => Future[Unit],
       deleteOldRecentPosts: (Long, Int) => Future[Int]
   )
@@ -135,6 +137,7 @@ object ThreadWriteService {
     def release(): Future[Unit] = reservation.fold(Future.unit)(deps.releasePost(posting.boardId, _))
     val settled = result match {
       case Success(ThreadWriteResult.Written(number, _)) =>
+        deps.advanceBoard(posting.boardId, posting.post.createdAt)
         for {
           _ <- deps.insertRecentPost(posting.recentPost(number))
           _ <- posting.kind match {
