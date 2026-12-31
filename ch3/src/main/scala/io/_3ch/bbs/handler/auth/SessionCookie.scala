@@ -1,6 +1,7 @@
 package io._3ch.bbs.handler.auth
 
 import io._3ch.bbs.external.web.{Request, URL}
+import io._3ch.bbs.handler.PlainHttp
 import io._3ch.bbs.model.auth.AuthClient
 import io._3ch.bbs.model.posting.KeyIp
 
@@ -39,7 +40,36 @@ object SessionCookie {
     * @return Set-Cookieの値
     */
   def issue(requestUrl: String, value: String, expiresAt: Long, now: Long): Option[String] =
-    attributes(requestUrl).map(attributes => s"$Name=$value; Max-Age=${math.max(0L, (expiresAt - now) / 1000)}$attributes")
+    attributes(requestUrl).map(build(value, expiresAt, now, _))
+
+  /**
+    * 投稿で使うセッションのSet-Cookieを作ります
+    *
+    * HTTPで接続した専ブラには、SecureとSameSiteを付けずに平文で渡す（KB-53）
+    * それ以外は issue と同じ
+    *
+    * @param request リクエスト
+    * @param value 資格情報の値
+    * @param expiresAt 期限（Unixミリ秒）
+    * @param now 現在時刻（Unixミリ秒）
+    * @return Set-Cookieの値
+    */
+  def issueForPosting(request: Request, value: String, expiresAt: Long, now: Long): Option[String] =
+    postingAttributes(request).map(build(value, expiresAt, now, _))
+
+  /**
+    * 投稿の要求にCookieを発行できるかを判定します
+    *
+    * @param request リクエスト
+    * @return 発行できるならtrue
+    */
+  def canIssueForPosting(request: Request): Boolean = postingAttributes(request).nonEmpty
+
+  private def postingAttributes(request: Request): Option[String] =
+    if (PlainHttp.isMonazilla(request)) Some("; Path=/; HttpOnly") else attributes(request.url)
+
+  private def build(value: String, expiresAt: Long, now: Long, attributes: String): String =
+    s"$Name=$value; Max-Age=${math.max(0L, (expiresAt - now) / 1000)}$attributes"
 
   /**
     * Cookieを消すSet-Cookieを作ります

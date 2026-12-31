@@ -123,7 +123,7 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 
 `tools/senbra-sim/` は、ChMate・Siki・Jane Xeno などの専用ブラウザの通信を再現して、読み取りと書き込みを確かめるツール。使い方と、専ブラごとの根拠の強さは [README](../tools/senbra-sim/README.md) にある。
 
-- 統合テスト（`tests/integration/senbra.test.js`）が、既定の8種類をビルド済みの Worker に対して実行する。台帳に記録済みの不具合は `known` に書き、直したら消す。
+- 統合テスト（`tests/integration/senbra.test.js`）が、既定の8種類をビルド済みの Worker に対して実行する。IBM 拡張文字の全数と、本番のホストでの HTTP の書き込み（KB-53）もここで確かめる。
 - 起動中の掲示板には `npm run senbra -- --url http://127.0.0.1:8787 --board <板ID> --write` で実行する。実際に書き込む。
 - アプリそのものではないので、専ブラに関わる変更を公開する前には実機でも確かめる。
 

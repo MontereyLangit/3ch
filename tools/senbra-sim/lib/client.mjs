@@ -22,7 +22,12 @@ export class SenbraClient {
     this.cookies = new CookieJar({ dropsSecure: profile.dropsSecureCookie });
   }
 
-  async #send(path, { headers = {}, ...options } = {}) {
+  /**
+   * UA と Cookie を付けて要求し、応答をそのまま返す
+   * @param {string} path
+   * @param {{ method?: string, headers?: Record<string, string>, body?: string }} [options]
+   */
+  async request(path, { headers = {}, ...options } = {}) {
     const url = new URL(path, this.origin);
     const cookie = String(this.cookies);
     const response = await send(url, {
@@ -38,7 +43,7 @@ export class SenbraClient {
 
   /** 全文を取得する。成功しなければ例外にする */
   async #text(path) {
-    const response = await this.#send(path, { headers: { 'Accept-Encoding': 'gzip' } });
+    const response = await this.request(path, { headers: { 'Accept-Encoding': 'gzip' } });
     if (response.status !== 200) {
       const location = response.headers.location ? `（転送先 ${response.headers.location}）` : '';
       throw new Error(`GET ${path} が ${response.status} を返しました${location}`);
@@ -62,7 +67,7 @@ export class SenbraClient {
   async subject(board) {
     const cached = this.#subjects.get(board);
     const path = `/${board}/subject.txt`;
-    const response = await this.#send(path, {
+    const response = await this.request(path, {
       headers: { 'Accept-Encoding': 'gzip', ...(cached?.modified ? { 'If-Modified-Since': cached.modified } : {}) },
     });
     if (response.status === 304 && cached) return { ...cached.result, status: 304 };
@@ -85,7 +90,7 @@ export class SenbraClient {
       const headers = {
         Range: `bytes=${cached.bytes.length - 1}-`, ...(cached.modified ? { 'If-Modified-Since': cached.modified } : {}),
       };
-      const response = await this.#send(path, { headers });
+      const response = await this.request(path, { headers });
       const merged = mergeDat(cached.bytes, response);
       if (merged.kind !== 'refetch') {
         return this.#keep(path, merged.bytes, response.headers['last-modified'] ?? cached.modified, merged.kind, response.status);
@@ -108,7 +113,7 @@ export class SenbraClient {
    * @param {string} range
    */
   datRange(board, key, range) {
-    return this.#send(`/${board}/dat/${key}.dat`, { headers: { Range: range } });
+    return this.request(`/${board}/dat/${key}.dat`, { headers: { Range: range } });
   }
 
   /**
@@ -125,7 +130,7 @@ export class SenbraClient {
     const pairs = (key ? profile.replyFields : profile.threadFields).map(field => `${field}=${value(fields[field])}`);
     const referer = this.refererOrigin + (key && profile.referer === 'thread' ? `/test/read.cgi/${board}/${key}/` : `/${board}/`);
     const submit = async extra => {
-      const response = await this.#send(profile.postPath ?? '/test/bbs.cgi', {
+      const response = await this.request(profile.postPath ?? '/test/bbs.cgi', {
         method: 'POST', body: [...pairs, ...extra].join('&'),
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: referer, ...profile.postHeaders },
       });

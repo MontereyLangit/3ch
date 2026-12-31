@@ -51,13 +51,13 @@ AuthDependencies.from(env).map { auth =>
 | `ClientTokenService.redeem(auth.clientTokens)` | `Attempt(token, client)` | `Either[ClientTokenRejection, SessionService.Issued]` |
 | `PostingAuthenticationService.issueAnonymous(auth.posting)` | `client` | `Either[AuthRejection, SessionService.Issued]` |
 
-- 応答には `SessionCookie.issue(request.url, issued.credential.value, issued.context.session.expiresAt, now)` を `Set-Cookie` として付ける。
-  HTTPS か開発用のホスト（`localhost`・`127.0.0.1`）でなければ `None` になる。引換でトークンは使用済みになるので、**引き換える前に** `None` にならないことを確かめる。
+- 応答には `SessionCookie.issueForPosting(request, issued.credential.value, issued.context.session.expiresAt, now)` を `Set-Cookie` として付ける。
+  HTTPS、開発用のホスト（`localhost`・`127.0.0.1`）、HTTP の専ブラ（KB-53）のどれでもなければ `None` になる。引換でトークンは使用済みになるので、**引き換える前に** `None` にならないことを確かめる。
 - `authenticate` は `ConfirmToken` を返してもトークンを使用済みにしない。使用済みになるのは `redeem` の時点。
 - 引換済みのトークンがメール欄に残っていても、その引換で発行した Cookie が一緒に届けば `Active` になる。
 - `issueAnonymous` は、板が認証不要か、専ブラかを確かめない。投稿側で確かめてから呼ぶ。
 - トークンの利用は `client_token_logs` に記録する。投稿側で記録する必要はない。
-- 投稿が成立したら `SessionService.renew(auth.sessions).run(context)` を呼ぶ。`Some(期限)` が返ったら、受け取った Cookie と同じ値で `SessionCookie.issue` をやり直す。
+- 投稿が成立したら `SessionService.renew(auth.sessions).run(context)` を呼ぶ。`Some(期限)` が返ったら、受け取った Cookie と同じ値で `SessionCookie.issueForPosting` をやり直す。
 
 ### 受け渡す情報
 
@@ -86,7 +86,7 @@ AuthDependencies.from(env).map { auth =>
 
 | 項目 | 仕様 |
 | --- | --- |
-| Cookie | `WrtAgreementKey`。`HttpOnly; SameSite=Lax; Path=/`、HTTPS では `Secure` |
+| Cookie | `WrtAgreementKey`。`HttpOnly; SameSite=Lax; Path=/`、HTTPS では `Secure`。投稿で HTTP の専ブラに渡すものは `HttpOnly; Path=/` だけ（KB-53） |
 | 値 | 内部アカウント ID を AES-GCM で暗号化した59文字。DO には SHA-256 のハッシュだけを保存する。改竄した値は DO を呼ばずに拒否する |
 | 期限 | 最後の利用から Web は30日、専ブラは90日。未使用のトークンは発行から24時間 |
 | 上限 | セッションは `accounts.session_limit`（既定5）、トークンは `client_token_limit`（既定5）。同じ User-Agent は、どちらも `client_token_per_ua_limit`（既定2） |

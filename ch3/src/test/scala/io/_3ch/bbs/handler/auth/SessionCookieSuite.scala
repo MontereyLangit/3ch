@@ -13,6 +13,18 @@ class SessionCookieSuite extends FunSuite {
     assertEquals(SessionCookie.read(request()), None)
   }
 
+  test("KB-53: HTTPの専ブラにだけ、SecureとSameSiteの無いCookieを投稿用に発行する") {
+    def issue(url: String, userAgent: String) =
+      SessionCookie.issueForPosting(HandlerTestKit.request(url, Seq("User-Agent" -> userAgent)), "v", 61000, 1000)
+    val monazilla = "Monazilla/1.00 2chMate/0.8.10"
+    assertEquals(issue("http://www.3ch.io/test/bbs.cgi", monazilla), Some("WrtAgreementKey=v; Max-Age=60; Path=/; HttpOnly"))
+    assertEquals(
+      issue("https://www.3ch.io/test/bbs.cgi", monazilla),
+      Some("WrtAgreementKey=v; Max-Age=60; Path=/; Secure; HttpOnly; SameSite=Lax")
+    )
+    assertEquals(issue("http://www.3ch.io/test/bbs.cgi", "Mozilla/5.0 Monazilla/1.00"), None)
+  }
+
   test("HTTPSではSecureを付け、開発用のホスト以外のHTTPでは発行しない") {
     assertEquals(
       SessionCookie.issue("https://www.3ch.io/test/bbs.cgi", "v", 61000, 1000),

@@ -39,7 +39,7 @@ private[handler] object PostingDependencies {
         deps <- AuthDependencies.from(env)
         cookie <- SessionCookie.read(request)
       } yield SessionService.renew(deps.sessions).run(auth).map(_.flatMap { expires =>
-        SessionCookie.issue(request.url, cookie, expires, deps.sessions.nowMillis())
+        SessionCookie.issueForPosting(request, cookie, expires, deps.sessions.nowMillis())
       })).getOrElse(Future.successful(None)),
     () => AuthCrypto.randomId(),
     target => { js.Dynamic.global.console.error(s"posting_save_failed: $target"); () }

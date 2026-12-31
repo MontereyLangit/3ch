@@ -52,7 +52,8 @@ class PostingViewsSuite extends munit.FunSuite {
   }
 
   test("確認画面はタイトルとプロトコルコメントを持ち、エスケープ済みの入力値を二重にエスケープせずに出す") {
-    val html = PostingConfirmationView(Form, "Shift_JIS")
+    val html = PostingConfirmationView(Form, "Shift_JIS", false)
+    assert(!html.contains("この接続はHTTP接続"))
     assert(html.startsWith("<html><!-- 2ch_X:cookie --><head><title>■ 書き込み確認 ■</title>"))
     assert(html.contains("content=\"text/html; charset=Shift_JIS\""))
     assert(html.contains(
@@ -61,8 +62,17 @@ class PostingViewsSuite extends munit.FunSuite {
     assert(!html.contains("<input"))
   }
 
+  test("KB-53: HTTPで接続した確認画面では、暗号化されていないことを赤文字で知らせる") {
+    assert(PostingConfirmationView(Form, "Shift_JIS", true).contains(
+      "<b><font color=\"#FF0000\">この接続はHTTP接続で行われており、TLS暗号化されていません。<br>" +
+        "HTTPSで始まるURLで登録したにも関わらずこのメッセージが表示されている場合、お使いの2ch専用ブラウザが暗号化通信に対応していない可能性があります。<br>" +
+        "この状態でも書き込みはできますが、書き込み内容やセッションが漏洩するおそれがあります。<br>" +
+        "暗号化通信に対応した専用ブラウザに切り替えるか、Web版でのご利用をおすすめします。</font></b>"
+    ))
+  }
+
   test("確認画面はメール欄のキャップのパスワードを出さない") {
-    val html = PostingConfirmationView(Form.copy(mail = "sage#secret"), "Shift_JIS")
+    val html = PostingConfirmationView(Form.copy(mail = "sage#secret"), "Shift_JIS", false)
     assert(html.contains("E-mail： sage<br>"))
     assert(!html.contains("secret"))
   }

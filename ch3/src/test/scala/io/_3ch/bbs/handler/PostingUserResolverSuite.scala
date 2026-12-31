@@ -62,6 +62,29 @@ class PostingUserResolverSuite extends munit.FunSuite {
     }
   }
 
+  test("KB-53: 専ブラはHTTPでも確認画面を通れ、Webは拒否する") {
+    val kit = new AuthTestKit
+    kit.now = js.Date.now().toLong
+    def resolve(userAgent: String, client: Boolean, cookie: Option[String]) = PostingUserResolver.live(
+      HandlerTestKit.request(
+        "http://www.3ch.io/test/bbs.cgi",
+        Seq("User-Agent" -> userAgent, "CF-Connecting-IP" -> kit.client.ip, "Origin" -> "http://www.3ch.io") ++ cookie.map("Cookie" -> _)
+      ),
+      kit.env
+    ).admit(ctx.copy(form = form.copy(isMonazilla = client)), settings(0), None)
+    for {
+      prompt <- resolve("Monazilla/1.00 (Test)", true, None)
+      cookie = prompt.asInstanceOf[Admission.Confirm].cookie
+      confirmed <- resolve("Monazilla/1.00 (Test)", true, Some(cookie.takeWhile(_ != ';')))
+      signed <- kit.clientAccount().flatMap(kit.signIn(_))
+      web <- resolve(kit.client.userAgent, false, Some(s"WrtAgreementKey=${signed.credential.value}"))
+    } yield {
+      assert(cookie.endsWith("; Path=/; HttpOnly"), cookie)
+      assert(confirmed.isInstanceOf[Admission.Allowed], confirmed.toString)
+      assert(web.isInstanceOf[Admission.Denied], web.toString)
+    }
+  }
+
   test("専ブラには確認画面と一緒にセッションを発行し、その Cookie を付けた再送だけを受け付ける") {
     val kit = new AuthTestKit
     kit.now = js.Date.now().toLong

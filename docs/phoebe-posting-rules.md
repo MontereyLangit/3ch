@@ -6,6 +6,8 @@
 
 - `PostingUserResolver.live` は Web で同一 Origin と認証済み Web Session を要求する。既存の Referer 検査も残す。専ブラでは Client Session のみ使う。セッション不正・停止・失効・認証基盤の障害は拒否し、匿名に切り替えない。`AUTH_SECRET` がない場合も拒否する。
 - `PostingService.readForm` はメール欄の最初の `!#` 以降を専ブラトークンとして分離する。画面・投稿・規制ルールへ渡さない。トークン未使用時と、Lv0 を許す板で Cookie がない専ブラには PHP 版（V3）の確認画面（`2ch_X:cookie`）とヘッダ `X-Chx-Error: 0001 Confirmation phase;` を返し、同時にセッションを発行して Cookie `WrtAgreementKey` で渡す。この Cookie を付けた再送を確認済みとして扱い、内容の一致は調べない。確認専用の Cookie や hidden の項目は使わない。トークンは確認画面を出した時点で使用済みになる。Cookie を保存しない専ブラは確認を通れず、トークンも再発行が要る（JaneXeno の外部板は `SimpleCookiePermission.txt` にドメインの登録が要る）。
+- HTTP の要求は、UA が `Monazilla/1.00` で始まる専ブラだけをそのまま受け付け、ほかは同じ URL の HTTPS へ 308 で転送する（`PlainHttp`）。開発用のホスト（`localhost`、`*.localhost`、IPv4 アドレス）は転送しない。Static Assets は Worker を通らないので対象外。
+  HTTP の専ブラには `Secure` と `SameSite` を付けずに `WrtAgreementKey` を発行し、確認画面に暗号化されていないことを赤文字で出す。Web の認証 API は、HTTP では使えないまま（KB-53）。
 - 投稿先・本文・資格情報・IP・UA 等に結び付けた署名を5分間有効とする。スレ立てで仮採番した時刻は再送時に変化するため署名に含めない。再検証後に認証側の引換または匿名発行を呼ぶ。発行後に投稿規制に掛かっても Cookie は返す。確認のみではセッションを発行しない。
 - `PhoebeLevel` はスレの `BBS_PHOEBE`（明示的な0を含む）を優先し、スレに指定がなければ板の値を使う。両方とも未指定なら0、採用した値が不正なら拒否する。専ブラの未認証アカウントは Lv2 まで成長できるため、既存セッションは Lv1・2 も実際の Lv で判定する。
 - 名前欄の公開指定と登録名があり、投稿先で有効な Role を持つときだけ公開名に★を付ける。★が出る投稿はキャップと同じく、アクセス規制・NGワード・スレ立て規制・連投規制を免除し、コマンドを使える（`BypassPoster`）。★が出ない投稿は Role があっても免除しない。アカウント停止、焼規制、最低 Lv は★でも検査し、全板共通スレはキャップだけのまま。

@@ -85,7 +85,7 @@ final case class PostingRequest(
     *
     * @return 専用ブラウザかどうか
     */
-  def isMonazilla: Boolean = PostingRequest.Monazilla.test(browserUserAgent)
+  def isMonazilla: Boolean = PostingRequest.isMonazilla(browserUserAgent)
 
   /**
     * 表示用のホストを返します
@@ -124,6 +124,14 @@ object PostingRequest {
 
   /** 専用ブラウザの UA の先頭に一致する正規表現 */
   private val Monazilla = new js.RegExp("^Monazilla/1.00")
+
+  /**
+    * UA が Monazilla/1.00 で始まるかを判定します
+    *
+    * @param userAgent User-Agent
+    * @return 専用ブラウザかどうか
+    */
+  def isMonazilla(userAgent: String): Boolean = Monazilla.test(userAgent)
 
   /** 受け付ける referer の正規表現 */
   private val Referer = new js.RegExp("^https?://www\\.(3ch\\.io|3chbbs\\.com)(:[0-9]+)?([/?#]|$)")

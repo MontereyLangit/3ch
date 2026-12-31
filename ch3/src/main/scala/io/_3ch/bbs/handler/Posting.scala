@@ -87,7 +87,7 @@ object Posting {
       ports,
       Option(env.salt).filterNot(js.isUndefined).fold("")(String.valueOf),
       activity
-    ).createPost(PostingRequest.from(request)).map(respond).toJSPromise
+    ).createPost(PostingRequest.from(request)).map(respond(_, PlainHttp.isPlain(request))).toJSPromise
   }
 
   private def archive(env: WorkerEnv): ArchiveIndexStore = new ArchiveIndexStore {
@@ -98,14 +98,14 @@ object Posting {
     def writeHeadline(value: String, etag: Option[String]): Future[Unit] = ArchiveIndexRepository.saveHeadline(env)(value, etag)
   }
 
-  private def respond(outcome: PostingOutcome): Response = {
+  private def respond(outcome: PostingOutcome, plainHttp: Boolean): Response = {
     val context = outcome.context
     val charset = if (context.form.isSJIS) "Shift_JIS" else "UTF-8"
     def page(view: VdomElement, extra: Seq[(String, String)]): Response =
       MonazillaRenderer.respond(view, encoding = charset, extra = outcome.headers ++ extra)
     outcome match {
       case PostingOutcome.Confirmation(_, _) =>
-        val html = PostingConfirmationView(context.form, charset)
+        val html = PostingConfirmationView(context.form, charset, plainHttp)
         MonazillaRenderer.respondHtml(html, encoding = charset, extra = outcome.headers :+ ConfirmationPhase)
       // 拒否ならその時点のフォームとホストを出す
       case PostingOutcome.Rejected(error, _, _) =>

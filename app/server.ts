@@ -7,6 +7,7 @@ import {
   ThreadV2DurableObject,
   acceptClientHints,
   deliverActivities,
+  redirectToHttps,
   // @ts-expect-error scalajs:server.js is resolved by the Scala.js Vite plugin.
   publicHandler,
 } from "scalajs:server.js";
@@ -15,6 +16,8 @@ const app = createApp({
   trailingSlash: true,
   init: (app) => {
     app.use("*", async (c, next) => {
+      const redirect = redirectToHttps(c.req.raw);
+      if (redirect) return redirect;
       await next();
       c.res = acceptClientHints(c.res);
     });

@@ -63,13 +63,13 @@ object PostingUserResolver {
           case None        => PostingAuthenticationService.issueAnonymous(deps.posting).run(client).map(_.toOption)
         }
         issued.map(_.flatMap { session =>
-          SessionCookie.issue(request.url, session.credential.value, session.context.session.expiresAt, deps.sessions.nowMillis())
+          SessionCookie.issueForPosting(request, session.credential.value, session.context.session.expiresAt, deps.sessions.nowMillis())
         }.fold[Admission](denied)(Admission.Confirm(_)))
       }
 
       val origin = Option(request.headers.get("Origin"))
       if (
-        SessionCookie.clear(request.url).isEmpty || origin.exists(_ != new URL(request.url).origin) ||
+        !SessionCookie.canIssueForPosting(request) || origin.exists(_ != new URL(request.url).origin) ||
         (!form.isMonazilla && (token.nonEmpty || origin.isEmpty))
       ) Future.successful(denied)
       else AuthDependencies.from(env).fold(Future.successful[Admission](denied)) { deps =>
