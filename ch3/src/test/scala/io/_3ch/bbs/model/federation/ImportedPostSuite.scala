@@ -19,6 +19,11 @@ class ImportedPostSuite extends munit.FunSuite {
     assert(!post.subject.contains("<") && !post.message.contains("<script"), post.toString)
   }
 
+  test("題名と同じ見出しが本文の先頭にあれば除く") {
+    assertEquals(convert("<p>スレ: 題名<br>本文</p>", Some("題名")).map(post => (post.subject, post.message)), Some(("題名", "本文")))
+    assertEquals(convert("<p>スレ: 別</p><p>本文</p>", Some("題名")).map(_.message), Some("スレ: 別<br><br>本文"))
+  }
+
   test("返信は先頭のメンションを除き、返信先のアンカーを足す") {
     val reply = thread.copy(parent = Some(3))
     assertEquals(convert("<p>@x@y.example なるほど</p>", layout = reply).map(_.message), Some("&gt;&gt;3<br>なるほど"))
@@ -41,23 +46,23 @@ class ImportedPostSuite extends munit.FunSuite {
   }
 
   test("外部の匿名Actorの投稿は末尾の表示から、ID、識別子、スレ主の印を復元する") {
-    val content = "<p>本文</p><p>[ID: AbC/+123 (ﾜｯﾁｮｲW) (主)]</p>"
+    val content = "<p>本文<br>[ID:AbC/+123 (ﾜｯﾁｮｲW) (主)]</p>"
     val id = "ID:AbC/+123@remote.example"
     assertEquals(convertAnonymous(content), ("本文", id, " </b>(ﾜｯﾁｮｲW)<b> </b>(主)<b>"))
     assertEquals(convertAnonymous(content, thread.copy(isOwnerHost = false)), ("本文", id, " </b>(ﾜｯﾁｮｲW)<b>"))
-    assertEquals(convertAnonymous("<p>本文</p><p>[ID: AbC/+123]</p>"), ("本文", id, ""))
+    assertEquals(convertAnonymous("<p>本文<br>[ID:AbC/+123]</p>"), ("本文", id, ""))
     assertEquals(convertAnonymous("<p>本文 [注]</p>"), ("本文 [注]", "ID:@774_news@remote.example", ""))
   }
 
   test("外部の識別子は、キャップや規制で使う識別子と区別する") {
-    assertEquals(convertAnonymous("<p>本文</p><p>[ID: a (★)]</p>")._3, " </b>(☆)<b>")
-    assertEquals(convertAnonymous("<p>本文</p><p>[ID: a (ﾜｯﾁｮｲ ab-0123456789abcdef)]</p>")._3, "")
+    assertEquals(convertAnonymous("<p>本文<br>[ID:a (★)]</p>")._3, " </b>(☆)<b>")
+    assertEquals(convertAnonymous("<p>本文<br>[ID:a (ﾜｯﾁｮｲ ab-0123456789abcdef)]</p>")._3, "")
   }
 
   test("公開Actorの投稿の末尾は本文のまま残す") {
-    val post = convert("<p>本文</p><p>[ID: abc (★)]</p>").get
+    val post = convert("<p>本文<br>[ID:abc (★)]</p>").get
     assertEquals((post.id, post.nameSuffix), ("ID:@alice@remote.example", ""))
-    assert(post.message.contains("[ID: abc"), post.message)
+    assert(post.message.contains("[ID:abc"), post.message)
   }
 
   test("本文の無い投稿は変換しない") {

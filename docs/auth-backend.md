@@ -114,6 +114,9 @@ AuthDependencies.from(env).map { auth =>
 | POST `email/change/`（要ログイン） | `{email}` | `{handle}` |
 | POST `email/verify/` | `{handle, code}` | `{account}` |
 | POST `username/`（要ログイン） | `{username}` | `{username}` |
+| GET `icon/`（要ログイン） | — | `{path?}`。設定していなければ `path` は無い |
+| POST `icon/`（要正式登録） | `{image}` | `{path}`。`image` は base64 の PNG（縦横 256px、300KB まで） |
+| POST `icon/remove/`（要ログイン） | `{}` | `{}` |
 | POST `oauth/start/` | `{provider, returnPath, link?}` | `{url}`。画面をこの URL に移動させる。連携の追加では `link: true` |
 | POST `logout/` | `{all?}` | `{}`。`all: true` で全端末 |
 | GET `sessions/`（要ログイン） | — | `{sessions: [{id, kind, userAgent, createdAt, expiresAt, lastPosted, current}], limit}`。`limit` は同時セッション数の上限 |
@@ -125,6 +128,8 @@ AuthDependencies.from(env).map { auth =>
 | POST `identities/unlink/`（要ログイン） | `{id}` | `{}` |
 
 `account` は `{authenticated, registered, username?, needsUsername, hasEmail, method, lv, staff?}`。`staff` は管理の権限を1つでも持つときだけ `true`（表示用で、認可には使わない）。`needsUsername` が `true` なら `username/` で決めてもらう。
+
+アイコンは PHOEBE D1 の `account_icons` に名前、R2 の `icons/<名前>.png` に画像を置き、`/auth/icon/<名前>/` で公開する。名前は変更のたびに作り直すランダムな値で、内部アカウント ID とは関係しない。前の画像は消すが、画像の URL は長くキャッシュされるので、すでに受け取った相手には残る。
 
 `device` は `{os, cores, ram, screen, dpr, colorDepth, webgl, fonts, touch, arch}`。`os` は `navigator.userAgent`、`screen` は `1920x1080` の形、`arch` は `navigator.platform`。取得できない項目は省く。
 **OAuth を選んだ利用者からは端末情報を取得しない。** 取得の処理は、Client-ID かメールの登録を選んだ後に動かす。

@@ -178,6 +178,9 @@ PHOEBEとやらを暫定で付けた。
   - accounts_id ※sessionより前に発行される関係でこちらにも持たせる
   - user_agent
   - 専ブラ連携時、セッションを発行しclient_tokensと紐づけ、UAを登録
+- account_icons
+  - accounts_id
+  - name: 公開URLに使うランダムな名前（画像はR2の `icons/<name>.png`）
 - devices
   - アカウントと紐づけられた端末情報（一部OAuthなど紐づかない場合もある）
   - いくつかの属性ごとに列分ける
@@ -462,7 +465,7 @@ Account DO
 
 検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object（Account）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/DDL.sql をセクションごとに各ストレージへ適用した。ANALYZE は実行していない。
 
-結果: 想定クエリ 124 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 197 ステップ中 197 件が期待どおり。
+結果: 想定クエリ 127 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 200 ステップ中 200 件が期待どおり。
 
 #### PHOEBE D1
 
@@ -503,6 +506,9 @@ Account DO
 | P-33 | 板に対するRole保有判定（NULLは全板） | OK | INDEX/PK |
 | P-34 | Role保有者一覧（管理画面） | OK | SCAN ar / TEMP B-TREE |
 | P-35 | Role剥奪 | OK | INDEX/PK |
+| P-36 | アイコンの登録・変更 | OK | — |
+| P-37 | アイコンの取得 | OK | INDEX/PK |
+| P-38 | アイコンの削除 | OK | INDEX/PK |
 
 ##### P-01 端末登録（フィンガープリントが既存なら何もしない）
 
@@ -910,6 +916,37 @@ DELETE FROM account_roles WHERE accounts_id = ?1 AND roles_id = ?2 AND coalesce(
 
 ```text
 SEARCH account_roles USING INDEX uq_account_roles_scope (accounts_id=? AND roles_id=? AND <expr>=?)
+```
+
+##### P-36 アイコンの登録・変更
+
+```sql
+INSERT INTO account_icons(accounts_id, name, updated_at) VALUES (?1, ?2, ?3)
+ON CONFLICT(accounts_id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-37 アイコンの取得
+
+```sql
+SELECT name FROM account_icons WHERE accounts_id = ?1;
+```
+
+```text
+SEARCH account_icons USING INDEX sqlite_autoindex_account_icons_1 (accounts_id=?)
+```
+
+##### P-38 アイコンの削除
+
+```sql
+DELETE FROM account_icons WHERE accounts_id = ?1;
+```
+
+```text
+SEARCH account_icons USING INDEX sqlite_autoindex_account_icons_1 (accounts_id=?)
 ```
 
 #### ACTIVITYPUB D1

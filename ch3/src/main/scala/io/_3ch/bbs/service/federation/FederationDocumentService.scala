@@ -2,7 +2,7 @@ package io._3ch.bbs.service.federation
 
 import cats.data.{Kleisli, OptionT}
 import cats.instances.future.*
-import io._3ch.bbs.model.entity.{Actor, ActorKey, ActorType, FederatedObject, Post}
+import io._3ch.bbs.model.entity.{Actor, ActorKey, ActorType, Board, FederatedObject, Post}
 import io._3ch.bbs.model.federation.{ActorProfile, FederatedArticle}
 import io._3ch.common.model.{BoardId, ThreadKey}
 
@@ -23,7 +23,8 @@ object FederationDocumentService {
     * @param articles 投稿の変換の依存関係
     * @param findLocal ユーザー名からのActorの取得
     * @param findActiveKey Actorの有効な署名鍵の取得
-    * @param findBoardTitle 板名の取得
+    * @param findBoard 板の取得
+    * @param findIcon アカウントのアイコンのパスの取得（内部アカウントID）
     * @param findObject Object IDに対応するレスの取得
     * @param listThreads 板のスレッドの取得（板ID、件数）
     * @param listByActor Actorの投稿の取得（Actor URI、件数）
@@ -37,7 +38,8 @@ object FederationDocumentService {
       articles: FederationArticleService.Dependencies,
       findLocal: String => Future[Option[Actor]],
       findActiveKey: String => Future[Option[ActorKey]],
-      findBoardTitle: BoardId => Future[Option[String]],
+      findBoard: BoardId => Future[Option[Board]],
+      findIcon: String => Future[Option[String]],
       findObject: String => Future[Option[FederatedObject]],
       listThreads: (BoardId, Int) => Future[Vector[FederatedObject]],
       listByActor: (String, Int) => Future[Vector[FederatedObject]],
@@ -94,8 +96,9 @@ object FederationDocumentService {
     (for {
       actor <- OptionT(deps.findLocal(username))
       key <- OptionT(deps.findActiveKey(actor.id))
-      title <- OptionT.liftF(actor.boardId.fold(Future.successful(Option.empty[String]))(deps.findBoardTitle))
-    } yield ActorProfile.of(actor, key, title, deps.articles.site)).value
+      board <- OptionT.liftF(actor.boardId.fold(Future.successful(Option.empty[Board]))(deps.findBoard))
+      icon <- OptionT.liftF(actor.accountsId.fold(Future.successful(Option.empty[String]))(deps.findIcon))
+    } yield ActorProfile.of(actor, key, board, icon, deps.articles.site)).value
   }
 
   /**

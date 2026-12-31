@@ -54,7 +54,7 @@ beforeEach(async () => {
   navigations.length = 0;
   fingerprints = 0;
   requests = [];
-  routes = { 'GET session/': sessionOf(null) };
+  routes = { 'GET session/': sessionOf(null), 'GET icon/': {} };
   globalThis.fetch = async (url, init = {}) => {
     assert.match(url, /^\/auth\/api\/.+\/$/, '末尾の / まで含めて呼ぶ');
     const key = `${init.method ?? 'GET'} ${url.slice('/auth/api/'.length)}`;
@@ -253,6 +253,38 @@ test('ログイン方法: 最後の1つは解除できず、2つ以上あれば�
   routes['POST oauth/start/'] = { url: 'https://accounts.example/authorize' };
   await click(dialog().querySelector('[data-oauth=google]'));
   assert.equal(called('POST oauth/start/')[0].body.link, true);
+});
+
+test('アイコン: 正式登録したアカウントだけに出し、読めない画像を断り、確認してから削除する', async () => {
+  routes['GET sessions/'] = { sessions: [], limit: 5 };
+  routes['GET identities/'] = { identities: [] };
+  routes['GET session/'] = sessionOf(client);
+  await click((await mount(SiteHeader)).querySelector('nav[aria-label=アカウント] button'));
+  assert.equal(dialog().querySelector('input[type=file]'), null);
+
+  routes['GET session/'] = sessionOf(member);
+  let icon = { path: '/auth/icon/a/' };
+  routes['GET icon/'] = () => icon;
+  routes['POST icon/remove/'] = () => { icon = {}; return {}; };
+  await act(async () => { window.dispatchEvent(new window.Event('3ch:auth-changed')); });
+  assert.equal(dialog().querySelector('img[alt=今のアイコン]').getAttribute('src'), '/auth/icon/a/');
+  const input = dialog().querySelector('input[type=file]');
+  Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'x.txt')], configurable: true });
+  window.URL.createObjectURL = () => 'blob:x';
+  window.URL.revokeObjectURL = () => {};
+  globalThis.URL.createObjectURL = window.URL.createObjectURL;
+  const images = [];
+  const createElement = document.createElement.bind(document);
+  document.createElement = (name, ...rest) => { const made = createElement(name, ...rest); if (name === 'img') images.push(made); return made; };
+  await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })); });
+  document.createElement = createElement;
+  await act(async () => { images[0].dispatchEvent(new window.Event('error')); });
+  assert.match(text(), /この画像は使えません/);
+  assert.equal(called('POST icon/').length, 0);
+  await click(button('アイコンを削除') ?? dialog().querySelector('[aria-label=アイコンを削除]'));
+  await click(button('実行する'));
+  assert.equal(called('POST icon/remove/').length, 1);
+  assert.equal(dialog().querySelector('img[alt=今のアイコン]'), null);
 });
 
 const now = Date.now();

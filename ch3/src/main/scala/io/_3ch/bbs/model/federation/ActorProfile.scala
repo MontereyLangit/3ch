@@ -1,6 +1,6 @@
 package io._3ch.bbs.model.federation
 
-import io._3ch.bbs.model.entity.{Actor, ActorKey, ActorType}
+import io._3ch.bbs.model.entity.{Actor, ActorKey, ActorType, Board}
 
 /**
   * 外部サーバに公開するActorの情報
@@ -11,6 +11,8 @@ import io._3ch.bbs.model.entity.{Actor, ActorKey, ActorType}
   * @param isGroup 板のGroup Actorか
   * @param username ユーザー名
   * @param name 表示名
+  * @param summary 自己紹介のHTML（板のActorでなければNone）
+  * @param icon アイコンのURL
   * @param url 表示用のURL
   * @param inbox inboxのURL
   * @param outbox outboxのURL
@@ -26,6 +28,8 @@ final case class ActorProfile(
     isGroup: Boolean,
     username: String,
     name: String,
+    summary: Option[String],
+    icon: Option[String],
     url: String,
     inbox: String,
     outbox: String,
@@ -39,24 +43,30 @@ final case class ActorProfile(
 
 object ActorProfile {
 
+  /** 名無しのアイコンのパス（全板共通） */
+  private val AnonymousIcon = "/774.png"
+
   /**
     * このサイトのActorから公開する情報を作ります
     *
     * @param actor このサイトのActor
     * @param key 有効な署名鍵
-    * @param boardTitle 今の板名（板のActorでなければNone）
+    * @param board 板（板のActorでなければNone）
+    * @param accountIcon アカウントのアイコンのパス（公開Actorでなければ None）
     * @param site このサイト
     * @return 公開する情報
     */
-  def of(actor: Actor, key: ActorKey, boardTitle: Option[String], site: FederationSite): ActorProfile = {
+  def of(actor: Actor, key: ActorKey, board: Option[Board], accountIcon: Option[String], site: FederationSite): ActorProfile = {
     val stored = actor.name.orElse(actor.preferredUsername).getOrElse("")
     val isGroup = actor.`type` == ActorType.BoardGroup
     ActorProfile(
       id = actor.id,
       isGroup = isGroup,
       username = actor.preferredUsername.getOrElse(""),
-      name = if (isGroup) boardTitle.getOrElse(stored) else stored,
-      url = actor.boardId.fold(actor.id)(board => s"${site.origin}/${board.value}/"),
+      name = if (isGroup) board.fold(stored)(_.title) else stored,
+      summary = board.map(found => BoardActorSummary.create(found, actor.`type`, site)),
+      icon = (if (actor.`type` == ActorType.BoardAnonymous) Some(AnonymousIcon) else accountIcon).map(site.origin + _),
+      url = actor.boardId.fold(actor.id)(id => s"${site.origin}/${id.value}/"),
       inbox = actor.inbox,
       outbox = actor.outbox.getOrElse(""),
       followers = actor.followers.getOrElse(""),

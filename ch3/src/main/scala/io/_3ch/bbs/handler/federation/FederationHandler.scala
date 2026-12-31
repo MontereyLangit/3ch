@@ -102,6 +102,7 @@ private[bbs] object FederationHandler {
     *
     * 連合していないレス -> 404
     * 削除済みのレス -> 410
+    * Lemmyには、スレッドを題名付きのPageで返す
     *
     * @param c リクエストコンテキスト
     * @return Promise(成功 -> 投稿 | 失敗 -> エラー)
@@ -113,7 +114,12 @@ private[bbs] object FederationHandler {
     FederationDocumentService.findArticle(deps.documents).run(id).map {
       case None                              => missing
       case Some(Document.Deleted)            => Responses.response(ActivityEncoder.encodeTombstone(id), 410, headers(ActivityJson))
-      case Some(Document.Published(article)) => Responses.response(ActivityEncoder.encodeArticle(article), 200, headers(ActivityJson))
+      case Some(Document.Published(article)) =>
+        // Lemmyは題名付きのPageしかスレッドとして読めず、MisskeyとMastodonは題名があると本文の表示を変える
+        val isPage = Option(c.request.headers.get("User-Agent")).exists(_.startsWith("Lemmy/"))
+        val response = Responses.response(ActivityEncoder.encodeArticle(article, isPage), 200, headers(ActivityJson))
+        response.headers.append("Vary", "User-Agent")
+        response
     }
   }
 

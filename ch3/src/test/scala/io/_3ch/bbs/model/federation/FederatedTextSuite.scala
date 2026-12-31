@@ -25,23 +25,31 @@ class FederatedTextSuite extends munit.FunSuite {
       html.contains("<a href=\"https://a.example/?a=1&amp;b=2\" rel=\"nofollow noopener noreferrer\">https://a.example/?a=1&amp;b=2</a>"),
       html
     )
-    assert(html.endsWith("<p>ID:abc</p>"), html)
+    assert(html.endsWith("<br>ID:abc</p>"), html)
     assert(!html.contains("<b>"), html)
   }
 
-  test("返信先を指すアンカーだけを除く") {
+  test("返信先を指すアンカーは、本文の先頭に単独であるときだけ除く") {
     def rest(message: String): String = FederatedText.fromHtml(FederatedText.withoutAnchor(message, 2))
     assertEquals(rest(" &gt;&gt;2 <br> どうも "), "どうも")
-    assertEquals(rest(" &gt;&gt;2の言う通り "), "の言う通り")
-    assertEquals(rest(" a <br> &gt;&gt;2 <br> b &gt;&gt;2 "), "a\nb")
-    assertEquals(rest(" 昨日&gt;&gt;2が <br> &gt;&gt;20 <br> &gt;&gt;2-5 <br> &gt;&gt;3 "), "昨日>>2が\n>>20\n>>2-5\n>>3")
-    assertEquals(rest(" &gt;&gt;2 "), ">>2")
+    assertEquals(rest(" &gt;&gt;2 どうも "), "どうも")
+    val kept = List(
+      "&gt;&gt;2の言う通り" -> ">>2の言う通り",
+      "&gt;&gt;2 &gt;&gt;3 <br> どうも" -> ">>2 >>3\nどうも",
+      "&gt;&gt;2 <br> はい <br> &gt;&gt;3 <br> いいえ" -> ">>2\nはい\n>>3\nいいえ",
+      "昨日 &gt;&gt;2 が" -> "昨日 >>2 が",
+      "&gt;&gt;2-5 <br> どうも" -> ">>2-5\nどうも",
+      "&gt;&gt;2,3 <br> どうも" -> ">>2,3\nどうも",
+      "&gt;&gt;20 <br> どうも" -> ">>20\nどうも",
+      "&gt;&gt;2" -> ">>2"
+    )
+    kept.foreach { (message, expected) => assertEquals(rest(s" $message "), expected) }
   }
 
   test("MFMに残るアンカーは引用にならないようにリンクにする") {
     assertEquals(
       FederatedText.toMfm(" &gt;&gt;3 <br> &gt; b ", "https://3ch.example/t/", "ID:abc"),
-      "[>>3](https://3ch.example/t/#3)\n> b\n\nID:abc"
+      "[>>3](https://3ch.example/t/#3)\n> b\nID:abc"
     )
   }
 
@@ -58,8 +66,8 @@ class FederatedTextSuite extends munit.FunSuite {
 
   test("投稿者の表示は、ID、識別子、スレ主の印のうち有るものを並べ、読み戻せる") {
     val name = "名無しさん </b>(ﾜｯﾁｮｲW)<b>"
-    assertEquals(FederatedText.signature("ID:abc", s"$name </b>(主)<b>"), "[ID: abc (ﾜｯﾁｮｲW) (主)]")
-    assertEquals(FederatedText.signature("ID:abc", "名無しさん </b>(主)<b>"), "[ID: abc (主)]")
+    assertEquals(FederatedText.signature("ID:abc", s"$name </b>(主)<b>"), "[ID:abc (ﾜｯﾁｮｲW) (主)]")
+    assertEquals(FederatedText.signature("ID:abc", "名無しさん </b>(主)<b>"), "[ID:abc (主)]")
     assertEquals(FederatedText.signature("", name), "[(ﾜｯﾁｮｲW)]")
     assertEquals(FederatedText.signature("", "名無しさん"), "")
     for {
@@ -68,7 +76,7 @@ class FederatedTextSuite extends munit.FunSuite {
       owner <- List(true, false) if id.isDefined || slip.isDefined
     } {
       val shown = "名前" + slip.fold("")(value => s" </b>($value)<b>") + (if (owner) " </b>(主)<b>" else "")
-      val text = "本文\n\n" + FederatedText.signature(id.fold("")(value => s"ID:$value"), shown)
+      val text = "本文\n" + FederatedText.signature(id.fold("")(value => s"ID:$value"), shown)
       assertEquals(FederatedText.splitSignature(text), ("本文", Some(PosterSignature(id, slip, owner))))
     }
   }

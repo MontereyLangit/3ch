@@ -96,6 +96,17 @@ private[bbs] final class WebAuthDependencies(env: WorkerEnv, ctx: ExecutionConte
       AccountRepository.chooseUsername(env)(accountId, username, now).flatMap(createActor(accountId, username))
   )
 
+  /** アイコンの設定の依存関係 */
+  val icons: AccountIconService.Dependencies = AccountIconService.Dependencies(
+    findName = AccountIconRepository.findName(env),
+    saveName = AccountIconRepository.saveName(env),
+    deleteName = AccountIconRepository.deleteName(env),
+    saveImage = AccountIconRepository.saveImage(env),
+    deleteImage = AccountIconRepository.deleteImage(env),
+    newId = () => AuthCrypto.randomId(),
+    nowMillis = base.sessions.nowMillis
+  )
+
   private def google: Option[ExternalIdentityProvider] =
     env.GOOGLE_CLIENT_ID.toOption.zip(env.GOOGLE_CLIENT_SECRET.toOption)
       .filter { case (id, secret) => id.nonEmpty && secret.nonEmpty }

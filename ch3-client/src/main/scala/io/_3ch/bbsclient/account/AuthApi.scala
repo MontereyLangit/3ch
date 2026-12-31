@@ -102,6 +102,32 @@ private[bbsclient] object AuthApi {
     send("username/", Some(js.Dynamic.literal(username = username)))(json => json.find("username")).map(announce)
 
   /**
+    * アイコンを取得します
+    *
+    * @return アイコンのパス（設定していなければNone）
+    */
+  def readIcon(): Reply[Option[String]] = send("icon/", None)(json => Some(json.find("path")))
+
+  /**
+    * アイコンを変えます
+    *
+    * @param file 画像ファイル
+    * @return アイコンのパス
+    */
+  def changeIcon(file: dom.File): Reply[String] = IconFile.read(file).flatMap(
+    _.fold(Future.successful(Left(AuthError("icon_invalid"))))(image =>
+      send("icon/", Some(js.Dynamic.literal(image = image)))(_.find("path"))
+    )
+  )
+
+  /**
+    * アイコンを消します
+    *
+    * @return 完了
+    */
+  def removeIcon(): Reply[Unit] = send("icon/remove/", Some(js.Dynamic.literal()))(_ => Some(()))
+
+  /**
     * OAuthを始めます
     *
     * 端末情報は送らない

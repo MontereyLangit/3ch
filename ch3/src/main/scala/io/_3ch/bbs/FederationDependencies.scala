@@ -1,6 +1,7 @@
 package io._3ch.bbs
 
 import io._3ch.bbs.external.cloudflare.WorkerEnv
+import io._3ch.bbs.model.auth.AccountIcon
 import io._3ch.bbs.model.entity.{ActorKey, Board}
 import io._3ch.bbs.model.federation.{FederationSite, LocalPost, RemoteUrl}
 import io._3ch.bbs.repository.impl.*
@@ -103,7 +104,8 @@ private[bbs] final class FederationDependencies private (env: WorkerEnv, val sit
     articles = articles,
     findLocal = ActorRepository.findLocal(env),
     findActiveKey = ActorKeyRepository.findActive(env),
-    findBoardTitle = BoardRepository.find(env)(_).map(_.map(_.title)),
+    findBoard = BoardRepository.find(env),
+    findIcon = AccountIconRepository.findName(env)(_).map(_.map(AccountIcon.path)),
     findObject = FederatedObjectRepository.find(env),
     listThreads = FederatedObjectRepository.listThreads(env),
     listByActor = FederatedObjectRepository.listByActor(env),

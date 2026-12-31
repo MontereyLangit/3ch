@@ -29,6 +29,7 @@ private[bbsclient] object AuthText {
     case "identity_taken"               => "この外部アカウントは、すでに別のアカウントに連携されています。"
     case "device_verification_required" => "この外部アカウントで登録するには、先にかんたん認証が必要です。認証した後に、もう一度外部アカウントを選んでください。"
     case "not_removable"                => "最後のログイン方法は解除できません。先に別のログイン方法を追加してください。"
+    case "icon_invalid"                 => "この画像は使えません。別の画像を選んでください。"
     case "network"                      => "通信できませんでした。接続を確認して、もう一度お試しください。"
     case _                              => "処理できませんでした。ページを再読み込みしてやり直してください。"
   }

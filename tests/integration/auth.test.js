@@ -36,6 +36,7 @@ describe('Wrangler: 認証の API', () => {
     assert.equal(verified.response.headers.get('cache-control'), 'no-store');
     const previous = page.cookies.get('WrtAgreementKey');
 
+    assert.equal((await page.post('/auth/api/icon/', { image: '' })).error, 'sign_in_required', '正式登録するまで設定できない');
     const { handle } = await page.post('/auth/api/email/register/', { username: 'Alice', email: 'alice@example.com', turnstileToken: 'ok', device });
     const [mail] = await waitMail(1);
     assert.equal(mail.to, 'alice@example.com');
@@ -46,6 +47,25 @@ describe('Wrangler: 認証の API', () => {
     });
     assert.notEqual(page.cookies.get('WrtAgreementKey'), previous);
     assert.equal((await page.post('/auth/api/email/verify/', { handle, code })).error, 'code_invalid');
+
+    // アイコンは大きさの分かるPNGだけを受け付け、公開Actorに載せる。変えるか消すと前の画像は見えなくなる
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const large = Buffer.from(png);
+    large.writeUInt32BE(257, 16);
+    for (const image of ['', '!', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64'), large.toString('base64')])
+      assert.equal((await page.post('/auth/api/icon/', { image })).error, 'icon_invalid');
+    assert.equal((await page.json('/auth/api/icon/')).path, undefined);
+    const { path } = await page.post('/auth/api/icon/', { image: png.toString('base64') });
+    assert.equal((await page.json('/auth/api/icon/')).path, path);
+    const image = await page.request(path);
+    assert.deepEqual([image.headers.get('content-type'), image.headers.get('x-content-type-options')], ['image/png', 'nosniff']);
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+    const changed = await page.post('/auth/api/icon/', { image: png.toString('base64') });
+    assert.notEqual(changed.path, path);
+    assert.equal((await page.request(path)).status, 404);
+    assert.equal((await page.post('/auth/api/icon/remove/')).http, 200);
+    assert.equal((await page.request(changed.path)).status, 404);
+    assert.equal((await page.request('/auth/icon/x/')).status, 404);
 
     const token = await page.post('/auth/api/client-tokens/', { turnstileToken: 'ok' });
     assert.match(token.token, /^[\w-]{59}$/);
@@ -68,7 +88,7 @@ describe('Wrangler: 認証の API', () => {
     assert.equal((await post('/auth/api/client-id/', { body: [] })).error, 'invalid_body');
     const turnstile = await page.post('/auth/api/client-id/', { turnstileToken: 'bad', device });
     assert.deepEqual([turnstile.http, turnstile.error], [403, 'turnstile_failed']);
-    for (const path of ['client-tokens', 'client-tokens/revoke', 'sessions/revoke', 'identities/unlink', 'username']) {
+    for (const path of ['client-tokens', 'client-tokens/revoke', 'sessions/revoke', 'identities/unlink', 'username', 'icon', 'icon/remove']) {
       const response = await page.post(`/auth/api/${path}/`);
       assert.deepEqual([path, response.http, response.error], [path, 401, 'sign_in_required']);
     }

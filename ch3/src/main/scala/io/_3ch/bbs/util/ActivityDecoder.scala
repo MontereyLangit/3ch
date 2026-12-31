@@ -56,7 +56,8 @@ object ActivityDecoder {
   } yield RemoteObject(
     id = id,
     author = author,
-    title = json.text("name").filter(_.trim.nonEmpty && Titled.contains(kind)),
+    title =
+      json.text("name").filter(_ => Titled.contains(kind)).orElse(json.child("nameMap").flatMap(_.text("ja"))).filter(_.trim.nonEmpty),
     content = Seq(json.text("summary").filter(_.nonEmpty).map(text => s"<p>$text</p>"), json.text("content")).flatten.mkString,
     links = nested(json, "attachment").flatMap(attached => attached.text("href").orElse(attached.text("url")))
       .filter(_.matches("https?://\\S+")).distinct,

@@ -150,6 +150,7 @@ const lemmy = async () => {
   };
   return {
     actor: own.community.actor_id,
+    titleOf: async uri => (await api(`resolve_object?q=${encodeURIComponent(uri)}`)).post.post.name,
     follow: async () => {
       const { community } = await until('検索', () => api(`resolve_object?q=${encodeURIComponent(`!${handle}@3ch.localhost`)}`));
       remote = community.community.id;
@@ -214,8 +215,11 @@ for (const [name, connect] of Object.entries({ mastodon, misskey, lemmy })) {
   const server = await check(`${name}: 接続`, connect);
   if (server === undefined) continue;
   const scenario = async (label, work) => check(`${name}: ${label}`, work);
+  const earlier = server.titleOf && await open(`${name}の前`, 'フォローする前のスレッド');
   const followed = await scenario('板をフォローして承認される', server.follow);
   if (followed === undefined) continue;
+  if (server.titleOf) await scenario('フォロー前のスレッドを題名付きで取得できる', () =>
+    until('題名', async () => (await server.titleOf(earlier.uri)) === `${name}の前`));
   const thread = await open(`${name}へ`, `こんにちは <b> & https://example.com/?a=1&b=2`);
   const post = await scenario('スレ立てが届く', () => until('投稿', () => server.findPost(thread.uri)));
   if (post === undefined) continue;

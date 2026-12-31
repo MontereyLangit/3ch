@@ -62,11 +62,32 @@ class ActivityJsonSuite extends munit.FunSuite {
     assertEquals(JsonObject.parse(json("https://evil.example/")).flatMap(ActivityDecoder.decodeActor), None)
   }
 
-  test("スレッドはPage、返信はNoteにし、トップレベルだけに@contextを付ける") {
-    val thread = FederatedArticle("https://3ch.example/1", "u", actor, "f", "g", Some("題"), "<p>x</p>", "x", None, None, 0)
-    val reply = thread.copy(title = None, inReplyTo = Some("p"), mention = Some(ActorMention("m", "@m@remote.example")))
-    val page = JsonObject.parse(ActivityEncoder.encodeArticle(thread)).get
-    assertEquals((page.text("type"), page.text("name"), page.text("audience")), (Some("Page"), Some("題"), Some("g")))
+  test("スレッドは、中継では題名付きのPage、それ以外では本文に題名を書いたNoteにする") {
+    val thread = FederatedArticle("https://3ch.example/1", "u", actor, "f", "g", Some("題<&"), "<p>x</p>", "x", None, None, 0)
+    val note = JsonObject.parse(ActivityEncoder.encodeArticle(thread, isPage = false)).get
+    assertEquals((note.text("type"), note.text("name"), note.text("audience")), (Some("Note"), None, Some("g")))
+    assertEquals(note.text("content"), Some("<p>スレ: 題&lt;&amp;<br>x</p>"))
+    assertEquals(note.text("_misskey_content"), Some("スレ: 題<&\nx"))
+    assertEquals(ActivityDecoder.decodeObject(note).flatMap(_.title), Some("題<&"))
+    val relayed = ActivityEncoder.encodeActivity(OutboundActivity.Relay("r", "g/", OutboundActivity.Create("c", thread)))
+    val page = JsonObject.parse(relayed).flatMap(_.child("object")).flatMap(_.child("object")).get
+    assertEquals((page.text("type"), page.text("name"), page.text("content")), (Some("Page"), Some("題<&"), Some("<p>x</p>")))
+  }
+
+  test("返信はNoteにし、トップレベルだけに@contextを付ける") {
+    val reply = FederatedArticle(
+      "https://3ch.example/1",
+      "u",
+      actor,
+      "f",
+      "g",
+      None,
+      "<p>x</p>",
+      "x",
+      Some("p"),
+      Some(ActorMention("m", "@m@remote.example")),
+      0
+    )
     val created = ActivityEncoder.encodeActivity(OutboundActivity.Relay("r", "g/", OutboundActivity.Create("c", reply)))
     val note = JsonObject.parse(created).flatMap(_.child("object")).flatMap(_.child("object")).get
     assertEquals((note.text("type"), note.text("inReplyTo"), note.text("name")), (Some("Note"), Some("p"), None))

@@ -42,6 +42,7 @@ object ImportedPost {
     * 外部の投稿を変換します
     *
     * 題名の無いスレ立ては、本文の最初の行を題名にする
+    * 他の掲示板が本文の先頭に書いた題名は除く
     * 名前と題名は、上限に収まるように末尾を切る
     *
     * @param post 投稿
@@ -54,8 +55,10 @@ object ImportedPost {
       val plain = FederatedText.fromHtml(post.content)
       val mentioned = FederatedText.withoutMention(plain, layout.board)
       val cleaned = if (layout.parent.isDefined) FederatedText.withoutMentions(mentioned) else mentioned
+      val heading = post.title.map(FederatedText.ThreadLabel + _.trim)
+      val untitled = heading.filter(cleaned.linesIterator.nextOption().contains).fold(cleaned)(cleaned.stripPrefix(_).trim)
       val anonymous = author.preferredUsername.exists(_.startsWith(LocalActorName.AnonymousPrefix))
-      val (body, signature) = if (anonymous) FederatedText.splitSignature(cleaned) else (cleaned, None)
+      val (body, signature) = if (anonymous) FederatedText.splitSignature(untitled) else (untitled, None)
       val links = post.links.filterNot(body.contains(_))
       val anchor =
         layout.parent.filter(number => number > 1 && !FederatedText.firstAnchor(body).contains(number)).map(number => s">>$number")

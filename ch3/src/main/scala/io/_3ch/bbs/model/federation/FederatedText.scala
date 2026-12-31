@@ -10,6 +10,9 @@ import scala.util.matching.Regex
   */
 object FederatedText {
 
+  /** 題名を読まないサーバに送る本文で、スレッドタイトルの前に付ける見出し */
+  val ThreadLabel = "スレ: "
+
   /** タグの前後で行を分ける要素 */
   private val Blocks = Set("p", "div", "blockquote", "pre", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "table", "tr")
 
@@ -22,6 +25,7 @@ object FederatedText {
   private val NamedEntities = Map("amp" -> "&", "lt" -> "<", "gt" -> ">", "quot" -> "\"", "apos" -> "'", "nbsp" -> " ")
   private val Url = """(^|[^"'=])(https?://(?:[^\s<>"'&\u3000-\u30ff]|&amp;)+)""".r
   private val Anchor = """(?:&gt;|>|＞){2}([1-9][0-9]{0,2})(?![0-9])""".r
+  private val AnyAnchor = """(?:&gt;|>|＞){2}[0-9]""".r
   private val TextAnchor = """>>([1-9][0-9]{0,8})""".r
   private val Signature =
     """(?s)(.*?)\s*\[(?=ID:|\()(?:ID: ?([A-Za-z0-9+/]{1,16}))?(?: ?\((?!主\))([^()\[\]\n]{1,64})\))?( ?\(主\))?\]\s*""".r
@@ -80,7 +84,7 @@ object FederatedText {
         Regex.quoteReplacement(s"""${found.group(1)}<a href="$address">$address</a>""")
       }
     )
-    s"<p>${DatHtml.render(linked, url)}</p>" + (if (signature.isEmpty) "" else s"<p>$signature</p>")
+    s"<p>${DatHtml.render(linked, url)}${if (signature.isEmpty) "" else s"<br>$signature"}</p>"
   }
 
   /**
@@ -98,14 +102,14 @@ object FederatedText {
       fromHtml(SettingNote.split(message)._1),
       found => Regex.quoteReplacement(s"[>>${found.group(1)}]($url#${found.group(1)})")
     )
-    if (signature.isEmpty) body else s"$body\n\n${fromHtml(signature)}"
+    if (signature.isEmpty) body else s"$body\n${fromHtml(signature)}"
   }
 
   /**
     * datの本文から、返信先を指すアンカーを除きます
     *
     * 返信先はinReplyToで伝わり、受信側が復元する
-    * 行頭か、空白で区切られたアンカーだけを除き、文の途中のものと他のレスへのものは残す
+    * 本文の先頭に単独であるものだけを除き、他にもアンカーがあるか、文に続くときは残す
     * アンカーしか無い本文はそのまま返す
     *
     * @param message datの本文
@@ -113,9 +117,8 @@ object FederatedText {
     * @return 残りの本文
     */
   def withoutAnchor(message: String, number: Int): String = {
-    val anchor = s"(?:&gt;|>|＞){2}$number(?![0-9,-])"
-    val rest = message.replaceAll(s"(^|<br>)\\s*$anchor\\s*(?:<br>\\s*)?", "$1 ").replaceAll(s"\\s$anchor(?=\\s|$$)", "")
-    if (fromHtml(rest).isEmpty) message else rest.trim
+    val rest = message.replaceFirst(s"^\\s*(?:&gt;|>|＞){2}$number(?:\\s*<br>\\s*|\\s+|$$)", "").trim
+    if (AnyAnchor.findAllIn(message).length > 1 || fromHtml(rest).isEmpty) message else rest
   }
 
   /**
@@ -129,7 +132,7 @@ object FederatedText {
   /**
     * 匿名の投稿の末尾に付ける、投稿者の表示を作ります
     *
-    * [ID: xxxxxxxxAR (識別子) (主)] の形で、無いものは省く
+    * [ID:xxxxxxxxAR (識別子) (主)] の形で、無いものは省く
     *
     * @param id 日付の後のID
     * @param name 名前欄（識別子とスレ主の印を含む）
@@ -138,7 +141,7 @@ object FederatedText {
   def signature(id: String, name: String): String = {
     val slip = PosterName.shikibetsu(name)
     val parts = List(
-      Option.when(id.startsWith("ID:"))(id.replaceFirst("ID:", "ID: ")),
+      Option.when(id.startsWith("ID:"))(id),
       Option.when(slip.nonEmpty)(s"($slip)"),
       Option.when(name.endsWith(NusiMark.suffix))("(主)")
     ).flatten

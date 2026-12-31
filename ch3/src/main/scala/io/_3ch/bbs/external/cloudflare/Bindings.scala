@@ -149,6 +149,13 @@ trait R2Bucket extends js.Object {
     * @return Promise(書き込みの結果)
     */
   def put(key: String, value: js.Any): js.Promise[js.Any] = js.native
+
+  /**
+    * オブジェクトを削除します
+    *
+    * @param key キー
+    */
+  def delete(key: String): js.Promise[Unit] = js.native
 }
 
 /**

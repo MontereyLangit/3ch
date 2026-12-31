@@ -5,7 +5,7 @@ import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{Response, URL}
 import io._3ch.bbs.handler.Responses
-import io._3ch.bbs.model.auth.{AuthContext, AuthRejection, AuthTrust, DeviceObservation, OAuthPurpose}
+import io._3ch.bbs.model.auth.{AccountIcon, AuthContext, AuthRejection, AuthTrust, DeviceObservation, OAuthPurpose}
 import io._3ch.bbs.service.auth.*
 import io._3ch.bbs.service.auth.SessionService.Resolution
 
@@ -25,6 +25,9 @@ object AuthHandler {
 
   /** プロバイダに移動してから戻るまで使うCookie名 */
   private val OAuthCookie = "ch3_oauth"
+
+  /** アイコンの要求の本文の最大の文字数。画像はbase64なので、元の4/3倍になる */
+  private val MaxIconBody = AccountIcon.MaxLength * 4 / 3 + 1024
 
   /** 戻り先のパスの最大の文字数 */
   private val MaxReturnLength = 512
@@ -168,6 +171,50 @@ object AuthHandler {
   def chooseUsername(c: HonoContextFacade): js.Promise[Response] = signedInOnly(c) { (request, context) =>
     AccountService.chooseUsername(request.web.account).run(AccountService.UsernameInput(context, request.text("username")))
       .map(_.fold(rejected, username => json(js.Dynamic.literal(username = username))))
+  }
+
+  /**
+    * 今のアイコン
+    *
+    * 設定していなければ、pathを付けずに返します
+    *
+    * @param c リクエストコンテキスト
+    * @return Promise(成功 -> アイコンのパス | 失敗 -> エラー)
+    */
+  @route("auth/api/icon/index")
+  @JSExportTopLevel("authIconHandler", "server")
+  def icon(c: HonoContextFacade): js.Promise[Response] = signedInView(c) { (request, context) =>
+    AccountIconService.findPath(request.web.icons).run(context.accountId)
+      .map(path => json(js.Dynamic.literal(path = path.orUndefined)))
+  }
+
+  /**
+    * アイコンの変更
+    *
+    * base64のPNGを受け取り、公開するパスを返します
+    * 正式に登録したアカウントだけが使える
+    *
+    * @param c リクエストコンテキスト
+    * @return Promise(成功 -> アイコンのパス | 失敗 -> エラー)
+    */
+  @route("auth/api/icon/index", "POST")
+  @JSExportTopLevel("authIconChangeHandler", "server")
+  def changeIcon(c: HonoContextFacade): js.Promise[Response] = submit(c, maxLength = MaxIconBody)(requireAuthenticated {
+    (request, context) =>
+      AccountIconService.change(request.web.icons).run(AccountIconService.ChangeInput(context, request.text("image")))
+        .map(_.fold(rejected, path => json(js.Dynamic.literal(path = path))))
+  })
+
+  /**
+    * アイコンの削除
+    *
+    * @param c リクエストコンテキスト
+    * @return Promise(成功 -> 空のオブジェクト | 失敗 -> エラー)
+    */
+  @route("auth/api/icon/remove/index", "POST")
+  @JSExportTopLevel("authIconRemoveHandler", "server")
+  def removeIcon(c: HonoContextFacade): js.Promise[Response] = signedInOnly(c) { (request, context) =>
+    AccountIconService.remove(request.web.icons).run(context.accountId).map(_ => json(js.Dynamic.literal()))
   }
 
   /**

@@ -71,7 +71,7 @@ describe('Wrangler: ActivityPubの連合', () => {
       },
     }) });
     assert.equal((await admin('/admin/board/?bbs=sandbox', {
-      action: 'save', head: '', settings: 'BBS_TITLE=砂場\nTHREADIVERSE_774_POST=allowed\nBBS_FR_LEVEL=off\n',
+      action: 'save', head: '<i>仲良く</i> &lt;b&gt;', settings: 'BBS_TITLE=砂場\nTHREADIVERSE_774_POST=allowed\nBBS_FR_LEVEL=off\n',
     })).status, 303);
 
     const finger = await json(`/.well-known/webfinger?resource=${encodeURIComponent('acct:bbs_sandbox@3ch.example')}`);
@@ -81,6 +81,12 @@ describe('Wrangler: ActivityPubの連合', () => {
     assert.equal((await json(new URL(link.href).pathname)).software.name, '3ch');
     const actor = await json('/ap/actors/bbs_sandbox/');
     assert.deepEqual([actor.id, actor.type, actor.name], [group, 'Group', '砂場']);
+    assert.match(actor.summary, /^<p>2ch型掲示板『３ちゃんねる』（3ch\.example）の砂場板<br>.*<p>板概要・ローカルルール：<br>仲良く &lt;b&gt;<\/p>$/);
+    assert.equal(actor.icon, undefined);
+    const anonymous = await json('/ap/actors/774_sandbox/');
+    assert.deepEqual(anonymous.icon, { type: 'Image', url: `${site}/774.png` });
+    assert.equal((await get('/774.png')).headers.get('content-type'), 'image/png');
+    assert.match(anonymous.summary, /砂場板（@bbs_sandbox@3ch\.example）の名無し<br>/);
 
     const follow = { id: 'https://remote.example/follows/1', type: 'Follow', actor: alice, object: group };
     assert.equal(await send(follow, { tamper: ' ' }), 401);
@@ -102,7 +108,10 @@ describe('Wrangler: ActivityPubの連合', () => {
     while (mails.length === 0) mails = await json('/__test/mails');
     const code = /[0-9]{8}/.exec(mails[0].text)[0];
     assert.equal((await page.post('/auth/api/email/verify/', { handle, code })).account.registered, true);
-    assert.equal((await json('/ap/actors/nick/')).type, 'Person');
+    const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const icon = await page.post('/auth/api/icon/', { image });
+    const nick = await json('/ap/actors/nick/');
+    assert.deepEqual([nick.type, nick.icon.url], ['Person', `${site}${icon.path}`]);
     const post = async fields => {
       const response = await page.request('/test/bbs.cgi', {
         method: 'POST',
@@ -114,10 +123,14 @@ describe('Wrangler: ActivityPubの連合', () => {
     await post({ subject: '連合スレ', MESSAGE: 'こんにちは' });
     const thread = JSON.parse((await delivered(activity => activity.object?.type === 'Create')).body).object.object;
     assert.deepEqual([thread.type, thread.name, thread.attributedTo], ['Page', '連合スレ', `${site}/ap/actors/774_sandbox/`]);
-    assert.match(thread.content, /こんにちは.*<p>\[ID: [\w+/]{8,10} \([^()]+\) \(主\)\]<\/p>$/);
-    assert.match(thread._misskey_content, /^こんにちは\n\n\[ID: [^()]+ \([^()]+\) \(主\)\]$/);
+    assert.match(thread.content, /こんにちは<br>\[ID:[\w+/]{8,10} \([^()]+\) \(主\)\]<\/p>$/);
+    assert.match(thread._misskey_content, /^こんにちは\n\[ID:[^()]+ \([^()]+\) \(主\)\]$/);
     const key = thread.id.split('/').at(-3);
-    assert.deepEqual((await json(new URL(thread.id).pathname)).id, thread.id);
+    const fetched = await json(new URL(thread.id).pathname);
+    assert.deepEqual([fetched.id, fetched.type, fetched.name], [thread.id, 'Note', undefined]);
+    assert.match(fetched.content, /^<p>スレ: 連合スレ<br>こんにちは/);
+    const titled = await (await fetch(`${origin}${new URL(thread.id).pathname}`, { headers: { 'User-Agent': 'Lemmy/0.19.8; +https://lemmy.example' } })).json();
+    assert.deepEqual([titled.id, titled.type, titled.name], [thread.id, 'Page', '連合スレ']);
     assert.equal((await json('/ap/actors/bbs_sandbox/outbox/')).orderedItems[0].object.object.id, thread.id);
 
     // 外部からの返信がレスになり、sageの返信は配送しない

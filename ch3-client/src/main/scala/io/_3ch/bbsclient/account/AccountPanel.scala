@@ -142,6 +142,51 @@ private[bbsclient] object AccountPanel {
     }
   }
 
+  /** 公開投稿のアイコン */
+  private final val Icon = ScalaFnComponent[Props] { props =>
+    for {
+      icon <- Remote.useRemote(() => AuthApi.readIcon(), props.onExpired)
+      request <- AuthRequest.useAuthRequest(props.onExpired)
+    } yield {
+      val path = icon.value.flatten
+      section("アイコン")(
+        <.p(
+          ^.className := s"mb-2 $NoteClass",
+          "名前欄に !id を付けた公開投稿が、Misskey や Mastodon などに届いたときに表示されます。画像の中央を正方形に切り抜きます。"
+        ),
+        <.div(
+          ^.className := "flex flex-wrap items-center gap-3",
+          path.fold[VdomNode](EmptyVdom)(src => <.img(^.src := src, ^.alt := "今のアイコン", ^.width := "64px", ^.height := "64px")),
+          <.label(
+            (if (path.isEmpty) "画像を選ぶ" else "変更する") + " ",
+            <.input(
+              ^.`type` := "file",
+              ^.accept := "image/*",
+              ^.disabled := request.isBusy || icon.value.isEmpty,
+              ^.onChange ==> { (event: ReactEventFromInput) =>
+                val input = event.target
+                val file = Option(input.files).flatMap(files => Option.when(files.length > 0)(files(0)))
+                file.fold(Callback.empty)(chosen =>
+                  request.send(AuthApi.changeIcon(chosen))(_ => props.onNotice("アイコンを変えました。") >> icon.reload)
+                ) >> Callback { input.value = "" }
+              }
+            )
+          ),
+          if (path.isEmpty) EmptyVdom
+          else ConfirmButton(ConfirmProps(
+            "削除",
+            "アイコンを削除しますか？",
+            request.isBusy,
+            request.send(AuthApi.removeIcon())(_ => props.onNotice("アイコンを削除しました。") >> icon.reload),
+            "アイコンを削除"
+          ))
+        ),
+        errorView(icon.error),
+        errorView(request.error)
+      )
+    }
+  }
+
   /** Client-ID認証だけのアカウントの正式登録 */
   private final val Upgrade = ScalaFnComponent[Props] { props =>
     val auth = props.auth
@@ -258,6 +303,7 @@ private[bbsclient] object AccountPanel {
           UsernameForm(UsernameProps(props.suggestedUsername, props.onNotice("ユーザーIDを決めました。"), props.onExpired))
         )
       else EmptyVdom,
+      if (account.isRegistered) Icon(props) else EmptyVdom,
       if (account.isRegistered) LoginMethods(props) else Upgrade(props),
       Sessions(props)
     )

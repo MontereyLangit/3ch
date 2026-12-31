@@ -211,6 +211,16 @@ WHERE ar.roles_id = ?1 ORDER BY ar.created_at`,
 q("P-35", "phoebe", "Role剥奪",
   `DELETE FROM account_roles WHERE accounts_id = ?1 AND roles_id = ?2 AND coalesce(target_boards, '') = coalesce(?3, '')`,
   ["acc_mod", "INSPECTOR", null], changes(1));
+q("P-36", "phoebe", "アイコンの登録・変更",
+  `INSERT INTO account_icons(accounts_id, name, updated_at) VALUES (?1, ?2, ?3)
+ON CONFLICT(accounts_id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at`,
+  ["acc_goo", "icon-1", T], changes(1));
+q("P-37", "phoebe", "アイコンの取得",
+  `SELECT name FROM account_icons WHERE accounts_id = ?1`,
+  ["acc_goo"], first({ name: "icon-1" }));
+q("P-38", "phoebe", "アイコンの削除",
+  `DELETE FROM account_icons WHERE accounts_id = ?1`,
+  ["acc_goo"], changes(1));
 
 // ===== ACTIVITYPUB D1 =========================================================
 q("AP-01", "activitypub", "ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor）",

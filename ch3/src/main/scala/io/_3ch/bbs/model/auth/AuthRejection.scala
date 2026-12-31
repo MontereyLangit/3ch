@@ -55,6 +55,9 @@ enum AuthRejection(val code: String) {
   /** 信頼済みでないOAuthでの新規登録には、先にClient-ID認証が要る */
   case DeviceVerificationRequired extends AuthRejection("device_verification_required")
 
+  /** アイコンがPNGでないか、大きすぎる */
+  case IconInvalid extends AuthRejection("icon_invalid")
+
   /** 最後の認証手段か、対象が無いので解除できない */
   case NotRemovable extends AuthRejection("not_removable")
 }

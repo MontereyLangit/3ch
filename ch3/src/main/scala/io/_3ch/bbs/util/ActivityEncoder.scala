@@ -1,6 +1,7 @@
 package io._3ch.bbs.util
 
-import io._3ch.bbs.model.federation.{ActorProfile, FederatedArticle, OutboundActivity, RemoteObject}
+import io._3ch.bbs.model.federation.{ActorProfile, FederatedArticle, FederatedText, OutboundActivity, RemoteObject}
+import io._3ch.bbs.model.posting.FormSanitizer
 
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
@@ -41,9 +42,10 @@ object ActivityEncoder {
     * 投稿をJSONにします
     *
     * @param article 投稿
+    * @param isPage スレッドを題名付きのPageにするか
     * @return JSON
     */
-  def encodeArticle(article: FederatedArticle): String = stringify(articleOf(article, None))
+  def encodeArticle(article: FederatedArticle, isPage: Boolean): String = stringify(articleOf(article, None, isPage))
 
   /**
     * 削除済みの投稿をJSONにします
@@ -77,6 +79,8 @@ object ActivityEncoder {
       published = timestamp(profile.createdAt)
     )
     if (profile.isGroup) json.postingRestrictedToMods = false
+    profile.summary.foreach(json.summary = _)
+    profile.icon.foreach(url => json.icon = js.Dynamic.literal(`type` = "Image", url = url))
     stringify(json)
   }
 
@@ -114,23 +118,24 @@ object ActivityEncoder {
     js.JSON.stringify(js.Object.assign(complete.asInstanceOf[js.Object], json.asInstanceOf[js.Object]))
   }
 
-  private def activityOf(activity: OutboundActivity): js.Dynamic = activity match {
+  /** 中継するActivityなら、投稿をLemmyなどの掲示板に向けた形にする */
+  private def activityOf(activity: OutboundActivity, isPage: Boolean = false): js.Dynamic = activity match {
     case OutboundActivity.Follow(id, actor, target)           => simple(id, "Follow", actor, target, Vector(target))
     case OutboundActivity.Unfollow(id, actor, target, follow) =>
       simple(id, "Undo", actor, simple(follow, "Follow", actor, target, Vector(target)), Vector(target))
     case OutboundActivity.Accept(id, actor, follow, follower) =>
       simple(id, "Accept", actor, simple(follow, "Follow", follower, actor, Vector(actor)), Vector(follower))
     case OutboundActivity.Create(id, article) =>
-      posted(id, "Create", article, articleOf(article, None), article.publishedAt)
+      posted(id, "Create", article, articleOf(article, None, isPage), article.publishedAt)
     case OutboundActivity.Update(id, article, updatedAt) =>
-      posted(id, "Update", article, articleOf(article, Some(updatedAt)), updatedAt)
+      posted(id, "Update", article, articleOf(article, Some(updatedAt), isPage), updatedAt)
     case OutboundActivity.Delete(id, actor, target, community) =>
       val json = simple(id, "Delete", actor, tombstone(target), Vector(RemoteObject.Public))
       json.cc = js.Array(community)
       json.audience = community
       json
     case OutboundActivity.Share(id, actor, target)          => shared(id, actor, target)
-    case OutboundActivity.Relay(id, actor, relayed)         => shared(id, actor, activityOf(relayed))
+    case OutboundActivity.Relay(id, actor, relayed)         => shared(id, actor, activityOf(relayed, isPage = true))
     case OutboundActivity.RelayReceived(id, actor, relayed) => shared(id, actor, js.JSON.parse(relayed))
   }
 
@@ -152,17 +157,23 @@ object ActivityEncoder {
     json
   }
 
-  /** スレッドはLemmyの投稿と同じPage、返信はNoteにする */
-  private def articleOf(article: FederatedArticle, updatedAt: Option[Long]): js.Dynamic = {
+  /**
+    * 投稿のJSONを組み立てます
+    *
+    * 中継するスレッドはLemmyの投稿と同じ題名付きのPageにする
+    * MisskeyとMastodonはnameがあると本文の表示を変えるので、それ以外はNoteにして本文に題名を書き、nameMapで題名を伝える
+    */
+  private def articleOf(article: FederatedArticle, updatedAt: Option[Long], isPage: Boolean): js.Dynamic = {
+    val heading = article.title.filterNot(_ => isPage).map(FederatedText.ThreadLabel + _)
     val json = js.Dynamic.literal(
       id = article.id,
-      `type` = if (article.title.isDefined) "Page" else "Note",
+      `type` = if (article.title.isDefined && isPage) "Page" else "Note",
       attributedTo = article.author,
       url = article.url,
       to = js.Array(RemoteObject.Public),
       cc = (Vector(article.community, article.followers) ++ article.mention.map(_.actor)).toJSArray,
       audience = article.community,
-      content = article.html,
+      content = heading.fold(article.html)(text => s"<p>${FormSanitizer.sanitize(text)}<br>${article.html.stripPrefix("<p>")}"),
       mediaType = "text/html",
       published = timestamp(article.publishedAt),
       sensitive = false,
@@ -171,10 +182,12 @@ object ActivityEncoder {
       ).toJSArray
     )
     article.title.foreach { title =>
-      json.name = title
-      json.stickied = false
+      if (isPage) {
+        json.name = title
+        json.stickied = false
+      } else json.nameMap = js.Dynamic.literal("ja" -> title)
     }
-    json._misskey_content = article.text
+    json._misskey_content = heading.fold("")(_ + "\n") + article.text
     article.inReplyTo.foreach(parent => json.inReplyTo = parent)
     updatedAt.foreach(at => json.updated = timestamp(at))
     json
