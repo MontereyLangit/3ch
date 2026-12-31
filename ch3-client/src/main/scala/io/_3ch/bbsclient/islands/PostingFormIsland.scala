@@ -2,6 +2,7 @@ package io._3ch.bbsclient.islands
 
 import io._3ch.common.model.{BoardId, ThreadCommand, ThreadKey}
 import io._3ch.common.islands.PostingFormProps
+import org.scalajs.dom
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
@@ -21,7 +22,10 @@ object PostingFormIsland {
     * @param threadKey スレキー（新規スレッドの作成ではNone）
     * @param imgurClientId ImgurのクライアントID
     * @param commands スレ立てで選べるコマンド
-    * @param compact フィードの簡易返信欄かどうか
+    * @param compact フィードの簡易書き込み欄かどうか
+    * @param onPosted 成功後に画面遷移せず表示を更新する処理
+    * @param insertion レス操作の通し番号と本文へ追記する文字列
+    * @param messageLabel 本文欄の読み上げ用の名称
     */
   final case class Props(
       bbs: BoardId,
@@ -29,7 +33,10 @@ object PostingFormIsland {
       threadKey: Option[ThreadKey],
       imgurClientId: String,
       commands: List[ThreadCommand],
-      compact: Boolean = false
+      compact: Boolean = false,
+      onPosted: Option[Callback] = None,
+      insertion: (Int, String) = (0, ""),
+      messageLabel: String = "本文"
   ) {
 
     /**
@@ -61,7 +68,14 @@ object PostingFormIsland {
       for {
         bbs <- BoardId.create(raw.bbs).toOption
         key <- threadKey.fold[Option[Option[ThreadKey]]](Option(None))(_.map(Option(_)))
-      } yield Props(bbs, raw.time, key, raw.imgurClientId, commands)
+      } yield {
+        val compact = raw.compact.getOrElse(false)
+        val onPosted = Option.when(compact && key.isEmpty)(Callback {
+          dom.window.dispatchEvent(new dom.Event(ThreadListIsland.FeedCreated))
+          ()
+        })
+        Props(bbs, raw.time, key, raw.imgurClientId, commands, compact = compact, onPosted = onPosted)
+      }
     }
   }
 
@@ -232,6 +246,12 @@ object PostingFormIsland {
       upload <- ImgurUpload.useImgurUpload(props.imgurClientId, url => fields.modMessage(appendLink(_, url)))
       submit <- PostingSubmit.usePostingSubmit(props, fields, upload)
       signIn <- PostingSignIn.usePostingSignIn(submit.result)
+      anonymous <- useState(Option.empty[Boolean])
+      input <- useRefToVdom[dom.html.TextArea]
+      _ <- useEffectWithDeps(props.insertion._1) { sequence =>
+        if sequence == 0 then Callback.empty
+        else fields.modMessage(appendLink(_, props.insertion._2)) >> Callback(input.get.runNow().foreach(_.focus()))
+      }
     } yield {
       def toggleCommand(command: ThreadCommand): Callback = {
         fields.get(command.field) match {
@@ -243,10 +263,40 @@ object PostingFormIsland {
       val imgurAttr = if props.imgurClientId.nonEmpty then VdomAttr("data-imgur-client-id") := props.imgurClientId else TagMod.empty
       val showCommands = props.threadKey.isEmpty && props.commands.nonEmpty
 
+      val isAnonymous = anonymous.value.getOrElse(fields.from.isEmpty)
+      val mail = fields.mail.split("\\s+").filter(_.nonEmpty).toVector
+      val sage = mail.exists(_.equalsIgnoreCase("sage"))
+      val uploadField = if props.imgurClientId.nonEmpty then imgurUpload(upload) else EmptyVdom
+      val identityFields = if props.compact then {
+        React.Fragment(
+          <.label("名前（省略可）：", textInput("FROM", if isAnonymous then "" else fields.from, 24, fields.setField, ^.disabled := isAnonymous)),
+          <.label("774", <.input(^.`type` := "checkbox", ^.checked := isAnonymous, ^.onChange --> anonymous.setState(Some(!isAnonymous)))),
+          if isAnonymous then <.input(^.`type` := "hidden", ^.name := "FROM", ^.value := "") else EmptyVdom,
+          <.br(),
+          <.label("Etc（省略可）：", textInput("mail", fields.mail, 24, fields.setField)),
+          <.label(
+            "連合なし",
+            <.input(
+              ^.`type` := "checkbox",
+              ^.checked := sage,
+              ^.onChange -->
+                fields.setField("mail", (if sage then mail.filterNot(_.equalsIgnoreCase("sage")) else mail :+ "sage").mkString(" "))
+            )
+          ),
+          uploadField
+        )
+      } else
+        React.Fragment(
+          <.label("名前：", textInput("FROM", fields.from, 24, fields.setField)),
+          <.label(" E-mail：", textInput("mail", fields.mail, 24, fields.setField))
+        )
+
       // 認証のモーダルにもフォームがあるので、モーダルは書き込みフォームの外に置く
       React.Fragment(
         <.form(
-          ^.className := "posting-form mt-2 mb-3 ml-[2em] text-base [&_label]:inline-block [&_label]:max-w-full max-[660px]:ml-3",
+          ^.className :=
+            (if props.compact then "posting-form feed-form"
+             else "posting-form mt-2 mb-3 ml-[2em] text-base [&_label]:inline-block [&_label]:max-w-full max-[660px]:ml-3"),
           ^.acceptCharset := "UTF-8",
           submit.action,
           VdomAttr("data-draft-key") := props.draftKey,
@@ -258,21 +308,24 @@ object PostingFormIsland {
             <.details(
               ^.open := fields.detailsOpen,
               <.summary(if props.compact then "書き込み欄を展開" else "名前・E-mail"),
-              <.label("名前：", textInput("FROM", fields.from, 24, fields.setField)),
-              <.label(" E-mail：", textInput("mail", fields.mail, 24, fields.setField))
+              identityFields
             ),
             props.threadKey.fold[VdomNode](
-              <.label("タイトル：", textInput("subject", fields.subject, 80, fields.setField, ^.required := true))
+              <.label(
+                if props.compact then "スレッドタイトル：" else "タイトル：",
+                textInput("subject", fields.subject, if props.compact then 70 else 80, fields.setField, ^.required := true)
+              )
             )(_ => EmptyVdom),
             SubmitButton(SubmitButtonProps(if props.threadKey.isEmpty then "新規スレッド作成" else "書き込む", submit.phase)),
             if showCommands then commandHelper(props.commands, fields, toggleCommand) else EmptyVdom,
             <.label(
-              ^.className := "message-label block!",
-              "本文",
+              ^.className := (if props.compact then "message-label end" else "message-label block!"),
+              if props.compact then EmptyVdom else <.span("本文"),
               <.textarea(
-                ^.className := s"$controlClass block w-full resize-y",
+                ^.className := (if props.compact then "postform" else s"$controlClass block w-full resize-y"),
+                ^.aria.label := props.messageLabel,
                 ^.name := "MESSAGE",
-                ^.rows := (if props.compact then 1 else 8),
+                ^.rows := (if !props.compact then 8 else if props.threadKey.isEmpty then 3 else 1),
                 ^.placeholder := "書き込む…（Shift+Enterで送信）",
                 ^.onKeyDown ==> { (event: ReactKeyboardEventFromHtml) =>
                   if event.key == "Enter" && event.shiftKey && !event.repeat && event.keyCode != 229 then {
@@ -284,9 +337,9 @@ object PostingFormIsland {
                 ^.required := true,
                 ^.value := fields.message,
                 ^.onChange ==> ((e: ReactEventFromTextArea) => fields.setField("MESSAGE", e.target.value))
-              )
+              ).withRef(input)
             ),
-            if props.imgurClientId.nonEmpty then imgurUpload(upload) else EmptyVdom,
+            if props.compact then EmptyVdom else uploadField,
             <.input(^.`type` := "hidden", ^.name := "bbs", ^.value := props.bbs.value),
             <.input(^.`type` := "hidden", ^.name := "time", ^.value := props.time),
             props.threadKey.map(_.value.toString).toVdomArray(key =>

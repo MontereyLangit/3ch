@@ -12,7 +12,8 @@ final case class PostingFormProps(
     time: String,
     key: Option[ThreadKey] = None,
     imgurClientId: String = "",
-    commands: Seq[ThreadCommand] = ThreadCommand.all
+    commands: Seq[ThreadCommand] = ThreadCommand.all,
+    compact: Boolean = false
 )
 
 /**
@@ -29,6 +30,7 @@ object PostingFormComponent {
     val imgurClientId = props.imgurClientId
     val commands = props.commands.map(threadCommand).toJSArray
     val threadKey = props.key.map(_.value.toString).orUndefined
+    val compact = Option.when(props.compact)(true).orUndefined
   }
 
   private def threadCommand(c: ThreadCommand): islands.ThreadCommandProps = new islands.ThreadCommandProps {

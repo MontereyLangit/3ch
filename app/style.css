@@ -146,7 +146,8 @@ body {
     position: sticky;
     z-index: 5;
     top: 0;
-    background: #fffffff0;
+    background: #ffffffe6;
+    border-bottom: 1px solid #dcdcdc;
     backdrop-filter: blur(6px);
     padding: 10px 5px;
     white-space: nowrap;
@@ -156,8 +157,9 @@ body {
 }
 .public-ui .feed-header > * { padding: 0 12px; color: #333 }
 .public-ui .feed-header > * + * { border-left: 1px solid #999 }
-.public-ui.feed-page .side-inner { top: 42px; max-height: calc(100dvh - 42px) }
-.public-ui .feed { background: url("/static/ba.gif") repeat; padding: 0; min-height: 100dvh }
+.public-ui .feed-header a:is(:hover,[aria-current="page"]) { color: #075c97; text-decoration: underline; text-underline-offset: 4px }
+.public-ui.feed-page .board-layout { display: block }
+.public-ui .feed { background: url("/static/ba.gif") repeat; padding: 0; min-height: 100dvh; display: flow-root }
 .feed .bbs-img { padding: 5px; text-align: center }
 .feed .bbs-img img { display: inline-block; max-width: 100%; max-height: 96px }
 .feed .feed-content {
@@ -165,27 +167,47 @@ body {
     border: 1px solid #333;
     outline: 1px solid #333;
     outline-offset: -8px;
-    padding: 12px;
+    padding: 10px;
     background: #f2f3f7;
     scroll-margin-top: 48px;
 }
-.feed .head.feed-content { background: #ffc; color: #000 }
+.feed .head.feed-content { padding: 12px; background: #ffc; color: #000 }
 .feed .bbs-title { font-weight: bold; font-size: large }
 .feed .topmenu, .feed .head-link { display: inline; font-size: 14px }
 .feed .head-link a { margin-left: 14px; font-weight: bold; color: blue; text-decoration: underline }
 .feed .description { margin: 1.4em 0 }
-.feed .tools { border-top: 1px solid #95b795; padding-top: 10px }
+.feed .tools { border-top: 1px solid #95b795; padding-top: 10px; gap: 6px 14px }
+.feed .tools > a { padding: 4px 0; color: #075c97 }
+.feed .tools > a[aria-current="page"] { color: #222; font-weight: bold; border-bottom: 2px solid #2d6840 }
+.feed .search-input { flex: 0 1 auto; gap: 5px; min-width: 0 }
+.feed .search-input :is(input,select) { border-color: #97b0a3; padding: 4px 8px }
+.feed .search-input select { flex-shrink: 0 }
 .feed .new-topic { margin-top: 12px; border-top: 1px dotted #000 }
 .feed .thread > .head, .feed .skip { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: baseline }
-.feed .stats { color: #000; font-size: small }
+.feed .thread > .head { margin-top: -5px }
+.feed .stats { color: #000; font-size: small; margin-left: 10px }
 .feed .feed-title a { color: red }
 .feed .ranges { margin-left: auto }
-.feed :is(.ranges a,.skip a,.skip button,.feed-title button) { color: #046abe; margin-left: 10px; text-decoration: underline }
+.feed .link { color: #046abe; margin-left: 10px; text-decoration: underline }
+.feed .thread .post { scroll-margin-top: 48px }
+.feed .thread :is(.name,.date,.mail) { display: inline-block; max-width: 100% }
+.feed .thread .number:hover { color: red; text-decoration: underline }
+.feed .thread .id { color: #333; text-decoration: none; margin-left: 4px }
+.feed .thread :is(.id,.feed-title a):hover { text-decoration: underline }
+.feed .thread .menu { background: #fefefe; padding: 5px; border: 1px solid #888; width: fit-content; margin-left: 20px }
+.feed .treeView { margin: 10px 0 0 10px; border-top: 1px dotted #dcdcdc }
+.feed .treeView > .post { border-left: 1px solid #aaa; padding: 0 0 0 5px; margin: 0; border-bottom: 0 }
 .feed .posting-form { margin: 5px 0 0; font-size: 14px }
-.feed .posting-form textarea { width: 100%; max-width: none; height: 76px; line-height: 22px; padding: 4px 8px; border: 1px solid #abb4c2 }
+.feed .posting-form input { max-width: 100% }
+.feed .posting-form textarea { width: 100%; max-width: none; height: 76px; min-height: 32px; line-height: 22px; background: white; padding: 4px 8px; border: 1px solid #abb4c2 }
 .feed .thread textarea { height: 32px }
 .feed .posting-form fieldset > button { float: right }
-.feed .posting-form .message-label { font-size: 0; clear: both }
+.feed .posting-form .message-label { display: block; font-size: 0; clear: both }
+.feed .post-actions { display: flex; flex-wrap: wrap; align-items: center; font-size: 14px }
+.feed .post-actions button { min-width: 24px; min-height: 24px }
+.feed .post-actions .post-icon { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 4px; color: #4b4b4b }
+.feed .post-actions .post-icon img { width: 16px; height: 16px }
+.feed .post-actions .post-icon:is(:hover,:focus-visible,[aria-expanded="true"]) { background: #dce4f0 }
 .feed .feed-action, .feed .newposts, .feed .board-admin { background: #fff; margin: 5px; padding: 4px; text-align: center }
 .feed .feed-action { display: block; margin-inline: auto }
 @media (max-width: 767px) {
@@ -195,6 +217,9 @@ body {
     .public-ui .search-input { flex-basis: 100% }
     .public-ui .search-input input { font-size: 16px }
     .public-ui .posting-form { margin-left: 0 }
+    .feed .stats { margin-left: 0 }
+    .feed .ranges { flex-basis: 100%; text-align: right }
+    .feed .link { padding-block: 4px }
     .public-ui .thread .message { font-size: 16px }
 }
 .public-ui .board-modal {
@@ -214,6 +239,7 @@ body {
 .public-ui .modal-head h2 { font-weight: bold; color: #333 }
 .public-ui .modal-head button { font-size: 28px; line-height: 1; font-weight: bold; color: #000 }
 .public-ui dialog:has(.thread-window) { width: 94vw; max-width: 1180px }
+.public-ui dialog:has(.thread-window) > :last-child { padding: 0 }
 .public-ui .thread-window { width: 100%; height: 76dvh; border: none }
 .feed .headed.feed-content { color: #f66; background: white }
 .feed .headed a { display: block; color: #f66 }

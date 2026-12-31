@@ -434,3 +434,31 @@ test('書き込みフォーム: 拒否されて未認証なら認証の案内を
   assert.equal(container.querySelector('[data-post-sign-in]'), null);
   assert.equal(container.querySelector('textarea').value, '本文');
 });
+
+test('スレッドフィードの閲覧設定はブラウザだけに保存し、無効な更新間隔は採用しない', async () => {
+  routes['GET session/'] = sessionOf(member);
+  routes['GET identities/'] = { identities: [] };
+  routes['GET sessions/'] = { sessions: [], limit: 5 };
+  await click((await mount(SiteHeader, { boards: [] })).querySelector('nav[aria-label=アカウント] button'));
+  const count = requests.length;
+  const direct = [...dialog().querySelectorAll('label')].find(label => label.textContent.includes('スレッドを直接開く')).querySelector('input');
+  const seconds = dialog().querySelector('#feed-seconds');
+  assert.equal(direct.checked, false);
+  assert.equal(seconds.value, '5');
+  await click(direct);
+  assert.equal(localStorage.getItem('3ch:feed:direct'), '1');
+  await click(direct);
+  assert.equal(localStorage.getItem('3ch:feed:direct'), '0');
+  await fill('自動更新間隔（秒）', '1');
+  for (const value of ['0', '1.5', '3601', '']) {
+    await fill('自動更新間隔（秒）', value);
+    assert.equal(seconds.getAttribute('aria-invalid'), 'true');
+    assert.equal(localStorage.getItem('3ch:feed:seconds'), '1');
+  }
+  await fill('自動更新間隔（秒）', '3600');
+  assert.equal(seconds.getAttribute('aria-invalid'), 'false');
+  assert.equal(localStorage.getItem('3ch:feed:seconds'), '3600');
+  assert.equal(requests.length, count);
+  localStorage.removeItem('3ch:feed:direct');
+  localStorage.removeItem('3ch:feed:seconds');
+});

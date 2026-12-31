@@ -15,6 +15,7 @@ object SiteHeaderIsland {
 
   private def focusSearch(e: ReactMouseEvent): Callback = e.preventDefaultCB >> Callback {
     Option(dom.document.getElementById("board-search")).collect { case input: dom.html.Input => input }.foreach { input =>
+      Option(input.closest("details")).foreach(_.setAttribute("open", ""))
       input.focus(js.Dynamic.literal(preventScroll = true).asInstanceOf[dom.FocusOptions])
       input.asInstanceOf[js.Dynamic].scrollIntoView(js.Dynamic.literal(block = "start"))
     }

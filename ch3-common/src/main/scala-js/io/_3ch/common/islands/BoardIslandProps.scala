@@ -20,6 +20,7 @@ trait PostingFormProps extends js.Object {
   val imgurClientId: String
   val commands: js.Array[ThreadCommandProps]
   val threadKey: js.UndefOr[String]
+  val compact: js.UndefOr[Boolean]
 }
 
 object PostingFormProps {
@@ -29,7 +30,8 @@ object PostingFormProps {
     required("time", JsKind.Str),
     required("imgurClientId", JsKind.Str),
     required("commands", JsKind.Arr(command)),
-    optional("threadKey", JsKind.Str)
+    optional("threadKey", JsKind.Str),
+    optional("compact", JsKind.Bool)
   )
   def validate(raw: js.Any): Either[String, PostingFormProps] = JsShape.validate(raw, fields)
 }
@@ -59,6 +61,7 @@ trait ThreadListProps extends js.Object {
   val query: String
   val sort: String
   val now: Double
+  val feedTab: js.UndefOr[String]
   val feedCount: js.UndefOr[Double]
   val imgurClientId: js.UndefOr[String]
 }
@@ -67,6 +70,7 @@ object ThreadListProps {
   val fields: List[JsField] =
     List("bbs", "subjectText", "query", "sort").map(required(_, JsKind.Str)) ++ List(
       required("now", JsKind.Num),
+      optional("feedTab", JsKind.Str),
       optional("feedCount", JsKind.Num),
       optional("imgurClientId", JsKind.Str)
     )

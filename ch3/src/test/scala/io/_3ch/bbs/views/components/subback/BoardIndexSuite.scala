@@ -66,9 +66,24 @@ class BoardIndexSuite extends munit.FunSuite {
 
   test("看板画像は指定した板のフィードにだけ出す") {
     val picture = props.copy(titlePicture = Some("/static/a.png"))
-    assert(render(picture.copy(feed = true)).contains("<div class=\"bbs-img\"><img src=\"/static/a.png\" alt=\"\"/></div>"))
+    assert(render(picture.copy(feed =
+      true
+    )).contains("<div class=\"bbs-img\"><img src=\"/static/a.png\" alt=\"\" referrerPolicy=\"no-referrer\"/></div>"))
     assert(!render(picture).contains("bbs-img"))
     assert(!render(props.copy(feed = true)).contains("bbs-img"))
+  }
+
+  test("フィードのタブと検索フォームは検索語・並び順・選択中のタブを引き継ぐ") {
+    val html = render(props.copy(feed = true, tab = "trend", query = "A&B", sort = "res"))
+    for ((tab, title) <- List("latest" -> "最新スレッド", "recommended" -> "おすすめ", "trend" -> "トレンド")) {
+      assert(html.contains(s"/sample/?type=feed&amp;tab=$tab&amp;q=A%26B&amp;sort=res"))
+      assert(html.contains(title))
+    }
+    assert(html.contains("""aria-current="page">トレンド</a>"""))
+    assert(html.contains("""name="tab" value="trend""""))
+    assert(html.contains("スレッドタイトル："))
+    assert(html.contains("""rows="3""""))
+    assert(!html.contains("""class="side-panel"""))
   }
 
   test("検索とレス数順を適用する") {
