@@ -59,6 +59,12 @@ CREATE TABLE import_source (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     thread TEXT NOT NULL -- 板ID/スレッドキー
 );
+""",
+    """
+ALTER TABLE posts ADD COLUMN object_id TEXT;
+
+-- object_id は連合から届いた投稿の Object ID。同じ投稿が届き直しても、1度だけ書き込む。
+CREATE UNIQUE INDEX posts_object_id ON posts(object_id) WHERE object_id IS NOT NULL;
 """
   )
 }

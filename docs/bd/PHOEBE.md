@@ -465,7 +465,7 @@ Account DO
 
 検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object（Account）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/DDL.sql をセクションごとに各ストレージへ適用した。ANALYZE は実行していない。
 
-結果: 想定クエリ 127 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 200 ステップ中 200 件が期待どおり。
+結果: 想定クエリ 128 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 202 ステップ中 202 件が期待どおり。
 
 #### PHOEBE D1
 
@@ -976,6 +976,7 @@ SEARCH account_icons USING INDEX sqlite_autoindex_account_icons_1 (accounts_id=?
 | AP-21 | ★表示対象の外部Actor一覧（管理画面） | OK | INDEX/PK |
 | AP-22 | 外部Actorの★表示を解除 | OK | INDEX/PK |
 | AP-23 | 外部投稿の書き込み権の確保（重複取り込みの防止） | OK | — |
+| AP-35 | 書き込めたか分からない投稿を、書き込み先を残してすぐに確保し直せるようにする | OK | INDEX/PK |
 | AP-24 | 書き込んだレス番号の記録 | OK | INDEX/PK |
 | AP-25 | Object URIから対応するレスを取得 | OK | INDEX/PK |
 | AP-26 | レスから対応する投稿を取得 | OK | INDEX/PK |
@@ -1242,13 +1243,23 @@ SEARCH external_actor_caps USING INDEX sqlite_autoindex_external_actor_caps_1 (a
 ```sql
 INSERT INTO objects(id, actors_id, board_id, thread_key, res_no, community, created_at, deleted_at)
 VALUES (?1, ?2, ?3, ?4, NULL, NULL, ?5, NULL)
-ON CONFLICT(id) DO UPDATE SET board_id = excluded.board_id, thread_key = excluded.thread_key,
-  community = excluded.community, created_at = excluded.created_at
-WHERE objects.res_no IS NULL AND objects.created_at < ?6;
+ON CONFLICT(id) DO UPDATE SET created_at = excluded.created_at
+WHERE objects.res_no IS NULL AND objects.created_at < ?6
+RETURNING id, actors_id, board_id, thread_key, res_no, community, created_at, deleted_at;
 ```
 
 ```text
 (実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### AP-35 書き込めたか分からない投稿を、書き込み先を残してすぐに確保し直せるようにする
+
+```sql
+UPDATE objects SET created_at = 0 WHERE id = ?1 AND res_no IS NULL;
+```
+
+```text
+SEARCH objects USING INDEX sqlite_autoindex_objects_1 (id=?)
 ```
 
 ##### AP-24 書き込んだレス番号の記録

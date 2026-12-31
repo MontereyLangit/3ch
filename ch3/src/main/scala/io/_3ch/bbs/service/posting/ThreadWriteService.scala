@@ -2,7 +2,7 @@ package io._3ch.bbs.service.posting
 
 import cats.data.Kleisli
 import io._3ch.bbs.model.entity.{
-  Board, Post, PosterLog, PostReservation, RecentPost, RecentPoster, RegulationRecord, Thread, ThreadState, ThreadStatus
+  Board, Post, PostAppend, PosterLog, PostReservation, RecentPost, RecentPoster, RegulationRecord, Thread, ThreadState, ThreadStatus
 }
 import io._3ch.bbs.model.posting.{ThreadPosting, ThreadPostingKind, ThreadWriteResult}
 import io._3ch.bbs.model.posting.moderation.{
@@ -47,7 +47,7 @@ object ThreadWriteService {
     * @param listPosterLogs アカウントまたはIPが同じ投稿者情報の取得
     * @param listPosts レス番号順のレスの取得
     * @param insertBoard 板の追加（既にあれば何もしない）
-    * @param appendPost レスと投稿者情報の追記（条件の状態と違えば追記せず、追記前の状態を返す）
+    * @param appendPost レスと投稿者情報の追記（条件の状態と違うか、連合から届いた同じ投稿が保存済みなら追記しない）
     * @param insertThread スレッドの追加
     * @param updatePosted 書き込みの一覧への反映
     * @param findThread スレッドの取得
@@ -70,7 +70,7 @@ object ThreadWriteService {
       listPosterLogs: (BoardId, ThreadKey, Option[String], Option[String]) => Future[Vector[PosterLog]],
       listPosts: (BoardId, ThreadKey) => Future[Vector[Post]],
       insertBoard: Board => Future[Boolean],
-      appendPost: (BoardId, ThreadKey, Post, PosterLog, ThreadState) => Future[Either[ThreadState, Int]],
+      appendPost: (BoardId, ThreadKey, Post, PosterLog, ThreadState) => Future[PostAppend],
       insertThread: (Thread, BbsSettings) => Future[Boolean],
       updatePosted: (BoardId, ThreadKey, Int, Int, Int, Long) => Future[Boolean],
       findThread: (BoardId, ThreadKey) => Future[Option[Thread]],
@@ -268,8 +268,9 @@ object ThreadWriteService {
       case PostRateFlow.Verdict.Swallow         => Future.successful(ThreadWriteResult.Swallowed(last + 1))
       case PostRateFlow.Verdict.Store(observed) =>
         append(deps, posting, ThreadState.writable(last, stopped)).flatMap {
-          case Right(number) => list(deps, posting, number, observed)
-          case Left(state)   => state.writeRejection(isCreating(posting), posting.starred) match {
+          case PostAppend.Appended(number) => list(deps, posting, number, observed)
+          case PostAppend.Stored(number)   => relist(deps, posting, number, observed)
+          case PostAppend.Conflict(state)  => state.writeRejection(isCreating(posting), posting.starred) match {
               case Some(ThreadWriteRejection.DuplicateKey) => resume(deps, posting, observed)
               case Some(rejection)                         => Future.successful(ThreadWriteResult.Refused(rejection))
               case None                                    =>
@@ -316,7 +317,7 @@ object ThreadWriteService {
   private def readable[A](check: PostRateCheck, history: Future[Vector[A]]): Future[Vector[A]] =
     if (check.enforce) history else history.recover { case NonFatal(_) => Vector.empty }
 
-  private def append(deps: Dependencies, posting: ThreadPosting, expected: ThreadState): Future[Either[ThreadState, Int]] = for {
+  private def append(deps: Dependencies, posting: ThreadPosting, expected: ThreadState): Future[PostAppend] = for {
     _ <- if (isCreating(posting)) deps.insertBoard(Board.initial(posting.boardId, posting.post.createdAt)) else Future.successful(false)
     appended <- deps.appendPost(posting.boardId, posting.threadKey, posting.post, posting.log, expected)
   } yield appended
@@ -350,6 +351,8 @@ object ThreadWriteService {
   /**
     * 確定した書き込みを一覧に反映します
     *
+    * スレ立ての登録以外の失敗は、次の書き込みで反映されるので、書き込みの失敗にしない
+    *
     * @param deps 依存関係
     * @param posting 書き込む内容
     * @param number 確定したレス番号
@@ -372,19 +375,49 @@ object ThreadWriteService {
           if (inserted) Future.successful(Some(created))
           else find().map(_.filter(thread => !thread.isDeleted && thread.subject == created.subject))
         }.flatMap(_.fold(Future.successful(ThreadWriteResult.Refused(ThreadWriteRejection.DuplicateKey))) { thread =>
-          deps.updateList(thread).map(_ => written)
+          settled(deps.updateList(thread)).map(_ => written)
         })
       case ThreadPostingKind.Reply(_) =>
-        find().flatMap(_.fold(Future.unit) { thread =>
+        settled(find().flatMap(_.fold(Future.unit) { thread =>
           val postedAt = if (posting.sage) thread.lastPostedAt else posting.post.createdAt
           for {
             _ <- deps.updatePosted(posting.boardId, posting.threadKey, number, thread.pv, thread.ccu, postedAt)
             updated <- find()
             _ <- updated.fold(Future.unit)(deps.updateList)
           } yield ()
-        }).map(_ => written)
+        })).map(_ => written)
     }
   }
+
+  /**
+    * 保存済みの同じ投稿を、一覧に反映し直します
+    *
+    * 前の処理が一覧への反映の前に止まっていれば、ここで反映する
+    * 削除済みのスレッドも、投稿を書き直さないように書き込み済みとして扱う
+    *
+    * @param deps 依存関係
+    * @param posting 書き込む内容
+    * @param number 保存済みのレス番号
+    * @param observed 記録する判定
+    * @return 書き込みの結果
+    */
+  private def relist(
+      deps: Dependencies,
+      posting: ThreadPosting,
+      number: Int,
+      observed: Seq[PostRateFinding]
+  ): Future[ThreadWriteResult] = posting.kind match {
+    case ThreadPostingKind.Create(settings, _) =>
+      for {
+        _ <- insertThread(deps, posting.createdThread, settings, InsertAttempts)
+        thread <- deps.findThread(posting.boardId, posting.threadKey)
+        _ <- settled(thread.fold(Future.unit)(deps.updateList))
+      } yield ThreadWriteResult.Written(number, observed)
+    case ThreadPostingKind.Reply(_) => list(deps, posting, number, observed)
+  }
+
+  /** 確定した書き込みの後の更新の失敗を、書き込みの結果に影響させない */
+  private def settled(update: Future[Unit]): Future[Unit] = update.recover { case NonFatal(_) => () }
 
   /**
     * スレッドを一覧に登録します

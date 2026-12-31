@@ -40,6 +40,7 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
     *
     * レス番号は渡された値によらず、このDOで採番する
     * 状態の確認から追記までを1つのトランザクションで行う
+    * 同じObject IDのレスが保存済みなら、状態によらず追記せずにそのレス番号を返す
     *
     * @param post レスの行
     * @param log 投稿者情報の行
@@ -54,22 +55,24 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
     val decodedPost = SqlRow[PostRow].decode(post)
     val decodedLog = SqlRow[PosterLogRow].decode(log)
     val condition = SqlRow[ThreadStateRow].decode(expected)
-    val (current, number) = sql.transaction {
+    val (current, existing, appended) = sql.transaction {
       val last = sql.values[Int]("SELECT coalesce(max(res_no), 0) AS last_res_no FROM posts").headOption.getOrElse(0)
       val next = last + 1
       val found = ThreadStateRow(findMeta().status, last)
-      val appended = Option.when(found == condition) {
+      val existing = decodedPost.objectId.flatMap(id => sql.values[Int]("SELECT res_no FROM posts WHERE object_id = ?1", id).headOption)
+      val appended = Option.when(existing.isEmpty && found == condition) {
         sql.insert("posts", decodedPost.copy(resNo = next))
         sql.insert("logs", decodedLog.copy(resNo = next))
         next
       }
-      (found, appended)
+      (found, existing, appended)
     }
     val result = new ThreadAppendResult {
-      val resNo: js.UndefOr[Int] = number.orUndefined
+      val resNo: js.UndefOr[Int] = existing.orElse(appended).orUndefined
+      val stored: Boolean = existing.isDefined
       val state: js.Dictionary[js.Any] = SqlRow[ThreadStateRow].encode(current)
     }
-    val scheduled = if (number.isDefined) DurableAlarm.schedule(state, nextLogExpiry()) else Future.unit
+    val scheduled = if (appended.isDefined) DurableAlarm.schedule(state, nextLogExpiry()) else Future.unit
     scheduled.map(_ => result).toJSPromise
   }
 

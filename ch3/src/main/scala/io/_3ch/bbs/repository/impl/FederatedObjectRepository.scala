@@ -32,19 +32,23 @@ object FederatedObjectRepository {
     * 書き込む前に、投稿の書き込み権を確保します
     *
     * 書き込みが途中で止まったままの確保は奪う
+    * 途中まで書き込んだ投稿を同じスレッドで見つけられるように、最初に確保した書き込み先を引き継ぐ
     *
     * @param env Workersの実行環境
     * @param stored レス番号の無い対応
     * @param staleBefore これより前の確保は途中で止まったとみなす（Unixミリ秒）
-    * @return 確保したか（書き込み済みか、他で書き込み中ならfalse）
+    * @return 確保した対応（書き込み済みか、他で書き込み中ならNone）
     */
-  def claim(env: WorkerEnv)(stored: FederatedObject, staleBefore: Long): Future[Boolean] = sql(env).insert(
-    "objects",
-    stored,
-    suffix = s"""ON CONFLICT(id) DO UPDATE SET
-  board_id = excluded.board_id, thread_key = excluded.thread_key, community = excluded.community, created_at = excluded.created_at
-WHERE objects.res_no IS NULL AND objects.created_at < $staleBefore"""
-  ).map(_ > 0)
+  def claim(env: WorkerEnv)(stored: FederatedObject, staleBefore: Long): Future[Option[FederatedObject]] = {
+    val (query, params) = SqlText.insert(
+      "objects",
+      stored,
+      Nil,
+      s"""ON CONFLICT(id) DO UPDATE SET created_at = excluded.created_at
+WHERE objects.res_no IS NULL AND objects.created_at < $staleBefore RETURNING $columns"""
+    )
+    sql(env).first[FederatedObject](query, params*)
+  }
 
   /**
     * 確保した投稿に、書き込んだレスを記録します
@@ -65,6 +69,15 @@ WHERE objects.res_no IS NULL AND objects.created_at < $staleBefore"""
     */
   def release(env: WorkerEnv)(id: String): Future[Unit] =
     sql(env).execute("DELETE FROM objects WHERE id = ?1 AND res_no IS NULL", id).map(_ => ())
+
+  /**
+    * 書き込めたか分からない投稿を、書き込み先を残したまま、すぐに確保し直せるようにします
+    *
+    * @param env Workersの実行環境
+    * @param id Object ID
+    */
+  def suspend(env: WorkerEnv)(id: String): Future[Unit] =
+    sql(env).execute("UPDATE objects SET created_at = 0 WHERE id = ?1 AND res_no IS NULL", id).map(_ => ())
 
   /**
     * Object IDから対応を取得します

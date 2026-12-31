@@ -14,6 +14,7 @@ import io._3ch.common.model.posting.DatLineFormatter
   * @param message 本文
   * @param subject スレッドタイトル（>>1のみ）
   * @param createdAt 書き込み時刻（Unixミリ秒）
+  * @param objectId 連合から届いた投稿のActivityPubのObject ID（このサイトの投稿はNone）
   */
 final case class Post(
     resNo: Int,
@@ -23,7 +24,8 @@ final case class Post(
     id: String,
     message: String,
     subject: Option[ThreadTitle],
-    createdAt: Long
+    createdAt: Long,
+    objectId: Option[String] = None
 ) {
 
   /**

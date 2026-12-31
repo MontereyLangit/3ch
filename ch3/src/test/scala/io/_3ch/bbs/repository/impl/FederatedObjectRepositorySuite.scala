@@ -29,8 +29,28 @@ class FederatedObjectRepositorySuite extends munit.FunSuite {
       _ <- objects.release(env)("a")
       found <- objects.findByPost(env)(news, nextKey, 1)
     } yield {
-      assertEquals((first, again, stale, released, done), (true, false, true, true, false))
+      val any = Some(claimed("a"))
+      assertEquals((first, again, stale, released, done), (any, None, Some(claimed("a", T + 70000)), any, None))
       assertEquals(found, Some(claimed("a").copy(threadKey = nextKey, resNo = Some(1))))
+    }
+  }
+
+  test("奪った確保と、書き込めたか分からない投稿の確保は、最初の書き込み先を引き継ぐ") {
+    val env = SqliteTestKit.databaseEnv("activitypub")
+    val objects = FederatedObjectRepository
+    def elsewhere(at: Long) = claimed("a", at).copy(boardId = moved, threadKey = nextKey)
+    for {
+      _ <- ActorRepository.upsertExternal(env)(alice)
+      _ <- objects.claim(env)(claimed("a"), T - 60000)
+      stale <- objects.claim(env)(elsewhere(T + 70000), T + 10000)
+      _ <- objects.suspend(env)("a")
+      resumed <- objects.claim(env)(elsewhere(T + 70001), T + 10001)
+      _ <- objects.complete(env)("a", key, 1)
+      _ <- objects.suspend(env)("a")
+      found <- objects.find(env)("a")
+    } yield {
+      assertEquals((stale, resumed), (Some(claimed("a", T + 70000)), Some(claimed("a", T + 70001))))
+      assertEquals(found.map(_.createdAt), Some(T + 70001))
     }
   }
 

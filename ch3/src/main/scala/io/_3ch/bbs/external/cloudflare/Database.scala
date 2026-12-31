@@ -88,6 +88,9 @@ trait ThreadAppendResult extends js.Object {
     */
   val resNo: js.UndefOr[Int]
 
+  /** 同じObject IDのレスが保存済みで、resNoがそのレス番号か */
+  val stored: Boolean
+
   /** 追記前のスレッドの状態の行 */
   val state: js.Dictionary[js.Any]
 }

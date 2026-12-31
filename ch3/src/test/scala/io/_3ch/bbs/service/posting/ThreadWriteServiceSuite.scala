@@ -280,6 +280,21 @@ class ThreadWriteServiceSuite extends FunSuite {
     }
   }
 
+  test("返信の保存後に一覧へ反映できなくても成功にし、次の書き込みで反映する") {
+    val env = DurableTestKit.newEnv()
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(1))
+      _ = env.failSql("UPDATE threads SET resnum", "D1 write failed")
+      first <- reply(env, "一").flatMap(write(env, _))
+      _ = env.restore()
+      second <- reply(env, "二").flatMap(write(env, _))
+      subject <- env.subject("sample")
+    } yield {
+      assertEquals((written(first), written(second)), (Some(2), Some(3)))
+      assertEquals(subject, s"$key.dat<>題名 (3)\n")
+    }
+  }
+
   test("DO保存直後の一覧への登録の失敗は、その場で繰り返して登録する") {
     val env = DurableTestKit.newEnv()
     var failures = 0

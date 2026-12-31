@@ -149,6 +149,7 @@ private[bbs] final class FederationDependencies private (env: WorkerEnv, val sit
         claimObject = FederatedObjectRepository.claim(env),
         completeObject = FederatedObjectRepository.complete(env),
         releaseObject = FederatedObjectRepository.release(env),
+        suspendObject = FederatedObjectRepository.suspend(env),
         countByActor = FederatedObjectRepository.countByActor(env),
         listFollowerBoards = ActorRelationRepository.listFollowerBoards(env),
         isBlocked = ActorRelationRepository.isBlocked(env),

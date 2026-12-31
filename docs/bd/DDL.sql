@@ -490,8 +490,12 @@ CREATE TABLE posts (
     message TEXT NOT NULL,
     subject TEXT, -- >>1 のみ
     created_at INTEGER NOT NULL,
+    object_id TEXT,
     CHECK ((res_no = 1) = (subject IS NOT NULL))
 );
+
+-- object_id は連合から届いた投稿の Object ID。同じ投稿が届き直しても、1度だけ書き込む。
+CREATE UNIQUE INDEX posts_object_id ON posts(object_id) WHERE object_id IS NOT NULL;
 
 -- 投稿者情報。レスと同じトランザクションで保存し、期限が来たらアラームで消す。
 CREATE TABLE logs (

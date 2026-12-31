@@ -55,7 +55,7 @@ class PostRepositorySuite extends FunSuite {
       _ = env.evict(name)
       reloaded <- PostRepository.listPosts(env.worker)(board, key)
     } yield {
-      assertEquals(number, Right(4))
+      assertEquals(number, PostAppend.Appended(4))
       assertEquals(all, Vector(post(1), post(2), post(3), post(99).copy(resNo = 4)))
       assertEquals(between, Vector(post(2), post(3)))
       assertEquals(latest.map(_.resNo), Vector(3, 4))
@@ -69,8 +69,8 @@ class PostRepositorySuite extends FunSuite {
       numbers <-
         Future.sequence((1 to 20).map(_ => PostRepository.append(env.worker)(board, key, post(2), log(2), ThreadState.writable(1))))
     } yield {
-      assertEquals(numbers.count(_ == Right(2)), 1)
-      assertEquals(numbers.count(_ == Left(ThreadState(ThreadStatus.Active, 2))), 19)
+      assertEquals(numbers.count(_ == PostAppend.Appended(2)), 1)
+      assertEquals(numbers.count(_ == PostAppend.Conflict(ThreadState(ThreadStatus.Active, 2))), 19)
     }
   }
 
@@ -84,10 +84,32 @@ class PostRepositorySuite extends FunSuite {
       stopped <- PostRepository.append(env.worker)(board, key, post(2), log(2), ThreadState.writable(1))
       posts <- PostRepository.listPosts(env.worker)(board, key)
     } yield {
-      assertEquals(missing, Left(ThreadState(ThreadStatus.Active, 0)))
-      assertEquals(duplicated, Left(ThreadState(ThreadStatus.Active, 1)))
-      assertEquals(stopped, Left(ThreadState(ThreadStatus.Stopped, 1)))
+      assertEquals(missing, PostAppend.Conflict(ThreadState(ThreadStatus.Active, 0)))
+      assertEquals(duplicated, PostAppend.Conflict(ThreadState(ThreadStatus.Active, 1)))
+      assertEquals(stopped, PostAppend.Conflict(ThreadState(ThreadStatus.Stopped, 1)))
       assertEquals(posts.length, 1)
+    }
+  }
+
+  test("連合から届いた同じ投稿は、スレッドの状態によらず追記せず、移動した後も保存済みのレス番号を返す") {
+    val target = ThreadKey.create(T / 1000 + 1).toOption.get
+    val remote = post(2).copy(objectId = Some("https://remote.example/1"))
+    def append(env: SqliteTestKit.Env, at: ThreadKey, last: Int, value: Post = remote) =
+      PostRepository.append(env.worker)(board, at, value, log(2), ThreadState.writable(last))
+    for {
+      env <- withThread(1)
+      first <- append(env, key, 1)
+      again <- append(env, key, 2)
+      other <- append(env, key, 2, remote.copy(objectId = Some("https://remote.example/2")))
+      _ <- PostRepository.updateStatus(env.worker)(board, key, ThreadStatus.Stopped)
+      stopped <- append(env, key, 0)
+      posts <- PostRepository.listPosts(env.worker)(board, key)
+      _ <- PostRepository.importPosts(env.worker)((board, key), board, target, posts, Vector.empty)
+      moved <- append(env, target, 3)
+    } yield {
+      assertEquals((first, other), (PostAppend.Appended(2), PostAppend.Appended(3)))
+      assertEquals(Seq(again, stopped, moved), Seq.fill(3)(PostAppend.Stored(2)))
+      assertEquals(posts.map(_.objectId), Vector(None, remote.objectId, Some("https://remote.example/2")))
     }
   }
 
@@ -225,7 +247,7 @@ class PostRepositorySuite extends FunSuite {
       assertEquals((imported, again, other), (true, true, false))
       assertEquals(stored, posts)
       assertEquals(storedLogs, logs)
-      assertEquals(next, Right(3))
+      assertEquals(next, PostAppend.Appended(3))
     }
   }
 }

@@ -332,12 +332,15 @@ seed("activitypub", hasStar, [remoteActor], first({ starred: 0 }));
 const remoteNote = "https://social.example.com/notes/1";
 const claimObject = `INSERT INTO objects(id, actors_id, board_id, thread_key, res_no, community, created_at, deleted_at)
 VALUES (?1, ?2, ?3, ?4, NULL, NULL, ?5, NULL)
-ON CONFLICT(id) DO UPDATE SET board_id = excluded.board_id, thread_key = excluded.thread_key,
-  community = excluded.community, created_at = excluded.created_at
-WHERE objects.res_no IS NULL AND objects.created_at < ?6`;
+ON CONFLICT(id) DO UPDATE SET created_at = excluded.created_at
+WHERE objects.res_no IS NULL AND objects.created_at < ?6
+RETURNING id, actors_id, board_id, thread_key, res_no, community, created_at, deleted_at`;
 const claimParams = [remoteNote, remoteActor, "news", 1798000000, T, T - 60000];
 q("AP-23", "activitypub", "外部投稿の書き込み権の確保（重複取り込みの防止）", claimObject, claimParams, changes(1));
 seed("activitypub", claimObject, claimParams, changes(0));
+q("AP-35", "activitypub", "書き込めたか分からない投稿を、書き込み先を残してすぐに確保し直せるようにする",
+  `UPDATE objects SET created_at = 0 WHERE id = ?1 AND res_no IS NULL`, [remoteNote], changes(1));
+seed("activitypub", claimObject, [remoteNote, remoteActor, "vip", 1798000009, T, T - 60000], first({ board_id: "news", thread_key: 1798000000 }));
 q("AP-24", "activitypub", "書き込んだレス番号の記録",
   `UPDATE objects SET thread_key = ?2, res_no = ?3 WHERE id = ?1 AND res_no IS NULL`, [remoteNote, 1798000000, 1], changes(1));
 seed("activitypub", claimObject, [remoteNote, remoteActor, "news", 1798000000, T + D, T + D], changes(0));

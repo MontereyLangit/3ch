@@ -1,6 +1,6 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.model.entity.{Post, PosterLog, ThreadMeta, ThreadPostCount, ThreadState, ThreadStatus}
+import io._3ch.bbs.model.entity.{Post, PostAppend, PosterLog, ThreadMeta, ThreadPostCount, ThreadState, ThreadStatus}
 import io._3ch.bbs.external.cloudflare.{ThreadV2DoStub, WorkerEnv}
 import io._3ch.bbs.external.sql.SqlRow
 import EntityRows.given
@@ -22,6 +22,7 @@ object PostRepository {
     *
     * レス番号は渡した値によらず、追記の時点で決まる
     * 追記の時点のスレッドの状態が expected と違えば追記しない
+    * 同じObject IDのレスが保存済みなら、状態によらず追記しない
     *
     * @param env Workersの実行環境
     * @param board 板ID
@@ -29,7 +30,7 @@ object PostRepository {
     * @param post レス
     * @param log 投稿者情報
     * @param expected 追記の条件とするスレッドの状態
-    * @return 確定したレス番号、または条件と違った追記前の状態
+    * @return 追記の結果
     */
   def append(env: WorkerEnv)(
       board: BoardId,
@@ -37,12 +38,16 @@ object PostRepository {
       post: Post,
       log: PosterLog,
       expected: ThreadState
-  ): Future[Either[ThreadState, Int]] =
+  ): Future[PostAppend] =
     stub(env, board, key).append(
       SqlRow[Post].encode(post),
       SqlRow[PosterLog].encode(log),
       SqlRow[ThreadState].encode(expected)
-    ).toFuture.map(result => result.resNo.toOption.toRight(SqlRow[ThreadState].decode(result.state)))
+    ).toFuture.map(result =>
+      result.resNo.toOption.fold(PostAppend.Conflict(SqlRow[ThreadState].decode(result.state)))(number =>
+        if (result.stored) PostAppend.Stored(number) else PostAppend.Appended(number)
+      )
+    )
 
   /**
     * すべてのレスをレス番号順に取得します

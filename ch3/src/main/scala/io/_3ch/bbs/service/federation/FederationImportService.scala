@@ -37,9 +37,10 @@ object FederationImportService {
     * @param actors 外部Actorの取得の依存関係
     * @param fetchObject 外部サーバからの投稿の取得
     * @param findObject Object IDに対応するレスの取得
-    * @param claimObject 投稿の書き込み権の確保（投稿、これより前に確保されたままのものは奪える時刻）
+    * @param claimObject 投稿の書き込み権の確保（投稿、これより前に確保されたままのものは奪える時刻）。前の確保を奪ったら、その書き込み先を返す
     * @param completeObject 書き込んだレスの記録（Object ID、スレッドキー、レス番号）
-    * @param releaseObject 書き込み権の解放
+    * @param releaseObject 書き込まなかった投稿の書き込み権の解放
+    * @param suspendObject 書き込み先を残した書き込み権の解放
     * @param countByActor Actorの投稿数の取得（Actor URI、この時刻以降、スレ立てだけを数えるか）
     * @param listFollowerBoards Actorをフォローした板のGroup Actorの取得（フォローの古い順）
     * @param isBlocked ブロックしているか（ブロックする側、される側）
@@ -55,9 +56,10 @@ object FederationImportService {
       actors: RemoteActorService.Dependencies,
       fetchObject: String => Future[Option[RemoteObject]],
       findObject: String => Future[Option[FederatedObject]],
-      claimObject: (FederatedObject, Long) => Future[Boolean],
+      claimObject: (FederatedObject, Long) => Future[Option[FederatedObject]],
       completeObject: (String, ThreadKey, Int) => Future[Unit],
       releaseObject: String => Future[Unit],
+      suspendObject: String => Future[Unit],
       countByActor: (String, Long, Boolean) => Future[Int],
       listFollowerBoards: String => Future[Vector[Actor]],
       isBlocked: (String, String) => Future[Boolean],
@@ -246,40 +248,52 @@ object FederationImportService {
     }
   }
 
+  /**
+    * 書き込み権を確保し、投稿を書き込みます
+    *
+    * 書き込みを始めた後の失敗では、書き込めたか分からないので書き込み先を残す
+    * 届き直した投稿は同じ書き込み先から始めるので、保存済みのレスがあれば二重に書き込まない
+    */
   private def claimAndWrite(deps: Dependencies, post: RemoteObject, author: Actor, destination: Destination): Future[Outcome] = {
     val now = deps.actors.nowMillis()
     val opened = ThreadKey.create(now / 1000).toOption
     destination.parent.map(_.threadKey).orElse(opened).fold(Future.successful(Outcome.Ignored)) { key =>
-      val claimed = FederatedObject(post.id, author.id, destination.board, key, None, destination.community, now, None)
-      deps.claimObject(claimed, now - ClaimLifetime).flatMap {
-        case false => Future.successful(Outcome.Ignored)
-        case true  =>
-          write(deps, post, author, destination, key).flatMap {
-            case Some((writtenKey, number)) =>
-              deps.completeObject(post.id, writtenKey, number)
-                .map(_ => Outcome.Written(claimed.copy(threadKey = writtenKey, resNo = Some(number)), destination.group))
-            case None => deps.releaseObject(post.id).map(_ => Outcome.Ignored)
-          }.recoverWith { case NonFatal(error) => deps.releaseObject(post.id).transformWith(_ => Future.failed(error)) }
-      }
+      val requested = FederatedObject(post.id, author.id, destination.board, key, None, destination.community, now, None)
+      deps.claimObject(requested, now - ClaimLifetime).flatMap(_.fold(Future.successful(Outcome.Ignored)) { claimed =>
+        val written = for {
+          placed <- OptionT(relocate(deps, destination, claimed.boardId))
+          prepared <- open(deps, post, author, placed)
+          (key, number) <- OptionT(append(deps, post.id, author, placed.board, claimed.threadKey, prepared, KeyAttempts))
+          _ <- OptionT.liftF(deps.completeObject(post.id, key, number))
+        } yield Outcome.Written(claimed.copy(threadKey = key, resNo = Some(number)), placed.group)
+        // 前に確保した書き込み先を引き継いだ投稿は、そこに書き込み済みかもしれないので残す
+        def refuse(): Future[Unit] = if (claimed == requested) deps.releaseObject(post.id) else deps.suspendObject(post.id)
+        written.value.recoverWith { case NonFatal(error) =>
+          deps.suspendObject(post.id).transformWith(_ => Future.failed(error))
+        }.flatMap(_.fold(refuse().map(_ => Outcome.Ignored))(Future.successful))
+      })
     }
   }
 
-  private def write(
-      deps: Dependencies,
-      post: RemoteObject,
-      author: Actor,
-      destination: Destination,
-      key: ThreadKey
-  ): Future[Option[(ThreadKey, Int)]] = (for {
+  /**
+    * 書き込み先を、最初に書き込み権を確保した板に合わせます
+    */
+  private def relocate(deps: Dependencies, destination: Destination, board: BoardId): Future[Option[Destination]] =
+    if (destination.board == board) Future.successful(Some(destination))
+    else deps.actors.findActor(deps.actors.site.actor(LocalActorName.group(board)))
+      .map(_.map(group => destination.copy(group = group, board = board)))
+
+  /**
+    * 返信先のスレッドを読み、書き込む内容を整えます
+    */
+  private def open(deps: Dependencies, post: RemoteObject, author: Actor, destination: Destination): OptionT[Future, Prepared] = for {
     thread <- destination.parent.fold(OptionT.some[Future](Option.empty[ThreadSnapshot])) { parent =>
       OptionT(deps.findThread(parent.boardId, parent.threadKey))
         .subflatMap(found => ReplyThread.open(Some(found), parent.boardId.value, parent.threadKey.value.toString).toOption)
         .filter(_ => GlobalThread.postingError(parent.threadKey.value.toString, false, false).isEmpty).map(Option(_))
     }
-    number = thread.fold(1)(_.nextNumber)
-    prepared <- prepare(deps, post, author, destination, thread, number)
-    written <- OptionT(append(deps, author, destination.board, key, prepared, KeyAttempts))
-  } yield written).value
+    prepared <- prepare(deps, post, author, destination, thread, thread.fold(1)(_.nextNumber))
+  } yield prepared
 
   /**
     * 投稿を整え、受信の設定、規制ルール、入力欄の上限を判定します
@@ -319,6 +333,7 @@ object FederationImportService {
 
   private def append(
       deps: Dependencies,
+      id: String,
       author: Actor,
       board: BoardId,
       key: ThreadKey,
@@ -348,7 +363,8 @@ object FederationImportService {
           id = prepared.id,
           message = DatLineFormatter.spaceFirstBreak(form.message),
           subject = Option.when(prepared.thread.isEmpty)(subject.withCreator(creator)),
-          createdAt = now
+          createdAt = now,
+          objectId = Some(id)
         ),
         log = posterLog(author, number, now),
         userAgent = "",
@@ -358,7 +374,7 @@ object FederationImportService {
         case ThreadWriteResult.Written(written, _) =>
           Future.successful(Some((key, written)))
         case ThreadWriteResult.Refused(ThreadWriteRejection.DuplicateKey) if prepared.thread.isEmpty && attempts > 1 =>
-          ThreadKey.create(key.value + 1).fold(_ => Future.successful(None), append(deps, author, board, _, prepared, attempts - 1))
+          ThreadKey.create(key.value + 1).fold(_ => Future.successful(None), append(deps, id, author, board, _, prepared, attempts - 1))
         case _ => Future.successful(None)
       }
     }

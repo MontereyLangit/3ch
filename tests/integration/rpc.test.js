@@ -24,13 +24,13 @@ describe('Wrangler: SQLite 形式の DO', () => {
   test('Thread DO は採番してレスと投稿者情報を保存し、期限切れの投稿者情報をアラームで消す', async () => {
     const thread = (method, ...args) => ok('THREAD_DO', 'news/1800000001', method, ...args);
     const now = Date.now();
-    const post = { res_no: 0, name: '774', mail: '', date: '', id: 'ID:a', message: '本文', subject: null, created_at: now };
+    const post = { res_no: 0, name: '774', mail: '', date: '', id: 'ID:a', message: '本文', subject: null, created_at: now, object_id: null };
     const state = lastResNo => ({ status: 'active', last_res_no: lastResNo });
-    assert.deepEqual(await thread('append', post, posterLog({ created_at: now, expires_at: now + 1e9 }), state(1)), { state: state(0) });
+    assert.deepEqual(await thread('append', post, posterLog({ created_at: now, expires_at: now + 1e9 }), state(1)), { stored: false, state: state(0) });
     const first = await thread(
       'append', { ...post, subject: '題名' }, posterLog({ account_id: 'a', created_at: 1, expires_at: 2 }), state(0));
-    assert.deepEqual(first, { resNo: 1, state: state(0) });
-    assert.deepEqual(await thread('append', post, posterLog({ account_id: 'a', created_at: now, expires_at: now + 1e9 }), state(1)), { resNo: 2, state: state(1) });
+    assert.deepEqual(first, { resNo: 1, stored: false, state: state(0) });
+    assert.deepEqual(await thread('append', post, posterLog({ account_id: 'a', created_at: now, expires_at: now + 1e9 }), state(1)), { resNo: 2, stored: false, state: state(1) });
     assert.deepEqual(await thread('getPosts'), [{ ...post, res_no: 1, subject: '題名' }, { ...post, res_no: 2 }]);
 
     // 過去の期限はすぐにアラームになる

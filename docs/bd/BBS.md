@@ -56,7 +56,7 @@ ID（末尾含む）は本文末尾に付けて配送する。
     
 THREADIVERSE=(off)/federated（非スレ投稿も含め完全に連合）/thread_only（スレッドのみ）/inbox_only（向こうからのみ書ける）/outbox_only（こちらからのみ書ける）
     デフォルト=federated
-    勿論スレ毎で上書きもできる。またsage投稿はこの設定に関わらず連合なし
+    勿論スレ毎で上書きもできる。またsage投稿はこの設定に関わらず連合なし（メール欄を空白で区切った単語が `sage` と一致する投稿。大文字と小文字は区別しない）
     
 THREADIVERSE_774_POST=(off)/allowed　名無し投稿（板匿名actor代理投稿）の連合投稿を許可するか
     デフォルト=off　当面これの予定（一部実験板で様子みる）
@@ -345,6 +345,7 @@ ERROR: 別の人が同時刻にスレッドを立てようとしています。�
     - id
     - message
     - subject (>>1のみ)
+    - object_id: 連合から届いた投稿のObject ID（このサイトの投稿はNULL）
 - logs
     - res_no PRIMARY KEY FOREIGIN_KEY
     - account_id: 内部アカウントID
@@ -385,6 +386,7 @@ D1 には `migrations/<DB>/`、DO には `do/schema/` の同じ内容を適用�
 | recent_feed_posts・posts | `created_at` を追加 | `date` は表示用の文字列で、並び替え・期間の判定に使えない |
 | thread_tatesugi_count | `isp_range` を持たず `asn` と `region` の組で判定する。`id`・`created_at` を追加 | 同じ値の重複保存をやめる。`id` は「直近N件」の順序 |
 | logs（Thread DO） | PHOEBE 側の `poster_logs` を置き換える。PHOEBE 側にあった `sessions_id` は残す | 板・スレ系は BBS の設計を優先 |
+| posts（Thread DO） | `object_id` を追加（一意） | 連合の配送は再送される。ACTIVITYPUB D1 への記録に失敗した投稿が届き直しても、レスと同じトランザクションで保存済みか調べ、二重に書き込まない |
 | meta（Thread DO） | `id = 1` の1行だけの表。`status` を追加 | 停止・削除の判定を DO 内で完結させる |
 | monazilla_hash | 作らない | 「今回は実装しない」のため |
 
@@ -408,6 +410,7 @@ D1・DO とも読み書きした行数で課金され、インデックス1つ�
 | `threads(last_posted_at)` | B-09、B-10 | 全板のフィード。無いと全板の全スレを読む（600,000行 → 約600行）。ページの境目で漏れないように、同じ時刻の中は板ID・スレッドキーの順に並べるため、同時刻のスレはまとめて読む。約600行になるのは、ダミーデータで約300スレが同じ時刻になるため |
 | `recent_posts(created_at)` | R-02～R-05、R-07、R-08 | 書き込みごとの連投・CoPiPe 判定と古い行の削除。無いと書き込みのたびに表全体を読む |
 | `recent_feed_posts(created_at)` | F-05 | 新着レス。更新のたびに全件を並べ替えない（6,039行 → 63行） |
+| `posts(object_id)`（Thread DO） | T-03、T-19 | 連合から届いた投稿の重複を防ぐ一意制約を兼ねる。`object_id` の無い行は含めないので、このサイトの書き込みでは増えない |
 
 `threads` の2つは、書き込みの反映（B-07）を1行から3行に増やす。読む側の削減が大きいため許容する。
 
@@ -438,7 +441,7 @@ D1・DO とも読み書きした行数で課金され、インデックス1つ�
 
 検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×2（BBS / LOGGING）、SQLite-backed Durable Object ×2（Board / Thread）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/DDL.sql をセクションごとに各ストレージへ適用した。ANALYZE は実行していない。
 
-結果: 想定クエリ 60 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 100 ステップ中 100 件が期待どおり。
+結果: 想定クエリ 61 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 102 ステップ中 102 件が期待どおり。
 
 #### ダミーデータでの比較（インデックスなし → DDL のインデックスあり）
 
@@ -1044,6 +1047,7 @@ SCALAR SUBQUERY 1
 | T-16 | 停止・削除の設定 | OK | INDEX/PK |
 | T-17 | スレの全投稿者情報（規制の判定・管理画面・移動） | OK | SCAN logs |
 | T-18 | 移動の取り込み先が空か | OK | SCAN posts |
+| T-19 | 連合から届いた同じ投稿の保存済みのレス | OK | INDEX/PK |
 
 ##### T-01 スレッドの初期化
 
@@ -1068,7 +1072,7 @@ SEARCH posts
 ##### T-03 レスの保存
 
 ```sql
-INSERT INTO posts(res_no, name, mail, date, id, message, subject, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8);
+INSERT INTO posts(res_no, name, mail, date, id, message, subject, created_at, object_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9);
 ```
 
 ```text
@@ -1089,7 +1093,7 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15);
 ##### T-05 全レス（dat・read.cgi 全件）
 
 ```sql
-SELECT res_no, name, mail, date, id, message, subject, created_at FROM posts ORDER BY res_no;
+SELECT res_no, name, mail, date, id, message, subject, created_at, object_id FROM posts ORDER BY res_no;
 ```
 
 ```text
@@ -1099,7 +1103,7 @@ SCAN posts
 ##### T-06 範囲のレス（>>a-b、前10件・前100件）
 
 ```sql
-SELECT res_no, name, mail, date, id, message, subject, created_at FROM posts WHERE res_no BETWEEN ?1 AND ?2 ORDER BY res_no;
+SELECT res_no, name, mail, date, id, message, subject, created_at, object_id FROM posts WHERE res_no BETWEEN ?1 AND ?2 ORDER BY res_no;
 ```
 
 ```text
@@ -1109,7 +1113,7 @@ SEARCH posts USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
 ##### T-07 最新N件（l50・フィード）
 
 ```sql
-SELECT res_no, name, mail, date, id, message, subject, created_at FROM posts ORDER BY res_no DESC LIMIT ?1;
+SELECT res_no, name, mail, date, id, message, subject, created_at, object_id FROM posts ORDER BY res_no DESC LIMIT ?1;
 ```
 
 ```text
@@ -1228,6 +1232,16 @@ SELECT count(*) AS posts FROM posts;
 
 ```text
 SCAN posts
+```
+
+##### T-19 連合から届いた同じ投稿の保存済みのレス
+
+```sql
+SELECT res_no FROM posts WHERE object_id = ?1;
+```
+
+```text
+SEARCH posts USING COVERING INDEX posts_object_id (object_id=?)
 ```
 
 <!-- END bbs-sql-check -->

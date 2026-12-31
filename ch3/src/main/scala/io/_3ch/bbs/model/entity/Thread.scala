@@ -162,3 +162,30 @@ object ThreadState {
   def writable(lastResNo: Int, stopped: Boolean = false): ThreadState =
     ThreadState(if (stopped) ThreadStatus.Stopped else ThreadStatus.Active, lastResNo)
 }
+
+/**
+  * スレッドへの追記の結果
+  */
+enum PostAppend {
+
+  /**
+    * 追記した
+    *
+    * @param resNo 確定したレス番号
+    */
+  case Appended(resNo: Int)
+
+  /**
+    * 連合から届いた同じ投稿が保存済みなので、追記しなかった
+    *
+    * @param resNo 保存済みのレス番号
+    */
+  case Stored(resNo: Int)
+
+  /**
+    * スレッドの状態が条件と違うので、追記しなかった
+    *
+    * @param state 追記前の状態
+    */
+  case Conflict(state: ThreadState)
+}
