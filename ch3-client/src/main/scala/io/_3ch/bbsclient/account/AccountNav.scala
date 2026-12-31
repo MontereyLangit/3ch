@@ -43,7 +43,7 @@ private[bbsclient] object AccountNav {
       opened <- useState(Option.empty[Opened])
       _ <- useEffectOnMount(Callback {
         takeOAuthReturn().foreach { result =>
-          opened.setState(Some(Opened(AccountDialog.View.Account, SignInPanel.Tab.Register, Some(result)))).runNow()
+          opened.setState(Some(Opened(AccountDialog.View.Profile, SignInPanel.Tab.Register, Some(result)))).runNow()
         }
       })
     } yield {
@@ -70,12 +70,12 @@ private[bbsclient] object AccountNav {
           ),
           if (signedOut)
             React.Fragment(
-              button("認証・登録", AccountDialog.View.Account, SignInPanel.Tab.Register),
-              button("ログイン", AccountDialog.View.Account, SignInPanel.Tab.Login)
+              button("認証・登録", AccountDialog.View.Profile, SignInPanel.Tab.Register),
+              button("ログイン", AccountDialog.View.Profile, SignInPanel.Tab.Login)
             )
           else
             React.Fragment(
-              button("アカウント設定", AccountDialog.View.Account, SignInPanel.Tab.Login),
+              button("アカウント設定", AccountDialog.View.Profile, SignInPanel.Tab.Login),
               button("専ブラ連携管理", AccountDialog.View.ClientLink, SignInPanel.Tab.Login)
             ),
           <.a(^.href := "/admin/", "管理者ログイン")
@@ -84,7 +84,11 @@ private[bbsclient] object AccountNav {
       React.Fragment(
         menu,
         opened.value.fold[VdomNode](EmptyVdom)(open =>
-          AccountDialog.Component(AccountDialog.Props(open.view, open.tab, open.result, opened.setState(None)))
+          // 狭い画面で左メニューが閉じていても見えるように、メニューの外に描画する
+          ReactPortal(
+            AccountDialog.Component(AccountDialog.Props(open.view, open.tab, open.result, opened.setState(None))),
+            dom.document.body
+          )
         )
       )
     }

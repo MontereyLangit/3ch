@@ -26,7 +26,7 @@
 
 - `@bbs_{板ID}`: 板設定の `BBS_TITLE_PICTURE`。無ければ共通の既定の画像（`public/static/board_icon.png`）。
 - `@774_{板ID}`: 全板共通の固定画像（`public/774.png`）。
-- `@{ユーザー名}`: 正式登録した本人が、アカウント管理の画面で設定した画像（[auth-backend.md](../auth-backend.md)）。
+- `@{ユーザー名}`: 正式登録した本人が、アカウント設定の画面で設定した画像（[auth-backend.md](../auth-backend.md)）。
 
 内部のアカウント ID、端末、IP などは、どの応答にも配送にも含めない。
 
