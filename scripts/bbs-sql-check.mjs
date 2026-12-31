@@ -90,7 +90,7 @@ q("B-14", "bbs", "重複スレ立ての判定（BBS_THREAD_COPIPE_INTERVAL 秒�
   ["news", T / S - 86400, "テストスレ"], rows(1));
 again("B-14", ["news", T / S - 86400, "古いスレ"], rows(0));
 q("B-15", "bbs", "直近に立ったスレのキー（のんびり規制）",
-  `SELECT max(thread_key) AS thread_key FROM threads WHERE board_id = ?1`, ["news"], first({ thread_key: KEY }));
+  `SELECT max(thread_key) AS thread_key FROM threads WHERE board_id = ?1 AND thread_key <= ?2`, ["news", T / S], first({ thread_key: KEY }));
 q("B-16", "bbs", "FlyRibbon のスレ立て制限（同じ作成者IDと板全体の直近スレ数）",
   `SELECT count(*) AS total, coalesce(sum(creater_id = ?3), 0) AS own FROM threads WHERE board_id = ?1 AND thread_key > ?2`,
   ["news", T / S - 3600, "ID:abcdefghAR"], first({ total: 1, own: 1 }));
@@ -143,11 +143,11 @@ q("R-04", "logging", "広域の連投判定（直近 timecount 件に占める�
        coalesce(sum(copipe_hash = ?5), 0) AS by_message
 FROM (SELECT account_id, ip, copipe_hash FROM recent_posts WHERE created_at > ?1 ORDER BY created_at DESC LIMIT ?2)`,
   [T - D, 200, "acc_a", "203.0.113.1", "md5-a"], first({ total: 6, by_account: 3, by_ip: 3, by_message: 3 }));
-const POSTER_COLUMNS = "name, subject, account_id, ip, asn, country, region, user_agent, created_at";
-q("R-07", "logging", "板の直近の投稿者（板単位の連投規制）",
+const POSTER_COLUMNS = "board_id, name, subject, account_id, ip, asn, country, region, devices_id, created_at";
+q("R-07", "logging", "全板の直近の投稿者（SMB48 と板単位の連投規制）",
   `SELECT ${POSTER_COLUMNS} FROM recent_posts
-WHERE board_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC LIMIT ?3`,
-  ["news", T + 60 * S, 1000], all(rows(5), first({ created_at: T + 6 * 60 * S })));
+WHERE created_at >= ?1 ORDER BY created_at DESC LIMIT ?2`,
+  [T + 60 * S, 1000], all(rows(5), first({ created_at: T + 6 * 60 * S })));
 q("R-08", "logging", "板の直近のスレ立ての投稿者（スレ立て規制）",
   `SELECT ${POSTER_COLUMNS} FROM recent_posts
 WHERE board_id = ?1 AND created_at >= ?2 AND res_no = 1 ORDER BY created_at DESC LIMIT ?3`,
@@ -197,14 +197,21 @@ q("F-08", "board", "スレ立て履歴の記録",
   `INSERT INTO thread_tatesugi_count(asn, region, device, created_at) VALUES (?1, ?2, ?3, ?4)`, [64500, "13", "dev_1", T], changes(1));
 again("F-08", [64501, "27", null, T + 1], changes(1));
 again("F-08", [null, "13", null, T + 2], changes(1));
-q("F-09", "board", "BBS_THREAD_TATESUGI の判定（直近N件に同じグループがあるか）",
-  `SELECT coalesce(max(asn = ?2 AND region = ?3), 0) AS by_isp_range, coalesce(max(asn = ?2), 0) AS by_asn,
-       coalesce(max(region = ?3), 0) AS by_region, coalesce(max(device = ?4), 0) AS by_device
-FROM (SELECT asn, region, device FROM thread_tatesugi_count ORDER BY id DESC LIMIT ?1)`,
-  [8, 64500, "13", "dev_2"], first({ by_isp_range: 1, by_asn: 1, by_region: 1, by_device: 0 }));
-again("F-09", [1, 64500, "13", "dev_1"], first({ by_isp_range: 0, by_asn: 0, by_region: 1, by_device: 0 }));
+q("F-09", "board", "BBS_THREAD_TATESUGI の判定に使う直近N件",
+  `SELECT asn, region, device, created_at FROM thread_tatesugi_count ORDER BY id DESC LIMIT ?1`,
+  [8], all(rows(3), first({ asn: null, region: "13" })));
+again("F-09", [1], rows(1));
 q("F-10", "board", "古いスレ立て履歴の削除",
   `DELETE FROM thread_tatesugi_count WHERE id <= (SELECT id FROM thread_tatesugi_count ORDER BY id DESC LIMIT 1 OFFSET ?1)`, [2], changes(1));
+q("F-11", "board", "SMB48 の別リストへの記録",
+  `INSERT INTO post_rate_records(asn, region, device, created_at) VALUES (?1, ?2, ?3, ?4)`, [64500, "13", "dev_1", T], changes(1));
+again("F-11", [null, "13", null, T + 1], changes(1));
+q("F-12", "board", "SMB48 の別リストの取得（timecount 時間以内）",
+  `SELECT asn, region, device, created_at FROM post_rate_records WHERE created_at > ?1 ORDER BY id DESC`,
+  [T], all(rows(1), first({ asn: null })));
+q("F-13", "board", "SMB48 の別リストの期限切れと上限を超えた記録の削除",
+  `DELETE FROM post_rate_records WHERE created_at <= ?1
+  OR id <= (SELECT id FROM post_rate_records ORDER BY id DESC LIMIT 1 OFFSET ?2)`, [T, 1000], changes(1));
 
 // ===== Thread DO ==============================================================
 
@@ -299,7 +306,7 @@ const benchQueries = {
     ["B-10", () => [T - D, T, 20]],
     ["B-11", () => [1, NOW + D, "", 0, 20]],
     ["B-14", () => ["b0", T / S - 86400, "該当なし"]],
-    ["B-15", () => ["b0"]],
+    ["B-15", () => ["b0", T / S]],
     ["B-16", () => ["b0", T / S - 3600, "ID:1"]],
     ["B-21", () => ["b0"]],
     ["B-17", () => ["スレッドタイトル 9999", NOW + D, "", 0, 50]],
@@ -309,7 +316,7 @@ const benchQueries = {
     ["R-02", () => [30]],
     ["R-03", () => ["h1", 1, NOW]],
     ["R-04", () => [T - D, 200, "a1", "ip1", "h1"]],
-    ["R-07", () => ["b1", NOW - H, 1000]],
+    ["R-07", () => [NOW - H, 1000]],
     ["R-08", () => ["b1", NOW - H, 1000]],
     ["R-05", (i) => [NOW + i, 500]],
     ["R-06", () => [T]],

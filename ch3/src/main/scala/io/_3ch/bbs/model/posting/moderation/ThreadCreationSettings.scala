@@ -12,10 +12,16 @@ object ThreadCreationSettings {
   /**
     * 検証済みの設定
     *
-    * @param limits 件数と秒数の上限
-    * @param asOnly ネットワークグループをASNだけで作るASN
+    * @param tatesugi スレ立て履歴と照合する件数（0なら無効）
+    * @param reset スレ立て履歴と照合する期間（秒）
+    * @param interval 板全体のスレ立ての間隔（秒。0なら無効）
+    * @param copipeInterval 同名のスレ立てを拒否する期間（秒。0なら無効）
+    * @param asOnly 都道府県で分けずにASNだけで照合するASN
     */
-  final case class Parsed(limits: ThreadCreationRateLimit.Settings, asOnly: Set[String])
+  final case class Parsed(tatesugi: Int, reset: Int, interval: Int, copipeInterval: Int, asOnly: Set[Long])
+
+  /** 秒数の上限 */
+  private val MaxSeconds = 315360000L
 
   private def integer(value: String, name: String, maximum: Long): Either[ThreadCreationSettingError, Long] = {
     if (!value.matches("[0-9]+")) Left(ThreadCreationSettingError.NonNegativeIntegerRequired(name))
@@ -30,15 +36,15 @@ object ThreadCreationSettings {
     * @param value 設定の値
     * @return ASN、または設定の誤り
     */
-  def parseAsOnly(value: String): Either[ThreadCreationSettingError, Set[String]] = {
-    value.trim.split("[,\\s]+", -1).filter(_.nonEmpty).foldLeft[Either[ThreadCreationSettingError, Set[String]]](Right(Set.empty)) {
+  def parseAsOnly(value: String): Either[ThreadCreationSettingError, Set[Long]] = {
+    value.trim.split("[,\\s]+", -1).filter(_.nonEmpty).foldLeft[Either[ThreadCreationSettingError, Set[Long]]](Right(Set.empty)) {
       (acc, token) =>
         val digits = token.toUpperCase.stripPrefix("AS")
         for {
           result <- acc
           asn <- integer(digits, "BBS_THREAD_JUNBAN_AS_ONLY", 4294967295L)
           _ <- Either.cond(asn > 0, (), ThreadCreationSettingError.PositiveAsnRequired)
-        } yield result + asn.toString
+        } yield result + asn
     }
   }
 
@@ -74,19 +80,17 @@ object ThreadCreationSettings {
     * @return 検証済みの設定、または設定の誤り
     */
   def parse(values: Map[String, String]): Either[ThreadCreationSettingError, Parsed] = {
-    def limit(name: String, default: Int): Either[ThreadCreationSettingError, (Int, Double)] = {
-      val parts = values.get(name).filter(_.nonEmpty).getOrElse(default.toString).split("/", -1)
-      if (parts.length > 2) Left(ThreadCreationSettingError.InvalidFormat(name))
-      else for {
-        count <- integer(parts(0), name, 1000)
-        reset <-
-          integer(values.get(name + "_RESET").filter(_.nonEmpty).getOrElse(parts.lift(1).getOrElse("3600")), name + "_RESET", 315360000L)
-      } yield (count.toInt, reset.toDouble)
-    }
+    val name = "BBS_THREAD_TATESUGI"
+    val parts = values.get(name).filter(_.nonEmpty).getOrElse("1").split("/", -1)
+    def seconds(key: String, default: String): Either[ThreadCreationSettingError, Int] =
+      integer(values.get(key).filter(_.nonEmpty).getOrElse(default), key, MaxSeconds).map(_.toInt)
     for {
-      normal <- limit("BBS_THREAD_TATESUGI", 1)
-      broad <- limit("BBS_THREAD_JUNBAN", 1)
+      _ <- Either.cond(parts.length <= 2, (), ThreadCreationSettingError.InvalidFormat(name))
+      tatesugi <- integer(parts(0), name, 1000)
+      reset <- seconds(name + "_RESET", parts.lift(1).getOrElse("3600"))
+      interval <- seconds("BBS_THREAD_INTERVAL", "0")
+      copipeInterval <- seconds("BBS_THREAD_COPIPE_INTERVAL", "86400")
       asOnly <- parseAsOnly(values.getOrElse("BBS_THREAD_JUNBAN_AS_ONLY", ""))
-    } yield Parsed(ThreadCreationRateLimit.Settings(normal._1, normal._2, broad._1, broad._2), asOnly)
+    } yield Parsed(tatesugi.toInt, reset, interval, copipeInterval, asOnly)
   }
 }

@@ -85,9 +85,22 @@ final case class PostRateIdentity(ip: String = "", shiki: String = "", aid: Stri
 enum PostRateRejection {
 
   /**
-    * ごんたくれ（timecount / timeclose）
+    * SMB48の通常規制（timecount / timeclose）
+    *
+    * @param count 直近の書き込みのうち本人の件数
     */
-  case Gontakure
+  case Caution(count: Int)
+
+  /**
+    * SMB48の補助規制
+    *
+    * @param count 直近の書き込みのうち本人の件数
+    * @param listed 別リストの件数
+    * @param timeclose 拒否する件数
+    * @param hours 別リストの記録が残る時間
+    * @param remainingSeconds 規制が解除される見込みの秒数
+    */
+  case Violation(count: Int, listed: Int, timeclose: Int, hours: Int, remainingSeconds: Int)
 
   /**
     * Samba24
@@ -123,11 +136,24 @@ enum PostRateRejection {
     * @return 拒否理由の識別子
     */
   def code: String = this match {
-    case Gontakure        => "post-rate:board:gontakure"
-    case SmbWait(seconds) => s"post-rate:smb48:$seconds"
-    case Samba24(seconds) => s"post-rate:board:samba24:$seconds"
-    case Fr(seconds)      => s"post-rate:board:fr:$seconds"
-    case ThreadRentou     => "post-rate:thread:rentou"
+    case Caution(_)               => "post-rate:smb48:caution"
+    case Violation(_, _, _, _, _) => "post-rate:smb48:violation"
+    case SmbWait(seconds)         => s"post-rate:smb48:$seconds"
+    case Samba24(seconds)         => s"post-rate:board:samba24:$seconds"
+    case Fr(seconds)              => s"post-rate:board:fr:$seconds"
+    case ThreadRentou             => "post-rate:thread:rentou"
+  }
+
+  /**
+    * SMB48の別リストに記録するかを返します
+    *
+    * 補助規制と、識別子だけで照合する広域連投規制は記録しない
+    *
+    * @return 記録するかどうか
+    */
+  def isListed: Boolean = this match {
+    case Caution(_) | Samba24(_) | SmbWait(_) | ThreadRentou => true
+    case Violation(_, _, _, _, _) | Fr(_)                    => false
   }
 }
 
@@ -166,9 +192,6 @@ enum PostRateFinding {
   */
 object PostRateLimit {
 
-  /** ごんたくれで見る期間（秒） */
-  val DaySeconds: Double = 86400
-
   /**
     * 判定のために読む書き込みの件数の上限
     *
@@ -179,27 +202,33 @@ object PostRateLimit {
   /**
     * 板単位の設定
     *
-    * timecount、timeclose、samba24、fr、smb48は0なら無効
+    * samba24、fr、smb48は0なら無効
     *
-    * @param timecount ごんたくれで見る直近の書き込みの件数
-    * @param timeclose ごんたくれで拒否する件数
+    * @param amount 投稿量の設定（件数は全板の書き込みから数える）
     * @param samba24 Samba24の間隔（秒）
     * @param fr 広域連投規制の間隔（秒）
-    * @param keys ごんたくれの照合キー
+    * @param keys 投稿量の照合キー
     * @param checksFr 広域連投規制を判定するかどうか
     * @param smb48 アカウントごとの投稿間隔（秒）
     * @param accountLastPosted アカウントが最後に投稿に成功した時刻（Unixミリ秒）
     */
   final case class BoardSettings(
-      timecount: Int,
-      timeclose: Int,
+      amount: Smb48Settings,
       samba24: Int,
       fr: Int,
       keys: Set[PostRateKey],
       checksFr: Boolean = true,
       smb48: Int = 0,
       accountLastPosted: Option[Long] = None
-  )
+  ) {
+
+    /**
+      * 判定に使う履歴の期間を返します
+      *
+      * @return 投稿量と投稿間隔の期間のうち最も長い秒数
+      */
+    def windowSeconds: Int = Vector(samba24, fr, smb48).foldLeft(if (amount.isEnabled) amount.limitSeconds else 0)(math.max)
+  }
 
   /**
     * スレ単位の設定
@@ -219,7 +248,7 @@ object PostRateLimit {
   final case class Entry(timestampSeconds: Double, identity: PostRateIdentity)
 
   /**
-    * 板の直近の書き込みから履歴を作ります
+    * 直近の書き込みから履歴を作ります
     *
     * 規制を免除される投稿者の書き込みは除く
     *
@@ -227,7 +256,7 @@ object PostRateLimit {
     * @param pass 規制を免除する投稿者の段階
     * @return 投稿の履歴
     */
-  def boardHistory(posters: Seq[RecentPoster], pass: BypassLevel): Seq[Entry] =
+  def postHistory(posters: Seq[RecentPoster], pass: BypassLevel): Seq[Entry] =
     posters.filterNot(poster => pass.exempts(PosterName.bypass(poster.name)))
       .map(poster =>
         Entry(
@@ -255,9 +284,9 @@ object PostRateLimit {
   }
 
   /**
-    * 板単位の連投を判定します
+    * 板単位の投稿間隔を判定します
     *
-    * ごんたくれ、投稿間隔、広域連投規制の順に見る
+    * 投稿間隔、広域連投規制の順に見る
     * 投稿間隔はsmb48が正ならそれを使い、それ以外はSamba24
     * 投稿間隔はIPと内部アカウントID、広域連投規制は識別子だけで照合する
     *
@@ -273,26 +302,19 @@ object PostRateLimit {
       identity: PostRateIdentity,
       nowSeconds: Double
   ): Option[PostRateRejection] = {
-    val gontakure = settings.timecount > 0 && settings.timeclose > 0 &&
-      history.take(settings.timecount).count(entry =>
-        entry.timestampSeconds >= nowSeconds - DaySeconds && entry.identity.sameAs(identity, settings.keys)
-      ) >= settings.timeclose
     def within(seconds: Int, keys: Set[PostRateKey]): Option[Int] =
       if (seconds <= 0) None
       else history.filter(entry => entry.timestampSeconds >= nowSeconds - seconds && entry.identity.sameAs(identity, keys))
         .map(entry => entry.timestampSeconds + seconds - nowSeconds).maxOption
         .map(remaining => math.max(1, math.ceil(remaining).toInt))
-    if (gontakure) Some(PostRateRejection.Gontakure)
-    else {
-      val wait = if (settings.smb48 > 0) {
-        // Account DOに加え、直近履歴と板の処理中の投稿枠も対象にする
-        val latest = history.iterator.filter(_.identity.sameAs(identity, PostRateKey.samba24))
-          .map(e => math.round(e.timestampSeconds * 1000)).maxOption
-        Smb48.remaining((latest.toList ++ settings.accountLastPosted.toList).maxOption, math.round(nowSeconds * 1000), settings.smb48)
-          .map(PostRateRejection.SmbWait(_))
-      } else within(settings.samba24, PostRateKey.samba24).map(PostRateRejection.Samba24(_))
-      wait.orElse((if (settings.checksFr) within(settings.fr, Set(PostRateKey.Shiki)) else None).map(PostRateRejection.Fr(_)))
-    }
+    val wait = if (settings.smb48 > 0) {
+      // Account DOに加え、直近履歴と板の処理中の投稿枠も対象にする
+      val latest = history.iterator.filter(_.identity.sameAs(identity, PostRateKey.samba24))
+        .map(e => math.round(e.timestampSeconds * 1000)).maxOption
+      Smb48.remaining((latest.toList ++ settings.accountLastPosted.toList).maxOption, math.round(nowSeconds * 1000), settings.smb48)
+        .map(PostRateRejection.SmbWait(_))
+    } else within(settings.samba24, PostRateKey.samba24).map(PostRateRejection.Samba24(_))
+    wait.orElse((if (settings.checksFr) within(settings.fr, Set(PostRateKey.Shiki)) else None).map(PostRateRejection.Fr(_)))
   }
 
   /**

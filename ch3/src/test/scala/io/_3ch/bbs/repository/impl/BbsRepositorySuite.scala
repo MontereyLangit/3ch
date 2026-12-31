@@ -151,10 +151,11 @@ class BbsRepositorySuite extends FunSuite {
     val since = key(T / 1000 - 3600)
     for {
       env <- catalogs()
-      none <- ThreadRepository.findLatestKey(env)(news)
+      none <- ThreadRepository.findLatestKey(env)(news, now)
       _ <- ThreadRepository.insert(env)(thread(news, ancient, "2001年のスレ", T).copy(createrId = Some("ID:a")), settings(""))
       _ <- ThreadRepository.insert(env)(thread(news, now, "題名", T).copy(createrId = Some("ID:a")), settings(""))
-      latest <- ThreadRepository.findLatestKey(env)(news)
+      _ <- ThreadRepository.insert(env)(thread(news, key(9999999999L), "全板共通スレッド", T), settings(""))
+      latest <- ThreadRepository.findLatestKey(env)(news, now)
       same <- ThreadRepository.existsSubject(env)(news, title("題名"), since)
       past <- ThreadRepository.existsSubject(env)(news, title("2001年のスレ"), since)
       count <- ThreadRepository.countCreated(env)(news, since, Some("ID:a"))
@@ -163,8 +164,8 @@ class BbsRepositorySuite extends FunSuite {
       assertEquals(none, None)
       assertEquals(latest, Some(now))
       assertEquals((same, past), (true, false))
-      assertEquals(count, ThreadCreationCount(1, 1))
-      assertEquals(others, ThreadCreationCount(1, 0))
+      assertEquals(count, ThreadCreationCount(2, 1))
+      assertEquals(others, ThreadCreationCount(2, 0))
     }
   }
 
@@ -224,7 +225,7 @@ class BbsRepositorySuite extends FunSuite {
     }
   }
 
-  test("板の投稿者とスレ立ては、その板の期間内の書き込みを新しい順に指定の件数まで読む") {
+  test("投稿者は全板、スレ立ては指定した板の、期間内の書き込みを新しい順に指定の件数まで読む") {
     val env = SqliteTestKit.databaseEnv("logging")
     val posts = RecentPostRepository
     for {
@@ -232,15 +233,15 @@ class BbsRepositorySuite extends FunSuite {
       _ <- posts.insert(env)(recent(2, T + 1000, "b", Some("ip2"), "h2"))
       _ <- posts.insert(env)(recent(3, T + 2000, "c", None, "h3"))
       _ <- posts.insert(env)(recent(4, T + 3000, "d", None, "h4").copy(boardId = live))
-      all <- posts.listPosters(env)(news, T, 10)
-      limited <- posts.listPosters(env)(news, T, 1)
-      since <- posts.listPosters(env)(news, T + 1, 10)
+      all <- posts.listPosters(env)(T, 10)
+      limited <- posts.listPosters(env)(T, 1)
+      since <- posts.listPosters(env)(T + 1, 10)
       creators <- posts.listThreadCreators(env)(news, T, 10)
       old <- posts.listThreadCreators(env)(news, T + 1, 10)
     } yield {
-      assertEquals(all.map(_.accountId), Vector(Some("c"), Some("b"), Some("a")))
-      assertEquals(limited.map(_.accountId), Vector(Some("c")))
-      assertEquals(since.map(_.ip), Vector(None, Some("ip2")))
+      assertEquals(all.map(_.accountId), Vector(Some("d"), Some("c"), Some("b"), Some("a")))
+      assertEquals(limited.map(_.boardId), Vector(live))
+      assertEquals(since.map(_.ip), Vector(None, None, Some("ip2")))
       assertEquals(creators.map(_.createdAt), Vector(T))
       assertEquals(old, Vector.empty)
     }

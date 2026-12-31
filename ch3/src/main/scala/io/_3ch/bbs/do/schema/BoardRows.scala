@@ -90,21 +90,13 @@ final case class NewPostRow(
 ) derives SqlRow
 
 /**
-  * スレ立て履歴（BBS_THREAD_TATESUGI）
+  * 広域規制で照合するグループの記録
+  *
+  * スレ立て履歴（thread_tatesugi_count）と、SMB48の別リスト（post_rate_records）の行
   *
   * @param asn 自律システム番号
-  * @param region 都道府県
-  * @param device 端末情報
-  * @param createdAt スレ立て時刻（Unixミリ秒）
+  * @param region 都道府県（海外はすべて同じ値）
+  * @param device 端末情報ID
+  * @param createdAt 記録した時刻（Unixミリ秒）
   */
-final case class ThreadTatesugiRow(asn: Option[Long], region: Option[String], device: Option[String], createdAt: Long) derives SqlRow
-
-/**
-  * 直近のスレ立てに同じグループの記録があるか
-  *
-  * @param byIspRange asnと都道府県の組が同じ記録の有無
-  * @param byAsn asnが同じ記録の有無
-  * @param byRegion 都道府県が同じ記録の有無
-  * @param byDevice 端末情報が同じ記録の有無
-  */
-final case class ThreadTatesugiMatchRow(byIspRange: Boolean, byAsn: Boolean, byRegion: Boolean, byDevice: Boolean) derives SqlRow
+final case class RegulationRecordRow(asn: Option[Long], region: Option[String], device: Option[String], createdAt: Long) derives SqlRow

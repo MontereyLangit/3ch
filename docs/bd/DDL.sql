@@ -430,6 +430,15 @@ CREATE TABLE thread_tatesugi_count (
     created_at INTEGER NOT NULL
 );
 
+-- SMB48 の補助規制の別リスト。通常規制に掛かった投稿者のグループを1回ごとに1行残し、timecount × 1時間で消す。
+CREATE TABLE post_rate_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    asn INTEGER CHECK (asn >= 0),
+    region TEXT,
+    device TEXT,
+    created_at INTEGER NOT NULL
+);
+
 
 /* =========================================================================
  * Thread DO (SQLite Backend Storage)

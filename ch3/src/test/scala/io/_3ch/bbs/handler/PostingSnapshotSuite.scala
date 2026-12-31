@@ -420,14 +420,17 @@ class PostingSnapshotSuite extends FunSuite {
       "create-creation-limit-zero",
       c =>
         c.copy(setup =
-          all(boardSetting("BBS_THREAD_TATESUGI=0\nBBS_THREAD_JUNBAN=0\nBBS_FR_LEVEL=off\n"), priorPost(Now - 1, Case("prior")))
+          all(boardSetting("BBS_THREAD_TATESUGI=0\nBBS_THREAD_COPIPE_INTERVAL=0\nBBS_FR_LEVEL=off\n"), priorPost(Now - 1, Case("prior")))
         )
     ),
     create(
       "create-creation-after-reset",
       c =>
         c.copy(setup =
-          all(boardSetting("BBS_THREAD_TATESUGI_RESET=1\nBBS_THREAD_JUNBAN=1/1\nBBS_FR_LEVEL=off\n"), priorPost(Now - 2, Case("prior")))
+          all(
+            boardSetting("BBS_THREAD_TATESUGI_RESET=1\nBBS_THREAD_COPIPE_INTERVAL=1\nBBS_FR_LEVEL=off\n"),
+            priorPost(Now - 2, Case("prior"))
+          )
         )
     ),
     create(
@@ -588,14 +591,17 @@ class PostingSnapshotSuite extends FunSuite {
         )
     ),
     create("error-creation-invalid-settings", _.copy(setup = boardSetting("BBS_THREAD_TATESUGI=invalid\n"))),
-    create("error-creation-invalid-format", _.copy(setup = boardSetting("BBS_THREAD_JUNBAN=1/2/3\n"))),
+    create("error-creation-invalid-format", _.copy(setup = boardSetting("BBS_THREAD_TATESUGI=1/2/3\n"))),
     create("error-creation-invalid-as-only", _.copy(setup = boardSetting("BBS_THREAD_JUNBAN_AS_ONLY=AS0\n"))),
     create("error-creation-value-with-equals", _.copy(setup = boardSetting("BBS_THREAD_TATESUGI=0=invalid\n"))),
     create(
       "error-creation-spaced-keys",
       c =>
         c.copy(setup =
-          all(boardSetting(" BBS_THREAD_TATESUGI = 0\n BBS_THREAD_JUNBAN =0\nBBS_FR_LEVEL=off\n"), priorPost(Now - 1, Case("prior")))
+          all(
+            boardSetting(" BBS_THREAD_TATESUGI = 0\n BBS_THREAD_COPIPE_INTERVAL =0\nBBS_FR_LEVEL=off\n"),
+            priorPost(Now - 1, Case("prior"))
+          )
         )
     ),
     // 連投規制。BBS_FR_LEVEL が無ければ規制し、log なら拒否せず記録だけする。0 か空なら広域連投規制だけを外す

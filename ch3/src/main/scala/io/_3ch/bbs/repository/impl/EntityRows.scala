@@ -71,8 +71,7 @@ object EntityRows {
   given SqlRow[RecentPoster] = SqlRow.derived
   given SqlRow[FeedPost] = SqlRow.derived
   given SqlRow[NewPost] = SqlRow.derived
-  given SqlRow[ThreadTatesugi] = SqlRow.derived
-  given SqlRow[ThreadTatesugiMatch] = SqlRow.derived
+  given SqlRow[RegulationRecord] = SqlRow.derived
   given SqlRow[Device] = SqlRow.derived
   given SqlRow[Account] = SqlRow.derived
   given SqlRow[AccountAuthState] = SqlRow.derived

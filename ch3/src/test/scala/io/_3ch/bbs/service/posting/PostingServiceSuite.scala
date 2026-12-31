@@ -11,7 +11,7 @@ import io._3ch.bbs.model.posting.{
 }
 import io._3ch.bbs.model.posting.moderation.{
   ModerationRuleFile, ModerationRuleSet, ModerationRuleSource, PostRateFinding, PostRateIdentity, PostRateLevel,
-  PostRateRejection, ThreadCreationLimit, ThreadCreationRejection, ThreadCreationRateLimit
+  PostRateRejection, ThreadCreationLimit, ThreadCreationRejection
 }
 import io._3ch.bbs.handler.PostingText
 import io._3ch.bbs.external.web.TextEncoder
@@ -266,8 +266,8 @@ class PostingServiceSuite extends FunSuite {
       )
       assertEquals(posting.userAgent, "Mozilla/5.0 (Test)")
       assertEquals(initialSettings(posting), Some("BBS_TITLE=看板\nBBS_SHIKIBETSU=off\n"))
-      assertEquals(limitOf(posting).map(_.identity.ip), Some("192.0.2.1"))
-      assertEquals(limitOf(posting).map(_.identity.networkGroup), Some("AS:2516:JP:Tokyo"))
+      assertEquals(posting.poster.ip, Some("192.0.2.1"))
+      assertEquals(limitOf(posting).map(_.lv), Some(0))
       assertEquals(fake.writes.map(_._1).toList, List("BandList(sample)", "ThreadIndex(sample,1700000000)", "headline"))
       assert(fake.writes.last._2.startsWith("1700000000\nsample<>看板<>1700000000<>1700000000<>本文\n"), fake.writes.last._2)
     }
@@ -385,10 +385,10 @@ class PostingServiceSuite extends FunSuite {
 
   test("スレ立て規制の拒否は ThreadCreation にし、過去ログ目次を書かない") {
     val fake = Fake(write =
-      _ => Future.successful(ThreadWriteResult.CreationLimited(ThreadCreationRejection.Narrow(ThreadCreationRateLimit.Reason.Ip)))
+      _ => Future.successful(ThreadWriteResult.CreationLimited(ThreadCreationRejection.Ip))
     )
     fake.post()().map { outcome =>
-      assertEquals(rejected(outcome).error, PostingError.ThreadCreation(ThreadCreationRejection.Narrow(ThreadCreationRateLimit.Reason.Ip)))
+      assertEquals(rejected(outcome).error, PostingError.ThreadCreation(ThreadCreationRejection.Ip))
       assert(!fake.calls.exists(_.startsWith("archive")))
     }
   }
@@ -458,7 +458,7 @@ class PostingServiceSuite extends FunSuite {
       val check = fake.postings.head.rateLimit.getOrElse(fail("rateLimit が無い"))
       assertEquals(check.level, PostRateLevel.Enforce(Some(1)))
       assertEquals(check.identity, PostRateIdentity("192.0.2.1", outcome.context.shikibetsu.stripPrefix("ﾜｯﾁｮｲ "), ""))
-      assertEquals((check.board.timecount, check.board.timeclose, check.board.samba24, check.board.fr), (5, 10, 30, 1))
+      assertEquals((check.board.amount.timecount, check.board.amount.timeclose, check.board.samba24, check.board.fr), (5, 40, 30, 1))
       assertEquals((check.thread.count, check.thread.resetSeconds), (40, 3600d))
       assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
     }
@@ -476,7 +476,7 @@ class PostingServiceSuite extends FunSuite {
     )
     fake.post(reply()*)().map { _ =>
       val check = fake.postings.head.rateLimit.get
-      assertEquals((check.board.samba24, check.board.fr, check.board.timecount, check.thread.count), (20, 4, 18, 7))
+      assertEquals((check.board.samba24, check.board.fr, check.board.amount.timecount, check.thread.count), (20, 4, 200, 7))
     }
   }
 
@@ -485,7 +485,7 @@ class PostingServiceSuite extends FunSuite {
     fake.post()().map { outcome =>
       assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
       val check = fake.postings.head.rateLimit.get
-      assertEquals((check.level, check.board.samba24, check.board.timecount), (PostRateLevel.Enforce(Some(1)), 10, 18))
+      assertEquals((check.level, check.board.samba24, check.board.amount.timecount), (PostRateLevel.Enforce(Some(1)), 10, 200))
     }
   }
 
@@ -557,7 +557,6 @@ class PostingServiceSuite extends FunSuite {
       assertEquals(r.error, PostingError.PostRate(PostRateRejection.Samba24(7)))
       assertEquals(r.error.code, "post-rate:board:samba24:7")
       assertEquals(PostingText.message(r.error), "Samba24 で規制中です。(あと 7 秒) しばらく待ってから投稿してください。")
-      assertEquals(PostingText.message(PostingError.PostRate(PostRateRejection.Gontakure)), "連続投稿ですか？？ しばらく待ってから投稿してください。")
       assertEquals(PostingError.PostRate(PostRateRejection.Fr(1)).code, "post-rate:board:fr:1")
       assertEquals(PostingText.message(PostingError.PostRate(PostRateRejection.Fr(1))), "広域連投規制中です。(あと 1 秒) しばらく待ってから投稿してください。")
       assertEquals(PostingText.message(PostingError.PostRate(PostRateRejection.ThreadRentou)), "このスレッドへの連続投稿が多すぎます。しばらく待ってから投稿してください。")

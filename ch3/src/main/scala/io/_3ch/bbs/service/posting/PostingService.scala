@@ -5,13 +5,13 @@ import io._3ch.bbs.model.posting.PhoebeLevel
 import io._3ch.common.model.posting.{SettingNote, ThreadSettingCommand}
 import io._3ch.bbs.model.entity.{Post, PosterLog}
 import io._3ch.bbs.model.posting.{
-  ArchiveIndexFile, ClientIdentity, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
+  ArchiveIndexFile, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
   PostRouting, PosterName, PostingContext, PostingError, PostingIdentity, PostingStage, PostingUser, ReplyThread, ThreadOwner,
   ThreadPosting, ThreadPostingKind, ThreadWriteResult
 }
 import io._3ch.bbs.model.posting.moderation.{
   BypassPoster, ModerationDecision, ModerationInput, PostRateCheck, PostRateFinding, PostRateIdentity, PostRateSettings,
-  ThreadCreationLimit, ThreadCreationNetwork, ThreadCreationSettings
+  ThreadCreationLimit, ThreadCreationSettings
 }
 import io._3ch.bbs.external.web.URL
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
@@ -77,7 +77,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       moderated <- moderate(identified, userInfo, bypass)
       sized = PostFormLimits.check(moderated.form, moderated.settings, moderated.number, moderated.cap.exists(_.strong))
         .fold(reject(_, moderated), form => moderated.copy(form = form))
-      creationLimit = threadCreationLimit(sized, request, board.settings, bypass)
+      creationLimit = threadCreationLimit(sized, board.settings, bypass)
       named <- identifyPublicly(sized, user, board)
       marked = markNusi(named, user, board.settings)
       decided = marked.copy(sage =
@@ -211,7 +211,6 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     */
   private def threadCreationLimit(
       context: PostingContext,
-      request: PostingRequest,
       boardSettings: BbsSettings,
       bypass: BypassPoster
   ): Option[ThreadCreationLimit] =
@@ -225,10 +224,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
           reason => reject(PostingError.InvalidCreationSettings(reason), context),
           identity
         )
-        val network = ThreadCreationNetwork.group(request.country, request.asn, request.region, settings.asOnly)
-        val identified = ClientIdentity(canonicalIp(request).getOrElse(""), request.userAgent, network)
-        val interval = boardSettings.get("BBS_THREAD_INTERVAL").flatMap(_.toIntOption).filter(_ > 0).getOrElse(0)
-        Some(ThreadCreationLimit(settings, pass, identified, context.form.subject, context.auth.map(_.accountId), interval))
+        Some(ThreadCreationLimit(settings, pass, context.auth.fold(0)(_.lv)))
       }
     }
 
@@ -343,7 +339,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     Option.when(settings.applies(bypass)) {
       val shiki = PosterName.comparable(context.form.name)
       val identity = PostRateIdentity(canonicalIp(request).getOrElse(""), shiki, user.fold("")(_.accountKey))
-      PostRateCheck(settings.level, settings.pass, identity, settings.board, settings.thread)
+      PostRateCheck(settings.level, settings.pass, identity, settings.board, settings.thread, context.auth.fold(0)(_.lv))
     }
   }
 

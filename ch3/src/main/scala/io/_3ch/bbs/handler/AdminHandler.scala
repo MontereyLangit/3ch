@@ -44,10 +44,8 @@ object AdminHandler {
 
   /** スレ立て規制の設定キーと入力欄の名前 */
   private val creationSettingFields = List(
-    "BBS_THREAD_TATESUGI" -> "通常規制の件数",
-    "BBS_THREAD_TATESUGI_RESET" -> "通常規制の有効期間（秒）",
-    "BBS_THREAD_JUNBAN" -> "広域規制の件数",
-    "BBS_THREAD_JUNBAN_RESET" -> "広域規制の有効期間（秒）",
+    "BBS_THREAD_TATESUGI" -> "照合するスレ立ての件数",
+    "BBS_THREAD_TATESUGI_RESET" -> "照合する期間（秒）",
     "BBS_THREAD_JUNBAN_AS_ONLY" -> "県で分けずAS全体を対象にするASN（空白・カンマ区切り）"
   )
   private def saved(result: Future[Either[BoardAdminService.Rejection, Unit]]): Future[Unit] = result.map(_.fold(
@@ -102,17 +100,15 @@ object AdminHandler {
     val parsed = ThreadCreationSettings.fromSettings(settings)
     val values = parsed.toOption.map { p =>
       Map(
-        "BBS_THREAD_TATESUGI" -> p.limits.threadTatesugi.toString,
-        "BBS_THREAD_TATESUGI_RESET" -> p.limits.threadTatesugiResetSeconds.toLong.toString,
-        "BBS_THREAD_JUNBAN" -> p.limits.threadJunban.toString,
-        "BBS_THREAD_JUNBAN_RESET" -> p.limits.threadJunbanResetSeconds.toLong.toString,
+        "BBS_THREAD_TATESUGI" -> p.tatesugi.toString,
+        "BBS_THREAD_TATESUGI_RESET" -> p.reset.toString,
         "BBS_THREAD_JUNBAN_AS_ONLY" -> p.asOnly.toList.sorted.mkString(" ")
       )
     }.getOrElse(settings.value)
     val fields = creationSettingFields.map { (name, label) =>
       s"""<label>$label <input name="$name" value="${escape(values.getOrElse(name, ""))}"></label>"""
     }.mkString
-    "<h2>スレ立て規制</h2><p>通常は同一IP・スレタイ、広域は同一UA・AS＋県（海外は海外全体）。件数0でその規制を無効にします。</p>" +
+    "<h2>スレ立て規制</h2><p>直近の指定件数・期間内に、同じアカウント・IP・回線（AS、県。海外は海外全体）・端末からスレが立っていれば拒否します。件数0で無効にします。</p>" +
       parsed.left.toOption.fold("")(reason => s"<p>${escape(PostingText.creationSettingsMessage(reason))}</p>") +
       form(fields, "saveCreationLimit", "スレ立て規制を保存")
   }

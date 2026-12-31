@@ -12,9 +12,6 @@ object PostingText {
   /** スレ立てを通常規制かアカウント単位の規制で拒否する文言 */
   val threadCreationNarrow: String = "スレッドを立てすぎです。しばらく待ってから投稿してください。"
 
-  /** スレ立てを広域規制で拒否する文言 */
-  val threadCreationBroad: String = "この接続環境ではスレッドを立てすぎです。しばらく待ってから投稿してください。"
-
   /** キャップ以外が全板共通スレッドを立てようとしたときの文言 */
   val globalThreadCreateCapOnly: String = "全板共通スレッド(!924 / !900)は★(キャップ)のみ立てられます。"
 
@@ -112,14 +109,18 @@ object PostingText {
     case PostingError.GlobalThreadCapOnly                              => globalThreadCapOnly
     case PostingError.InvalidCreationSettings(reason)                  => creationSettingsMessage(reason)
     case PostingError.ThreadCreation(ThreadCreationRejection.Interval) => "のんびり行きましょ。この板スレッド立ち杉。"
-    case PostingError.ThreadCreation(ThreadCreationRejection.Broad(_)) => threadCreationBroad
-    case PostingError.ThreadCreation(_)                                => threadCreationNarrow
-    case PostingError.PostRate(PostRateRejection.Gontakure)            => "連続投稿ですか？？ しばらく待ってから投稿してください。"
-    case PostingError.PostRate(PostRateRejection.SmbWait(seconds))     => s"SMB48: もう少し待ってから書き込んでください。(あと $seconds 秒)"
-    case PostingError.PostRate(PostRateRejection.Samba24(seconds))     => s"Samba24 で規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"
-    case PostingError.PostRate(PostRateRejection.Fr(seconds))          => s"広域連投規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"
-    case PostingError.PostRate(PostRateRejection.ThreadRentou)         => "このスレッドへの連続投稿が多すぎます。しばらく待ってから投稿してください。"
-    case PostingError.ArchiveConflict(target, site)                    =>
+    case PostingError.ThreadCreation(ThreadCreationRejection.Title)    => "すでに同じタイトルのスレッドが投稿されています。"
+    case PostingError.ThreadCreation(ThreadCreationRejection.Network)  => "このホストでは、しばらくスレッドが立てられません。<br>またの機会にどうぞ。。。"
+    case PostingError.ThreadCreation(ThreadCreationRejection.Device)   => "この端末では、しばらくスレッドが立てられません。またの機会にどうぞ。"
+    case PostingError.ThreadCreation(ThreadCreationRejection.Account | ThreadCreationRejection.Ip)    => threadCreationNarrow
+    case PostingError.PostRate(PostRateRejection.Caution(count))                                      => s"SMB48:Caution 連投禁止！(${count}回)"
+    case PostingError.PostRate(PostRateRejection.Violation(count, listed, timeclose, hours, seconds)) =>
+      s"SMB48:Violation 最長${hours}時間ほど書けません。(wait $seconds sec.) $count+$listed/$timeclose"
+    case PostingError.PostRate(PostRateRejection.SmbWait(seconds)) => s"SMB48: もう少し待ってから書き込んでください。(あと $seconds 秒)"
+    case PostingError.PostRate(PostRateRejection.Samba24(seconds)) => s"Samba24 で規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"
+    case PostingError.PostRate(PostRateRejection.Fr(seconds))      => s"広域連投規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"
+    case PostingError.PostRate(PostRateRejection.ThreadRentou)     => "このスレッドへの連続投稿が多すぎます。しばらく待ってから投稿してください。"
+    case PostingError.ArchiveConflict(target, site)                =>
       s"updateSubback error. 板飛びそうなので、またの機会にどうぞ。。。(${site.clock.label}:${site.time} bbs:${site.bbs} key:${site.key} number:${site.number} errmsg:updateSubback->${target}_update_conflicted!)"
     case PostingError.ThreadRefused(rejection, site) => internal(PostingStage.ThreadWrite, site, "Error: " + threadWriteMessage(rejection))
     case PostingError.Internal(stage, site, cause)   => internal(stage, site, cause)

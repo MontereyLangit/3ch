@@ -20,8 +20,8 @@
 ## 規制
 
 - 認証時に停止と焼を検査し、その後に既存の deny.cgi と ngwords.cgi、スレ立て、連投の判定へ進む。任意の KV `POSTING_BANS` のキーは種別（account または ip）、コロン、`AuthCrypto.mac("burn-" + kind, value)` の順。値は解除時刻の Unix ミリ秒。IP は SessionCookie.client と同じ正規形を使う。Lv10 では IP 焼のみ除外する。未設定なら照会なし、設定済みで不正値や読み込み失敗なら拒否。自動焼・解除時刻の延長や管理画面からの登録は未接続。
-- `BBS_SMB48` を1〜86400秒にした板で、全板の Account DO 最終成功時刻と板の直近履歴・投稿枠を照合する。旧 Samba24 との重複を避けるため未指定・0は従来判定とする。既存の規制段階を尊重する。補助リストや全板をまたぐ同時投稿の排他は未接続。
-- `ThreadCreationLimit` は PHOEBE 経由では `BBS_THREAD_INTERVAL`（秒、既定0）と、`BBS_THREAD_TATESUGI` の件数・期間で同名、同一アカウント、同一IP、回線グループを検査する。期限一致で解除。時刻と進行中の投稿を照合できる既存の recent_posts と板の投稿枠を使う。端末単位の集計は未接続。[BBS.md](bd/BBS.md) の廃止方針に従い、旧 JUNBAN の UA 一致を PHOEBE に重ねない。ASN 単独照合の指定は既存の `BBS_THREAD_JUNBAN_AS_ONLY` を使う。
+- `BBS_SMB48` を1〜86400秒にした板で、全板の Account DO 最終成功時刻と板の直近履歴・投稿枠を照合する。旧 Samba24 との重複を避けるため未指定・0は従来判定とする。既存の規制段階を尊重する。全板をまたぐ同時投稿の排他は未接続。投稿量の通常規制と補助規制は [post-rate-limit.md](post-rate-limit.md)。
+- スレ立て規制（`ThreadCreationLimit`）は間隔、同名、同一アカウント、同一 IP、回線・端末のグループの順に検査する。Lv10 は回線・端末を検査しない。[BBS.md](bd/BBS.md) の廃止方針に従い、旧 JUNBAN と UA の一致は使わない。詳細は [thread-creation-regulation.md](thread-creation-regulation.md)。
 
 ## スレ設定
 
@@ -33,7 +33,7 @@
 - 不正な `!SETTING` の行が1つでもあれば、その投稿のコマンドはすべて反映せず、通常の本文として書き込む。
 - `!バルサン` は最低 Lv が3未満のときだけ3に上げる。
 - 設定が変わったら、変わった設定ごとに `※設定変更 >>レス番号 設定名=値` の行を >>1 の本文の末尾に足す。本文とは `<hr>` で区切り、専ブラも表示できるように `<font color="red">` で囲む（`SettingNote`）。Web のスレ画面とフィードは、過去ログと同じく dat のタグをそのまま描画する（`DatHtml`。装飾・リンク・画像だけを通し、スクリプトなど他のタグは文字にする）。管理画面の編集では変更しない。スレ立て時は >>1 と一緒に保存し、返信では設定の変更に成功した後に Thread DO の `appendToFirstPost` で足す。足せなければ `post_setting_note_failed` を記録する。>>1 が変わるため、専ブラの差分取得では dat 全体の再取得になることがある。
-- 板全体で数える規制（`timecount`、`timeclose`、`BBS_SMB48`、`BBS_SAMBA24`、`BBS_FR_SECOND`）とスレ立て規制は板設定だけを読むため、スレ設定に書いても変わらない。`BBS_FR_LEVEL=off`、`BBS_LIVE=checked`、`BBS_RENTOU_PASS` は、そのスレへの投稿について連投規制全体の適用を変える。
+- 板全体で数える規制（`timecount`、`timeclose`、`timecount_limit`、`BBS_SMB48`、`BBS_SAMBA24`、`BBS_FR_SECOND`）とスレ立て規制は板設定だけを読むため、スレ設定に書いても変わらない。`BBS_FR_LEVEL=off`、`BBS_LIVE=checked`、`BBS_RENTOU_PASS` は、そのスレへの投稿について連投規制全体の適用を変える。
 
 `PostingService.updateThread` は有効な先頭レスの内部 Account ID が一致する場合とスレ立て時にのみ、本文先頭の設定コマンドをスレ設定へ反映する。板の `BBS_THREAD_SETTINGS` は未指定または on が対象。スレ立て時の >>1 は板設定で、返信は変更前のスレ設定（未指定なら板設定）で判定する。コマンドの変更は投稿成功後の次のレスから有効になる。作成時はスレ登録時、返信時は成功後に D1 の設定が以前と一致する場合だけ反映する。DDL で設定の正本が threads.setting_txt のため。競合時は設定を上書きせず post_setting_conflict を記録する。
 

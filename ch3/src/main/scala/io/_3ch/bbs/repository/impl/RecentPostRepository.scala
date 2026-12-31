@@ -1,6 +1,6 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.model.entity.{PostReservation, RecentPost, RecentPostCount, RecentPoster}
+import io._3ch.bbs.model.entity.{PostReservation, RecentPost, RecentPostCount, RecentPoster, RegulationRecord}
 import io._3ch.bbs.external.cloudflare.{BoardV2DoStub, WorkerEnv}
 import io._3ch.bbs.external.sql.{SqlRow, SqlText}
 import EntityRows.given
@@ -61,21 +61,40 @@ object RecentPostRepository {
     sql(env).all[RecentPost](s"SELECT ${SqlText.columns[RecentPost]()} FROM recent_posts ORDER BY created_at DESC LIMIT ?1", limit)
 
   /**
-    * 板の直近の書き込みの投稿者を新しい順に取得します
+    * 全板の直近の書き込みの投稿者を新しい順に取得します
     *
     * @param env Workersの実行環境
-    * @param board 板ID
     * @param since この時刻以降を対象にする（Unixミリ秒）
     * @param limit 件数
     * @return 投稿者
     */
-  def listPosters(env: WorkerEnv)(board: BoardId, since: Long, limit: Int): Future[Vector[RecentPoster]] = sql(env).all[RecentPoster](
-    s"""SELECT ${SqlText.columns[RecentPoster]()} FROM recent_posts
-WHERE board_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC LIMIT ?3""",
-    board.value,
+  def listPosters(env: WorkerEnv)(since: Long, limit: Int): Future[Vector[RecentPoster]] = sql(env).all[RecentPoster](
+    s"SELECT ${SqlText.columns[RecentPoster]()} FROM recent_posts WHERE created_at >= ?1 ORDER BY created_at DESC LIMIT ?2",
     since,
     limit
   )
+
+  /**
+    * 板のSMB48の別リストに記録を追加します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param record 通常規制に掛かった投稿者のグループの記録
+    * @param expired この時刻以前の記録を削除する（Unixミリ秒）
+    */
+  def addRateRecord(env: WorkerEnv)(board: BoardId, record: RegulationRecord, expired: Long): Future[Unit] =
+    boardStub(env, board).addPostRateRecord(SqlRow[RegulationRecord].encode(record), expired.toDouble).toFuture
+
+  /**
+    * 板のSMB48の別リストの記録を新しい順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param since この時刻より後を対象にする（Unixミリ秒）
+    * @return 記録
+    */
+  def listRateRecords(env: WorkerEnv)(board: BoardId, since: Long): Future[Vector[RegulationRecord]] =
+    boardStub(env, board).listPostRateRecords(since.toDouble).toFuture.map(_.toVector.map(SqlRow[RegulationRecord].decode))
 
   /**
     * 板の直近のスレ立ての投稿者を新しい順に取得します

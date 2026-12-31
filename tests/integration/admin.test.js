@@ -197,7 +197,7 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     const path = `/admin/thread?bbs=sandbox&key=${key}`;
     const creationSettings = {
       action: 'saveCreationLimit', BBS_THREAD_TATESUGI: '3', BBS_THREAD_TATESUGI_RESET: '180000',
-      BBS_THREAD_JUNBAN: '1', BBS_THREAD_JUNBAN_RESET: '180000', BBS_THREAD_JUNBAN_AS_ONLY: 'AS2516, 4713',
+      BBS_THREAD_JUNBAN_AS_ONLY: 'AS2516, 4713',
     };
     assert.match(await (await get('/admin/board?bbs=sandbox')).text(), /saveCreationLimit/);
     assert.equal((await save('/admin/board?bbs=sandbox', creationSettings)).status, 303);

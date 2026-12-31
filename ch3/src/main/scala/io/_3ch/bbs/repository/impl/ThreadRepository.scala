@@ -1,8 +1,6 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.model.entity.{
-  Thread, ThreadCreationCount, ThreadCursor, ThreadSettings, ThreadStatus, ThreadTatesugi, ThreadTatesugiMatch
-}
+import io._3ch.bbs.model.entity.{Thread, ThreadCreationCount, ThreadCursor, ThreadSettings, ThreadStatus, RegulationRecord}
 import io._3ch.bbs.external.cloudflare.{BoardV2DoStub, WorkerEnv}
 import io._3ch.bbs.external.sql.{SqlParam, SqlRow, SqlText}
 import EntityRows.given
@@ -262,13 +260,18 @@ ORDER BY +last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?5""",
   /**
     * 板で最後に立ったスレッドのキーを取得します
     *
+    * 全板共通スレッドのキーは時刻より大きいことがあるため、上限を指定する
+    *
     * @param env Workersの実行環境
     * @param board 板ID
+    * @param until このスレッドキー以前を対象にする
     * @return スレッドキー
     */
-  def findLatestKey(env: WorkerEnv)(board: BoardId): Future[Option[ThreadKey]] =
-    sql(env).values[Option[ThreadKey]]("SELECT max(thread_key) AS thread_key FROM threads WHERE board_id = ?1", board.value)
-      .map(_.headOption.flatten)
+  def findLatestKey(env: WorkerEnv)(board: BoardId, until: ThreadKey): Future[Option[ThreadKey]] = sql(env).values[Option[ThreadKey]](
+    "SELECT max(thread_key) AS thread_key FROM threads WHERE board_id = ?1 AND thread_key <= ?2",
+    board.value,
+    until.value
+  ).map(_.headOption.flatten)
 
   /**
     * 直近のスレ立てを数えます
@@ -340,25 +343,19 @@ ORDER BY +last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?5""",
     * @param board 板ID
     * @param entry スレ立ての履歴
     */
-  def addTatesugi(env: WorkerEnv)(board: BoardId, entry: ThreadTatesugi): Future[Unit] =
-    boardStub(env, board).addThreadTatesugi(SqlRow[ThreadTatesugi].encode(entry)).toFuture
+  def addTatesugi(env: WorkerEnv)(board: BoardId, entry: RegulationRecord): Future[Unit] =
+    boardStub(env, board).addThreadTatesugi(SqlRow[RegulationRecord].encode(entry)).toFuture
 
   /**
-    * 直近のスレ立てに同じグループの記録があるかを調べます（BBS_THREAD_TATESUGI）
+    * 直近のスレ立ての履歴を新しい順に取得します（BBS_THREAD_TATESUGI）
     *
     * @param env Workersの実行環境
     * @param board 板ID
-    * @param count 直近の件数
-    * @param asn 自律システム番号
-    * @param region 都道府県
-    * @param device 端末情報
-    * @return 一致した項目
+    * @param count 件数
+    * @return スレ立ての履歴
     */
-  def findTatesugi(
-      env: WorkerEnv
-  )(board: BoardId, count: Int, asn: Option[Long], region: Option[String], device: Option[String]): Future[ThreadTatesugiMatch] =
-    boardStub(env, board).findThreadTatesugi(count, asn.map(_.toDouble).orUndefined, region.orUndefined, device.orUndefined).toFuture
-      .map(SqlRow[ThreadTatesugiMatch].decode)
+  def listTatesugi(env: WorkerEnv)(board: BoardId, count: Int): Future[Vector[RegulationRecord]] =
+    boardStub(env, board).listThreadTatesugi(count).toFuture.map(_.toVector.map(SqlRow[RegulationRecord].decode))
 
   /**
     * 一覧の位置を、最終書き込み時刻・板ID・スレッドキーの順のSQLの値にします

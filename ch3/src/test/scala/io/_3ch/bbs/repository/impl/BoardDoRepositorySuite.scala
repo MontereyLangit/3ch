@@ -221,20 +221,30 @@ class BoardDoRepositorySuite extends FunSuite {
     }
   }
 
-  test("スレ立ては直近の件数だけを見て、不明な項目は一致させない") {
+  test("スレ立ての履歴は新しい順に直近の件数だけを返す") {
     val env = new SqliteTestKit.Env()
+    val first = RegulationRecord(Some(4294967295L), Some("Tokyo"), Some("dev"), T)
+    val second = RegulationRecord(None, Some("Osaka"), None, T + 1)
     for {
-      _ <- ThreadRepository.addTatesugi(env.worker)(news, ThreadTatesugi(Some(4294967295L), Some("13"), Some("dev"), T))
-      _ <- ThreadRepository.addTatesugi(env.worker)(news, ThreadTatesugi(None, Some("27"), None, T + 1))
-      same <- ThreadRepository.findTatesugi(env.worker)(news, 2, Some(4294967295L), Some("13"), None)
-      mixed <- ThreadRepository.findTatesugi(env.worker)(news, 2, Some(4294967295L), Some("27"), None)
-      passed <- ThreadRepository.findTatesugi(env.worker)(news, 1, Some(4294967295L), Some("13"), Some("dev"))
-      unknown <- ThreadRepository.findTatesugi(env.worker)(news, 2, None, None, None)
+      _ <- ThreadRepository.addTatesugi(env.worker)(news, first)
+      _ <- ThreadRepository.addTatesugi(env.worker)(news, second)
+      all <- ThreadRepository.listTatesugi(env.worker)(news, 5)
+      latest <- ThreadRepository.listTatesugi(env.worker)(news, 1)
+    } yield assertEquals((all, latest), (Vector(second, first), Vector(second)))
+  }
+
+  test("SMB48の別リストは期限が切れた記録を追加時に消し、指定した時刻より後だけを返す") {
+    val env = new SqliteTestKit.Env()
+    def record(at: Long): RegulationRecord = RegulationRecord(Some(2516), Some("Tokyo"), None, at)
+    for {
+      _ <- RecentPostRepository.addRateRecord(env.worker)(news, record(T), 0)
+      _ <- RecentPostRepository.addRateRecord(env.worker)(news, record(T + 1), 0)
+      later <- RecentPostRepository.listRateRecords(env.worker)(news, T)
+      _ <- RecentPostRepository.addRateRecord(env.worker)(news, record(T + 2), T)
+      kept <- RecentPostRepository.listRateRecords(env.worker)(news, 0)
     } yield {
-      assertEquals(same, ThreadTatesugiMatch(byIspRange = true, byAsn = true, byRegion = true, byDevice = false))
-      assertEquals(mixed, ThreadTatesugiMatch(byIspRange = false, byAsn = true, byRegion = true, byDevice = false))
-      val none = ThreadTatesugiMatch(byIspRange = false, byAsn = false, byRegion = false, byDevice = false)
-      assertEquals((passed, unknown), (none, none))
+      assertEquals(later, Vector(record(T + 1)))
+      assertEquals(kept, Vector(record(T + 2), record(T + 1)))
     }
   }
 }

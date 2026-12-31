@@ -2,7 +2,7 @@ package io._3ch.bbs.handler
 
 import munit.FunSuite
 import io._3ch.bbs.model.posting.{FailureClock, FailureSite, ModerationDenial, PostField, PostingError, PostingStage}
-import io._3ch.bbs.model.posting.moderation.{ThreadCreationRejection, ThreadCreationRateLimit, ThreadCreationSettingError}
+import io._3ch.bbs.model.posting.moderation.{PostRateRejection, ThreadCreationRejection, ThreadCreationSettingError}
 import io._3ch.common.model.posting.ThreadWriteRejection
 
 /** 拒否理由ごとの文言が従来どおりか */
@@ -44,9 +44,12 @@ class PostingTextSuite extends FunSuite {
     PostingError.Moderated(ModerationDenial.Host) -> "アクセス規制中です！！",
     PostingError.InvalidCreationSettings(ThreadCreationSettingError.NonNegativeIntegerRequired("BBS_THREAD_TATESUGI")) ->
       "BBS_THREAD_TATESUGI は0以上の整数で指定してください。",
-    PostingError.ThreadCreation(ThreadCreationRejection.Narrow(ThreadCreationRateLimit.Reason.Ip)) -> "スレッドを立てすぎです。しばらく待ってから投稿してください。",
-    PostingError.ThreadCreation(ThreadCreationRejection.Broad(ThreadCreationRateLimit.Reason.NetworkGroup)) ->
-      "この接続環境ではスレッドを立てすぎです。しばらく待ってから投稿してください。",
+    PostingError.ThreadCreation(ThreadCreationRejection.Ip) -> "スレッドを立てすぎです。しばらく待ってから投稿してください。",
+    PostingError.ThreadCreation(ThreadCreationRejection.Title) -> "すでに同じタイトルのスレッドが投稿されています。",
+    PostingError.ThreadCreation(ThreadCreationRejection.Network) -> "このホストでは、しばらくスレッドが立てられません。<br>またの機会にどうぞ。。。",
+    PostingError.ThreadCreation(ThreadCreationRejection.Device) -> "この端末では、しばらくスレッドが立てられません。またの機会にどうぞ。",
+    PostingError.PostRate(PostRateRejection.Caution(40)) -> "SMB48:Caution 連投禁止！(40回)",
+    PostingError.PostRate(PostRateRejection.Violation(5, 35, 40, 200, 60)) -> "SMB48:Violation 最長200時間ほど書けません。(wait 60 sec.) 5+35/40",
     PostingError.ArchiveConflict("SubbackFIle", site) ->
       "updateSubback error. 板飛びそうなので、またの機会にどうぞ。。。(unixtime:undefined bbs:sample key:1700000000 number:1 errmsg:updateSubback->SubbackFIle_update_conflicted!)",
     PostingError.ThreadRefused(ThreadWriteRejection.Unavailable, site) ->
@@ -63,16 +66,16 @@ class PostingTextSuite extends FunSuite {
     expected.foreach((error, message) => assertEquals(PostingText.message(error), message, error.toString))
   }
 
-  test("拒否コードは英小文字と区切り記号だけで、理由ごとに異なる") {
+  test("拒否コードは英小文字・数字と区切り記号だけで、理由ごとに異なる") {
     val codes = expected.map(_._1).filterNot(_.isInstanceOf[PostingError.ThreadCreation]).map(_.code)
-    codes.foreach(code => assert(code.matches("[a-z:-]+"), code))
+    codes.foreach(code => assert(code.matches("[a-z0-9:-]+"), code))
     assertEquals(codes.distinct.size, codes.size)
   }
 
   test("スレ立て設定の失敗理由を管理画面と投稿画面で同じ文言にする") {
     val cases = Seq(
       ThreadCreationSettingError.NonNegativeIntegerRequired("BBS_THREAD_TATESUGI_RESET") -> "BBS_THREAD_TATESUGI_RESET は0以上の整数で指定してください。",
-      ThreadCreationSettingError.AboveMaximum("BBS_THREAD_JUNBAN", 1000) -> "BBS_THREAD_JUNBAN は 1000 以下で指定してください。",
+      ThreadCreationSettingError.AboveMaximum("BBS_THREAD_TATESUGI", 1000) -> "BBS_THREAD_TATESUGI は 1000 以下で指定してください。",
       ThreadCreationSettingError.InvalidFormat("BBS_THREAD_TATESUGI") -> "BBS_THREAD_TATESUGI の形式が不正です。",
       ThreadCreationSettingError.PositiveAsnRequired -> "BBS_THREAD_JUNBAN_AS_ONLY のASNは1以上で指定してください。"
     )
