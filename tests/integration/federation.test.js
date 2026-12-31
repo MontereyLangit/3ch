@@ -82,7 +82,8 @@ describe('Wrangler: ActivityPubの連合', () => {
     const actor = await json('/ap/actors/bbs_sandbox/');
     assert.deepEqual([actor.id, actor.type, actor.name], [group, 'Group', '砂場']);
     assert.match(actor.summary, /^<p>2ch型掲示板『３ちゃんねる』（3ch\.example）の砂場板<br>.*<p>板概要・ローカルルール：<br>仲良く &lt;b&gt;<\/p>$/);
-    assert.equal(actor.icon, undefined);
+    assert.deepEqual(actor.icon, { type: 'Image', url: `${site}/static/board_icon.png` });
+    for (const path of ['/static/board_icon.png', '/favicon.ico']) assert.match((await get(path)).headers.get('content-type'), /^image\//);
     const anonymous = await json('/ap/actors/774_sandbox/');
     assert.deepEqual(anonymous.icon, { type: 'Image', url: `${site}/774.png` });
     assert.equal((await get('/774.png')).headers.get('content-type'), 'image/png');

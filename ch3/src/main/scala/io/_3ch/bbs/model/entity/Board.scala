@@ -32,7 +32,16 @@ final case class Board(
     sortOrder: Int,
     createdAt: Long,
     updatedAt: Long
-)
+) {
+
+  /**
+    * 板の看板画像（BBS_TITLE_PICTURE）を返します
+    *
+    * @return httpsのURLか、/ で始まるこのサイトのパス（未指定か不正ならNone）
+    */
+  def titlePicture: Option[String] =
+    settingTxt.get("BBS_TITLE_PICTURE").map(_.trim).filter(_.matches("(?:https://[^/\\s]+)?/(?!/)\\S*"))
+}
 
 object Board {
 

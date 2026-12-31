@@ -46,6 +46,9 @@ object ActorProfile {
   /** 名無しのアイコンのパス（全板共通） */
   private val AnonymousIcon = "/774.png"
 
+  /** 看板画像の無い板のアイコンのパス */
+  private val DefaultBoardIcon = "/static/board_icon.png"
+
   /**
     * このサイトのActorから公開する情報を作ります
     *
@@ -59,13 +62,18 @@ object ActorProfile {
   def of(actor: Actor, key: ActorKey, board: Option[Board], accountIcon: Option[String], site: FederationSite): ActorProfile = {
     val stored = actor.name.orElse(actor.preferredUsername).getOrElse("")
     val isGroup = actor.`type` == ActorType.BoardGroup
+    val icon = actor.`type` match {
+      case ActorType.BoardGroup     => Some(board.flatMap(_.titlePicture).getOrElse(DefaultBoardIcon))
+      case ActorType.BoardAnonymous => Some(AnonymousIcon)
+      case _                        => accountIcon
+    }
     ActorProfile(
       id = actor.id,
       isGroup = isGroup,
       username = actor.preferredUsername.getOrElse(""),
       name = if (isGroup) board.fold(stored)(_.title) else stored,
       summary = board.map(found => BoardActorSummary.create(found, actor.`type`, site)),
-      icon = (if (actor.`type` == ActorType.BoardAnonymous) Some(AnonymousIcon) else accountIcon).map(site.origin + _),
+      icon = icon.map(path => if (path.startsWith("/")) site.origin + path else path),
       url = actor.boardId.fold(actor.id)(id => s"${site.origin}/${id.value}/"),
       inbox = actor.inbox,
       outbox = actor.outbox.getOrElse(""),

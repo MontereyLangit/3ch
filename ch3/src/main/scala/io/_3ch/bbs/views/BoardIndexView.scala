@@ -26,6 +26,7 @@ import scala.scalajs.js.JSConverters.*
   * @param imgurClientId ImgurのクライアントID（設定時のみ）
   * @param now スレッド一覧の表示に使う現在時刻（ミリ秒）
   * @param feed スレッドフィードを表示するか
+  * @param titlePicture フィードに出す看板画像のURL
   */
 final case class BoardIndexProps(
     title: String,
@@ -38,7 +39,8 @@ final case class BoardIndexProps(
     time: String = "0",
     imgurClientId: String = "",
     now: Double = js.Date.now(),
-    feed: Boolean = false
+    feed: Boolean = false,
+    titlePicture: Option[String] = None
 )
 
 /**
@@ -147,7 +149,7 @@ object BoardIndexView {
         ^.className := "board-layout",
         <.main(
           ^.className := (if props.feed then "board-main feed" else "board-main"),
-          inFeed(<.div(^.className := "bbs-img")),
+          inFeed(props.titlePicture.whenDefined(src => <.div(^.className := "bbs-img", <.img(^.src := src, ^.alt := "")))),
           intro,
           IslandComponents.ThreadListJs(list),
           <.div(

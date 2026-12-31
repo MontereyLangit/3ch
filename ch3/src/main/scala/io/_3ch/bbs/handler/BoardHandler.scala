@@ -120,7 +120,8 @@ object BoardHandler {
           sort = sort,
           time = math.floor(now / 1000).toLong.toString,
           imgurClientId = env.imgurClientId,
-          now = now
+          now = now,
+          titlePicture = found.titlePicture
         )
       }
     }
