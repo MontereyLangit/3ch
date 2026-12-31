@@ -4,6 +4,7 @@ import io._3ch.bbs.service.posting.ports.Admission
 import io._3ch.bbs.model.posting.PhoebeLevel
 import io._3ch.common.model.posting.{SettingNote, ThreadSettingCommand}
 import io._3ch.bbs.model.entity.{Post, PosterLog}
+import io._3ch.bbs.model.federation.{FederationPolicy, LocalPost}
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, ClientIdentity, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
   PostRouting, PosterName, PostingContext, PostingError, PostingIdentity, PostingStage, PostingUser, ReplyThread, ThreadOwner,
@@ -81,7 +82,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       named <- identifyPublicly(sized, user, board)
       marked = markNusi(named, user, board.settings)
       decided = marked.copy(sage =
-        SageRule.sage(marked.number, marked.form.mail, marked.form.key, marked.unixtime, marked.settings, ports.random.next())
+        SageRule.sage(marked.number, marked.form.key, marked.unixtime, marked.settings, ports.random.next())
       )
       rateLimit <- accountInterval(decided, postRateCheck(decided, board.settings, user, bypass, request))
       (written, swallowed) <- updateThread(decided, board, creationLimit, rateLimit, request, user)
@@ -438,6 +439,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
             }
             saved <- activity.fold(Future.successful(written))(_.written(written, posting))
             _ <- rateLimit.filter(_ => observed.nonEmpty).fold(Future.unit)(recordRate(saved, observed, _))
+            _ <- publish(spaced, posting, number)
           } yield (saved, false)
         case ThreadWriteResult.Swallowed(number)  => Future.successful((spaced.copy(number = number), true))
         case ThreadWriteResult.Refused(rejection) =>
@@ -447,6 +449,27 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         case ThreadWriteResult.RateLimited(rejection)     => reject(PostingError.PostRate(rejection), spaced)
       }
     }
+  }
+
+  /**
+    * 連合の対象の投稿を配送します
+    *
+    * スレ立てと同時に変えた設定は、>>1の配送から有効にする
+    *
+    * @param context 投稿処理の途中の状態
+    * @param posting 書き込んだ内容
+    * @param number 確定したレス番号
+    */
+  private def publish(context: PostingContext, posting: ThreadPosting, number: Int): Future[Unit] = {
+    val settings = posting.kind match {
+      case ThreadPostingKind.Create(created, _) => context.settings.merged(created)
+      case ThreadPostingKind.Reply(_)           => context.settings
+    }
+    (for {
+      auth <- context.auth
+      kind <- FederationPolicy.authorType(settings, context.form.mail, auth.isRegistered, context.form.showId, context.cap.isDefined)
+    } yield ports.publish(LocalPost(posting.boardId, posting.threadKey, posting.post.copy(resNo = number), kind, auth.accountId)))
+      .getOrElse(Future.unit)
   }
 
   /**

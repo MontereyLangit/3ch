@@ -35,7 +35,7 @@ private[bbs] object ServiceDependencies {
     */
   def boardAdmin(env: WorkerEnv): BoardAdminService.Dependencies = BoardAdminService.Dependencies(
     findBoard = BoardRepository.find(env),
-    insertBoard = BoardRepository.insert(env),
+    insertBoard = FederationDependencies.insertBoard(env),
     updateSettings = BoardRepository.updateSettings(env),
     replaceSettings = BoardRepository.replaceSettings(env),
     nowMillis = () => js.Date.now()
@@ -64,7 +64,7 @@ private[bbs] object ServiceDependencies {
     replacePost = PostRepository.replacePost(env),
     updateListedStatus = ThreadRepository.updateStatus(env),
     updateWriteStatus = PostRepository.updateStatus(env),
-    insertBoard = BoardRepository.insert(env),
+    insertBoard = FederationDependencies.insertBoard(env),
     insertThread = ThreadRepository.insert(env),
     importPosts = PostRepository.importPosts(env),
     updateList = ThreadRepository.updateList(env),
@@ -96,7 +96,7 @@ private[bbs] object ServiceDependencies {
     listThreadCreators = RecentPostRepository.listThreadCreators(env),
     listPosterLogs = PostRepository.listPosterLogs(env),
     listPosts = PostRepository.listPosts(env),
-    insertBoard = BoardRepository.insert(env),
+    insertBoard = FederationDependencies.insertBoard(env),
     appendPost = PostRepository.append(env),
     insertThread = ThreadRepository.insert(env),
     updatePosted = ThreadRepository.updatePosted(env),

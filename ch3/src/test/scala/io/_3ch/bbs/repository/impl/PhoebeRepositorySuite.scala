@@ -284,8 +284,9 @@ class PhoebeRepositorySuite extends FunSuite {
       inserted <- Future.sequence(followers.map(f => relations.insertFollow(env)(follow(f))))
       again <- relations.insertFollow(env)(follow(followers(0)))
       pending <- relations.listInboxes(env)(group.id)
-      _ <- Future.sequence(followers.map(f => relations.answerFollow(env)(f.id + "#f", FollowStatus.Accepted, T + 1)))
-      answered <- relations.answerFollow(env)(followers(0).id + "#f", FollowStatus.Rejected, T + 2)
+      _ <- Future.sequence(followers.map(f => relations.answerFollow(env)(f.id + "#f", group.id, FollowStatus.Accepted, T + 1)))
+      foreign <- relations.answerFollow(env)(followers(0).id + "#f", followers(1).id, FollowStatus.Rejected, T + 2)
+      answered <- relations.answerFollow(env)(followers(0).id + "#f", group.id, FollowStatus.Rejected, T + 2)
       inboxes <- relations.listInboxes(env)(group.id)
       following <- relations.listFollowing(env)(followers(0).id)
       unfollowed <- relations.deleteFollow(env)(followers(0).id, group.id)
@@ -295,7 +296,7 @@ class PhoebeRepositorySuite extends FunSuite {
     } yield {
       assertEquals((inserted, again), (Vector(true, true), false))
       assertEquals((pending, inboxes), (Vector.empty, Vector("https://remote.example/inbox")))
-      assert(!answered)
+      assert(!foreign && !answered)
       assertEquals(following, Vector(follow(followers(0)).copy(status = FollowStatus.Accepted, updatedAt = T + 1)))
       assertEquals((unfollowed, blocked, isBlocked, reverse), (true, true, true, false))
     }

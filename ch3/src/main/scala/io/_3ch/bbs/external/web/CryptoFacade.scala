@@ -51,10 +51,42 @@ class TextDecoder(label: String = js.native) extends js.Object {
 trait CryptoKey extends js.Object
 
 /**
+  * Web Crypto の鍵の組
+  */
+@js.native
+trait CryptoKeyPair extends js.Object {
+
+  /** 公開鍵 */
+  val publicKey: CryptoKey = js.native
+
+  /** 秘密鍵 */
+  val privateKey: CryptoKey = js.native
+}
+
+/**
   * `crypto.subtle` のfacade
   */
 @js.native
 trait SubtleCrypto extends js.Object {
+
+  /**
+    * 公開鍵と秘密鍵の組を作ります
+    *
+    * @param algorithm アルゴリズム
+    * @param extractable 鍵を取り出せるようにするか
+    * @param keyUsages 鍵の用途
+    * @return Promise(鍵の組)
+    */
+  def generateKey(algorithm: js.Object, extractable: Boolean, keyUsages: js.Array[String]): js.Promise[CryptoKeyPair] = js.native
+
+  /**
+    * 鍵をバイト列で取り出します
+    *
+    * @param format 鍵の形式
+    * @param key 鍵
+    * @return Promise(鍵のバイト列)
+    */
+  def exportKey(format: String, key: CryptoKey): js.Promise[ArrayBuffer] = js.native
 
   /**
     * バイト列の鍵を読み込みます

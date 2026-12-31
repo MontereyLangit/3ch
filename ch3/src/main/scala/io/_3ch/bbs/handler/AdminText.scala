@@ -1,7 +1,8 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.model.entity.{PosterLog, Role}
+import io._3ch.bbs.model.entity.{FollowStatus, PosterLog, Role}
 import io._3ch.bbs.model.posting.moderation.{ModerationRuleError, ModerationRuleProblem, ThreadModerationError}
+import io._3ch.bbs.service.federation.FederationRelationService
 import io._3ch.common.model.posting.{DatLineFormatter, UserInfo}
 
 /**
@@ -75,6 +76,36 @@ object AdminText {
       // ユーザー名は小文字の英数字と _ だけなので、エスケープは要らない
       s"$operator<p>アカウント: ${context.profile.account.username.fold("ユーザーID未設定")(name => s"@$name")}</p><ul>$roles</ul>"
     }
+  }
+
+  /**
+    * 板の外部Actorとのフォローとブロックを返します
+    *
+    * @param relations フォローとブロック
+    * @return HTML
+    */
+  def federation(relations: FederationRelationService.Relations): String = {
+    val following = relations.following.map { follow =>
+      val state = follow.status match {
+        case FollowStatus.Pending  => "承認待ち"
+        case FollowStatus.Accepted => "承認済み"
+        case FollowStatus.Rejected => "拒否"
+      }
+      s"<li>${AdminHandler.escape(follow.followingId)}（$state）</li>"
+    }.mkString
+    s"<h2>連合</h2><p>板のアカウント: ${AdminHandler.escape(relations.handle)}</p><h3>フォロー中</h3><ul>$following</ul>" +
+      s"<h3>ブロック中</h3><ul>${relations.blocked.map(id => s"<li>${AdminHandler.escape(id)}</li>").mkString}</ul>"
+  }
+
+  /**
+    * フォローとブロックを変更できない理由を返します
+    *
+    * @param rejection 理由
+    * @return エラーの本文
+    */
+  def federationError(rejection: FederationRelationService.Rejection): String = rejection match {
+    case FederationRelationService.Rejection.BoardMissing     => "板のアカウントがありません。"
+    case FederationRelationService.Rejection.ActorUnavailable => "外部のアカウントを取得できませんでした。"
   }
 
   private def role(role: Role): String = role match {

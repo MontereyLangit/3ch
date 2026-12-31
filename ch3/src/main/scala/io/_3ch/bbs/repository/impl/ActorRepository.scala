@@ -162,6 +162,33 @@ object ActorKeyRepository {
   def insert(env: WorkerEnv)(key: ActorKey): Future[Unit] = sql(env).insert("actor_keys", key).map(_ => ())
 
   /**
+    * 取得した外部Actorの公開鍵を保存します
+    *
+    * 既にあれば公開鍵を更新する。このサイトの鍵と、他のActorの鍵は変更しない
+    *
+    * @param env Workersの実行環境
+    * @param key 秘密鍵を持たない署名鍵
+    * @return 保存したか
+    */
+  def upsertExternal(env: WorkerEnv)(key: ActorKey): Future[Boolean] = sql(env).insert(
+    "actor_keys",
+    key,
+    suffix = """ON CONFLICT(id) DO UPDATE SET public_key = excluded.public_key, revoked_at = NULL
+WHERE actor_keys.actors_id = excluded.actors_id AND actor_keys.private_key_encrypted IS NULL"""
+  ).map(_ > 0)
+
+  /**
+    * 外部サーバからの取得に署名する、板のGroup Actorの鍵を取得します
+    *
+    * @param env Workersの実行環境
+    * @return 署名鍵（板が無ければNone）
+    */
+  def findFetchKey(env: WorkerEnv)(): Future[Option[ActorKey]] = sql(env).first[ActorKey](
+    s"""SELECT ${SqlText.columns[ActorKey]("k")} FROM actors a JOIN actor_keys k ON k.actors_id = a.id
+WHERE a.board_id IS NOT NULL AND a.type = 'board_group' AND k.revoked_at IS NULL ORDER BY a.board_id LIMIT 1"""
+  )
+
+  /**
     * 鍵URIから署名鍵を取得します
     *
     * 失効した鍵も返す
@@ -218,18 +245,59 @@ object ActorRelationRepository {
   /**
     * 承認待ちのフォローに回答します
     *
+    * フォローされる側でないActorの回答は反映しない
+    *
     * @param env Workersの実行環境
     * @param activityId FollowのActivity ID
+    * @param followingId 回答したActor URI
     * @param status 回答後の状態
     * @param now 現在時刻（Unixミリ秒）
     * @return 状態を変えたか
     */
-  def answerFollow(env: WorkerEnv)(activityId: String, status: FollowStatus, now: Long): Future[Boolean] = sql(env).execute(
-    "UPDATE actor_follows SET status = ?2, updated_at = ?3 WHERE activity_id = ?1 AND status = 'pending'",
-    activityId,
-    status.code,
-    now
-  ).map(_ > 0)
+  def answerFollow(env: WorkerEnv)(activityId: String, followingId: String, status: FollowStatus, now: Long): Future[Boolean] =
+    sql(env).execute(
+      "UPDATE actor_follows SET status = ?3, updated_at = ?4 WHERE activity_id = ?1 AND following_id = ?2 AND status = 'pending'",
+      activityId,
+      followingId,
+      status.code,
+      now
+    ).map(_ > 0)
+
+  /**
+    * 匿名ActorがActorをフォローした板のGroup Actorを、フォローの古い順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param followingId フォローされる側のActor URI
+    * @return 承認済みのフォローを持つ板のGroup Actor
+    */
+  def listFollowerBoards(env: WorkerEnv)(followingId: String): Future[Vector[Actor]] = sql(env).all[Actor](
+    s"""SELECT ${SqlText.columns[Actor]("a")} FROM actor_follows f
+JOIN actors m ON m.id = f.follower_id JOIN actors a ON a.board_id = m.board_id AND a.type = 'board_group'
+WHERE f.following_id = ?1 AND f.status = 'accepted' AND m.type = 'board_anonymous' ORDER BY f.created_at, a.id""",
+    followingId
+  )
+
+  /**
+    * 承認済みのフォロワーを数えます
+    *
+    * @param env Workersの実行環境
+    * @param actorId フォローされる側のActor URI
+    * @return 件数
+    */
+  def countFollowers(env: WorkerEnv)(actorId: String): Future[Int] =
+    sql(env).values[Int]("SELECT count(*) AS n FROM actor_follows WHERE following_id = ?1 AND status = 'accepted'", actorId)
+      .map(_.headOption.getOrElse(0))
+
+  /**
+    * 承認済みのフォローを数えます
+    *
+    * @param env Workersの実行環境
+    * @param actorId フォローする側のActor URI
+    * @return 件数
+    */
+  def countFollowing(env: WorkerEnv)(actorId: String): Future[Int] =
+    sql(env).values[Int]("SELECT count(*) AS n FROM actor_follows WHERE follower_id = ?1 AND status = 'accepted'", actorId)
+      .map(_.headOption.getOrElse(0))
 
   /**
     * 承認済みのフォロワーの配送先を取得します
@@ -270,6 +338,15 @@ FROM actor_follows f JOIN actors a ON a.id = f.follower_id WHERE f.following_id 
     sql(env).execute("DELETE FROM actor_follows WHERE follower_id = ?1 AND following_id = ?2", followerId, followingId).map(_ > 0)
 
   /**
+    * Actorがフォローする側とされる側のフォローをすべて解除します
+    *
+    * @param env Workersの実行環境
+    * @param actorId Actor URI
+    */
+  def deleteFollows(env: WorkerEnv)(actorId: String): Future[Unit] =
+    sql(env).execute("DELETE FROM actor_follows WHERE follower_id = ?1 OR following_id = ?1", actorId).map(_ => ())
+
+  /**
     * ブロックを追加します
     *
     * @param env Workersの実行環境
@@ -298,4 +375,25 @@ FROM actor_follows f JOIN actors a ON a.id = f.follower_id WHERE f.following_id 
     blockerId,
     blockedId
   ).map(_.contains(true))
+
+  /**
+    * ブロックしたActorを新しい順に取得します
+    *
+    * @param env Workersの実行環境
+    * @param blockerId ブロックする側のActor URI
+    * @return ブロックされる側のActor URI
+    */
+  def listBlocked(env: WorkerEnv)(blockerId: String): Future[Vector[String]] =
+    sql(env).values[String]("SELECT blocked_id FROM actor_blocks WHERE blocker_id = ?1 ORDER BY created_at DESC, blocked_id", blockerId)
+
+  /**
+    * ブロックを解除します
+    *
+    * @param env Workersの実行環境
+    * @param blockerId ブロックする側のActor URI
+    * @param blockedId ブロックされる側のActor URI
+    * @return 解除したか
+    */
+  def deleteBlock(env: WorkerEnv)(blockerId: String, blockedId: String): Future[Boolean] =
+    sql(env).execute("DELETE FROM actor_blocks WHERE blocker_id = ?1 AND blocked_id = ?2", blockerId, blockedId).map(_ > 0)
 }

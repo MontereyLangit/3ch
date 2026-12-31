@@ -1,0 +1,46 @@
+package io._3ch.bbs.model.federation
+
+import io._3ch.bbs.model.federation.FederationTestKit.*
+
+class ImportedPostSuite extends munit.FunSuite {
+  private val thread = ImportedPost.Layout("bbs_news", 64, 64, None, false)
+  private val alice = remoteActor("alice", display = Some("Alice"))
+  private def convert(content: String, title: Option[String] = None, layout: ImportedPost.Layout = thread) =
+    ImportedPost.convert(note(alice, "https://remote.example/1", content, title), alice, layout)
+
+  test("題名の無いスレ立ては本文の最初の行を題名にする") {
+    val post = convert("<p>@bbs_news@3ch.example 最初の行</p><p>続き</p>").get
+    assertEquals((post.name, post.subject, post.id), ("Alice", "最初の行", "ID:@alice@remote.example"))
+    assert(!post.message.contains("@bbs_news"), post.message)
+  }
+
+  test("題名があればそれを使い、HTMLとdatの区切りを無害にする") {
+    val post = convert("<p>&lt;script&gt; &lt;&gt;</p>", Some("題<>名")).get
+    assert(!post.subject.contains("<") && !post.message.contains("<script"), post.toString)
+  }
+
+  test("返信は先頭のメンションを除き、返信先のアンカーを足す") {
+    val reply = thread.copy(parent = Some(3))
+    assertEquals(convert("<p>@x@y.example なるほど</p>", layout = reply).map(_.message), Some("&gt;&gt;3<br>なるほど"))
+    assertEquals(convert("<p>&gt;&gt;3 なるほど</p>", layout = reply).map(_.message), Some("&gt;&gt;3 なるほど"))
+    assertEquals(convert("<p>なるほど</p>", layout = thread.copy(parent = Some(1))).map(_.message), Some("なるほど"))
+  }
+
+  test("★と◆は置き換え、★表示の対象だけに★を付ける") {
+    val fake = remoteActor("bob", display = Some("管理人 ★◆abc"))
+    def name(starred: Boolean) =
+      ImportedPost.convert(note(fake, "https://remote.example/1", "x"), fake, thread.copy(starred = starred)).map(_.name)
+    assertEquals(name(false), Some("管理人 ☆◇abc"))
+    assertEquals(name(true), Some("管理人 ☆◇abc ★"))
+  }
+
+  test("外部の匿名Actorの投稿は末尾のIDを投稿者のIDにする") {
+    val anonymous = remoteActor("774_news")
+    val post = ImportedPost.convert(note(anonymous, "https://remote.example/1", "<p>本文</p><p>ID:AbC/+123</p>"), anonymous, thread).get
+    assertEquals((post.message, post.id), ("本文", "ID:AbC/+123@remote.example"))
+  }
+
+  test("本文の無い投稿は変換しない") {
+    assertEquals(convert("<p> </p>", Some("題名")), None)
+  }
+}

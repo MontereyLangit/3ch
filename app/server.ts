@@ -6,6 +6,7 @@ import {
   BoardV2DurableObject,
   ThreadV2DurableObject,
   acceptClientHints,
+  deliverActivities,
   // @ts-expect-error scalajs:server.js is resolved by the Scala.js Vite plugin.
   publicHandler,
 } from "scalajs:server.js";
@@ -19,14 +20,15 @@ const app = createApp({
     });
     app.use(appendTrailingSlash({
       alwaysRedirect: true,
-      skip: (path) => path.substring(path.lastIndexOf('/') + 1).includes('.'),
+      skip: (path) => path.startsWith('/.well-known/') || path.substring(path.lastIndexOf('/') + 1).includes('.'),
     }));
   },
 });
 // ファイルルートに一致しないリクエストは既存の公開ハンドラで処理する(LegacyDispatch)
 app.all("*", (c) => publicHandler(c));
 
-export default app;
+// Queues の配送も同じ Worker で処理する。
+export default Object.assign(app, { queue: deliverActivities });
 
 // Workers に Durable Object を公開する。
 export { AccountV2DurableObject, BoardV2DurableObject, ThreadV2DurableObject };

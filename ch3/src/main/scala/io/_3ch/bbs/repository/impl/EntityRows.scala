@@ -85,6 +85,7 @@ object EntityRows {
   given SqlRow[ActorKey] = SqlRow.derived
   given SqlRow[ActorFollow] = SqlRow.derived
   given SqlRow[ExternalActorCap] = SqlRow.derived
+  given SqlRow[FederatedObject] = SqlRow.derived
   given SqlRow[Session] = SqlRow.derived
   given SqlRow[ClientToken] = SqlRow.derived
   given SqlRow[AccountExp] = SqlRow.derived

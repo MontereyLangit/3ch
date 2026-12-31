@@ -1,5 +1,7 @@
 package io._3ch.bbs.model.auth
 
+import io._3ch.bbs.model.federation.LocalActorName
+
 /**
   * 登録するユーザー名（ログインに使うID）
   *
@@ -33,8 +35,10 @@ object Username {
   /**
     * 予約した名前かを判定します
     *
+    * 板のActorの名前と紛らわしい名前も予約する
+    *
     * @param username ユーザー名
     * @return 予約した名前か
     */
-  def isReserved(username: Username): Boolean = Reserved.contains(username.value)
+  def isReserved(username: Username): Boolean = Reserved.contains(username.value) || LocalActorName.isBoard(username.value)
 }

@@ -1,0 +1,70 @@
+package io._3ch.bbs.model.federation
+
+import io._3ch.bbs.model.entity.{Actor, ActorKey, ActorType}
+
+/**
+  * 外部サーバに公開するActorの情報
+  *
+  * 内部アカウントIDは含めない
+  *
+  * @param id Actor URI
+  * @param isGroup 板のGroup Actorか
+  * @param username ユーザー名
+  * @param name 表示名
+  * @param url 表示用のURL
+  * @param inbox inboxのURL
+  * @param outbox outboxのURL
+  * @param followers followersのURL
+  * @param following followingのURL
+  * @param sharedInbox sharedInboxのURL
+  * @param keyId 鍵URI
+  * @param publicKey 公開鍵（PEM）
+  * @param createdAt 作成時刻（Unixミリ秒）
+  */
+final case class ActorProfile(
+    id: String,
+    isGroup: Boolean,
+    username: String,
+    name: String,
+    url: String,
+    inbox: String,
+    outbox: String,
+    followers: String,
+    following: String,
+    sharedInbox: String,
+    keyId: String,
+    publicKey: String,
+    createdAt: Long
+)
+
+object ActorProfile {
+
+  /**
+    * このサイトのActorから公開する情報を作ります
+    *
+    * @param actor このサイトのActor
+    * @param key 有効な署名鍵
+    * @param boardTitle 今の板名（板のActorでなければNone）
+    * @param site このサイト
+    * @return 公開する情報
+    */
+  def of(actor: Actor, key: ActorKey, boardTitle: Option[String], site: FederationSite): ActorProfile = {
+    val stored = actor.name.orElse(actor.preferredUsername).getOrElse("")
+    val isGroup = actor.`type` == ActorType.BoardGroup
+    ActorProfile(
+      id = actor.id,
+      isGroup = isGroup,
+      username = actor.preferredUsername.getOrElse(""),
+      name = if (isGroup) boardTitle.getOrElse(stored) else stored,
+      url = actor.boardId.fold(actor.id)(board => s"${site.origin}/${board.value}/"),
+      inbox = actor.inbox,
+      outbox = actor.outbox.getOrElse(""),
+      followers = actor.followers.getOrElse(""),
+      following = actor.following.getOrElse(""),
+      sharedInbox = site.sharedInbox,
+      keyId = key.id,
+      publicKey = key.publicKey,
+      createdAt = actor.createdAt
+    )
+  }
+}
