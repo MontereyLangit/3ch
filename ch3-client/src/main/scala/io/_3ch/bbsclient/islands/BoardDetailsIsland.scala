@@ -71,13 +71,15 @@ object BoardDetailsIsland {
         }
       }
       def content(id: String): VdomNode = id match {
-        case "board-rules" => <.div(^.dangerouslySetInnerHtml := props.headText)
+        case "board-rules" =>
+          <.div(^.dangerouslySetInnerHtml := props.headText)
         case "board-settings" =>
           <.div(
             <.pre(^.className := "m-0 whitespace-pre-wrap font-mono text-xs", props.settingsText),
             <.a(^.href := s"/${URIUtils.encodeURIComponent(props.bbs.value)}/SETTING.TXT", "SETTING.TXT")
           )
-        case _ => PostingFormIsland.Component(props.posting)
+        case _ =>
+          PostingFormIsland.Component(props.posting)
       }
       <.div(
         ^.className := "contents",

@@ -56,12 +56,11 @@ private[islands] object ThreadFeed {
         val request = new dom.AbortController()
         val init = new dom.RequestInit {}
         init.signal = request.signal
-        dom.fetch(s"/${list.bbs.value}/dat/${thread.key.value}.dat", init).toFuture.filter(_.ok)
-          .flatMap(_.arrayBuffer().toFuture).map(bytes => parse(ThreadListIsland.decodeShiftJis(bytes))).onComplete { result =>
-            if !request.signal.aborted then {
-              rows.setState(Some(result.getOrElse(Vector.empty[Row]))).runNow()
-            }
-          }
+        val path = s"/${list.bbs.value}/dat/${thread.key.value}.dat"
+        val bytes = dom.fetch(path, init).toFuture.filter(_.ok).flatMap(_.arrayBuffer().toFuture)
+        bytes.map(data => parse(ThreadListIsland.decodeShiftJis(data))).onComplete { result =>
+          if !request.signal.aborted then rows.setState(Some(result.getOrElse(Vector.empty[Row]))).runNow()
+        }
         Callback(request.abort())
       })
     } yield {
@@ -139,14 +138,24 @@ private[islands] object ThreadFeed {
       val visible = props.threads.filterNot(t => hidden.value.contains(t.key.value.toString))
       <.div(
         if hidden.value.isEmpty then EmptyVdom
-        else <.button(^.className := "feed-action", ^.onClick --> hidden.setState(Set.empty[String]), "非表示を解除"),
+        else
+          <.button(
+            ^.className := "feed-action",
+            ^.onClick --> hidden.setState(Set.empty[String]),
+            "非表示を解除"
+          ),
         visible.take(limit.value).zipWithIndex.toVdomArray { case (thread, index) =>
           val key = thread.key.value.toString
           Card.withKey(s"$key-${props.now}")(Item(props, thread, index, hidden.modState(_ + key)))
         },
         if visible.isEmpty then <.p(^.className := "feed-action", "該当するスレッドはありません。") else EmptyVdom,
         if visible.sizeIs <= limit.value then EmptyVdom
-        else <.button(^.className := "feed-action", ^.onClick --> limit.modState(_ + 10), "次の10スレッドを表示")
+        else
+          <.button(
+            ^.className := "feed-action",
+            ^.onClick --> limit.modState(_ + 10),
+            "次の10スレッドを表示"
+          )
       )
     }
   }

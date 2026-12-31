@@ -56,7 +56,8 @@ object ThreadListIsland {
     else thread.resNum / math.max(1.0 / 24, (now / 1000 - thread.key.value) / 86400)
   }
 
-  private[islands] def rowKey(bbs: BoardId, thread: BbsSubject): String = s"${if isCommon(thread) then "924" else bbs.value}/${thread.key.value}"
+  private[islands] def rowKey(bbs: BoardId, thread: BbsSubject): String =
+    s"${if isCommon(thread) then "924" else bbs.value}/${thread.key.value}"
 
   /**
    * スレ立て時刻を JST の yyyy/MM/dd HH:mm にする

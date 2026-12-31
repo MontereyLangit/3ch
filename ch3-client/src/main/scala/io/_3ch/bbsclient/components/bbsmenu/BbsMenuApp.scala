@@ -67,9 +67,13 @@ object BbsMenuApp {
             ^.className := "side-panel",
             <.div(
               ^.className := "side-inner",
-              <.div(^.className := "side-block", <.b("■ カテゴリ"), shown.categories.zipWithIndex.toVdomArray { case (category, i) =>
-                category.title.fold[VdomNode](EmptyVdom)(label => <.a(^.key := label, ^.href := s"#bbsmenu-category-$i", label))
-              })
+              <.div(
+                ^.className := "side-block",
+                <.b("■ カテゴリ"),
+                shown.categories.zipWithIndex.toVdomArray { case (category, i) =>
+                  category.title.fold[VdomNode](EmptyVdom)(label => <.a(^.key := label, ^.href := s"#bbsmenu-category-$i", label))
+                }
+              )
             )
           )
         )

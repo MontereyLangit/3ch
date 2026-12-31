@@ -13,8 +13,19 @@ import japgolly.scalajs.react.vdom.html_<^.*
   * @param rows レス番号とdatの各欄
   * @param url 全レス表示URL
   * @param form 返信用フォームの設定
+  * @param boardTitle パンくずの板名
+  * @param first 先頭レスの本文
+  * @param settings 右欄に表示する公開設定
   */
-private[bbs] final case class ThreadPageProps(title: String, rows: Vector[(Int, Vector[String])], url: String, form: PostingFormProps)
+private[bbs] final case class ThreadPageProps(
+    title: String,
+    rows: Vector[(Int, Vector[String])],
+    url: String,
+    form: PostingFormProps,
+    boardTitle: String,
+    first: String,
+    settings: List[String]
+)
 
 /**
   * read.cgiのスレッド画面
@@ -83,7 +94,7 @@ private[bbs] object ThreadPageView {
             "＞",
             <.a(^.href := "/bbsmenu.html", "BBS"),
             "＞",
-            <.a(^.href := board, props.form.bbs.value)
+            <.a(^.href := board, props.boardTitle)
           ),
           <.hr(^.className := "topmenu-sep"),
           <.h1(^.className := "title", SubjectText.decode(props.title)),
@@ -100,9 +111,14 @@ private[bbs] object ThreadPageView {
             <.section(
               <.details(
                 <.summary("■ >>1"),
-                props.rows.find(_._1 == 1).fold[TagMod](<.a(^.href := s"${props.url}1", "先頭レスを読む")) { case (_, fields) =>
-                  <.div(^.className := "whitespace-pre-wrap", body(fields(3), props.url))
-                }
+                <.div(^.className := "whitespace-pre-wrap", body(props.first, props.url))
+              )
+            ),
+            <.section(
+              <.details(
+                ^.open := true,
+                <.summary("■ スレ設定"),
+                <.div(^.className := "whitespace-pre-wrap", props.settings.mkString("\n"))
               )
             ),
             <.section(<.h2("■ スレッド"), ranges),

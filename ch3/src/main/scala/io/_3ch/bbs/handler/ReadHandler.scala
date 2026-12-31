@@ -7,7 +7,7 @@ import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.model.posting.GlobalThread
-import io._3ch.bbs.service.DatService
+import io._3ch.bbs.model.entity.{Post, ThreadSettings, ThreadStatus}
 import io._3ch.bbs.views.{ThreadPageProps, ThreadPageView}
 import io._3ch.bbs.views.components.subback.PostingFormProps
 import io._3ch.common.model.{BoardId, ThreadKey}
@@ -26,11 +26,13 @@ object ReadHandler {
   /**
     * スレッド画面の依存
     *
-    * @param show datの取得
+    * @param settings 板設定とスレ設定の取得
+    * @param posts レス一覧の取得
     * @param form 返信フォームの設定
     */
   private final case class Env(
-      show: ((BoardId, ThreadKey)) => Future[Option[DatService.Dat]],
+      settings: (BoardId, ThreadKey) => Future[Option[ThreadSettings]],
+      posts: (BoardId, ThreadKey) => Future[Vector[Post]],
       form: PostingFormProps
   )
 
@@ -97,7 +99,8 @@ object ReadHandler {
         case Some((board, owner, thread, key, select)) =>
           val time = math.floor(js.Date.now() / 1000).toLong.toString
           val form = PostingFormProps(board, time, Some(thread), req.env.IMGUR_CLIENT_ID.getOrElse(""))
-          val env = Env(DatService.show(ServiceDependencies.dat(req.env)).run, form)
+          val deps = ServiceDependencies.replyThread(req.env)
+          val env = Env(deps.findSettings, deps.listPosts, form)
           load(owner, thread, s"/test/read.cgi/${board.value}/$key/", select).run(env).flatMap {
             case None        => Future.successful(PublicSupport.notFound(req.path))
             case Some(props) =>
@@ -115,15 +118,28 @@ object ReadHandler {
       url: String,
       select: Int => (Int, Int)
   ): Kleisli[Future, Env, Option[ThreadPageProps]] = Kleisli { env =>
-    env.show((owner, thread)).map(_.flatMap { dat =>
-      val rows = dat.text.linesIterator.toVector
-      val (start, end) = select(rows.size)
-      val replies = rows.slice(start, end).zipWithIndex.flatMap { case (row, index) =>
-        val fields = row.split("<>", 5)
-        Option.when(fields.length == 5)((start + index + 1, fields.toVector))
-      }
-      val title = rows.headOption.flatMap(_.split("<>", 5).lift(4)).getOrElse("")
-      Option.when(replies.nonEmpty)(ThreadPageProps(title, replies, url, env.form))
-    })
+    env.settings(owner, thread).flatMap {
+      case Some(info) if info.status != ThreadStatus.Deleted =>
+        env.posts(owner, thread).map { posts =>
+          val (start, end) = select(posts.size)
+          val replies = posts.slice(start, end).zipWithIndex.flatMap { case (post, index) =>
+            val fields = post.datLine.split("<>", 5)
+            Option.when(fields.length == 5)((start + index + 1, fields.toVector))
+          }
+          val settings = info.boardSettingTxt.merged(info.threadSettingTxt)
+          val visible = List("BBS_NONAME_NAME", "BBS_SLIP", "BBS_PHOEBE", "BBS_DISABLE_NUSI", "BBS_FORCE_ID")
+          val boardTitle = if owner == env.form.bbs then info.boardSettingTxt.orElse("BBS_TITLE", owner.value) else env.form.bbs.value
+          Option.when(replies.nonEmpty)(ThreadPageProps(
+            posts.headOption.flatMap(_.datLine.split("<>", 5).lift(4)).getOrElse(""),
+            replies,
+            url,
+            env.form,
+            boardTitle,
+            posts.headOption.flatMap(_.datLine.split("<>", 5).lift(3)).getOrElse(""),
+            visible.flatMap(key => settings.get(key).map(value => s"$key=$value"))
+          ))
+        }
+      case _ => Future.successful(None)
+    }
   }
 }
