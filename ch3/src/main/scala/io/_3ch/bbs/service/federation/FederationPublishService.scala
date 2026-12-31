@@ -26,6 +26,7 @@ object FederationPublishService {
     * @param updateThreadPlace スレッドの移動の反映（移動元、移動先）
     * @param findPost レスの取得
     * @param listInboxes フォロワーの配送先の取得
+    * @param listReaderInboxes フォロワーがいるサーバごとの、フォロワー1人のinboxの取得
     * @param isBlocked ブロックしているか（ブロックする側、される側）
     * @param send Activityの配送の予約（Activity、inboxのURL）
     * @param newId 推測できないIDの生成
@@ -40,6 +41,7 @@ object FederationPublishService {
       updateThreadPlace: ((BoardId, ThreadKey), (BoardId, ThreadKey)) => Future[Unit],
       findPost: (BoardId, ThreadKey, Int) => Future[Option[Post]],
       listInboxes: String => Future[Vector[String]],
+      listReaderInboxes: String => Future[Vector[String]],
       isBlocked: (String, String) => Future[Boolean],
       send: (OutboundActivity, Vector[String]) => Future[Unit],
       newId: () => String,
@@ -150,6 +152,8 @@ object FederationPublishService {
     * Activityを、投稿者のフォロワー、返信先の投稿者、スレッドが属するGroupに配送します
     *
     * このサイトの板のスレッドなら、板のGroup Actorがフォロワーに中継する
+    * 中継を読めないサーバ（Misskey、Mastodonなど）のために、返信、編集、削除は投稿者からも板のフォロワーに送る
+    * Mastodonは、フォローしていないActorの返信を個人のinboxでしか受け付けないので、sharedInboxは使わない
     *
     * @param deps 依存関係
     * @param author 投稿者
@@ -166,11 +170,12 @@ object FederationPublishService {
     blocked <- addressed.parentAuthor.fold(Future.successful(false))(parent => deps.isBlocked(parent.id, author.id))
     parents = addressed.parentAuthor.filterNot(_ => blocked).toList.map(deliveryInbox)
     members <- if (addressed.community.isDefined) Future.successful(Vector.empty) else deps.listInboxes(addressed.group.id)
-    // 中継を読めないサーバにも、共有で届いたスレッドの編集と削除を伝える
-    readers = activity match {
-      case OutboundActivity.Update(_, _, _) | OutboundActivity.Delete(_, _, _, _) => members
-      case _                                                                      => Vector.empty
+    isThread = activity match {
+      case OutboundActivity.Create(_, article) => article.title.isDefined
+      case _                                   => false
     }
+    readers <-
+      if (isThread || addressed.community.isDefined) Future.successful(Vector.empty) else deps.listReaderInboxes(addressed.group.id)
     _ <- deps.send(activity, followers ++ parents ++ addressed.community.toList.map(deliveryInbox) ++ readers)
     _ <- deps.send(OutboundActivity.Relay(activityId(deps), addressed.group.id, activity), members)
   } yield ()

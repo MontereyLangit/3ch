@@ -131,6 +131,8 @@ class FederationInboxServiceSuite extends munit.FunSuite {
       assertEquals(fake.postings.length, 1)
       val posting = fake.postings.head
       assertEquals((posting.title.value, posting.post.name, posting.post.id), ("題名", "Alice", "ID:@alice@remote.example"))
+      assertEquals(posting.createrId, Some("ID:@alice@remote.example"))
+      assertEquals(posting.post.subject.map(_.value), Some("題名 [ID:@alice@remote.example ★]"))
       assertEquals((posting.log.actorId, posting.log.ip, posting.rateLimit), (Some(alice.id), None, None))
       assert(posting.kind.isInstanceOf[ThreadPostingKind.Create])
       assertEquals(

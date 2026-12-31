@@ -288,6 +288,7 @@ class PhoebeRepositorySuite extends FunSuite {
       foreign <- relations.answerFollow(env)(followers(0).id + "#f", followers(1).id, FollowStatus.Rejected, T + 2)
       answered <- relations.answerFollow(env)(followers(0).id + "#f", group.id, FollowStatus.Rejected, T + 2)
       inboxes <- relations.listInboxes(env)(group.id)
+      readers <- relations.listReaderInboxes(env)(group.id)
       following <- relations.listFollowing(env)(followers(0).id)
       unfollowed <- relations.deleteFollow(env)(followers(0).id, group.id)
       blocked <- relations.insertBlock(env)(group.id, followers(0).id, T)
@@ -296,6 +297,7 @@ class PhoebeRepositorySuite extends FunSuite {
     } yield {
       assertEquals((inserted, again), (Vector(true, true), false))
       assertEquals((pending, inboxes), (Vector.empty, Vector("https://remote.example/inbox")))
+      assertEquals(readers, Vector(followers.map(_.inbox).min))
       assert(!foreign && !answered)
       assertEquals(following, Vector(follow(followers(0)).copy(status = FollowStatus.Accepted, updatedAt = T + 1)))
       assertEquals((unfollowed, blocked, isBlocked, reverse), (true, true, true, false))

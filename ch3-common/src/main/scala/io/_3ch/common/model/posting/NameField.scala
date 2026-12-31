@@ -12,17 +12,16 @@ object NameField {
   private val Close = ")<b>"
 
   /**
-    * 名前、ユーザーID表示、識別子を連結した名前欄を返します
+    * 名前と識別子を連結した名前欄を返します
     *
     * 識別子が空なら括弧を付けない
     *
     * @param name 名前
-    * @param userSuffix ユーザーID表示
     * @param shikibetsu 識別子
     * @return 名前欄
     */
-  def withIdentity(name: String, userSuffix: String, shikibetsu: String): String =
-    name + userSuffix + (if (shikibetsu.isEmpty) "" else Open + shikibetsu + Close)
+  def withIdentity(name: String, shikibetsu: String): String =
+    name + (if (shikibetsu.isEmpty) "" else Open + shikibetsu + Close)
 
   /**
     * 名前欄から識別子を読み取ります

@@ -3,7 +3,7 @@ package io._3ch.bbs.model.federation
 import io._3ch.bbs.model.federation.FederationTestKit.*
 
 class ImportedPostSuite extends munit.FunSuite {
-  private val thread = ImportedPost.Layout("bbs_news", 64, 64, None, false)
+  private val thread = ImportedPost.Layout("bbs_news", 64, 64, None, starred = false, isOwnerHost = true)
   private val alice = remoteActor("alice", display = Some("Alice"))
   private def convert(content: String, title: Option[String] = None, layout: ImportedPost.Layout = thread) =
     ImportedPost.convert(note(alice, "https://remote.example/1", content, title), alice, layout)
@@ -34,10 +34,30 @@ class ImportedPostSuite extends munit.FunSuite {
     assertEquals(name(true), Some("管理人 ☆◇abc ★"))
   }
 
-  test("外部の匿名Actorの投稿は末尾のIDを投稿者のIDにする") {
-    val anonymous = remoteActor("774_news")
-    val post = ImportedPost.convert(note(anonymous, "https://remote.example/1", "<p>本文</p><p>ID:AbC/+123</p>"), anonymous, thread).get
-    assertEquals((post.message, post.id), ("本文", "ID:AbC/+123@remote.example"))
+  private val anonymous = remoteActor("774_news")
+  private def convertAnonymous(content: String, layout: ImportedPost.Layout = thread) = {
+    val post = ImportedPost.convert(note(anonymous, "https://remote.example/1", content), anonymous, layout).get
+    (post.message, post.id, post.nameSuffix)
+  }
+
+  test("外部の匿名Actorの投稿は末尾の表示から、ID、識別子、スレ主の印を復元する") {
+    val content = "<p>本文</p><p>[ID: AbC/+123 (ﾜｯﾁｮｲW) (主)]</p>"
+    val id = "ID:AbC/+123@remote.example"
+    assertEquals(convertAnonymous(content), ("本文", id, " </b>(ﾜｯﾁｮｲW)<b> </b>(主)<b>"))
+    assertEquals(convertAnonymous(content, thread.copy(isOwnerHost = false)), ("本文", id, " </b>(ﾜｯﾁｮｲW)<b>"))
+    assertEquals(convertAnonymous("<p>本文</p><p>[ID: AbC/+123]</p>"), ("本文", id, ""))
+    assertEquals(convertAnonymous("<p>本文 [注]</p>"), ("本文 [注]", "ID:@774_news@remote.example", ""))
+  }
+
+  test("外部の識別子は、キャップや規制で使う識別子と区別する") {
+    assertEquals(convertAnonymous("<p>本文</p><p>[ID: a (★)]</p>")._3, " </b>(☆)<b>")
+    assertEquals(convertAnonymous("<p>本文</p><p>[ID: a (ﾜｯﾁｮｲ ab-0123456789abcdef)]</p>")._3, "")
+  }
+
+  test("公開Actorの投稿の末尾は本文のまま残す") {
+    val post = convert("<p>本文</p><p>[ID: abc (★)]</p>").get
+    assertEquals((post.id, post.nameSuffix), ("ID:@alice@remote.example", ""))
+    assert(post.message.contains("[ID: abc"), post.message)
   }
 
   test("本文の無い投稿は変換しない") {

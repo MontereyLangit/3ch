@@ -236,7 +236,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   private def threadKey(context: PostingContext): ThreadKey =
     ThreadKey.parse(context.form.key).fold(_ => reject(PostingError.InvalidKey, context), identity)
 
-  /** IDと識別子を作り、識別子を名前欄に付ける。キャップは★だけにする */
+  /** IDと識別子を作り、識別子を名前欄に付ける。公開投稿のIDはユーザー名、キャップは★だけにする */
   private def identifyPublicly(context: PostingContext, user: Option[PostingUser], board: PostingBoard): Future[PostingContext] = {
     val identity = context.identity
     val seconds = JsNumber.parseInt(context.unixtime).toLong
@@ -265,13 +265,13 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         )
       ))
     derived.map { shown =>
-      val publicName = PostingUser.nameSuffix(user, context.form.showId, context.cap.isDefined)
-      val suffix = if (publicName.nonEmpty && context.auth.exists(_.rolesOn(board.id).nonEmpty)) publicName + " ★" else publicName
+      val publicId = PostingUser.publicId(user, context.form.showId, context.cap.isDefined)
+      val mark = if (publicId.isDefined && context.auth.exists(_.rolesOn(board.id).nonEmpty)) " ★" else ""
       context.copy(
         shikibetsu = shown.slip,
-        posterId = shown.id,
-        createrId = shown.creator,
-        form = context.form.copy(name = NameField.withIdentity(context.form.name, suffix, shown.slip))
+        posterId = publicId.getOrElse(shown.id),
+        createrId = publicId.filter(_ => context.creating).orElse(shown.creator),
+        form = context.form.copy(name = NameField.withIdentity(context.form.name + mark, shown.slip))
       )
     }
   }

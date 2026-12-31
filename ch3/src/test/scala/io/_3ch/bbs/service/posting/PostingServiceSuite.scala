@@ -448,10 +448,11 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("!id は解決した利用者を名前欄に出す") {
+  test("!id は解決した利用者をIDに出す") {
     val fake = Fake(user = Some(PostingUser("account", "alice")))
     fake.post("FROM" -> "名前!id")().map { outcome =>
-      assert(outcome.context.form.name.startsWith("名前 </b>(@alice)<b> </b>("), outcome.context.form.name)
+      assertEquals((outcome.context.posterId, outcome.context.createrId), ("ID:@alice", Some("ID:@alice")))
+      assert(outcome.context.form.name.startsWith("名前 </b>("), outcome.context.form.name)
       assertEquals(fake.postings.head.log.accountId, Some("account"))
     }
   }
@@ -789,7 +790,7 @@ class PostingServiceSuite extends FunSuite {
       other <- fake.post("FROM" -> "test!id", "bbs" -> "other")()
       _ <- fake.post(reply("MESSAGE" -> "!バルサン")*)()
     } yield {
-      assert(public.context.form.name.contains("(@alice)<b> ★"))
+      assert(public.context.form.name.startsWith("test ★"), public.context.form.name)
       assert(public.context.cap.isEmpty)
       assert(!anonymous.context.form.name.contains("★"))
       assert(!other.context.form.name.contains("★"))

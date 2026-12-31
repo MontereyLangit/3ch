@@ -1,5 +1,6 @@
 package io._3ch.bbs.model.federation
 
+import io._3ch.bbs.model.posting.{NusiMark, PosterName}
 import io._3ch.common.model.posting.{DatHtml, SettingNote}
 
 import scala.util.matching.Regex
@@ -21,7 +22,9 @@ object FederatedText {
   private val NamedEntities = Map("amp" -> "&", "lt" -> "<", "gt" -> ">", "quot" -> "\"", "apos" -> "'", "nbsp" -> " ")
   private val Url = """(^|[^"'=])(https?://(?:[^\s<>"'&\u3000-\u30ff]|&amp;)+)""".r
   private val Anchor = """(?:&gt;|>|＞){2}([1-9][0-9]{0,2})(?![0-9])""".r
-  private val TailId = """(?s)(.*?)\s*ID:([A-Za-z0-9+/]{1,16})\s*""".r
+  private val TextAnchor = """>>([1-9][0-9]{0,8})""".r
+  private val Signature =
+    """(?s)(.*?)\s*\[(?=ID:|\()(?:ID: ?([A-Za-z0-9+/]{1,16}))?(?: ?\((?!主\))([^()\[\]\n]{1,64})\))?( ?\(主\))?\]\s*""".r
   private val LeadingMentions = """^(?:\s*@[A-Za-z0-9_.-]+(?:@[A-Za-z0-9.:-]+)?)+\s*""".r
 
   /**
@@ -66,10 +69,10 @@ object FederatedText {
     *
     * @param message datの本文
     * @param url スレッドのURL
-    * @param id 末尾に付けるID（付けなければ空文字列）
+    * @param signature 末尾に付ける投稿者の表示（付けなければ空文字列）
     * @return HTML
     */
-  def toHtml(message: String, url: String, id: String): String = {
+  def toHtml(message: String, url: String, signature: String): String = {
     val linked = Url.replaceAllIn(
       SettingNote.split(message)._1,
       found => {
@@ -77,19 +80,42 @@ object FederatedText {
         Regex.quoteReplacement(s"""${found.group(1)}<a href="$address">$address</a>""")
       }
     )
-    s"<p>${DatHtml.render(linked, url)}</p>" + (if (id.isEmpty) "" else s"<p>$id</p>")
+    s"<p>${DatHtml.render(linked, url)}</p>" + (if (signature.isEmpty) "" else s"<p>$signature</p>")
   }
 
   /**
-    * datの本文を、配送する文字列にします
+    * datの本文を、Misskeyの書式（MFM）で配送する文字列にします
+    *
+    * 行頭の &gt;&gt; は引用になるので、アンカーはレスへのリンクにする
     *
     * @param message datの本文
-    * @param id 末尾に付けるID（付けなければ空文字列）
+    * @param url スレッドのURL
+    * @param signature 末尾に付ける投稿者の表示（付けなければ空文字列）
     * @return 改行を含む文字列
     */
-  def toPlain(message: String, id: String): String = {
-    val body = fromHtml(SettingNote.split(message)._1)
-    if (id.isEmpty) body else s"$body\n\n$id"
+  def toMfm(message: String, url: String, signature: String): String = {
+    val body = TextAnchor.replaceAllIn(
+      fromHtml(SettingNote.split(message)._1),
+      found => Regex.quoteReplacement(s"[>>${found.group(1)}]($url#${found.group(1)})")
+    )
+    if (signature.isEmpty) body else s"$body\n\n${fromHtml(signature)}"
+  }
+
+  /**
+    * datの本文から、返信先を指すアンカーを除きます
+    *
+    * 返信先はinReplyToで伝わり、受信側が復元する
+    * 行頭か、空白で区切られたアンカーだけを除き、文の途中のものと他のレスへのものは残す
+    * アンカーしか無い本文はそのまま返す
+    *
+    * @param message datの本文
+    * @param number 返信先のレス番号
+    * @return 残りの本文
+    */
+  def withoutAnchor(message: String, number: Int): String = {
+    val anchor = s"(?:&gt;|>|＞){2}$number(?![0-9,-])"
+    val rest = message.replaceAll(s"(^|<br>)\\s*$anchor\\s*(?:<br>\\s*)?", "$1 ").replaceAll(s"\\s$anchor(?=\\s|$$)", "")
+    if (fromHtml(rest).isEmpty) message else rest.trim
   }
 
   /**
@@ -101,14 +127,33 @@ object FederatedText {
   def firstAnchor(message: String): Option[Int] = Anchor.findFirstMatchIn(message).flatMap(_.group(1).toIntOption)
 
   /**
-    * 本文を、内容と末尾のIDに分けます
+    * 匿名の投稿の末尾に付ける、投稿者の表示を作ります
+    *
+    * [ID: xxxxxxxxAR (識別子) (主)] の形で、無いものは省く
+    *
+    * @param id 日付の後のID
+    * @param name 名前欄（識別子とスレ主の印を含む）
+    * @return datの書式の文字列（どれも無ければ空文字列）
+    */
+  def signature(id: String, name: String): String = {
+    val slip = PosterName.shikibetsu(name)
+    val parts = List(
+      Option.when(id.startsWith("ID:"))(id.replaceFirst("ID:", "ID: ")),
+      Option.when(slip.nonEmpty)(s"($slip)"),
+      Option.when(name.endsWith(NusiMark.suffix))("(主)")
+    ).flatten
+    if (parts.isEmpty) "" else parts.mkString("[", " ", "]")
+  }
+
+  /**
+    * 本文を、内容と末尾の投稿者の表示に分けます
     *
     * @param text 本文の文字列
-    * @return 内容と、ID:を除いたID（無ければ空文字列）
+    * @return 内容と、投稿者の表示（無ければNone）
     */
-  def splitId(text: String): (String, String) = text match {
-    case TailId(body, id) => (body, id)
-    case _                => (text, "")
+  def splitSignature(text: String): (String, Option[PosterSignature]) = text match {
+    case Signature(body, id, slip, owner) => (body, Some(PosterSignature(Option(id), Option(slip), Option(owner).isDefined)))
+    case _                                => (text, None)
   }
 
   /**

@@ -225,6 +225,12 @@ for (const [name, connect] of Object.entries({ mastodon, misskey, lemmy })) {
   await write({ key: thread.key, FROM: '!id', MESSAGE: '>>2 どうも' });
   const answerUri = `${site}/ap/objects/${board}/${thread.key}/3/`;
   await scenario('アンカーの返信が届く', () => until('返信', () => server.findReply(answerUri, post, reply)));
+  // 外部の投稿者に宛てていない返信も、板のフォロワーに届く
+  for (const [number, fields] of [[4, { FROM: '!id' }], [5, {}]]) {
+    await write({ key: thread.key, MESSAGE: '>>1 スレ主へ', ...fields });
+    await scenario(`>>1への返信が届く（${fields.FROM ?? '名無し'}）`, () =>
+      until('返信', () => server.findReply(`${site}/ap/objects/${board}/${thread.key}/${number}/`, post, post)));
+  }
   if (server.edit) {
     await server.edit(reply, '編集しました');
     await scenario('編集が反映される', () => until('編集', async () => (await dat(thread.key))[1].includes('編集しました')));

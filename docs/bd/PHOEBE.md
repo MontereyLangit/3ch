@@ -462,7 +462,7 @@ Account DO
 
 検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object（Account）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/DDL.sql をセクションごとに各ストレージへ適用した。ANALYZE は実行していない。
 
-結果: 想定クエリ 123 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 196 ステップ中 196 件が期待どおり。
+結果: 想定クエリ 124 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 197 ステップ中 197 件が期待どおり。
 
 #### PHOEBE D1
 
@@ -949,6 +949,7 @@ SEARCH account_roles USING INDEX uq_account_roles_scope (accounts_id=? AND roles
 | AP-31 | 配送するActivityを取得 | OK | INDEX/PK |
 | AP-32 | 保存期間を過ぎたActivityの削除 | OK | INDEX/PK |
 | AP-33 | 外部Actorをフォローした板のGroup Actor | OK | INDEX/PK / TEMP B-TREE |
+| AP-34 | フォロワーがいるサーバごとの、フォロワー1人のinbox（返信・編集・削除の直接配送） | OK | INDEX/PK / TEMP B-TREE |
 
 ##### AP-01 ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor）
 
@@ -1319,6 +1320,20 @@ SEARCH f USING INDEX idx_actor_follows_following (following_id=? AND status=?)
 SEARCH m USING INDEX sqlite_autoindex_actors_1 (id=?)
 SEARCH a USING INDEX uq_actors_board_type (board_id=? AND type=?)
 USE TEMP B-TREE FOR ORDER BY
+```
+
+##### AP-34 フォロワーがいるサーバごとの、フォロワー1人のinbox（返信・編集・削除の直接配送）
+
+```sql
+SELECT min(a.inbox) AS inbox
+FROM actor_follows f JOIN actors a ON a.id = f.follower_id
+WHERE f.following_id = ?1 AND f.status = 'accepted' GROUP BY coalesce(a.shared_inbox, a.inbox);
+```
+
+```text
+SEARCH f USING INDEX idx_actor_follows_following (following_id=? AND status=?)
+SEARCH a USING INDEX sqlite_autoindex_actors_1 (id=?)
+USE TEMP B-TREE FOR GROUP BY
 ```
 
 #### LOGGING D1

@@ -85,8 +85,9 @@ object FederationArticleService {
   ): FederatedArticle = {
     val (stored, post, author) = (input.stored, input.post, input.author)
     val thread = site.thread(stored.boardId, stored.threadKey)
-    // 公開Actorの投稿は投稿者自体が分かるので、IDは匿名Actorの投稿にだけ付ける
-    val id = if (author.`type` == ActorType.BoardAnonymous) post.id else ""
+    val message = parent.flatMap(_.resNo).fold(post.message)(FederatedText.withoutAnchor(post.message, _))
+    // 公開Actorの投稿は投稿者自体が分かるので、匿名Actorの投稿にだけ付ける
+    val signature = if (author.`type` == ActorType.BoardAnonymous) FederatedText.signature(post.id, post.name) else ""
     val mention = for {
       actor <- parentAuthor
       username <- actor.preferredUsername
@@ -99,8 +100,8 @@ object FederationArticleService {
       followers = author.followers.getOrElse(""),
       community = community.id,
       title = post.subject.map(title => FederatedText.fromHtml(title.withoutCreator.value)),
-      html = FederatedText.toHtml(post.message, thread, id),
-      text = FederatedText.toPlain(post.message, id),
+      html = FederatedText.toHtml(message, thread, signature),
+      text = FederatedText.toMfm(message, thread, signature),
       inReplyTo = parent.map(_.id),
       mention = mention,
       publishedAt = post.createdAt

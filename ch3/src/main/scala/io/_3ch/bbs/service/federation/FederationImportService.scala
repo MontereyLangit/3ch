@@ -121,10 +121,11 @@ object FederationImportService {
     *
     * @param form 規制の判定と加工を済ませた投稿フォーム
     * @param id 日付の後に出すID
+    * @param nameSuffix 名前の後に付ける識別子とスレ主の印
     * @param settings スレ設定で上書きした板設定
     * @param thread 返信先のスレッド（スレ立てならNone）
     */
-  private final case class Prepared(form: PostForm, id: String, settings: BbsSettings, thread: Option[ThreadSnapshot])
+  private final case class Prepared(form: PostForm, id: String, nameSuffix: String, settings: BbsSettings, thread: Option[ThreadSnapshot])
 
   /**
     * 外部の投稿をスレッドに書き込みます
@@ -300,7 +301,8 @@ object FederationImportService {
       settings.int("BBS_NAME_COUNT", "64").toInt,
       settings.int("BBS_SUBJECT_COUNT", "64").toInt,
       destination.parent.flatMap(_.resNo),
-      starred
+      starred,
+      isOwnerHost = thread.forall(_.creatorLog.flatMap(_.actorId).exists(RemoteUrl.sameHost(_, author.id)))
     )
     content <- OptionT.fromOption[Future](ImportedPost.convert(post, author, layout))
     key = thread.fold("")(_ => destination.parent.fold("")(_.threadKey.value.toString))
@@ -313,7 +315,7 @@ object FederationImportService {
       case ModerationDecision.Deny(_, _)    => None
     })
     sized <- OptionT.fromOption[Future](PostFormLimits.check(passed, settings, number, false).toOption)
-  } yield Prepared(sized, content.id, settings, thread)
+  } yield Prepared(sized, content.id, content.nameSuffix, settings, thread)
 
   private def append(
       deps: Dependencies,
@@ -328,23 +330,24 @@ object FederationImportService {
     val title = prepared.thread.map(_.title).orElse(ThreadTitle.create(form.subject).toOption)
     title.fold(Future.successful(None)) { subject =>
       val number = prepared.thread.fold(1)(_.nextNumber)
+      val creator = Option.when(prepared.thread.isEmpty)(prepared.id)
       val posting = ThreadPosting(
         boardId = board,
         threadKey = key,
         title = subject,
-        createrId = None,
+        createrId = creator,
         sage = false,
         kind = prepared.thread.fold(ThreadPostingKind.Create(PostRateSettings.copiedToThread(prepared.settings), None))(
           ThreadPostingKind.Reply(_)
         ),
         post = Post(
           resNo = number,
-          name = form.name,
+          name = form.name + prepared.nameSuffix,
           mail = "",
           date = deps.datDate(math.floor(now / 1000.0)),
           id = prepared.id,
           message = DatLineFormatter.spaceFirstBreak(form.message),
-          subject = Option.when(prepared.thread.isEmpty)(subject),
+          subject = Option.when(prepared.thread.isEmpty)(subject.withCreator(creator)),
           createdAt = now
         ),
         log = posterLog(author, number, now),

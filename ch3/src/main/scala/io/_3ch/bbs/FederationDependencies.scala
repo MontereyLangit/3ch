@@ -91,6 +91,7 @@ private[bbs] final class FederationDependencies private (env: WorkerEnv, val sit
     updateThreadPlace = FederatedObjectRepository.updateThreadPlace(env),
     findPost = findPost,
     listInboxes = ActorRelationRepository.listInboxes(env),
+    listReaderInboxes = ActorRelationRepository.listReaderInboxes(env),
     isBlocked = ActorRelationRepository.isBlocked(env),
     send = send,
     newId = () => AuthCrypto.randomId(),

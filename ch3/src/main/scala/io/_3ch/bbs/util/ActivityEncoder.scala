@@ -174,8 +174,7 @@ object ActivityEncoder {
       json.name = title
       json.stickied = false
     }
-    // MisskeyはPageの題名を表示しないので、本文の先頭に入れる
-    json._misskey_content = article.title.fold(article.text)(title => s"【$title】\n${article.text}")
+    json._misskey_content = article.text
     article.inReplyTo.foreach(parent => json.inReplyTo = parent)
     updatedAt.foreach(at => json.updated = timestamp(at))
     json

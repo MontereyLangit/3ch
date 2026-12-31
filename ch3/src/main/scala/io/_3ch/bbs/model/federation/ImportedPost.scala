@@ -1,8 +1,8 @@
 package io._3ch.bbs.model.federation
 
 import io._3ch.bbs.model.entity.Actor
-import io._3ch.bbs.model.posting.FormSanitizer
-import io._3ch.common.model.posting.CharReferences
+import io._3ch.bbs.model.posting.{FormSanitizer, NusiMark, PosterName}
+import io._3ch.common.model.posting.{CharReferences, NameField}
 
 /**
   * 外部の投稿を、フォームで受け付けた投稿と同じ形に整えた内容
@@ -11,8 +11,9 @@ import io._3ch.common.model.posting.CharReferences
   * @param subject スレッドタイトル（返信なら空文字列）
   * @param message 本文
   * @param id 日付の後に出すID
+  * @param nameSuffix 名前の後に付ける識別子とスレ主の印（無ければ空文字列）
   */
-final case class ImportedPost(name: String, subject: String, message: String, id: String)
+final case class ImportedPost(name: String, subject: String, message: String, id: String, nameSuffix: String)
 
 /**
   * 外部の投稿の変換
@@ -33,8 +34,9 @@ object ImportedPost {
     * @param subjectLength スレッドタイトルの最大の文字数
     * @param parent 返信先のレス番号（スレ立てならNone）
     * @param starred ★を表示するActorか
+    * @param isOwnerHost スレ主と同じサーバの投稿か（スレ立てなら真）
     */
-  final case class Layout(board: String, nameLength: Int, subjectLength: Int, parent: Option[Int], starred: Boolean)
+  final case class Layout(board: String, nameLength: Int, subjectLength: Int, parent: Option[Int], starred: Boolean, isOwnerHost: Boolean)
 
   /**
     * 外部の投稿を変換します
@@ -53,7 +55,7 @@ object ImportedPost {
       val mentioned = FederatedText.withoutMention(plain, layout.board)
       val cleaned = if (layout.parent.isDefined) FederatedText.withoutMentions(mentioned) else mentioned
       val anonymous = author.preferredUsername.exists(_.startsWith(LocalActorName.AnonymousPrefix))
-      val (body, tail) = if (anonymous) FederatedText.splitId(cleaned) else (cleaned, "")
+      val (body, signature) = if (anonymous) FederatedText.splitSignature(cleaned) else (cleaned, None)
       val links = post.links.filterNot(body.contains(_))
       val anchor =
         layout.parent.filter(number => number > 1 && !FederatedText.firstAnchor(body).contains(number)).map(number => s">>$number")
@@ -69,16 +71,28 @@ object ImportedPost {
         name = displayName(author, layout),
         subject = fit(title.replaceAll("\\s+", " ").trim, layout.subjectLength),
         message = FormSanitizer.sanitize(text),
-        id = FormSanitizer.sanitize(if (tail.nonEmpty) s"ID:$tail@$host" else s"ID:$handle@$host")
+        id = FormSanitizer.sanitize(s"ID:${signature.flatMap(_.id).getOrElse(handle)}@$host"),
+        nameSuffix = signature.fold("")(nameSuffix(_, layout))
       )
     }
 
+  /** 識別子とスレ主の印。このサイトの規制で使う16桁の識別子の形をしたものは付けない */
+  private def nameSuffix(signature: PosterSignature, layout: Layout): String = {
+    val shown = NameField.withIdentity("", signature.slip.fold("")(slip => FormSanitizer.sanitize(plain(slip))))
+    val slip = if (PosterName.comparable(shown).isEmpty) shown else ""
+    slip + (if (signature.isOwner && layout.isOwnerHost) NusiMark.suffix else "")
+  }
+
   /** ★と◆は、このサイトのキャップやトリップと区別できるように置き換える */
+  private def plain(raw: String): String = {
+    val text = if (CharReferences.hasForbidden(raw) || CharReferences.hasNameMark(raw)) raw.replace("&", "＆") else raw
+    text.replace("★", "☆").replace("◆", "◇").replaceAll("\\s+", " ")
+  }
+
   private def displayName(author: Actor, layout: Layout): String = {
     val raw = author.name.map(_.trim).filter(_.nonEmpty).orElse(author.preferredUsername).getOrElse("")
-    val plain = if (CharReferences.hasForbidden(raw) || CharReferences.hasNameMark(raw)) raw.replace("&", "＆") else raw
     val mark = if (layout.starred) " ★" else ""
-    fit(plain.replace("★", "☆").replace("◆", "◇").replaceAll("\\s+", " "), layout.nameLength - mark.length) + mark
+    fit(plain(raw), layout.nameLength - mark.length) + mark
   }
 
   private def fit(value: String, limit: Int): String = {

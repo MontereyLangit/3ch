@@ -361,6 +361,11 @@ q("AP-33", "activitypub", "外部Actorをフォローした板のGroup Actor",
 JOIN actors m ON m.id = f.follower_id JOIN actors a ON a.board_id = m.board_id AND a.type = 'board_group'
 WHERE f.following_id = ?1 AND f.status = 'accepted' AND m.type = 'board_anonymous' ORDER BY f.created_at, a.id`,
   [remoteActor], first({ id: "https://3ch.io/boards/news" }));
+q("AP-34", "activitypub", "フォロワーがいるサーバごとの、フォロワー1人のinbox（返信・編集・削除の直接配送）",
+  `SELECT min(a.inbox) AS inbox
+FROM actor_follows f JOIN actors a ON a.id = f.follower_id
+WHERE f.following_id = ?1 AND f.status = 'accepted' GROUP BY coalesce(a.shared_inbox, a.inbox)`,
+  [remoteActor], rows(1));
 
 // ===== LOGGING D1 =============================================================
 

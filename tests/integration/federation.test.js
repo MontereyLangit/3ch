@@ -114,7 +114,8 @@ describe('Wrangler: ActivityPubの連合', () => {
     await post({ subject: '連合スレ', MESSAGE: 'こんにちは' });
     const thread = JSON.parse((await delivered(activity => activity.object?.type === 'Create')).body).object.object;
     assert.deepEqual([thread.type, thread.name, thread.attributedTo], ['Page', '連合スレ', `${site}/ap/actors/774_sandbox/`]);
-    assert.match(thread.content, /こんにちは.*ID:/);
+    assert.match(thread.content, /こんにちは.*<p>\[ID: [\w+/]{8,10} \([^()]+\) \(主\)\]<\/p>$/);
+    assert.match(thread._misskey_content, /^こんにちは\n\n\[ID: [^()]+ \([^()]+\) \(主\)\]$/);
     const key = thread.id.split('/').at(-3);
     assert.deepEqual((await json(new URL(thread.id).pathname)).id, thread.id);
     assert.equal((await json('/ap/actors/bbs_sandbox/outbox/')).orderedItems[0].object.object.id, thread.id);
@@ -131,12 +132,20 @@ describe('Wrangler: ActivityPubの連合', () => {
     const answer = JSON.parse((await delivered(activity => activity.type === 'Create')).body).object;
     assert.deepEqual([answer.attributedTo, answer.inReplyTo], [`${site}/ap/actors/nick/`, reply.id]);
     assert.ok(answer.cc.includes(alice));
+    assert.equal(answer._misskey_content, 'どうも');
+    assert.match((await dat(key))[3], /^名無しさん[^@]*<><>.* ID:@nick<> /);
+    assert.equal(answer.content, '<p>どうも</p>');
+    // 外部の投稿者に宛てていない返信は、中継のほかに、フォロワー個人のinboxにも投稿者から届く
+    await post({ key, MESSAGE: '>>1 スレ主へ' });
+    const direct = await delivered(activity => activity.type === 'Create' && activity.object.content.includes('スレ主へ'));
+    assert.equal(direct.url, `${alice}/inbox`);
+    assert.equal(JSON.parse(direct.body).object.inReplyTo, thread.id);
     const bodies = (await json('/__test/deliveries')).map(delivery => delivery.body).join('');
     assert.doesNotMatch(bodies, /内緒|192\.0\.2\.50|nick@example\.com/);
 
     // 外部のスレ立て、編集、削除
     assert.equal(await send(create(note(2, { type: 'Page', name: '外部スレ' }))), 202);
-    assert.match(new TextDecoder('shift_jis').decode(await (await get('/sandbox/subject.txt')).arrayBuffer()), /外部スレ \(1\)/);
+    assert.match(new TextDecoder('shift_jis').decode(await (await get('/sandbox/subject.txt')).arrayBuffer()), /外部スレ \[ID:@alice@remote\.example ★\] \(1\)/);
     assert.equal(await send({ id: 'u', type: 'Update', actor: alice, object: { ...reply, content: '編集後' } }), 202);
     assert.match((await dat(key))[1], /<> 編集後 <>$/);
     assert.equal(await send({ id: 'd', type: 'Delete', actor: alice, object: { id: reply.id, type: 'Tombstone' } }), 202);

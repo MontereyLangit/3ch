@@ -315,6 +315,20 @@ FROM actor_follows f JOIN actors a ON a.id = f.follower_id WHERE f.following_id 
   )
 
   /**
+    * 承認済みのフォロワーがいるサーバごとに、フォロワー1人のinboxを取得します
+    *
+    * @param env Workersの実行環境
+    * @param actorId フォローされる側のActor URI
+    * @return sharedInboxではない、個人のinboxのURL
+    */
+  def listReaderInboxes(env: WorkerEnv)(actorId: String): Future[Vector[String]] = sql(env).values[String](
+    """SELECT min(a.inbox) AS inbox
+FROM actor_follows f JOIN actors a ON a.id = f.follower_id WHERE f.following_id = ?1 AND f.status = 'accepted'
+GROUP BY coalesce(a.shared_inbox, a.inbox)""",
+    actorId
+  )
+
+  /**
     * Actorのフォローを古い順に取得します
     *
     * @param env Workersの実行環境
