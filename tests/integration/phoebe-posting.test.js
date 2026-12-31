@@ -90,7 +90,7 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     assert.match(dat[4], /^スレの名無し☆/);
     assert.match(dat[0], / first<hr><font color="red">※設定変更 &gt;&gt;3 BBS_PHOEBE=3<\/font> <br> <font color="red">※設定変更 &gt;&gt;4 BBS_PHOEBE=0 <br> ※設定変更 &gt;&gt;4 BBS_NONAME_NAME=スレの名無し☆<\/font> <>test thread$/);
     const page = await (await fetch(worker().origin + '/test/read.cgi/owners/' + key + '/')).text();
-    assert.match(page, /first<hr\/?><span class="text-\[#f00\]">※設定変更 <a [^>]*>&gt;&gt;3<\/a> BBS_PHOEBE=3/);
+    assert.match(page, /first<hr><font color="red">※設定変更 <a [^>]*>&gt;&gt;3<\/a> BBS_PHOEBE=3/);
     assert.doesNotMatch(page, /&lt;font/);
     await accepted(second, 'owners', key, '!SETTING:BBS_ID_SHIKIBETSU=raw', 6);
     const prompt = await post(second, 'owners', key, 'exposed');

@@ -18,10 +18,9 @@ class SettingNoteSuite extends FunSuite {
     assertEquals(SettingNote.append(before, before, 12, "本文"), "")
   }
 
-  test("本文と変更内容を分け、変更内容のタグを除く") {
+  test("本文と変更内容を分ける") {
     val note = "<hr><font color=\"red\">変更1</font> <br> <font color=\"red\">変更2</font>"
     assertEquals(SettingNote.split("本文 <br> 2行目" + note), ("本文 <br> 2行目", note))
     assertEquals(SettingNote.split("本文 &lt;hr&gt;"), ("本文 &lt;hr&gt;", ""))
-    assertEquals(SettingNote.text(note), "変更1 <br> 変更2")
   }
 }

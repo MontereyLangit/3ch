@@ -13,9 +13,6 @@ object SettingNote {
   /** 本文と変更内容の区切り */
   private val Separator = "<hr>"
 
-  /** 変更内容を囲むタグと区切り */
-  private val Tags = "<hr>|</?font[^>]*>"
-
   /**
     * >>1の末尾に足す文字列を作ります
     *
@@ -46,12 +43,4 @@ object SettingNote {
     val index = message.indexOf(Separator)
     if (index < 0) (message, "") else message.splitAt(index)
   }
-
-  /**
-    * 変更内容から区切り線とfontタグを除きます
-    *
-    * @param note [[split]] で分けた変更内容
-    * @return 改行をbrタグで表した文字列
-    */
-  def text(note: String): String = note.replaceAll(Tags, "")
 }

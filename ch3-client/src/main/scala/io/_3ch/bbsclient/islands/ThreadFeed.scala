@@ -2,7 +2,7 @@ package io._3ch.bbsclient.islands
 
 import io._3ch.bbsclient.account.ModalDialog
 import io._3ch.common.model.{BbsSubject, SubjectText}
-import io._3ch.common.model.posting.SettingNote
+import io._3ch.common.model.posting.DatHtml
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -13,34 +13,28 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 private[islands] object ThreadFeed {
   final case class Props(list: ThreadListIsland.Props, threads: List[BbsSubject], now: Double, seen: (String, Int) => Callback)
   private final case class Item(feed: Props, thread: BbsSubject, index: Int, hide: Callback)
-  private final case class Row(number: Int, name: String, mail: String, date: String, message: String, note: String)
 
-  // datのタグは解釈せず、名前の装飾と本文の改行だけを変換する
+  /** datの1レス。mail以外はタグを含むdatの欄のまま */
+  private final case class Row(number: Int, name: String, mail: String, date: String, message: String)
+
   private def parse(dat: String): Vector[Row] =
     dat.linesIterator.zipWithIndex.flatMap { case (line, i) =>
       val fields = line.split("<>", 5)
-      Option.when(fields.length == 5) {
-        val author = SubjectText.decode(fields(0).replaceAll("</?b>", ""))
-        def text(value: String) = SubjectText.decode(value.replaceAll("(?i)<br */?>", "\n"))
-        val (message, note) = SettingNote.split(fields(3))
-        Row(i + 1, author, SubjectText.decode(fields(1)), SubjectText.decode(fields(2)), text(message), text(SettingNote.text(note)))
-      }
+      Option.when(fields.length == 5)(Row(i + 1, fields(0), SubjectText.decode(fields(1)), fields(2), fields(3)))
     }.toVector
 
-  private def post(row: Row, url: String): VdomElement =
+  private def post(row: Row, url: String): VdomElement = {
+    def html(value: String): TagMod = ^.dangerouslySetInnerHtml := DatHtml.render(value, url)
     <.div(
       ^.className := "post",
       ^.key := row.number.toString,
       <.a(^.className := "number", ^.href := s"$url${row.number}", s"${row.number} :"),
-      <.b(^.className := "name", row.name),
+      <.span(^.className := "name", html(s"<b>${row.name}</b>")),
       if row.mail.isEmpty then EmptyVdom else <.span(^.className := "mail", s"[${row.mail}]"),
-      <.span(^.className := "date", row.date),
-      <.div(
-        ^.className := "message",
-        row.message,
-        if row.note.isEmpty then EmptyVdom else React.Fragment(<.hr(), <.span(^.className := "text-[#f00]", row.note))
-      )
+      <.span(^.className := "date", html(row.date)),
+      <.div(^.className := "message", html(row.message))
     )
+  }
 
   private val Card = ScalaFnComponent[Item] { item =>
     val list = item.feed.list
