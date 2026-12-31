@@ -49,9 +49,10 @@
 
 
 ID（末尾含む）は本文末尾に付けて配送する。
-    普通にID:xxxxxxxxARの形式
+    [ID:xxxxxxxxAR (ﾜｯﾁｮｲW) (主)]の形式。[]で囲み、名前欄の識別子類も後ろに付ける
     外部からの投稿はID:xxxxxxxxAR@domain
-    公開投稿は@username@domain
+    公開投稿は@username@domain（ローカルではID:@username。名前欄にはユーザー名を付けない）
+    返信先のレスアンカーとスレタイの作成者IDは配送せず、受信側で復元する
     
 THREADIVERSE=(off)/federated（非スレ投稿も含め完全に連合）/thread_only（スレッドのみ）/inbox_only（向こうからのみ書ける）/outbox_only（こちらからのみ書ける）
     デフォルト=federated
@@ -63,6 +64,7 @@ THREADIVERSE_774_POST=(off)/allowed　名無し投稿（板匿名actor代理投�
 sageは連合なしという扱いにする
     - 代わりに、sage=上がらない措置は廃止
 ```
+実装した動作は [ActivityPub_Threadiverse_Textboard.md](ActivityPub_Threadiverse_Textboard.md) を参照。
     
 ## 全板共通スレについて
 - スレッドフィードとの相性が悪い
@@ -272,7 +274,7 @@ ERROR: 別の人が同時刻にスレッドを立てようとしています。�
 - threads
     - thread_key
     - subject
-    - creater_id: スレタイ後ろに付く作成者ID（メール認証・OAuthの登録ユーザーは"ID:xxxxxxxxAR"、それ以外は16桁の識別子から作る9桁の"123456789"。表示は"[ID:xxxxxxxxAR ★]"・"[123456789]"）
+    - creater_id: スレタイ後ろに付く作成者ID（メール認証・OAuthの登録ユーザーは"ID:xxxxxxxxAR"、アカウント公開投稿は"ID:@username"、連合で受信したスレは"ID:@username@domain"、それ以外は16桁の識別子から作る9桁の"123456789"。表示は"[ID:xxxxxxxxAR ★]"・"[123456789]"）
     - resnum
     - pv: 書き込み時点でのPV数記録
     - ccu: 書き込み時点での同時接続数記録

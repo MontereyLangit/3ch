@@ -21,7 +21,7 @@ const testVars = { salt: 'local-integration-salt', IMGUR_CLIENT_ID: 'local-integ
 const allowedConfigKeys = new Set([
   'name', 'main', 'compatibility_date', 'compatibility_flags',
   'vars', 'kv_namespaces', 'r2_buckets', 'durable_objects', 'd1_databases', 'assets', 'migrations',
-  'limits', 'observability',
+  'limits', 'observability', 'queues',
 ]);
 
 /**

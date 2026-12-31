@@ -12,6 +12,7 @@ import io._3ch.bbs.service.MenuService
 import io._3ch.bbs.views.{ThreadPageProps, ThreadPageView}
 import io._3ch.bbs.views.components.subback.PostingFormProps
 import io._3ch.common.model.{BoardId, ThreadKey}
+import io._3ch.common.model.federation.Threadiverse
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -130,7 +131,7 @@ object ReadHandler {
             Option.when(fields.length == 5)((start + index + 1, fields.toVector))
           }
           val settings = info.boardSettingTxt.merged(info.threadSettingTxt)
-          val visible = List("BBS_NONAME_NAME", "BBS_ID", "BBS_SLIP", "BBS_PHOEBE", "BBS_DISABLE_NUSI")
+          val visible = List("BBS_NONAME_NAME", "BBS_ID", "BBS_SLIP", "BBS_PHOEBE", "BBS_DISABLE_NUSI", Threadiverse.SettingName)
           val boardTitle = if owner == env.form.bbs then info.boardSettingTxt.orElse("BBS_TITLE", owner.value) else env.form.bbs.value
           Option.when(replies.nonEmpty)(ThreadPageProps(
             posts.headOption.flatMap(_.datLine.split("<>", 5).lift(4)).getOrElse(""),

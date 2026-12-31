@@ -53,7 +53,7 @@ object SiteHeaderIsland {
           }
         }
         val outside: js.Function1[dom.Event, Unit] = event => {
-          if !wide && event.target.asInstanceOf[dom.Element].closest(".site-header") == null then mode.setState("").runNow()
+          if !wide && event.target.asInstanceOf[dom.Element].closest(".site-header, dialog") == null then mode.setState("").runNow()
         }
         val escape: js.Function1[dom.KeyboardEvent, Unit] = event => {
           if !wide && event.key == "Escape" && dom.document.querySelector("dialog[open]") == null then mode.setState("").runNow()

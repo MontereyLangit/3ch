@@ -149,6 +149,13 @@ trait R2Bucket extends js.Object {
     * @return Promise(書き込みの結果)
     */
   def put(key: String, value: js.Any): js.Promise[js.Any] = js.native
+
+  /**
+    * オブジェクトを削除します
+    *
+    * @param key キー
+    */
+  def delete(key: String): js.Promise[Unit] = js.native
 }
 
 /**
@@ -201,6 +208,63 @@ trait Fetcher extends js.Object {
 }
 
 /**
+  * Queuesに送るメッセージ
+  */
+trait QueueSendRequest extends js.Object {
+
+  /** メッセージの本文 */
+  val body: js.Any
+}
+
+/**
+  * Queuesの送信側のバインディング
+  */
+@js.native
+trait QueueProducer extends js.Object {
+
+  /**
+    * メッセージをまとめて送ります
+    *
+    * @param messages メッセージ（100件まで）
+    * @return Promise(送信の完了)
+    */
+  def sendBatch(messages: js.Array[QueueSendRequest]): js.Promise[js.Any] = js.native
+}
+
+/**
+  * Queuesから受け取ったメッセージ
+  */
+@js.native
+trait QueueMessage extends js.Object {
+
+  /** メッセージの本文 */
+  val body: js.Any = js.native
+
+  /** 今回を含む配信の回数 */
+  val attempts: Int = js.native
+
+  /** 処理済みにします */
+  def ack(): Unit = js.native
+
+  /**
+    * 再配信を求めます
+    *
+    * @param options 再配信までの時間（delaySeconds）
+    */
+  def retry(options: js.Object): Unit = js.native
+}
+
+/**
+  * Queuesから受け取ったメッセージのまとまり
+  */
+@js.native
+trait QueueBatch extends js.Object {
+
+  /** メッセージ */
+  val messages: js.Array[QueueMessage] = js.native
+}
+
+/**
   * Workersのバインディング一式
   *
   * `env.THREAD_DO` などへ型付きでアクセスするためのキャスト先
@@ -228,6 +292,17 @@ trait WorkerEnv extends js.Object {
 
   /** 記録のD1（docs/bd/DDL.sql） */
   val LOGGING_DB: D1Database = js.native
+
+  /** ActivityPubの配送のQueue */
+  val DELIVERY_QUEUE: QueueProducer = js.native
+
+  /**
+    * ActivityPubのURIに使うオリジン（例: https://3ch.io）
+    *
+    * 未設定なら連合しない
+    * 一度公開した後に変えると、別のサイトのActorとして扱われる
+    */
+  val ACTIVITYPUB_ORIGIN: js.UndefOr[String] = js.native
 
   /** 静的ファイル、過去ログの索引、規制ルールを置くR2バケット */
   val ch3www: R2Bucket = js.native

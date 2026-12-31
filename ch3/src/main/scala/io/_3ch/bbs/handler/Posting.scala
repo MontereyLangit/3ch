@@ -8,7 +8,7 @@ import io._3ch.bbs.service.{BoardService, ThreadAdminService}
 import io._3ch.bbs.service.posting.{PostingOutcome, PostingPorts, PostingRequest, PostingService, ReplyThreadService, ThreadWriteService}
 import io._3ch.bbs.service.posting.ports.{ArchiveIndexStore, Clock, PostRateLog, Random}
 import cats.instances.future.*
-import io._3ch.bbs.ServiceDependencies
+import io._3ch.bbs.{FederationDependencies, ServiceDependencies}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.{Request, Response}
 import io._3ch.bbs.util.WebHasher
@@ -72,6 +72,7 @@ object Posting {
           if (stop) ThreadModeration.Stop else ThreadModeration.Resume
         )).map(_ => ()),
       writeThread = ThreadWriteService.write(ServiceDependencies.threadWrite(env, runInBackground)).run,
+      publish = FederationDependencies.publish(env),
       rules = ModerationRuleRepository.read(env)(_),
       caps = CapRepository.find(env)(_),
       archive = archive(env),

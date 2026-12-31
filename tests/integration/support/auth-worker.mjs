@@ -1,4 +1,4 @@
-// 認証の API を、外部サービスだけを差し替えて実 workerd で動かすテスト専用 Worker（tests/integration/auth.test.js）。
+// 認証の API を、外部サービスだけを差し替えて実 workerd で動かすテスト専用 Worker（tests/integration/auth.test.js・tests/federation/）。
 // メールの Service binding と、Turnstile・Misskey への通信を差し替える。それ以外は本番ビルドをそのまま使う。
 import app from '../../../dist/index.js';
 
@@ -37,4 +37,5 @@ export default {
     const MAIL_SENDER = { send: async mail => { mails.push({ ...mail }); } };
     return app.fetch(request, { ...env, MAIL_SENDER }, ctx);
   },
+  queue: (batch, env, ctx) => app.queue(batch, env, ctx),
 };

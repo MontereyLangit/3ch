@@ -104,15 +104,17 @@ private[bbsclient] object SignInPanel {
 
       def oauth(suffix: String, isDisabled: Boolean): VdomNode =
         if (auth.providers.isEmpty) EmptyVdom
-        else AccountUi.section("外部アカウント")(
+        else AccountUi.section("外部アカウント")(<.div(
+          ^.className := "p-3",
           <.p(^.className := AccountUi.NoteClass, "端末の情報は取得しません。"),
           OAuthButtons.Component(OAuthButtons.Props(auth.providers, suffix, isLink = false, isDisabled, Callback.empty))
-        )
+        ))
 
       def option(value: Method, title: String, note: String) =
         <.label(
           ^.key := value.toString,
-          ^.className := s"mb-2 block cursor-pointer border p-2 ${if (method.value == value) "border-[#f66]" else "border-[#d6dce3]"}",
+          ^.className :=
+            s"mb-2 block cursor-pointer rounded-md border p-2 ${if (method.value == value) "border-[#f66]" else "border-[#d6dce3]"}",
           <.input(
             ^.`type` := "radio",
             ^.name := s"$tabId-method",
@@ -126,7 +128,7 @@ private[bbsclient] object SignInPanel {
 
       def register = <.div(
         <.div(
-          ^.className := "mb-3 border border-[#d6dce3] bg-[#fafafa] p-2 text-xs",
+          ^.className := "mb-3 rounded-md border border-[#d6dce3] bg-[#fafafa] p-2 text-xs",
           "投稿の責任は投稿者にあります。他人の権利を侵害する投稿や、法令に反する投稿は禁止です。削除・規制のため、接続情報（IPアドレス・回線・端末）を記録します。法令に基づく開示請求に応じることがあります。",
           <.label(
             ^.className := "mt-2 block cursor-pointer text-sm",
@@ -140,7 +142,8 @@ private[bbsclient] object SignInPanel {
         ),
         oauth("で続ける", !agreed.value),
         if (!hasTurnstile) EmptyVdom
-        else AccountUi.section("登録方法を選ぶ")(
+        else AccountUi.section("登録方法を選ぶ")(<.div(
+          ^.className := "p-3",
           if (hasEmail) <.div(
             ^.role := "radiogroup",
             ^.aria.label := "登録方法",
@@ -153,7 +156,7 @@ private[bbsclient] object SignInPanel {
               EmailForm.Props(EmailForm.Purpose.Register, auth.turnstileSiteKey, !agreed.value, props.onDone, Callback.empty)
             )
           else ClientIdForm(ClientIdProps(auth.turnstileSiteKey, !agreed.value, props.onDone))
-        )
+        ))
       )
 
       def login = <.div(

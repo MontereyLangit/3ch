@@ -41,3 +41,6 @@ metals.sbt
 !/app/routes/admin/
 /app/routes/admin/*
 !/app/routes/admin/index.ts
+
+# 連合の検証用の証明書（tests/federation/certs.sh）
+/tests/federation/.certs/

@@ -19,10 +19,10 @@ object PosterName {
     */
   def shikibetsu(name: String): String = NameField.shikibetsu(name.stripSuffix(NusiMark.suffix)).getOrElse("")
 
-  /** 板の権限により公開名に付ける印。名前に使われた < と ★ は置き換え済みなので、投稿者は偽装できない */
+  /** 板の権限により公開投稿の名前に付ける印。名前に使われた < と ★ は置き換え済みなので、投稿者は偽装できない */
   val RoleMark: String = " ★"
 
-  private val RoleName = (" </b>\\(@[^<]*\\)<b>" + RoleMark).r
+  private val RoleName = (RoleMark + "(?: </b>\\([^<]*\\)<b>)?$").r
 
   /** 地域・回線・端末から作った16桁の識別子（BBS_SLIP=vvv） */
   private val Comparable = "(?:^|.* )([A-Za-z0-9+/]{2}-[0-9a-f]{16})$".r
@@ -47,5 +47,5 @@ object PosterName {
     * @return 免除の判定に使う投稿者の情報
     */
   def bypass(name: String): BypassPoster =
-    BypassPoster(cap = shikibetsu(name) == CapShikibetsu, role = RoleName.findFirstIn(name).isDefined)
+    BypassPoster(cap = shikibetsu(name) == CapShikibetsu, role = RoleName.findFirstIn(name.stripSuffix(NusiMark.suffix)).isDefined)
 }

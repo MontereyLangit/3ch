@@ -64,7 +64,7 @@ private[islands] object PostingSignIn {
     else EmptyVdom,
     if (opened.value)
       AccountDialog.Component(AccountDialog.Props(
-        AccountDialog.View.Account,
+        AccountDialog.View.Profile,
         SignInPanel.Tab.Register,
         None,
         opened.setState(false)

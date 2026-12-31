@@ -178,6 +178,9 @@ PHOEBEとやらを暫定で付けた。
   - accounts_id ※sessionより前に発行される関係でこちらにも持たせる
   - user_agent
   - 専ブラ連携時、セッションを発行しclient_tokensと紐づけ、UAを登録
+- account_icons
+  - accounts_id
+  - name: 公開URLに使うランダムな名前（画像はR2の `icons/<name>.png`）
 - devices
   - アカウントと紐づけられた端末情報（一部OAuthなど紐づかない場合もある）
   - いくつかの属性ごとに列分ける
@@ -403,7 +406,7 @@ erDiagram
 ## Storage
 
 - **PHOEBE D1** はAccount、パスワード、OAuthプロバイダーと連携情報、メール認証、端末、Lv、権限の正本とする。Misskey等のOAuth連携情報もここに保存する。
-- **ACTIVITYPUB D1** はローカル・外部Actor、外部Actorの★表示リスト、署名鍵、購読・ブロック関係の正本とする。WebFinger、署名検証、配送先の検索はこのDBで完結する。
+- **ACTIVITYPUB D1** はローカル・外部Actor、外部Actorの★表示リスト、署名鍵、購読・ブロック関係、レスと投稿（Object URI）の対応、配送待ちのActivityの正本とする。投稿の本文は持たない（正本はThread DO）。連合の動作は [ActivityPub_Threadiverse_Textboard.md](ActivityPub_Threadiverse_Textboard.md)。WebFinger、署名検証、配送先の検索はこのDBで完結する。
 - **LOGGING D1** は投稿者ログ以外のPHOEBE関連ログを保存する。
 - **Account DO** はSession、Token、経験値、一時的な規制データ、直近の投稿履歴を管理する。必要に応じてPHOEBE D1の情報をキャッシュし、D1への非同期更新の再試行には `outbox_events` の利用を検討する。
 - **Thread DO** はレスごとの投稿者ログを保存する。表は掲示板側の `logs`（[BBS.md](BBS.md)）で、`logs.actor_id` はACTIVITYPUB D1の `actors.id`（Actor URI）を論理参照する。
@@ -439,7 +442,9 @@ PHOEBE D1
 ACTIVITYPUB D1
 
 - WebFinger（AP-03）と板Actorの検索（AP-05）は部分UNIQUEインデックスを使う。公開Actorの検索（AP-06）は `actors.accounts_id` のUNIQUEインデックスを使う。
-- 送信署名鍵の取得（AP-08）と配送先一覧（AP-13）は全件走査になる。配送時に繰り返し読むため、`actor_keys(actors_id, revoked_at)` と `actor_follows(following_id, status)` を優先して検討する。
+- 送信署名鍵の取得（AP-08）と配送先一覧（AP-13）は配送時に繰り返し読むため、`idx_actor_keys_active` と `idx_actor_follows_following` を用意した。
+- レスと外部の投稿の対応（`objects`）は、Object URI の主キー（AP-23～AP-25・AP-29）、板・スレッド・レス番号の `uq_objects_post`（AP-26）、投稿者ごとの `idx_objects_actor`（AP-27）、スレ立てだけの `idx_objects_threads`（AP-28）で引く。
+- 配送するActivity（`outbound_activities`）は主キーで取得し（AP-31）、期限切れの削除（AP-32）は `idx_outbound_activities_created` を使う。
 - ブロック元の逆引き（AP-18）は複合主キーの索引全体を走査する。件数に応じて `actor_blocks(blocked_id)` を検討する。
 - ★表示判定（AP-20）は主キー検索。管理画面の一覧（AP-21）は登録リストを起点にし、初回は空文字列、次ページは前ページ末尾のActor URIを渡す。
 
@@ -460,7 +465,7 @@ Account DO
 
 検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object（Account）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/DDL.sql をセクションごとに各ストレージへ適用した。ANALYZE は実行していない。
 
-結果: 想定クエリ 112 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 181 ステップ中 181 件が期待どおり。
+結果: 想定クエリ 127 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 200 ステップ中 200 件が期待どおり。
 
 #### PHOEBE D1
 
@@ -501,6 +506,9 @@ Account DO
 | P-33 | 板に対するRole保有判定（NULLは全板） | OK | INDEX/PK |
 | P-34 | Role保有者一覧（管理画面） | OK | SCAN ar / TEMP B-TREE |
 | P-35 | Role剥奪 | OK | INDEX/PK |
+| P-36 | アイコンの登録・変更 | OK | — |
+| P-37 | アイコンの取得 | OK | INDEX/PK |
+| P-38 | アイコンの削除 | OK | INDEX/PK |
 
 ##### P-01 端末登録（フィンガープリントが既存なら何もしない）
 
@@ -910,6 +918,37 @@ DELETE FROM account_roles WHERE accounts_id = ?1 AND roles_id = ?2 AND coalesce(
 SEARCH account_roles USING INDEX uq_account_roles_scope (accounts_id=? AND roles_id=? AND <expr>=?)
 ```
 
+##### P-36 アイコンの登録・変更
+
+```sql
+INSERT INTO account_icons(accounts_id, name, updated_at) VALUES (?1, ?2, ?3)
+ON CONFLICT(accounts_id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### P-37 アイコンの取得
+
+```sql
+SELECT name FROM account_icons WHERE accounts_id = ?1;
+```
+
+```text
+SEARCH account_icons USING INDEX sqlite_autoindex_account_icons_1 (accounts_id=?)
+```
+
+##### P-38 アイコンの削除
+
+```sql
+DELETE FROM account_icons WHERE accounts_id = ?1;
+```
+
+```text
+SEARCH account_icons USING INDEX sqlite_autoindex_account_icons_1 (accounts_id=?)
+```
+
 #### ACTIVITYPUB D1
 
 | ID | 用途 | 結果 | 実行計画の要約 |
@@ -921,12 +960,12 @@ SEARCH account_roles USING INDEX uq_account_roles_scope (accounts_id=? AND roles
 | AP-05 | 板のGroup Actor・匿名Actor取得 | OK | INDEX/PK |
 | AP-06 | Accountの公開Actor取得 | OK | INDEX/PK |
 | AP-07 | Actor鍵の登録 | OK | — |
-| AP-08 | Actorの有効な署名鍵取得（送信署名用） | OK | SCAN actor_keys / TEMP B-TREE |
+| AP-08 | Actorの有効な署名鍵取得（送信署名用） | OK | INDEX/PK |
 | AP-09 | keyIdから公開鍵取得（受信署名検証） | OK | INDEX/PK |
 | AP-10 | Actor鍵の失効 | OK | INDEX/PK |
 | AP-11 | Follow受信（再送は無視） | OK | — |
-| AP-12 | Follow承認・拒否（Activity IDで特定） | OK | INDEX/PK |
-| AP-13 | 配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除） | OK | SCAN f / TEMP B-TREE |
+| AP-12 | Follow承認・拒否（Activity IDと、フォローされる側で特定） | OK | INDEX/PK |
+| AP-13 | 配送先inbox一覧（承認済みフォロワー、sharedInbox優先で重複排除） | OK | INDEX/PK / TEMP B-TREE |
 | AP-14 | フォロー中一覧 | OK | INDEX/PK / TEMP B-TREE |
 | AP-15 | Undo Follow | OK | INDEX/PK |
 | AP-16 | Block登録 | OK | — |
@@ -936,6 +975,18 @@ SEARCH account_roles USING INDEX uq_account_roles_scope (accounts_id=? AND roles
 | AP-20 | 受信時の★表示判定 | OK | INDEX/PK |
 | AP-21 | ★表示対象の外部Actor一覧（管理画面） | OK | INDEX/PK |
 | AP-22 | 外部Actorの★表示を解除 | OK | INDEX/PK |
+| AP-23 | 外部投稿の書き込み権の確保（重複取り込みの防止） | OK | — |
+| AP-24 | 書き込んだレス番号の記録 | OK | INDEX/PK |
+| AP-25 | Object URIから対応するレスを取得 | OK | INDEX/PK |
+| AP-26 | レスから対応する投稿を取得 | OK | INDEX/PK |
+| AP-27 | 外部Actorの直近の投稿数（受信の流量制限） | OK | INDEX/PK |
+| AP-28 | 板のoutboxに出すスレッド一覧 | OK | INDEX/PK |
+| AP-29 | 投稿の削除を記録 | OK | INDEX/PK |
+| AP-30 | 配送するActivityを保存 | OK | — |
+| AP-31 | 配送するActivityを取得 | OK | INDEX/PK |
+| AP-32 | 保存期間を過ぎたActivityの削除 | OK | INDEX/PK |
+| AP-33 | 外部Actorをフォローした板のGroup Actor | OK | INDEX/PK / TEMP B-TREE |
+| AP-34 | フォロワーがいるサーバごとの、フォロワー1人のinbox（返信・編集・削除の直接配送） | OK | INDEX/PK / TEMP B-TREE |
 
 ##### AP-01 ローカルActor作成（正式登録時の公開Actor・板登録時の板Actor）
 
@@ -1023,8 +1074,7 @@ WHERE actors_id = ?1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1;
 ```
 
 ```text
-SCAN actor_keys
-USE TEMP B-TREE FOR ORDER BY
+SEARCH actor_keys USING INDEX idx_actor_keys_active (actors_id=?)
 ```
 
 ##### AP-09 keyIdから公開鍵取得（受信署名検証）
@@ -1059,10 +1109,10 @@ ON CONFLICT(follower_id, following_id) DO NOTHING;
 (実行計画なし: テーブル走査を伴わないINSERT/式のみ)
 ```
 
-##### AP-12 Follow承認・拒否（Activity IDで特定）
+##### AP-12 Follow承認・拒否（Activity IDと、フォローされる側で特定）
 
 ```sql
-UPDATE actor_follows SET status = ?2, updated_at = ?3 WHERE activity_id = ?1 AND status = 'pending';
+UPDATE actor_follows SET status = ?3, updated_at = ?4 WHERE activity_id = ?1 AND following_id = ?2 AND status = 'pending';
 ```
 
 ```text
@@ -1078,7 +1128,7 @@ WHERE f.following_id = ?1 AND f.status = 'accepted';
 ```
 
 ```text
-SCAN f
+SEARCH f USING INDEX idx_actor_follows_following (following_id=? AND status=?)
 SEARCH a USING INDEX sqlite_autoindex_actors_1 (id=?)
 USE TEMP B-TREE FOR DISTINCT
 ```
@@ -1185,6 +1235,142 @@ DELETE FROM external_actor_caps WHERE actors_id = ?1;
 
 ```text
 SEARCH external_actor_caps USING INDEX sqlite_autoindex_external_actor_caps_1 (actors_id=?)
+```
+
+##### AP-23 外部投稿の書き込み権の確保（重複取り込みの防止）
+
+```sql
+INSERT INTO objects(id, actors_id, board_id, thread_key, res_no, community, created_at, deleted_at)
+VALUES (?1, ?2, ?3, ?4, NULL, NULL, ?5, NULL)
+ON CONFLICT(id) DO UPDATE SET board_id = excluded.board_id, thread_key = excluded.thread_key,
+  community = excluded.community, created_at = excluded.created_at
+WHERE objects.res_no IS NULL AND objects.created_at < ?6;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### AP-24 書き込んだレス番号の記録
+
+```sql
+UPDATE objects SET thread_key = ?2, res_no = ?3 WHERE id = ?1 AND res_no IS NULL;
+```
+
+```text
+SEARCH objects USING INDEX sqlite_autoindex_objects_1 (id=?)
+```
+
+##### AP-25 Object URIから対応するレスを取得
+
+```sql
+SELECT board_id, thread_key, res_no FROM objects WHERE id = ?1;
+```
+
+```text
+SEARCH objects USING INDEX sqlite_autoindex_objects_1 (id=?)
+```
+
+##### AP-26 レスから対応する投稿を取得
+
+```sql
+SELECT id FROM objects WHERE board_id = ?1 AND thread_key = ?2 AND res_no = ?3;
+```
+
+```text
+SEARCH objects USING INDEX uq_objects_post (board_id=? AND thread_key=? AND res_no=?)
+```
+
+##### AP-27 外部Actorの直近の投稿数（受信の流量制限）
+
+```sql
+SELECT count(*) AS n FROM objects WHERE actors_id = ?1 AND created_at >= ?2;
+```
+
+```text
+SEARCH objects USING COVERING INDEX idx_objects_actor (actors_id=? AND created_at>?)
+```
+
+##### AP-28 板のoutboxに出すスレッド一覧
+
+```sql
+SELECT o.id FROM objects o JOIN actors a ON a.id = o.actors_id
+WHERE o.board_id = ?1 AND o.res_no = 1 AND o.deleted_at IS NULL AND a.type <> 'external' ORDER BY o.created_at DESC LIMIT ?2;
+```
+
+```text
+SEARCH o USING INDEX idx_objects_threads (board_id=?)
+SEARCH a USING INDEX sqlite_autoindex_actors_1 (id=?)
+```
+
+##### AP-29 投稿の削除を記録
+
+```sql
+UPDATE objects SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL;
+```
+
+```text
+SEARCH objects USING INDEX sqlite_autoindex_objects_1 (id=?)
+```
+
+##### AP-30 配送するActivityを保存
+
+```sql
+INSERT INTO outbound_activities(id, actors_id, activity_json, created_at) VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT(id) DO UPDATE SET activity_json = excluded.activity_json, created_at = excluded.created_at;
+```
+
+```text
+(実行計画なし: テーブル走査を伴わないINSERT/式のみ)
+```
+
+##### AP-31 配送するActivityを取得
+
+```sql
+SELECT actors_id, activity_json FROM outbound_activities WHERE id = ?1;
+```
+
+```text
+SEARCH outbound_activities USING INDEX sqlite_autoindex_outbound_activities_1 (id=?)
+```
+
+##### AP-32 保存期間を過ぎたActivityの削除
+
+```sql
+DELETE FROM outbound_activities WHERE created_at < ?1;
+```
+
+```text
+SEARCH outbound_activities USING COVERING INDEX idx_outbound_activities_created (created_at<?)
+```
+
+##### AP-33 外部Actorをフォローした板のGroup Actor
+
+```sql
+SELECT a.id FROM actor_follows f
+JOIN actors m ON m.id = f.follower_id JOIN actors a ON a.board_id = m.board_id AND a.type = 'board_group'
+WHERE f.following_id = ?1 AND f.status = 'accepted' AND m.type = 'board_anonymous' ORDER BY f.created_at, a.id;
+```
+
+```text
+SEARCH f USING INDEX idx_actor_follows_following (following_id=? AND status=?)
+SEARCH m USING INDEX sqlite_autoindex_actors_1 (id=?)
+SEARCH a USING INDEX uq_actors_board_type (board_id=? AND type=?)
+USE TEMP B-TREE FOR ORDER BY
+```
+
+##### AP-34 フォロワーがいるサーバごとの、フォロワー1人のinbox（返信・編集・削除の直接配送）
+
+```sql
+SELECT min(a.inbox) AS inbox
+FROM actor_follows f JOIN actors a ON a.id = f.follower_id
+WHERE f.following_id = ?1 AND f.status = 'accepted' GROUP BY coalesce(a.shared_inbox, a.inbox);
+```
+
+```text
+SEARCH f USING INDEX idx_actor_follows_following (following_id=? AND status=?)
+SEARCH a USING INDEX sqlite_autoindex_actors_1 (id=?)
+USE TEMP B-TREE FOR GROUP BY
 ```
 
 #### LOGGING D1

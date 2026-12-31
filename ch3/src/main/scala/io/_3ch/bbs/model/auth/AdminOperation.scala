@@ -17,6 +17,9 @@ enum AdminOperation(val code: String, val role: Role) {
   /** スレ立て規制の保存 */
   case SaveCreationLimit extends AdminOperation("board.save_creation_limit", Role.Regulater)
 
+  /** 板から外部Actorへのフォローとブロックの変更 */
+  case SaveFederation extends AdminOperation("board.save_federation", Role.Regulater)
+
   /** アクセス規制の保存（全板） */
   case SaveAccessRules extends AdminOperation("rules.save_access", Role.Regulater)
 

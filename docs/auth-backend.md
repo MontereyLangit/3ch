@@ -114,6 +114,9 @@ AuthDependencies.from(env).map { auth =>
 | POST `email/change/`（要ログイン） | `{email}` | `{handle}` |
 | POST `email/verify/` | `{handle, code}` | `{account}` |
 | POST `username/`（要ログイン） | `{username}` | `{username}` |
+| GET `icon/`（要ログイン） | — | `{path?}`。設定していなければ `path` は無い |
+| POST `icon/`（要正式登録） | `{image}` | `{path}`。`image` は base64 の PNG（縦横 256px、300KB まで） |
+| POST `icon/remove/`（要ログイン） | `{}` | `{}` |
 | POST `oauth/start/` | `{provider, returnPath, link?}` | `{url}`。画面をこの URL に移動させる。連携の追加では `link: true` |
 | POST `logout/` | `{all?}` | `{}`。`all: true` で全端末 |
 | GET `sessions/`（要ログイン） | — | `{sessions: [{id, kind, userAgent, createdAt, expiresAt, lastPosted, current}], limit}`。`limit` は同時セッション数の上限 |
@@ -125,6 +128,8 @@ AuthDependencies.from(env).map { auth =>
 | POST `identities/unlink/`（要ログイン） | `{id}` | `{}` |
 
 `account` は `{authenticated, registered, username?, needsUsername, hasEmail, method, lv, staff?}`。`staff` は管理の権限を1つでも持つときだけ `true`（表示用で、認可には使わない）。`needsUsername` が `true` なら `username/` で決めてもらう。
+
+アイコンは PHOEBE D1 の `account_icons` に名前、R2 の `icons/<名前>.png` に画像を置き、`/auth/icon/<名前>/` で公開する。名前は変更のたびに作り直すランダムな値で、内部アカウント ID とは関係しない。前の画像は消すが、画像の URL は長くキャッシュされるので、すでに受け取った相手には残る。
 
 `device` は `{os, cores, ram, screen, dpr, colorDepth, webgl, fonts, touch, arch}`。`os` は `navigator.userAgent`、`screen` は `1920x1080` の形、`arch` は `navigator.platform`。取得できない項目は省く。
 **OAuth を選んだ利用者からは端末情報を取得しない。** 取得の処理は、Client-ID かメールの登録を選んだ後に動かす。
@@ -183,5 +188,5 @@ OAuth は `/auth/oauth/<provider>/callback/` に戻り、`returnPath` へリダ�
 - `auth_failed_logs`・`session_logs`・`client_token_logs` の `(ip, created_at)` と、`accounts(devices_id)`・`oauth_identities(accounts_id)`・`email_verifications` にインデックスが無く、認証のたびに表を走査する。本番の前に、[bd/PHOEBE.md](bd/PHOEBE.md) の所見に沿って追加する。
 - 接続元ごとの回数は記録を数える方式なので、同時に届いた要求はわずかに上限を超える（#78 が求める原子的な計数ではない）。確認コードの試行回数、送信回数、トークンの引換は原子的に制限する。
 - 登録を途中でやめた未認証のアカウントと、古い監査ログを消す定期処理が無い。
-- 正式登録のときの公開 Actor の作成（ActivityPub）、使い捨てメールのドメインの拒否、アカウントの復旧・退会は実装していない。
+- 使い捨てメールのドメインの拒否、アカウントの復旧・退会は実装していない。
 - Google、Misskey、Turnstile の実サービスと、実際の専ブラでは確認していない。

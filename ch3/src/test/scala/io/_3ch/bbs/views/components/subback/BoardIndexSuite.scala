@@ -64,6 +64,13 @@ class BoardIndexSuite extends munit.FunSuite {
     assert(!feed.contains("class=\"subback"))
   }
 
+  test("看板画像は指定した板のフィードにだけ出す") {
+    val picture = props.copy(titlePicture = Some("/static/a.png"))
+    assert(render(picture.copy(feed = true)).contains("<div class=\"bbs-img\"><img src=\"/static/a.png\" alt=\"\"/></div>"))
+    assert(!render(picture).contains("bbs-img"))
+    assert(!render(props.copy(feed = true)).contains("bbs-img"))
+  }
+
   test("検索とレス数順を適用する") {
     val sorted = render(props.copy(sort = "res"))
     assert(sorted.indexOf("次の話題") < sorted.indexOf("実スレ"))

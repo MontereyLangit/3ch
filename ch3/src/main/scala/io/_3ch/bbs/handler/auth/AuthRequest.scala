@@ -79,17 +79,22 @@ private[auth] object AuthRequest {
     *
     * @param c リクエストコンテキスト
     * @param allowRestricted 停止中のアカウントのセッションでも受け付けるか
+    * @param maxLength 本文の最大の文字数
     * @param f 要求の処理
     * @return Promise(成功 -> 処理の応答 | 失敗 -> エラー)
     */
-  def submit(c: HonoContextFacade, allowRestricted: Boolean = false)(f: AuthRequest => Future[Response]): js.Promise[Response] = {
+  def submit(
+      c: HonoContextFacade,
+      allowRestricted: Boolean = false,
+      maxLength: Int = MaxBodyLength
+  )(f: AuthRequest => Future[Response]): js.Promise[Response] = {
     val request = c.request
     val url = new URL(request.url)
     guarded {
       if (!Option(request.headers.get("Origin")).contains(url.origin)) Future.successful(error(403, "origin_mismatch"))
       else if (SessionCookie.attributes(request.url).isEmpty) Future.successful(rejected(AuthRejection.Unavailable))
       else request.text().toFuture.flatMap { text =>
-        Some(text).filter(_.length <= MaxBodyLength).flatMap(JsonObject.parse).fold(Future.successful(error(400, "invalid_body"))) { body =>
+        Some(text).filter(_.length <= maxLength).flatMap(JsonObject.parse).fold(Future.successful(error(400, "invalid_body"))) { body =>
           prepare(c, url, body).flatMap(_.fold(Future.successful(rejected(AuthRejection.Unavailable))) { prepared =>
             prepared.resolution match {
               case Resolution.Restricted(_) if !allowRestricted => Future.successful(rejected(AuthRejection.AccountUnavailable))
@@ -153,7 +158,7 @@ private[auth] object AuthRequest {
         AuthRejection.DeviceVerificationRequired => 403
     case AuthRejection.AlreadyRegistered | AuthRejection.UsernameTaken | AuthRejection.IdentityTaken | AuthRejection.NotRemovable => 409
     case AuthRejection.UserAgentMissing | AuthRejection.DeviceMissing | AuthRejection.UsernameInvalid | AuthRejection.EmailInvalid |
-        AuthRejection.CodeInvalid | AuthRejection.OAuthFailed => 400
+        AuthRejection.CodeInvalid | AuthRejection.OAuthFailed | AuthRejection.IconInvalid => 400
   }
 
   private def prepare(c: HonoContextFacade, url: URL, body: JsonObject): Future[Option[AuthRequest]] =

@@ -1,7 +1,7 @@
 package io._3ch.bbs.handler
 
 import io._3ch.common.model.posting.SettingNote
-import io._3ch.bbs.{AuthDependencies, ServiceDependencies}
+import io._3ch.bbs.{AuthDependencies, FederationDependencies, ServiceDependencies}
 import io._3ch.bbs.external.cloudflare.*
 import io._3ch.bbs.external.web.{Request, Response, TextEncoder}
 import io._3ch.bbs.util.WebHash
@@ -9,6 +9,7 @@ import io._3ch.bbs.handler.AdminAccess.Target
 import io._3ch.bbs.model.auth.AdminOperation
 import io._3ch.bbs.model.entity.{Role, ThreadStatus}
 import io._3ch.bbs.model.posting.moderation.{ModerationRuleSet, ThreadCreationSettings, ThreadModeration, ThreadModerationError}
+import io._3ch.bbs.service.federation.{FederationPublishService, FederationRelationService}
 import io._3ch.bbs.service.{BoardAdminService, BoardService, ThreadAdminService}
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey}
 import scala.scalajs.js
@@ -23,7 +24,7 @@ object AdminHandler {
   private def str(v: js.Any): String = js.Dynamic.global.String(v).asInstanceOf[String]
   private def truth(v: js.Any): Boolean = js.Dynamic.global.Boolean(v).asInstanceOf[Boolean]
   private def blank(v: js.Any): String = if truth(v) then str(v) else ""
-  private def escape(v: js.Any): String = (if v == null || js.isUndefined(v) then "" else str(v)).replace(
+  private[handler] def escape(v: js.Any): String = (if v == null || js.isUndefined(v) then "" else str(v)).replace(
     "&",
     "&amp;"
   ).replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
@@ -64,6 +65,43 @@ object AdminHandler {
     */
   private def escapePost(v: js.Any): String = blank(v).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     .replace("\"", "&quot;").replaceAll("\r?\n", " <br> ")
+
+  /**
+    * 板から外部Actorへのフォローとブロックを変更します
+    *
+    * @param e Workersの実行環境
+    * @param access 認証した管理者
+    * @param bbs 板ID
+    * @param data 入力
+    */
+  private def saveFederation(e: WorkerEnv, access: AdminAccess, bbs: BoardId, data: js.Dynamic): Future[Unit] = {
+    val action = str(data.action) match {
+      case "followActor"   => FederationRelationService.Action.Follow
+      case "unfollowActor" => FederationRelationService.Action.Unfollow
+      case "blockActor"    => FederationRelationService.Action.Block
+      case _               => FederationRelationService.Action.Unblock
+    }
+    val target = blank(data.actor).trim
+    for {
+      _ <- access.authorize(
+        AdminOperation.SaveFederation,
+        boardTarget(bbs).copy(details = Map("action" -> str(data.action), "actor" -> target))
+      )
+      deps = FederationDependencies.from(e).getOrElse(fail("連合が設定されていません。"))
+      result <- FederationRelationService.change(deps.relations).run(FederationRelationService.Input(bbs, target, action))
+    } yield result.fold(rejection => fail(AdminText.federationError(rejection)), identity)
+  }
+
+  private def federationSection(e: WorkerEnv, bbs: BoardId): Future[String] =
+    FederationDependencies.from(e).fold(Future.successful("")) { deps =>
+      FederationRelationService.list(deps.relations).run(bbs).map(_.fold("") { relations =>
+        AdminText.federation(relations) +
+          form(input("actor", "", "外部のアカウント（@user@example.com か ActorのURI）"), "followActor", "フォロー") +
+          form(input("actor", "", "外部のアカウント"), "unfollowActor", "フォロー解除") +
+          form(input("actor", "", "外部のアカウント"), "blockActor", "ブロック") +
+          form(input("actor", "", "外部のアカウント"), "unblockActor", "ブロック解除")
+      })
+    }
 
   private def moderation(data: js.Dynamic): ThreadModeration = {
     def number: Int = blank(data.number).trim.toIntOption.getOrElse(fail(AdminText.moderationError(ThreadModerationError.PostMissing)))
@@ -226,7 +264,8 @@ object AdminHandler {
                     access.authorize(AdminOperation.SaveCreationLimit, boardTarget(bbs)).flatMap { _ =>
                       saved(BoardAdminService.saveCreationLimit(ServiceDependencies.boardAdmin(e)).run(input))
                     }
-                  case _ => fail("操作が不正です。")
+                  case "followActor" | "unfollowActor" | "blockActor" | "unblockActor" => saveFederation(e, access, bbs, data)
+                  case _                                                               => fail("操作が不正です。")
                 }
               case "/admin/access" | "/admin/ngwords" =>
                 ModerationRuleSet.parse(blank(data.rules)).left.foreach(error => fail(AdminText.ruleError(error)))
@@ -241,6 +280,9 @@ object AdminHandler {
                 access.authorize(AdminOperation.of(input.action), threadTarget(input))
                   .flatMap(_ => ThreadAdminService.moderate(ServiceDependencies.threadAdmin(e)).run(input))
                   .map(_.fold(error => fail(AdminText.moderationError(error)), identity))
+                  .flatMap { _ =>
+                    FederationDependencies.moderate(e)(FederationPublishService.ModerationInput(input.board, input.key, input.action))
+                  }
               case _ => fail("操作先が不正です。")
             }
             save.map { _ => headers("location") = path + str(url.search); Responses.response(null, 303, headers) }
@@ -268,10 +310,13 @@ object AdminHandler {
       case "/admin/board" =>
         val bbs = board(url.searchParams.get("bbs"))
         require(access.permits(Role.Regulater, Some(bbs)))
-        BoardService.board(ServiceDependencies.board(e)).run(bbs).map(found =>
+        for {
+          found <- BoardService.board(ServiceDependencies.board(e)).run(bbs)
+          federation <- federationSection(e, bbs)
+        } yield {
           s"<h1>板管理: ${bbs.value}</h1>" + creationForm(found.settingTxt) +
-            form(area("head", found.headTxt, "head.txt") + area("settings", found.settingTxt.toString, "SETTING.TXT"), "save")
-        )
+            form(area("head", found.headTxt, "head.txt") + area("settings", found.settingTxt.toString, "SETTING.TXT"), "save") + federation
+        }
       case "/admin/threads" =>
         val bbs = board(url.searchParams.get("bbs"))
         require(access.covers(bbs))

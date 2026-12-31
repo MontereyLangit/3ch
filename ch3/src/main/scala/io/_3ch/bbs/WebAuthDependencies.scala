@@ -58,7 +58,8 @@ private[bbs] final class WebAuthDependencies(env: WorkerEnv, ctx: ExecutionConte
     confirmVerification = EmailVerificationRepository.confirm(env),
     invalidateVerifications = EmailVerificationRepository.invalidate(env),
     deleteExpired = EmailVerificationRepository.deleteExpired(env),
-    register = AccountRepository.register(env),
+    register = (accountId, username, email, now) =>
+      AccountRepository.register(env)(accountId, username, email, now).flatMap(createActor(accountId, username)),
     updateEmail = AccountRepository.updateEmail(env),
     addMailLog = log => base.keepGoing("mail_send_logs", AuditLogRepository.add(env)(log)),
     seal = crypto.seal,
@@ -91,7 +92,19 @@ private[bbs] final class WebAuthDependencies(env: WorkerEnv, ctx: ExecutionConte
     signIn = signIn,
     tokens = base.clientTokens,
     isUsernameUsed = isUsernameUsed,
-    chooseUsername = AccountRepository.chooseUsername(env)
+    chooseUsername = (accountId, username, now) =>
+      AccountRepository.chooseUsername(env)(accountId, username, now).flatMap(createActor(accountId, username))
+  )
+
+  /** アイコンの設定の依存関係 */
+  val icons: AccountIconService.Dependencies = AccountIconService.Dependencies(
+    findName = AccountIconRepository.findName(env),
+    saveName = AccountIconRepository.saveName(env),
+    deleteName = AccountIconRepository.deleteName(env),
+    saveImage = AccountIconRepository.saveImage(env),
+    deleteImage = AccountIconRepository.deleteImage(env),
+    newId = () => AuthCrypto.randomId(),
+    nowMillis = base.sessions.nowMillis
   )
 
   private def google: Option[ExternalIdentityProvider] =
@@ -106,6 +119,17 @@ private[bbs] final class WebAuthDependencies(env: WorkerEnv, ctx: ExecutionConte
       val text: String = mail.text
     }).toFuture.map(_ => true)
   }.recover { case NonFatal(_) => false }
+
+  /**
+    * ユーザー名が決まったアカウントの公開Actorを作ります
+    *
+    * @param accountId 内部アカウントID
+    * @param username ユーザー名
+    * @param decided ユーザー名が決まったか
+    * @return ユーザー名が決まったか
+    */
+  private def createActor(accountId: String, username: String)(decided: Boolean): Future[Boolean] =
+    if (decided) FederationDependencies.createPublicActor(env)(accountId, username).map(_ => true) else Future.successful(false)
 
   /**
     * ユーザー名が他のアカウントか板名に使われているかを調べます

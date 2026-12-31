@@ -36,6 +36,11 @@
     { "binding": "ACTIVITYPUB_DB", "database_name": "ch3-activitypub", "migrations_dir": "migrations/activitypub" },
     { "binding": "LOGGING_DB", "database_name": "ch3-logging", "migrations_dir": "migrations/logging" },
   ],
+  // ActivityPubの配送。Queueの作成は docs/development.md
+  "queues": {
+    "producers": [{ "binding": "DELIVERY_QUEUE", "queue": "ch3-delivery" }],
+    "consumers": [{ "queue": "ch3-delivery", "max_batch_size": 10, "max_batch_timeout": 1, "max_retries": 10 }],
+  },
   // R2 Bucket bindings.
   "r2_buckets": [
     {

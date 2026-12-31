@@ -159,6 +159,7 @@ body {
 .public-ui.feed-page .side-inner { top: 42px; max-height: calc(100dvh - 42px) }
 .public-ui .feed { background: url("/static/ba.gif") repeat; padding: 0; min-height: 100dvh }
 .feed .bbs-img { padding: 5px; text-align: center }
+.feed .bbs-img img { display: inline-block; max-width: 100%; max-height: 96px }
 .feed .feed-content {
     margin: 5px;
     border: 1px solid #333;

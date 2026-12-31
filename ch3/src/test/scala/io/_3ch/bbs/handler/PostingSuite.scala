@@ -960,9 +960,11 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("!id: 認証済なら名前の直後・識別子の前に </b>(@ユーザーID)<b> が付く") {
+  test("!id: 認証済なら日付の後のIDとスレタイの作成者IDがユーザー名になり、名前欄には付かない") {
     fixed(firstRowAs(DurableTestKit.newEnv(), Alice, "FROM" -> "名前!id", "subject" -> "idcmd2")).map { fields =>
-      assertEquals(fields(0), s"名前 </b>(@alice)<b> </b>$Shiki<b> </b>(主)<b>")
+      assertEquals(fields(0), s"名前 </b>$Shiki<b> </b>(主)<b>")
+      assert(fields(2).endsWith(" ID:@alice"), fields(2))
+      assertEquals(fields(4), "idcmd2 [ID:@alice ★]")
     }
   }
 
@@ -971,14 +973,14 @@ class PostingSuite extends FunSuite {
       on <- fixed(firstRowAs(DurableTestKit.newEnv(), Alice, "FROM" -> "名前", "showid" -> "on", "subject" -> "idcmd3"))
       off <- fixed(firstRowAs(DurableTestKit.newEnv(), Alice, "FROM" -> "名前", "showid" -> "", "subject" -> "idcmd3b"))
     } yield {
-      assertEquals(on(0), s"名前 </b>(@alice)<b> </b>$Shiki<b> </b>(主)<b>")
-      assertEquals(off(0), s"名前 </b>$Shiki<b> </b>(主)<b>")
+      assert(on(2).endsWith(" ID:@alice"), on(2))
+      assert(!off(2).contains("@"), off(2))
     }
   }
 
   test("!id: 表示IDはHTMLエスケープされる") {
     firstRowAs(DurableTestKit.newEnv(), Some(PostingUser("aid2", "<b>\"x\"&'")), "FROM" -> "名前!id", "subject" -> "idcmd4").map { fields =>
-      assert(fields(0).startsWith("名前 </b>(@&lt;b&gt;&quot;x&quot;&amp;&apos;)<b> "), fields(0))
+      assert(fields(2).endsWith(" ID:@&lt;b&gt;&quot;x&quot;&amp;&apos;"), fields(2))
     }
   }
 
@@ -996,14 +998,14 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("!id: BBS_NAME_COUNT の検査は付ける前の名前で行う") {
+  test("!id: BBS_NAME_COUNT の検査は !id を除いた名前で行う") {
     val env = DurableTestKit.newEnv()
     env.putSettings("sample", "BBS_NAME_COUNT=5\n")
     for {
       p <- post(env, Seq("FROM" -> "12345!id", "subject" -> "idcmd7"), user = Alice)
       _ = assertEquals(errorMessage(p.text), None)
       d <- dat(env, "sample", threadKey(p))
-    } yield assert(fieldsOf(d)(0).startsWith("12345 </b>(@alice)<b> "), fieldsOf(d)(0))
+    } yield assert(fieldsOf(d)(0).startsWith("12345 </b>"), fieldsOf(d)(0))
   }
 
   test("!no: 常に取り除かれる") {

@@ -7,19 +7,20 @@ import org.scalajs.dom
 import scala.scalajs.js
 
 /**
-  * アカウント管理と専ブラ連携のモーダル
+  * アカウント設定のモーダル
   *
   * 開いたときに認証の状態を読み込み、ログインしていなければ認証・登録の画面を出す
   */
 private[bbsclient] object AccountDialog {
 
   /**
-    * モーダルに出す画面
+    * モーダルのタブ
     *
-    * @param title 画面の見出し
+    * @param title タブの文言
     */
   enum View(val title: String) {
-    case Account extends View("アカウント管理")
+    case Profile extends View("プロフィール")
+    case Security extends View("ログイン・セキュリティ")
     case ClientLink extends View("専ブラ連携")
   }
 
@@ -64,13 +65,13 @@ private[bbsclient] object AccountDialog {
     )
   }
 
-  /** アカウント管理と専ブラ連携のモーダル */
+  /** アカウント設定のモーダル */
   final val Component = ScalaFnComponent[Props] { props =>
     for {
       auth <- useAuthState
       view <- useState(props.view)
       notice <- useState(props.result.fold("") {
-        case OAuthReturn.Completed(_) => "外部アカウントで認証しました。"
+        case OAuthReturn.Completed(_) => "外部アカウントで認証しました"
         case OAuthReturn.Failed(_)    => ""
       })
       problem <- useState(props.result.flatMap {
@@ -91,12 +92,15 @@ private[bbsclient] object AccountDialog {
         case None                       => EmptyVdom
         case Some(state)                =>
           account match {
-            case _ if !state.isEnabled                       => <.p("現在、アカウント機能を利用できません。")
-            case _ if state.isRestricted                     => Restricted()
-            case Some(account) if view.value == View.Account =>
-              AccountPanel.Component(AccountPanel.Props(state, account, suggested, announce, onExpired))
-            case Some(_) => ClientLinkPanel.Component(ClientLinkPanel.Props(state.turnstileSiteKey, announce, onExpired))
-            case None    =>
+            case _ if !state.isEnabled   => <.p("現在、アカウント機能を利用できません。")
+            case _ if state.isRestricted => Restricted()
+            case Some(account)           =>
+              view.value match {
+                case View.Profile    => ProfilePanel.Component(ProfilePanel.Props(state, account, suggested, announce, onExpired))
+                case View.Security   => SecurityPanel.Component(SecurityPanel.Props(state, account, announce, onExpired))
+                case View.ClientLink => ClientLinkPanel.Component(ClientLinkPanel.Props(state.turnstileSiteKey, announce, onExpired))
+              }
+            case None =>
               React.Fragment(
                 if (view.value == View.ClientLink && problem.value.isEmpty) <.p(^.className := "mb-3", "専ブラ連携には、先に認証かログインが必要です。")
                 else EmptyVdom,
@@ -104,19 +108,20 @@ private[bbsclient] object AccountDialog {
                 SignInPanel.Component.withKey(problem.value.exists(_.isSignInRequired).toString)(SignInPanel.Props(
                   state,
                   if (problem.value.exists(_.isSignInRequired)) SignInPanel.Tab.Login else props.tab,
-                  announce("認証しました。")
+                  announce("認証しました")
                 ))
               )
           }
       }
 
       ModalDialog.Component(ModalDialog.Props(
-        if (account.isEmpty) "認証・登録" else view.value.title,
+        if (account.isEmpty) "認証・登録" else "アカウント設定",
         props.onClose,
         <.div(
+          ^.className := "[&_button:not([role=tab])]:rounded-md [&_input]:rounded-md",
           account.fold[VdomNode](EmptyVdom)(_ =>
             <.nav(
-              ^.className := "mb-3 flex gap-4 border-b border-[#d6dce3]",
+              ^.className := "mb-3 flex gap-3 border-b border-[#d6dce3] text-[13px] sm:gap-5 sm:text-sm [&_button]:rounded-none",
               ^.aria.label := "アカウントのメニュー",
               View.values.toVdomArray { value =>
                 val selected = view.value == value
@@ -126,7 +131,8 @@ private[bbsclient] object AccountDialog {
                   VdomAttr("data-view") := value.toString,
                   (^.aria.current := "page").when(selected),
                   ^.className :=
-                    (if (selected) "cursor-pointer border-b-2 border-[#f66] pb-1 font-bold" else "cursor-pointer pb-1 text-[#06f]"),
+                    (if (selected) "-mb-px cursor-pointer border-b-2 border-[#f66] pb-1.5 font-bold"
+                     else "cursor-pointer pb-1.5 text-[#5f6b77] hover:text-[#333]"),
                   ^.onClick --> Callback.unless(selected)(announce("") >> view.setState(value)),
                   value.title
                 )

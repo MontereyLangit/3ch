@@ -13,7 +13,7 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
   * 発行したトークンの平文は、この画面を表示している間だけ保持する
   */
 private[bbsclient] object ClientLinkPanel {
-  import AccountUi.{ButtonClass, ConfirmButton, ConfirmProps, NoteClass, dateTime, errorView, section}
+  import AccountUi.{ButtonClass, ConfirmButton, ConfirmProps, NoteClass, dateTime, errorView, help, row, section}
 
   /**
     * 画面のProps
@@ -50,10 +50,10 @@ private[bbsclient] object ClientLinkPanel {
         }
       }
       <.div(
-        ^.className := "my-3 border-2 border-[#f66] bg-[#fff8f1] p-3",
+        ^.className := "bg-[#fff8f1] p-3",
         VdomAttr("data-issued-token") := "",
-        <.p(^.role := "status", <.b("トークンを発行しました。今だけ表示します。")),
-        <.p(^.className := NoteClass, "閉じると二度と表示できません。ほかの人に見せないでください。"),
+        <.p(^.role := "status", <.b("トークンを発行しました")),
+        <.p(^.className := NoteClass, "専ブラのメール欄に貼り付けて書き込んでください。閉じると二度と表示できません。ほかの人には見せないでください。"),
         <.div(
           ^.className := "my-2 flex flex-wrap gap-2",
           <.input(
@@ -67,31 +67,19 @@ private[bbsclient] object ClientLinkPanel {
           ).withRef(input),
           <.button(^.`type` := "button", ^.className := AccountUi.PrimaryClass, ^.onClick --> copy, "コピー")
         ),
-        <.p(^.role := "status", ^.className := "min-h-5", message.value),
+        <.p(^.role := "status", ^.className := "min-h-5 text-xs", message.value),
         <.p(^.className := NoteClass, s"${dateTime(props.token.expiresAt)} までに使わないと無効になります。")
       )
     }
   }
 
-  /** 専ブラでの使い方の区画 */
-  private val guide = section("専ブラでの使い方")(
-    <.ol(
-      ^.className := "ml-5 list-decimal",
-      <.li("「トークンを発行する」を押し、表示された ", <.code("!#"), " で始まる文字列をコピーします。"),
-      <.li("専ブラの書き込み画面で、メール（E-mail）欄に貼り付けて書き込みます。"),
-      <.li("投稿確認画面が出たら、内容を確かめて承諾します。専ブラがCookieを保存し、連携が終わります。"),
-      <.li("メール欄の文字列を消します。次からはそのまま書き込めます。")
-    ),
-    <.p(^.className := s"mt-2 $NoteClass", "1つのトークンを使えるのは、最初に使った専ブラだけです。専ブラのCookieを消したときは、新しいトークンを発行してください。")
-  )
-
   private def badge(state: TokenState): VdomElement = {
     val color = state match {
-      case TokenState.Linked                       => "border-[#b5dfc3] bg-[#e7f5ec] text-[#1a7f37]"
-      case TokenState.Unused                       => "border-[#e6c98a] bg-[#fff8e6] text-[#8a5a00]"
-      case TokenState.Expired | TokenState.Revoked => "border-[#d6dce3] bg-[#f4f6f8] text-[#5f6b77]"
+      case TokenState.Linked                       => AccountUi.GoodColor
+      case TokenState.Unused                       => AccountUi.CautionColor
+      case TokenState.Expired | TokenState.Revoked => AccountUi.PlainColor
     }
-    <.span(^.className := s"border px-1.5 text-xs $color", AuthText.tokenState(state))
+    <.span(^.className := s"${AccountUi.BadgeClass} $color", AuthText.tokenState(state))
   }
 
   /** 専ブラ連携の画面 */
@@ -120,30 +108,27 @@ private[bbsclient] object ClientLinkPanel {
           ^.key := token.id,
           VdomAttr("data-token") := token.id,
           VdomAttr("data-token-state") := token.state.toString.toLowerCase,
-          ^.className := "flex flex-wrap items-center justify-between gap-2 border-b border-[#eee] py-2",
-          <.span(
-            ^.className := "min-w-0 wrap-anywhere",
-            badge(token.state),
-            if (token.userAgent.nonEmpty) <.b(^.className := "ml-2", ^.title := token.userAgent, UserAgentName.of(token.userAgent))
-            else EmptyVdom,
-            <.span(
-              ^.className := s"block $NoteClass",
-              s"${dateTime(token.createdAt)} に発行",
-              token.usedAt.fold("")(used => s"・${dateTime(used)} に連携"),
-              if (token.isActive) s"・有効期限 ${dateTime(token.expiresAt)}" else ""
-            )
-          ),
-          if (token.isActive)
-            ConfirmButton(ConfirmProps(
-              "失効させる",
-              if (token.state == TokenState.Linked) "連携した専ブラもログアウトします。失効させますか？" else "失効させますか？",
-              request.isBusy,
-              request.send(AuthApi.revokeToken(token.id), onFailure = reload)(_ =>
-                issued.modState(_.filter(_.id != token.id)) >> props.onNotice("トークンを失効させました。") >> reload
-              ),
-              s"失効させる: $name"
-            ))
-          else EmptyVdom
+          row(
+            React.Fragment(
+              badge(token.state),
+              if (token.userAgent.isEmpty) EmptyVdom
+              else <.b(^.className := "ml-2", ^.title := token.userAgent, UserAgentName.of(token.userAgent))
+            ),
+            token.usedAt.fold(s"${dateTime(token.createdAt)} に発行")(used => s"${dateTime(used)} に連携") +
+              (if (token.isActive) s"・${dateTime(token.expiresAt)} まで有効" else "")
+          )(
+            if (token.isActive)
+              ConfirmButton(ConfirmProps(
+                "失効",
+                if (token.state == TokenState.Linked) "連携した専ブラもログアウトします。失効させますか？" else "失効させますか？",
+                request.isBusy,
+                request.send(AuthApi.revokeToken(token.id), onFailure = reload)(_ =>
+                  issued.modState(_.filter(_.id != token.id)) >> props.onNotice("トークンを失効させました") >> reload
+                ),
+                s"失効: $name"
+              ))
+            else EmptyVdom
+          )
         )
       }
 
@@ -152,84 +137,86 @@ private[bbsclient] object ClientLinkPanel {
         <.li(
           ^.key := session.id,
           VdomAttr("data-session") := session.id,
-          ^.className := "flex flex-wrap items-center justify-between gap-2 border-b border-[#eee] py-2",
-          <.span(
-            ^.className := "min-w-0 wrap-anywhere",
+          row(
             <.b(^.title := session.userAgent, name),
-            <.span(
-              ^.className := s"block $NoteClass",
-              s"${dateTime(session.createdAt)} に連携・有効期限 ${dateTime(session.expiresAt)}",
-              session.lastPosted.fold("")(posted => s"・最終書き込み ${dateTime(posted)}")
-            )
-          ),
-          ConfirmButton(ConfirmProps(
-            "ログアウト",
-            "トークンも失効します。ログアウトしますか？",
-            request.isBusy,
-            request.send(AuthApi.revokeSession(session.id, session.isCurrent), onFailure = reload)(_ =>
-              props.onNotice(s"$name をログアウトしました。") >> reload
-            ),
-            s"ログアウト: $name"
-          ))
+            s"${dateTime(session.createdAt)} に連携" + session.lastPosted.fold("")(posted => s"・最終書き込み ${dateTime(posted)}")
+          )(
+            ConfirmButton(ConfirmProps(
+              "ログアウト",
+              "トークンも失効します。ログアウトしますか？",
+              request.isBusy,
+              request.send(AuthApi.revokeSession(session.id, session.isCurrent), onFailure = reload)(_ =>
+                props.onNotice(s"$name をログアウトしました") >> reload
+              ),
+              s"ログアウト: $name"
+            ))
+          )
         )
       }
 
+      val listClass = "divide-y divide-[#e6ebf0]"
+      def loading(error: Option[AuthError]): VdomNode = if (error.isEmpty) <.p(^.className := "p-3", "読み込み中…") else EmptyVdom
+
       <.div(
-        section("トークンの発行")(
-          <.p("専ブラから書き込むときの認証に使うトークンを発行します。"),
-          tokens.value.fold[VdomNode](EmptyVdom)(list =>
-            <.p(
-              ^.className := NoteClass,
-              VdomAttr("data-token-limit") := "",
-              s"有効なトークン $active / ${list.limit}個（同じ専ブラでは${list.perUserAgentLimit}個まで）。発行は24時間に10回までです。",
-              if (active >= list.limit) " 上限に達しているので、発行すると最も古いトークンが失効し、その専ブラもログアウトします。" else ""
-            )
-          ),
+        section("トークン" + tokens.value.fold("")(list => s"（$active/${list.limit}）"))(
           issued.value.fold[VdomNode](EmptyVdom)(token => Issued.withKey(token.id)(IssuedProps(token))),
-          if (props.siteKey.isEmpty) <.p("現在、トークンを発行できません。")
-          else React.Fragment(
-            TurnstileWidget.Component.withKey(attempt.value)(TurnstileWidget.Props(props.siteKey, turnstile.setState(_))),
-            <.button(
-              ^.`type` := "button",
-              ^.className := AccountUi.PrimaryClass,
-              ^.disabled := request.isBusy || turnstile.value.isEmpty,
-              ^.aria.busy := request.isBusy,
-              VdomAttr("data-issue-token") := "",
-              ^.onClick --> issue,
-              if (request.isBusy) "処理中…" else "トークンを発行する"
-            )
+          <.div(
+            ^.className := "p-3",
+            if (props.siteKey.isEmpty) <.p("現在、トークンを発行できません。")
+            else React.Fragment(
+              TurnstileWidget.Component.withKey(attempt.value)(TurnstileWidget.Props(props.siteKey, turnstile.setState(_))),
+              <.button(
+                ^.`type` := "button",
+                ^.className := AccountUi.PrimaryClass,
+                ^.disabled := request.isBusy || turnstile.value.isEmpty,
+                ^.aria.busy := request.isBusy,
+                VdomAttr("data-issue-token") := "",
+                ^.onClick --> issue,
+                if (request.isBusy) "処理中…" else "トークンを発行"
+              )
+            ),
+            if (tokens.value.exists(list => active >= list.limit))
+              <.p(
+                ^.className := s"mt-2 $NoteClass",
+                VdomAttr("data-token-limit") := "",
+                "上限のため、発行すると最も古いトークンが失効し、その専ブラもログアウトします"
+              )
+            else EmptyVdom,
+            errorView(request.error),
+            errorView(tokens.error)
           ),
-          errorView(request.error)
-        ),
-        section("発行済みのトークン")(
-          errorView(tokens.error),
-          tokens.value.fold[VdomNode](if (tokens.error.isEmpty) <.p("読み込み中…") else EmptyVdom) { list =>
+          tokens.value.fold[VdomNode](loading(tokens.error)) { list =>
             val (usable, ended) = list.tokens.partition(_.isActive)
             React.Fragment(
-              if (usable.isEmpty) <.p(^.className := NoteClass, "有効なトークンはありません。") else <.ul(usable.toVdomArray(tokenItem)),
+              if (usable.isEmpty) EmptyVdom else <.ul(^.className := listClass, usable.toVdomArray(tokenItem)),
               if (ended.isEmpty) EmptyVdom
               else <.details(
-                ^.className := "mt-2",
-                <.summary(^.className := "cursor-pointer", s"使えなくなったトークン（${ended.size}件）"),
-                <.ul(ended.toVdomArray(tokenItem))
+                <.summary(^.className := "cursor-pointer px-3 py-2 text-xs", s"使えなくなったトークン（${ended.size}件）"),
+                <.ul(^.className := listClass, ended.toVdomArray(tokenItem))
               )
             )
           }
         ),
         section("連携中の専ブラ")(
-          errorView(sessions.error),
-          sessions.value.fold[VdomNode](if (sessions.error.isEmpty) <.p("読み込み中…") else EmptyVdom) { list =>
+          sessions.value.fold[VdomNode](loading(sessions.error)) { list =>
             val linked = list.sessions.filter(_.isClient)
-            React.Fragment(
-              if (linked.isEmpty) <.p(^.className := NoteClass, "連携中の専ブラはありません。") else <.ul(linked.toVdomArray(sessionItem)),
-              <.p(
-                ^.className := s"mt-2 $NoteClass",
-                s"Webブラウザを含めて同時に${list.limit}件までログインできます。上限を超えると、古いものからログアウトします。"
-              )
-            )
-          }
+            if (linked.isEmpty) <.p(^.className := "p-3", "なし") else <.ul(^.className := listClass, linked.toVdomArray(sessionItem))
+          },
+          sessions.error.fold[VdomNode](EmptyVdom)(error => <.div(^.className := "px-3", errorView(Some(error))))
         ),
-        guide
+        help(
+          <.li("「トークンを発行」を押し、表示された ", <.code("!#"), " で始まる文字列をコピーします。"),
+          <.li("専ブラの書き込み画面で、メール（E-mail）欄に貼り付けて書き込みます。"),
+          <.li("投稿確認画面が出たら承諾します。専ブラがCookieを保存し、連携が終わります。"),
+          <.li("メール欄の文字列を消します。次からはそのまま書き込めます。"),
+          <.li("1つのトークンを使えるのは、最初に使った専ブラだけです。専ブラのCookieを消したときは、新しいトークンを発行してください。"),
+          tokens.value.fold[VdomNode](EmptyVdom)(list =>
+            <.li(s"有効なトークンは${list.limit}個（同じ専ブラでは${list.perUserAgentLimit}個）まで、発行は24時間に10回までです。")
+          ),
+          sessions.value.fold[VdomNode](EmptyVdom)(list =>
+            <.li(s"Webブラウザを含めて${list.limit}件までログインできます。上限を超えると、古いものからログアウトします。")
+          )
+        )
       )
     }
   }

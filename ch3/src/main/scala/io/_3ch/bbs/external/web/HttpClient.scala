@@ -16,6 +16,14 @@ private object GlobalFetch extends js.Object {
 }
 
 /**
+  * HTTPの応答
+  *
+  * @param status 状態コード
+  * @param body 本文
+  */
+final case class HttpReply(status: Int, body: String)
+
+/**
   * 外部サービスへのHTTP要求
   *
   * 通信の失敗、時間切れ、2xx以外の応答は、どれもNoneにする
@@ -62,6 +70,34 @@ object HttpClient {
   )
 
   /**
+    * ヘッダーを指定して要求を送り、2xx以外も含む応答を受け取ります
+    *
+    * 本文が長すぎる応答はNone
+    *
+    * @param method HTTPメソッド
+    * @param url URL
+    * @param headers ヘッダー
+    * @param body 本文
+    * @param maxLength 応答の本文の最大のバイト数
+    * @return 応答
+    */
+  def exchange(
+      method: String,
+      url: String,
+      headers: Seq[(String, String)],
+      body: Option[String],
+      maxLength: Int
+  ): Future[Option[HttpReply]] = {
+    val init = js.Dynamic.literal(method = method, headers = js.Dictionary(headers*))
+    body.foreach(text => init.updateDynamic("body")(text))
+    request(url, init).flatMap { response =>
+      val length = Option(response.headers.get("content-length")).flatMap(_.toLongOption).getOrElse(0L)
+      if (length > maxLength) Future.successful(None)
+      else response.text().toFuture.map(text => Option.when(text.length <= maxLength)(HttpReply(response.status, text)))
+    }.recover { case NonFatal(_) => None }
+  }
+
+  /**
     * クエリ文字列にします
     *
     * @param fields 項目名と値
@@ -70,13 +106,15 @@ object HttpClient {
   def encodeQuery(fields: Seq[(String, String)]): String =
     fields.map { case (name, value) => s"$name=${js.URIUtils.encodeURIComponent(value)}" }.mkString("&")
 
-  private def send(url: String, init: js.Dynamic): Future[Option[String]] = Future.unit.flatMap { _ =>
+  private def send(url: String, init: js.Dynamic): Future[Option[String]] = request(url, init).flatMap { response =>
+    if (response.status >= 200 && response.status < 300) response.text().toFuture.map(Option(_))
+    else Future.successful(None)
+  }.recover { case NonFatal(_) => None }
+
+  private def request(url: String, init: js.Dynamic): Future[Response] = Future.unit.flatMap { _ =>
     // リダイレクトを追うと、確かめたホスト以外に認証情報を送るおそれがある
     init.updateDynamic("redirect")("manual")
     init.updateDynamic("signal")(js.Dynamic.global.AbortSignal.timeout(Timeout))
-    GlobalFetch(url, init.asInstanceOf[js.Object]).toFuture.flatMap { response =>
-      if (response.status >= 200 && response.status < 300) response.text().toFuture.map(Option(_))
-      else Future.successful(None)
-    }
-  }.recover { case NonFatal(_) => None }
+    GlobalFetch(url, init.asInstanceOf[js.Object]).toFuture
+  }
 }

@@ -29,6 +29,7 @@ import scala.scalajs.js.JSConverters.*
   * @param feed スレッドフィードを表示するか
   * @param menu 左メニューに出す板
   * @param recent 右サイドバーに出す更新の新しい順のスレッド
+  * @param titlePicture フィードに出す看板画像のURL
   */
 final case class BoardIndexProps(
     title: String,
@@ -43,7 +44,8 @@ final case class BoardIndexProps(
     now: Double = js.Date.now(),
     feed: Boolean = false,
     menu: Vector[BoardMenuEntry] = Vector.empty,
-    recent: Vector[Thread] = Vector.empty
+    recent: Vector[Thread] = Vector.empty,
+    titlePicture: Option[String] = None
 )
 
 /**
@@ -152,7 +154,7 @@ object BoardIndexView {
         ^.className := "board-layout",
         <.main(
           ^.className := (if props.feed then "board-main feed" else "board-main"),
-          inFeed(<.div(^.className := "bbs-img")),
+          inFeed(props.titlePicture.whenDefined(src => <.div(^.className := "bbs-img", <.img(^.src := src, ^.alt := "")))),
           intro,
           IslandComponents.ThreadListJs(list),
           <.div(

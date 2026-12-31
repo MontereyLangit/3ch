@@ -12,7 +12,7 @@ private[bbsclient] object AccountUi {
 
   /** ボタンのクラス */
   val ButtonClass: String =
-    "cursor-pointer border border-[#d6dce3] bg-white px-3 py-1.5 hover:border-[#f66] disabled:cursor-not-allowed disabled:opacity-50"
+    "cursor-pointer border border-[#d6dce3] bg-white px-3 py-1 hover:border-[#f66] disabled:cursor-not-allowed disabled:opacity-50"
 
   /** 主な操作のボタンのクラス */
   val PrimaryClass: String =
@@ -24,8 +24,20 @@ private[bbsclient] object AccountUi {
   /** 補足の文のクラス */
   val NoteClass: String = "text-xs text-[#697785]"
 
+  /** 状態を示す札のクラス。色は別に付ける */
+  val BadgeClass: String = "inline-block rounded border px-1.5 text-xs"
+
+  /** 有効な状態の札の色 */
+  val GoodColor: String = "border-[#b5dfc3] bg-[#e7f5ec] text-[#1a7f37]"
+
+  /** 途中の状態の札の色 */
+  val CautionColor: String = "border-[#e6c98a] bg-[#fff8e6] text-[#8a5a00]"
+
+  /** そのほかの札の色 */
+  val PlainColor: String = "border-[#d6dce3] bg-[#f4f6f8] text-[#5f6b77]"
+
   /**
-    * 見出し付きの区画を作ります
+    * 見出しと枠の付いた区画を作ります
     *
     * @param title 見出し
     * @param content 中身
@@ -33,9 +45,46 @@ private[bbsclient] object AccountUi {
     */
   def section(title: String)(content: TagMod*): VdomElement =
     <.section(
-      ^.className := "mt-4 border-t border-[#c8c8c8] pt-3 first:mt-0 first:border-t-0 first:pt-0",
-      <.h3(^.className := "mb-2 font-bold", s"■ $title"),
-      content.toTagMod
+      ^.className := "mt-4 first:mt-0",
+      <.h3(^.className := "mb-1 font-bold", title),
+      card(content*)
+    )
+
+  /**
+    * 中身を罫線で区切って並べる枠を作ります
+    *
+    * @param content 中身
+    * @return 枠
+    */
+  def card(content: TagMod*): VdomElement =
+    <.div(^.className := "divide-y divide-[#e6ebf0] rounded-md border border-[#d6dce3] [&>*:empty]:hidden", content.toTagMod)
+
+  /**
+    * 左に項目、右に操作を置く行を作ります
+    *
+    * @param title 項目の名前
+    * @param note 項目の値か補足
+    * @param action 操作のボタン
+    * @return 行
+    */
+  def row(title: VdomNode, note: String)(action: VdomNode): VdomElement =
+    <.div(
+      ^.className := "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2",
+      <.div(^.className := "min-w-0 flex-1 basis-48 wrap-anywhere", title, <.p(^.className := NoteClass, note)),
+      action
+    )
+
+  /**
+    * 折りたたんだヘルプを作ります
+    *
+    * @param items 説明の項目
+    * @return ヘルプ
+    */
+  def help(items: TagMod*): VdomElement =
+    <.details(
+      ^.className := "mt-3 text-xs",
+      <.summary(^.className := "cursor-pointer text-[#697785]", "ヘルプ"),
+      <.ul(^.className := "mt-1 ml-5 list-disc", items.toTagMod)
     )
 
   /**
@@ -58,7 +107,7 @@ private[bbsclient] object AccountUi {
   def statusView(message: String): VdomElement =
     <.p(
       ^.role := "status",
-      ^.className := (if (message.isEmpty) "sr-only" else "my-2 border border-[#b5dfc3] bg-[#e7f5ec] px-2 py-1"),
+      ^.className := (if (message.isEmpty) "sr-only" else "mb-2 rounded-md border border-[#b5dfc3] bg-[#e7f5ec] px-2 py-1"),
       message
     )
 

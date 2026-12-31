@@ -17,6 +17,13 @@ final case class ThreadTitle private (
     */
   def withCreator(creator: Option[String]): ThreadTitle =
     creator.fold(this)(id => ThreadTitle(s"$value [$id${if (id.startsWith("ID:")) " ★" else ""}]"))
+
+  /**
+    * 登録ユーザーの作成者IDを除いたタイトルを返します
+    *
+    * @return withCreatorで付けた [ID:… ★] を除いたタイトル
+    */
+  def withoutCreator: ThreadTitle = ThreadTitle(value.replaceFirst(" \\[ID:[^\\[\\]\\s]+ ★\\]$", ""))
 }
 
 object ThreadTitle {

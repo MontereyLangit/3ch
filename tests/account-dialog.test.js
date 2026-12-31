@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import test, { beforeEach } from 'node:test';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
-// ヘッダーのアカウントメニューと、アカウント管理・専ブラ連携のモーダルを、リンク済みの実モジュールのまま jsdom 上で動かす
+// ヘッダーのアカウントメニューと、アカウント設定のモーダルを、リンク済みの実モジュールのまま jsdom 上で動かす
 // npm pretest が bbsClient/fastLinkJS を実行する
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const clientOutput = path.join(root, 'ch3-client/target/scala-3.3.8/bbsclient-fastopt');
@@ -54,7 +54,7 @@ beforeEach(async () => {
   navigations.length = 0;
   fingerprints = 0;
   requests = [];
-  routes = { 'GET session/': sessionOf(null) };
+  routes = { 'GET session/': sessionOf(null), 'GET icon/': {} };
   globalThis.fetch = async (url, init = {}) => {
     assert.match(url, /^\/auth\/api\/.+\/$/, '末尾の / まで含めて呼ぶ');
     const key = `${init.method ?? 'GET'} ${url.slice('/auth/api/'.length)}`;
@@ -74,6 +74,7 @@ beforeEach(async () => {
 
 const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
 const dialog = () => document.querySelector('dialog');
+const openTab = view => click(dialog().querySelector(`[data-view=${view}]`));
 const text = () => dialog()?.textContent ?? '';
 const button = (label, scope = document) =>
   [...scope.querySelectorAll('button')].find(item => item.textContent.trim() === label && !item.closest('[hidden]'));
@@ -149,9 +150,10 @@ test('かんたん認証: 同意と確認欄が済むまで送れず、二重送
   assert.equal(init.headers['Content-Type'], 'application/json');
   await act(async () => { release(); });
   await flush();
-  assert.match(text(), /認証しました。/);
+  assert.match(text(), /認証しました/);
   assert.match(text(), /仮登録/);
-  assert.match(text(), /正式に登録する/);
+  assert.match(text(), /忍法帖 Lv\.3/);
+  assert.match(text(), /本登録/);
   assert.ok(button('アカウント設定', header));
 });
 
@@ -191,7 +193,7 @@ test('メールでの登録とログイン: 入力を確かめ、確認コード
   routes['POST email/verify/'] = () => { routes['GET session/'] = sessionOf(member); return { account: member }; };
   await submit('[data-email-code]');
   assert.match(text(), /@alice/);
-  assert.match(text(), /正式登録済み/);
+  assert.match(text(), /本登録済/);
 });
 
 test('ログインでは端末情報を送らない', async () => {
@@ -217,7 +219,8 @@ test('OAuth では端末情報の採取を始めず、今の画面を戻り先�
 
 test('OAuth から戻ると結果を表示し、URL から消す', async () => {
   window.history.replaceState(null, '', '/sample/#auth_error=device_verification_required');
-  await mount(SiteHeader, { boards: [] });
+  const header = await mount(SiteHeader, { boards: [] });
+  assert.equal(header.contains(dialog()), false, '閉じている左メニューの中に描画しない');
   assert.match(text(), /先にかんたん認証が必要です/);
   assert.equal(window.location.href, 'https://board.example/sample/');
   await click(dialog().querySelector('button[aria-label=閉じる]'));
@@ -243,16 +246,53 @@ test('ログイン方法: 最後の1つは解除できず、2つ以上あれば�
   routes['GET identities/'] = () => ({ identities });
   routes['POST identities/unlink/'] = body => { identities = identities.filter(item => item.id !== body.id); return {}; };
   await click((await mount(SiteHeader, { boards: [] })).querySelector('nav[aria-label=アカウント] button'));
+  await openTab('Security');
   await click(dialog().querySelector('[data-identity=i2] button'));
   assert.equal(called('POST identities/unlink/').length, 0, '確認するまで解除しない');
   await click(button('実行する'));
   assert.deepEqual(called('POST identities/unlink/')[0].body, { id: 'i2' });
   assert.equal(dialog().querySelector('[data-identity=i2]'), null);
   assert.equal(dialog().querySelector('[data-identity=i1] button').disabled, true);
-  assert.match(text(), /最後のログイン方法なので解除できません/);
+  assert.match(text(), /最後のログイン方法は解除できません/);
   routes['POST oauth/start/'] = { url: 'https://accounts.example/authorize' };
   await click(dialog().querySelector('[data-oauth=google]'));
   assert.equal(called('POST oauth/start/')[0].body.link, true);
+});
+
+test('アイコン: 正式登録したアカウントだけに出し、読めない画像を断り、確認してから削除する', async () => {
+  routes['GET sessions/'] = { sessions: [], limit: 5 };
+  routes['GET identities/'] = { identities: [] };
+  routes['GET session/'] = sessionOf(client);
+  await click((await mount(SiteHeader, { boards: [] })).querySelector('nav[aria-label=アカウント] button'));
+  assert.equal(dialog().querySelector('input[type=file]'), null);
+
+  routes['GET session/'] = sessionOf(member);
+  let icon = { path: '/auth/icon/a/' };
+  routes['GET icon/'] = () => icon;
+  routes['POST icon/remove/'] = () => { icon = {}; return {}; };
+  await act(async () => { window.dispatchEvent(new window.Event('3ch:auth-changed')); });
+  assert.equal(dialog().querySelector('img[alt=今のアイコン]').getAttribute('src'), '/auth/icon/a/');
+  const input = dialog().querySelector('input[type=file]');
+  let opened = 0;
+  input.click = () => { opened += 1; };
+  await click(button('画像を変更'));
+  assert.equal(opened, 1, 'ボタンからファイルを選ぶ');
+  Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'x.txt')], configurable: true });
+  window.URL.createObjectURL = () => 'blob:x';
+  window.URL.revokeObjectURL = () => {};
+  globalThis.URL.createObjectURL = window.URL.createObjectURL;
+  const images = [];
+  const createElement = document.createElement.bind(document);
+  document.createElement = (name, ...rest) => { const made = createElement(name, ...rest); if (name === 'img') images.push(made); return made; };
+  await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })); });
+  document.createElement = createElement;
+  await act(async () => { images[0].dispatchEvent(new window.Event('error')); });
+  assert.match(text(), /この画像は使えません/);
+  assert.equal(called('POST icon/').length, 0);
+  await click(button('アイコンを削除') ?? dialog().querySelector('[aria-label=アイコンを削除]'));
+  await click(button('実行する'));
+  assert.equal(called('POST icon/remove/').length, 1);
+  assert.equal(dialog().querySelector('img[alt=今のアイコン]'), null);
 });
 
 const now = Date.now();
@@ -282,10 +322,11 @@ test('専ブラ連携: 平文は発行した直後だけ出し、4つの状態�
   try {
     const header = await mount(SiteHeader, { boards: [] });
     await click(button('専ブラ連携管理', header));
-    const labels = [...dialog().querySelectorAll('[data-token]')].map(item => [item.dataset.token, item.dataset.tokenState, item.querySelector('span span').textContent]);
+    const labels = [...dialog().querySelectorAll('[data-token]')].map(item => [item.dataset.token, item.dataset.tokenState, item.querySelector('span').textContent]);
     assert.deepEqual(labels, [['t1', 'unused', '未使用'], ['t2', 'linked', '連携済み'], ['t3', 'expired', '期限切れ'], ['t4', 'revoked', '失効']]);
     assert.deepEqual(['t1', 't2', 't3', 't4'].map(id => dialog().querySelector(`[data-token=${id}] button`) !== null), [true, true, false, false]);
-    assert.match(dialog().querySelector('[data-token-limit]').textContent, /有効なトークン 2 \/ 2個（同じ専ブラでは2個まで）.*最も古いトークンが失効/);
+    assert.match(dialog().querySelector('[data-token-limit]').textContent, /最も古いトークンが失効/);
+    assert.match(text(), /トークン（2\/2）/);
     assert.deepEqual([...dialog().querySelectorAll('[data-session]')].map(item => item.dataset.session), ['s2']);
 
     await click(dialog().querySelector('[data-issue-token]'));
@@ -323,6 +364,9 @@ test('認証が切れた操作は、ログインの画面に戻して理由を�
   routes['POST sessions/revoke/'] = () => { routes['GET session/'] = sessionOf(null); return [401, { error: 'sign_in_required' }]; };
   routes['GET sessions/'] = Object.assign(routes['GET sessions/']);
   await click((await mount(SiteHeader, { boards: [] })).querySelector('nav[aria-label=アカウント] button'));
+  await openTab('Security');
+  assert.match(text(), /ログイン中の端末（2\/5）/);
+  assert.equal(dialog().querySelector('[data-session=s1] button'), null, 'この端末は一覧の下のボタンでログアウトする');
   await click(dialog().querySelector('[data-session=s2] button'));
   await click(button('実行する'));
   assert.match(text(), /認証の有効期限が切れました/);
@@ -336,6 +380,8 @@ test('ログアウト: 全端末は確認してから行い、終わるとヘッ
   routes['POST logout/'] = () => { routes['GET session/'] = sessionOf(null); return {}; };
   const header = await mount(SiteHeader, { boards: [] });
   await click(header.querySelector('nav[aria-label=アカウント] button'));
+  await openTab('Security');
+  assert.match(text(), /未連携/);
   await click(button('すべての端末からログアウト'));
   assert.equal(called('POST logout/').length, 0);
   await click(button('実行する'));

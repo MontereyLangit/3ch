@@ -126,7 +126,8 @@ object BoardHandler {
           imgurClientId = env.imgurClientId,
           now = now,
           menu = navigation.boards,
-          recent = navigation.recent
+          recent = navigation.recent,
+          titlePicture = found.titlePicture
         )
       }
     }

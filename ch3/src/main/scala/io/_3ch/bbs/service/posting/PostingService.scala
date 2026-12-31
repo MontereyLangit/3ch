@@ -4,6 +4,7 @@ import io._3ch.bbs.service.posting.ports.Admission
 import io._3ch.bbs.model.posting.PhoebeLevel
 import io._3ch.common.model.posting.{SettingNote, ThreadCommand}
 import io._3ch.bbs.model.entity.{Post, PosterLog}
+import io._3ch.bbs.model.federation.{FederationPolicy, LocalPost}
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
   PostRouting, PosterName, PostingContext, PostingError, PostingIdentity, PostingStage, PostingUser, ReplyThread, ThreadOwner,
@@ -73,7 +74,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         identified.identity.deviceInfo,
         identified.identity.userAgent
       )
-      bypass = BypassPoster(identified.cap.isDefined, publicName(identified, user, board).endsWith(PosterName.RoleMark))
+      bypass = BypassPoster(identified.cap.isDefined, hasRoleMark(identified, user, board))
       _ = if (identified.thread.exists(_.stopped) && !bypass.isStarred) reject(PostingError.Closed, identified)
       moderated <- moderate(identified, userInfo, bypass)
       sized = PostFormLimits.check(moderated.form, moderated.settings, moderated.number, moderated.cap.exists(_.strong))
@@ -82,7 +83,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       named <- identifyPublicly(sized, user, board)
       marked = markNusi(named, user, board.settings)
       decided = marked.copy(sage =
-        SageRule.sage(marked.number, marked.form.mail, marked.form.key, marked.unixtime, marked.settings, ports.random.next())
+        SageRule.sage(marked.number, marked.form.key, marked.unixtime, marked.settings, ports.random.next())
       )
       rateLimit <- accountInterval(decided, postRateCheck(decided, board.settings, user, bypass, request))
       (written, swallowed) <- updateThread(decided, board, creationLimit, rateLimit, request, user, bypass.isStarred)
@@ -235,17 +236,22 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     ThreadKey.parse(context.form.key).fold(_ => reject(PostingError.InvalidKey, context), identity)
 
   /**
-    * 名前欄に付ける公開名を返します
+    * 公開投稿のIDを返します
     *
-    * 投稿先の板で行使できる権限があれば★も付ける
-    * 公開の指定が無いか、キャップを付けた投稿では空
+    * 公開の指定が無いか、キャップを付けた投稿ではNone
     */
-  private def publicName(context: PostingContext, user: Option[PostingUser], board: PostingBoard): String = {
-    val name = PostingUser.nameSuffix(user, context.form.showId, context.cap.isDefined)
-    if (name.nonEmpty && context.auth.exists(_.rolesOn(board.id).nonEmpty)) name + PosterName.RoleMark else name
-  }
+  private def publicId(context: PostingContext, user: Option[PostingUser]): Option[String] =
+    PostingUser.publicId(user, context.form.showId, context.cap.isDefined)
 
-  /** IDと識別子を作り、識別子を名前欄に付ける。キャップは★だけにする */
+  /**
+    * 公開投稿の名前に★を付けるかを返します
+    *
+    * 投稿先の板で行使できる権限を持つ場合だけ付ける
+    */
+  private def hasRoleMark(context: PostingContext, user: Option[PostingUser], board: PostingBoard): Boolean =
+    publicId(context, user).isDefined && context.auth.exists(_.rolesOn(board.id).nonEmpty)
+
+  /** IDと識別子を作り、識別子を名前欄に付ける。公開投稿のIDはユーザー名、キャップは★だけにする */
   private def identifyPublicly(context: PostingContext, user: Option[PostingUser], board: PostingBoard): Future[PostingContext] = {
     val identity = context.identity
     val seconds = JsNumber.parseInt(context.unixtime).toLong
@@ -275,12 +281,13 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         )
       ))
     derived.map { shown =>
-      val suffix = publicName(context, user, board)
+      val shownId = publicId(context, user)
+      val mark = if (hasRoleMark(context, user, board)) PosterName.RoleMark else ""
       context.copy(
         shikibetsu = shown.slip,
-        posterId = shown.id,
-        createrId = shown.creator,
-        form = context.form.copy(name = NameField.withIdentity(context.form.name, suffix, shown.slip))
+        posterId = shownId.getOrElse(shown.id),
+        createrId = shownId.filter(_ => context.creating).orElse(shown.creator),
+        form = context.form.copy(name = NameField.withIdentity(context.form.name + mark, shown.slip))
       )
     }
   }
@@ -436,6 +443,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
             _ <- spaced.thread.fold(Future.unit)(applyCommands(written, board.id, key, _, commands, next, now))
             saved <- activity.fold(Future.successful(written))(_.written(written, posting))
             _ <- rateLimit.filter(_ => observed.nonEmpty).fold(Future.unit)(recordRate(saved, observed, _))
+            _ <- publish(spaced, posting, number)
           } yield (saved, false)
         case ThreadWriteResult.Swallowed(number)  => Future.successful((spaced.copy(number = number), true))
         case ThreadWriteResult.Refused(rejection) =>
@@ -445,6 +453,27 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         case ThreadWriteResult.RateLimited(rejection)     => reject(PostingError.PostRate(rejection), spaced)
       }
     }
+  }
+
+  /**
+    * 連合の対象の投稿を配送します
+    *
+    * スレ立てと同時に変えた設定は、>>1の配送から有効にする
+    *
+    * @param context 投稿処理の途中の状態
+    * @param posting 書き込んだ内容
+    * @param number 確定したレス番号
+    */
+  private def publish(context: PostingContext, posting: ThreadPosting, number: Int): Future[Unit] = {
+    val settings = posting.kind match {
+      case ThreadPostingKind.Create(created, _) => context.settings.merged(created)
+      case ThreadPostingKind.Reply(_)           => context.settings
+    }
+    (for {
+      auth <- context.auth
+      kind <- FederationPolicy.authorType(settings, context.form.mail, auth.isRegistered, context.form.showId, context.cap.isDefined)
+    } yield ports.publish(LocalPost(posting.boardId, posting.threadKey, posting.post.copy(resNo = number), kind, auth.accountId)))
+      .getOrElse(Future.unit)
   }
 
   /**

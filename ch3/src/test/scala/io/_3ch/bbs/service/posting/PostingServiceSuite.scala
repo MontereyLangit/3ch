@@ -1,6 +1,8 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.model.entity.{Post, PosterLog}
+import io._3ch.bbs.model.auth.AuthContext
+import io._3ch.bbs.model.entity.{ActorType, Post, PosterLog}
+import io._3ch.bbs.model.federation.LocalPost
 import io._3ch.bbs.repository.impl.{PostActivityRepository, AccountRepository, AuditLogRepository}
 import io._3ch.bbs.service.auth.AuthTestKit
 import io._3ch.bbs.service.posting.ports.Admission
@@ -63,7 +65,7 @@ class PostingServiceSuite extends FunSuite {
       caps: Map[String, String] = Map.empty,
       user: Option[PostingUser] = None,
       activity: Option[PostingActivity] = None,
-      auth: Option[io._3ch.bbs.model.auth.AuthContext] = None,
+      auth: Option[AuthContext] = None,
       confirmation: Boolean = false,
       roll: Double = 0.5,
       write: ThreadPosting => Future[ThreadWriteResult] =
@@ -78,6 +80,7 @@ class PostingServiceSuite extends FunSuite {
     val postings: mutable.Buffer[ThreadPosting] = mutable.Buffer.empty
     val writes: mutable.Buffer[(String, String)] = mutable.Buffer.empty
     val sha256Inputs: mutable.Buffer[String] = mutable.Buffer.empty
+    val published: mutable.Buffer[LocalPost] = mutable.Buffer.empty
     val observations: mutable.Buffer[PostRateObservation] = mutable.Buffer.empty
     private def called[A](name: String)(value: => A): Future[A] = { calls += name; Future(value) }
 
@@ -95,6 +98,7 @@ class PostingServiceSuite extends FunSuite {
         postings += posting
         write(posting)
       },
+      publish = post => { published += post; Future.unit },
       rules = new RuleStore {
         def read(file: ModerationRuleFile): Future[ModerationRuleSource] = called(s"rules ${file.path}") {
           rules.get(file).fold(ModerationRuleSource.Missing)(text =>
@@ -314,6 +318,30 @@ class PostingServiceSuite extends FunSuite {
     fake.post()().map(outcome => assert(outcome.context.form.name.endsWith(" </b>(主)<b>"), outcome.context.form.name))
   }
 
+  test("登録済みの投稿は書き込んだ後に配送し、sageと拒否された投稿は配送しない") {
+    val kit = new AuthTestKit
+    def fake(auth: AuthContext, write: ThreadPosting => Future[ThreadWriteResult]): Fake =
+      Fake(boardSettings = "THREADIVERSE_774_POST=allowed\n", auth = Some(auth), write = write)
+    for {
+      profile <- kit.clientAccount()
+      guest <- kit.signIn(profile).map(_.context)
+      auth = guest.copy(profile = profile.copy(state = profile.state.copy(hasEmail = true)))
+      stored = fake(auth, _ => Future.successful(ThreadWriteResult.Written(7)))
+      _ <- stored.post(reply()*)()
+      _ <- stored.post(reply("mail" -> "sage")*)()
+      full = fake(auth, _ => Future.successful(ThreadWriteResult.Full))
+      _ <- full.post()()
+      unregistered = fake(guest, _ => Future.successful(ThreadWriteResult.Written(1)))
+      _ <- unregistered.post()()
+    } yield {
+      assertEquals(
+        stored.published.toList.map(p => (p.boardId.value, p.threadKey.value, p.post.resNo, p.authorType, p.accountId)),
+        List(("sample", 1699990000L, 7, ActorType.BoardAnonymous, auth.accountId))
+      )
+      assertEquals((full.published.toList, unregistered.published.toList), (Nil, Nil))
+    }
+  }
+
   test("sage の判定は BBS_LIVE のときだけ乱数を読み、sage なら headline を書かない") {
     val live = Fake(boardSettings = "BBS_LIVE=checked\n", roll = 0.5)
     val plain = Fake()
@@ -422,10 +450,11 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("!id は解決した利用者を名前欄に出す") {
+  test("!id は解決した利用者をIDに出す") {
     val fake = Fake(user = Some(PostingUser("account", "alice")))
     fake.post("FROM" -> "名前!id")().map { outcome =>
-      assert(outcome.context.form.name.startsWith("名前 </b>(@alice)<b> </b>("), outcome.context.form.name)
+      assertEquals((outcome.context.posterId, outcome.context.createrId), ("ID:@alice", Some("ID:@alice")))
+      assert(outcome.context.form.name.startsWith("名前 </b>("), outcome.context.form.name)
       assertEquals(fake.postings.head.log.accountId, Some("account"))
     }
   }
@@ -768,7 +797,7 @@ class PostingServiceSuite extends FunSuite {
       silent = fake.calls.count(_.startsWith("setting "))
       _ <- fake.post(reply("MESSAGE" -> "!バルサン", "FROM" -> "test!id")*)()
     } yield {
-      assert(public.context.form.name.contains("(@alice)<b> ★"))
+      assert(public.context.form.name.startsWith("test ★"), public.context.form.name)
       assert(public.context.cap.isEmpty)
       assert(!anonymous.context.form.name.contains("★"))
       assert(!other.context.form.name.contains("★"))

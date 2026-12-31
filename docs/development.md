@@ -74,13 +74,10 @@ CI は clean checkout で 1 度だけ生成し、最後に `git status --porcela
 
 適用済みのファイルや要素は書き換えず、変更は末尾に足して DDL.sql も合わせる。
 
-ローカルの D1（`.wrangler/`）のうち、掲示板と認証が使う `ch3-bbs`・`ch3-logging`・`ch3-phoebe` は `npm run dev` が起動前にマイグレーションを適用する（`npm run dev:migrate`）。ほかの DB は次のように作る。
-
-```bash
-npx wrangler d1 migrations apply ch3-activitypub --local
-```
+ローカルの D1（`.wrangler/`）は、`npm run dev` が起動前にマイグレーションを適用する（`npm run dev:migrate`）。
 
 本番の D1 はまだ作成していない。最初のデプロイの前に `wrangler d1 create` で 4 つを作り、`wrangler.jsonc` に `database_id` を書いてから `--remote` で適用する。
+ActivityPub の配送に使う Queue も、最初のデプロイの前に `wrangler queues create ch3-delivery` で作る（無いとデプロイに失敗する）。
 
 旧 KV 形式の DO（`ThreadDurableObject`・`BoardDurableObject`）と R2 の `SETTING.TXT`・`head.txt` は読まない。最初のデプロイの前に、次の 2 つを決める必要がある。
 
@@ -119,8 +116,43 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 - 開発者の `.dev.vars`・`.env` は読まない（設定の基準ディレクトリを `tests/integration/support` にしている）。そこに `.dev.vars*`・`.env*` を置くと実行前に失敗する。
 - Worker からループバック以外への fetch は拒否する（`support/deny-outbound.js`）。外部サービスはテスト専用 Worker で差し替える。
   ループバックはポートを問わず通すので、手元で `npm run dev` を動かしていると Worker から届きうる。テストからそこへ通信しないこと。
-  `vars`・KV・R2・D1・Durable Objects・Static Assets 以外のバインディングや `remote` 指定がある設定では起動しない。
+  `vars`・KV・R2・D1・Durable Objects・Queues・Static Assets 以外のバインディングや `remote` 指定がある設定では起動しない。
 - テストが失敗すると `server.debug()` が workerd のログとイベントの時系列を出す。
+
+### 連合の相互接続の確認（Mastodon・Misskey・Lemmy）
+
+`tests/federation/` は、Docker Compose で動かした本物の Mastodon・Misskey・Lemmy と手元の 3ch の間で、フォロー、スレ立て、返信、お気に入り、編集、削除、フォロー解除を確かめる。
+CI では動かさない。nginx が独自の認証局の証明書で HTTPS を終端し、3ch だけはホストの `wrangler dev` に中継する。サーバの版と設定は `compose.yml` にある。
+
+1. `*.localhost` を解決しない環境（Linux など）では、hosts に `127.0.0.1 3ch.localhost mastodon.localhost misskey.localhost lemmy.localhost` を足す。
+2. 証明書を作り、サーバを起動する。初回は Mastodon の準備に数分かかる。
+
+   ```bash
+   sh tests/federation/certs.sh
+   docker compose -f tests/federation/compose.yml up -d
+   ```
+
+3. 3ch をビルドし、メールと外部認証を差し替えたテスト用 Worker で起動する。値はどれも手元だけのもの。
+   `--ip 0.0.0.0` はコンテナから接続するためで、同じネットワークの他の端末からも見えるので、確認の間だけ動かす。
+
+   ```bash
+   npm run v6:build
+   npm run dev:migrate
+   NODE_EXTRA_CA_CERTS=tests/federation/.certs/ca.pem npx wrangler dev tests/integration/support/auth-worker.mjs \
+     --config wrangler.jsonc --port 8787 --ip 0.0.0.0 --var ACTIVITYPUB_ORIGIN:https://3ch.localhost \
+     AUTH_SECRET:local-federation-auth-secret-0123456789 TURNSTILE_SITE_KEY:s TURNSTILE_SECRET_KEY:s ADMIN_PASSWORD:local-federation-password
+   ```
+
+4. 別の端末で確認を実行する。サーバ名を付けると、そのサーバだけを確かめる。毎回新しい板と利用者を作るので、繰り返し実行できる。
+
+   ```bash
+   NODE_EXTRA_CA_CERTS=tests/federation/.certs/ca.pem node tests/federation/run.mjs mastodon misskey lemmy
+   ```
+
+終わったら `docker compose -f tests/federation/compose.yml down -v` で消す。
+
+- Lemmy はプライベート IP のサーバと通信しないので、Compose のネットワークに文書用のアドレス（203.0.113.0/24）を割り当てている。
+- Lemmy 0.19.15 は独自の認証局を信頼できなかったので、0.19.8 を使う。
 
 本番デプロイ（`npm run deploy`）も、ローカル依存の間は hx4s を公開した手元の環境からだけ行える。
 

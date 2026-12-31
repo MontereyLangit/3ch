@@ -5,9 +5,16 @@ final case class PostingUser(accountKey: String, displayId: String)
 
 object PostingUser {
 
-  /** `!id` を指定したときに名前欄へ付ける ` </b>(@ユーザーID)<b>`。未認証、キャップ、指定なしのときは空（docs/トリップ・ID廃止とスレ主表示.md §2.3） */
-  def nameSuffix(user: Option[PostingUser], showId: Boolean, cap: Boolean): String =
-    if (showId && !cap) user.fold("")(u => s" </b>(@${escape(u.displayId)})<b>") else ""
+  /**
+    * アカウント公開投稿（!id）で、日付の後に出すIDを返します
+    *
+    * @param user 認証した投稿者
+    * @param showId ユーザー名の公開（!id）を指定したか
+    * @param cap キャップを付けた投稿か
+    * @return ID:@ユーザー名（未認証、キャップ、指定なしならNone）
+    */
+  def publicId(user: Option[PostingUser], showId: Boolean, cap: Boolean): Option[String] =
+    user.filter(_ => showId && !cap).map(poster => s"ID:@${escape(poster.displayId)}")
 
   private def escape(value: String): String =
     value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")

@@ -55,6 +55,26 @@ final class JsonObject private (fields: js.Dictionary[js.Any]) {
   def children(name: String): Vector[JsonObject] =
     field(name).collect { case values: js.Array[?] => values.toVector.flatMap(JsonObject.of(_).toList) }.getOrElse(Vector.empty)
 
+  /**
+    * 文字列か文字列の配列の項目を読みます
+    *
+    * 文字列でない要素は除く
+    *
+    * @param name 項目名
+    * @return 値
+    */
+  def texts(name: String): Vector[String] = field(name).collect {
+    case value: String       => Vector(value)
+    case values: js.Array[?] => values.toVector.collect { case value: String => value }
+  }.getOrElse(Vector.empty)
+
+  /**
+    * JSONの文字列にします
+    *
+    * @return JSON
+    */
+  def stringify: String = js.JSON.stringify(fields)
+
   private def field(name: String): Option[Any] = fields.get(name).filter(_ != null)
 }
 
