@@ -223,6 +223,31 @@ class ThreadWriteServiceSuite extends FunSuite {
     }
   }
 
+  test("補助規制はLv2以下でもASと県の組だけで照合し、ASだけ・県だけ・端末だけの一致では拒否しない") {
+    val env = DurableTestKit.newEnv()
+    def sent(ip: String, asn: Long, region: String, device: Option[String] = Some("dev")): Future[ThreadWriteResult] =
+      reply(env, ip, ip, Some("BBS_SAMBA24=0\ntimecount=10\ntimeclose=1\n")).flatMap { posting =>
+        write(
+          env,
+          posting.copy(log = posting.log.copy(asn = Some(asn), country = Some("JP"), region = Some(region), devicesId = device))
+        )
+      }
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(1))
+      first <- sent("192.0.2.1", 2516, "Tokyo")
+      refused <- sent("192.0.2.1", 2516, "Tokyo")
+      both <- sent("192.0.2.2", 2516, "Tokyo", None)
+      asnOnly <- sent("192.0.2.3", 2516, "Osaka", None)
+      regionOnly <- sent("192.0.2.4", 9605, "Tokyo", None)
+      deviceOnly <- sent("192.0.2.5", 9605, "Osaka")
+    } yield {
+      assertEquals(written(first), Some(2))
+      assertEquals(refused, ThreadWriteResult.RateLimited(PostRateRejection.Caution(1)))
+      assertEquals(both, ThreadWriteResult.RateLimited(PostRateRejection.Violation(0, 1, 1, 10, 36000)))
+      assertEquals(Seq(asnOnly, regionOnly, deviceOnly).map(written), Seq(Some(3), Some(4), Some(5)))
+    }
+  }
+
   test("拒否された投稿と失敗した投稿は投稿枠を残さない") {
     val env = DurableTestKit.newEnv()
     for {

@@ -59,7 +59,7 @@ object Smb48 {
     *
     * @param settings 投稿量の設定
     * @param history 新しい順に並べた全板の履歴
-    * @param records 別リストのうち、投稿者と同じグループの記録の時刻（UNIX秒）
+    * @param records 別リストのうち、投稿者とASNと都道府県の組が同じ記録の時刻（UNIX秒）
     * @param identity 投稿者の照合値
     * @param keys 照合キー
     * @param now 現在時刻（UNIX秒）

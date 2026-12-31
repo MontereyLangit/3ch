@@ -98,14 +98,14 @@ class ThreadCreationLimitSuite extends FunSuite {
     assertEquals(check(records(record(2516, "Osaka")), limit(3, "BBS_THREAD_JUNBAN_AS_ONLY" -> "AS2516")), Some(Network))
     val abroad = PosterGroup.of(other.copy(country = Some("US"), asn = Some(15169), region = Some("California")))
     val visitor = PosterGroup.of(me.copy(country = Some("GB"), asn = Some(123), region = Some("England")))
-    assertEquals(visitor.matched(abroad.record(now), 3), Some(PosterGroupMatch.Network))
-    assertEquals(visitor.matched(record(1, "Osaka"), 0), None)
+    assertEquals(visitor.matched(abroad.record(now), 3, Set.empty), Some(PosterGroupMatch.Network))
+    assertEquals(visitor.matched(record(1, "Osaka"), 0, Set.empty), None)
   }
 
   test("国が不明な投稿者どうしは回線でまとめない") {
     val unknown = PosterGroup.of(me.copy(country = Some("XX"), devicesId = None))
     assertEquals(unknown, PosterGroup(None, None, None))
-    assertEquals(unknown.matched(unknown.record(now), 0), None)
+    assertEquals(unknown.matched(unknown.record(now), 0, Set.empty), None)
     assertEquals(PosterGroup.of(me.copy(country = None)).asn, None)
   }
 }

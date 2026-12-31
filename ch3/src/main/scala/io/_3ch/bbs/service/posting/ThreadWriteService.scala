@@ -196,7 +196,7 @@ object ThreadWriteService {
     * 連投規制の判定に使う、スレの外の履歴
     *
     * @param posters 新しい順に並べた全板の直近の書き込みの投稿者（板で処理中の投稿枠を含む）
-    * @param records SMB48の別リストのうち、投稿者と同じグループの記録
+    * @param records SMB48の別リストのうち、投稿者とASNと都道府県の組が同じ記録
     */
   private final case class Recent(posters: Vector[RecentPoster], records: Vector[RegulationRecord])
 
@@ -209,7 +209,7 @@ object ThreadWriteService {
         else readable(check, deps.listRateRecords(posting.boardId, now - check.board.amount.recordSeconds * 1000L))
       readable(check, deps.listPosters(now - check.board.windowSeconds * 1000L, PostRateLimit.HistoryLimit)).zip(listed).map {
         (posters, records) =>
-          Recent(reservation.fold(posters)(_.history(posters)), records.filter(group.matched(_, check.lv).isDefined))
+          Recent(reservation.fold(posters)(_.history(posters)), records.filter(group.sameNetwork(_)))
       }
     }
 

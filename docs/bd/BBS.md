@@ -203,8 +203,8 @@ PHOEBEと連携した連投・マルチポスト・スレ立て制限
     c = 本来の(通常規制相当の)カウント数  n=別リストカウント数
 
 通常規制はPHOEBE単位、IP単位、コピペ検知（自他問わず）の３種類
-補助規制の範囲はBBS_THREAD_TATESUGIと同じく、asn+regionの他、asnごと・regionごと・端末情報ごとの３種とする
-    高Lvはasn×regionのみ（積むのはすべて）
+補助規制の範囲は、Lvによらずasn×regionの組のみとする（積むのはすべて）
+    BBS_THREAD_TATESUGIは、Lv2以下ではasn×regionの他、asnごと・regionごと・端末情報ごとでも見る。高Lvはasn×regionのみ
 
 ※短時間投稿感覚やコピペ規制、SMBでのスレ立て制限に掛かった場合でも、連投規制用の補助規制を積む。
 
