@@ -93,6 +93,18 @@ object PostRepository {
     stub(env, board, key).replacePost(SqlRow[Post].encode(post)).toFuture
 
   /**
+    * >>1の本文の末尾に文字列を足します
+    *
+    * @param env Workersの実行環境
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param text 足す文字列（整形済み）
+    * @return 足したか
+    */
+  def appendToFirstPost(env: WorkerEnv)(board: BoardId, key: ThreadKey, text: String): Future[Boolean] =
+    stub(env, board, key).appendToFirstPost(text).toFuture
+
+  /**
     * レスの投稿者情報を取得します
     *
     * @param env Workersの実行環境

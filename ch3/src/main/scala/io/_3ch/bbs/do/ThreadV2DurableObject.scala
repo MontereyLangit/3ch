@@ -125,6 +125,16 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
   }
 
   /**
+    * >>1の本文の末尾に文字列を足します
+    *
+    * @param text 足す文字列（整形済み）
+    * @return Promise(足したか)
+    */
+  def appendToFirstPost(text: String): js.Promise[Boolean] = js.Promise.resolve[Boolean](
+    sql.values[Int]("UPDATE posts SET message = message || ?1 WHERE res_no = 1 RETURNING res_no", text).nonEmpty
+  )
+
+  /**
     * レスの投稿者情報を返します
     *
     * 無い場合と保存期限が切れた場合は空

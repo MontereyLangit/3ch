@@ -2,8 +2,9 @@ package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.service.posting.ports.Admission
 import io._3ch.bbs.model.posting.PhoebeLevel
-import io._3ch.common.model.posting.ThreadSettingCommand
+import io._3ch.common.model.posting.{SettingNote, ThreadSettingCommand}
 import io._3ch.bbs.model.entity.{Post, PosterLog}
+import io._3ch.bbs.model.posting.IdentityDisclosure
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, ClientIdentity, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
   PostRouting, PosterName, PostingContext, PostingError, PostingIdentity, PostingStage, PostingUser, ReplyThread, ThreadOwner,
@@ -58,6 +59,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       (board, boardRead) <- readBoardSettings(capped)
       threadRead <- readThreadSettings(boardRead, board)
       prepared <- identify(threadRead)
+      _ = confirmDisclosure(prepared, board, request)
       admission <- ports.users.admit(prepared, board.settings, token, proof)
       (identified, user) = admission match {
         case Admission.Allowed(ctx, poster) => (ctx, poster)
@@ -92,11 +94,15 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         _ <- updateHeadline(written)
       } yield PostingOutcome.Posted(written, headers(written))
     } yield outcome).recover {
-      case Confirm(signature, context) => PostingOutcome.Confirmation(signature, context, Seq("Cache-Control" -> "no-store"))
-      case Rejected(error, context)    => PostingOutcome.Rejected(error, context, headers(context))
+      case Confirm(signature, context)           => PostingOutcome.Confirmation(signature, context, Seq("Cache-Control" -> "no-store"))
+      case Disclose(disclosure, cookie, context) =>
+        val notice = s"$cookie; Max-Age=$NoticeSeconds; ${cookieAttributes(context.form.isMonazilla)}"
+        PostingOutcome.Disclosure(disclosure, context, Seq("Cache-Control" -> "no-store", "Set-Cookie" -> notice))
+      case Rejected(error, context) => PostingOutcome.Rejected(error, context, headers(context))
     }.flatMap { result =>
       val event = result match {
         case PostingOutcome.Confirmation(_, _, _) => Some("post_confirmation")
+        case PostingOutcome.Disclosure(_, _, _)   => Some("post_disclosure")
         case PostingOutcome.Swallowed(_, _)       => Some("post_swallowed")
         case PostingOutcome.Rejected(error, _, _) => Some("post_rejected:" + error.code)
         case PostingOutcome.Posted(_, _)          => None
@@ -197,6 +203,17 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       context.copy(settings = context.settings.updated("BBS_SHIKIBETSU", "off"), ponCookie = Some(ponCookie(pon, context.form.isMonazilla)))
     }
   }
+
+  /**
+    * 地域やAS番号が表示されるスレなら、承諾していない投稿者に確認を求めます
+    *
+    * 識別子を★にするキャップは対象外
+    */
+  private def confirmDisclosure(context: PostingContext, board: PostingBoard, request: PostingRequest): Unit =
+    IdentityDisclosure.required(board.settings, context.settings).filter(_ => context.cap.isEmpty).foreach { disclosure =>
+      val cookie = disclosure.cookie(board.id, threadKey(context))
+      if (!request.hasCookie(cookie)) throw Disclose(disclosure, cookie, context)
+    }
 
   private def moderate(context: PostingContext, userInfo: UserInfo, bypass: BypassPoster): Future[PostingContext] = {
     val input = ModerationInput(context.form, userInfo, bypass, context.identity.country, context.number.toDouble, context.settings)
@@ -346,7 +363,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   /**
     * スレに書き込みます
     *
-    * 認証したスレ主の設定コマンドは、書き込みに成功した後の投稿から有効にする
+    * 認証したスレ主の設定コマンドは、書き込みに成功した後の投稿から有効にし、変更内容を>>1の末尾に足す
     *
     * @param context 投稿処理の途中の状態
     * @param board 書き込み先の板
@@ -395,7 +412,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
           mail = "",
           date = ports.clock.datDate(JsNumber.parseInt(spaced.unixtime)),
           id = "",
-          message = form.message,
+          message = form.message + changed.filter(_ => spaced.creating).fold("")(SettingNote.append(original, _, 1, form.message)),
           subject = Option.when(spaced.creating)(title),
           createdAt = now
         ),
@@ -422,11 +439,12 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       ports.writeThread(posting).flatMap {
         case ThreadWriteResult.Written(number, observed) =>
           val written = spaced.copy(number = number)
+          val first = spaced.thread.flatMap(_.posts.headOption).fold("")(_.message)
           for {
             _ <- changed.filter(_ => spaced.thread.nonEmpty).fold(Future.unit) { next =>
               Future.delegate(ports.changeSettings(board.id, key, original, next)).recover { case NonFatal(_) => false }
                 .flatMap { applied =>
-                  if (applied) Future.unit
+                  if (applied) noteChange(written, board.id, key, SettingNote.append(original, next, number, first), now)
                   else activity.fold(Future.unit)(_.event(written, "post_setting_conflict", now))
                 }
             }
@@ -492,6 +510,17 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       } yield ()
     }
 
+  /**
+    * 設定の変更内容を>>1の末尾に足します
+    *
+    * 書き込みと設定の変更は済んでいるため、足せなくても投稿は失敗にせず、監査記録に残す
+    */
+  private def noteChange(context: PostingContext, board: BoardId, key: ThreadKey, note: String, now: Long): Future[Unit] =
+    Future.delegate(ports.appendToFirstPost(board, key, note)).recover { case NonFatal(_) => false }.flatMap { noted =>
+      if (noted) Future.unit
+      else activity.fold(Future.unit)(_.event(context, "post_setting_note_failed", now))
+    }
+
   private def updateHeadline(context: PostingContext): Future[Unit] =
     if (context.sage) Future.unit
     else guarded(context, PostingStage.Headline, FailureClock.Unixtime) {
@@ -545,6 +574,20 @@ object PostingService {
   private final case class Confirm(signature: String, context: PostingContext) extends RuntimeException
 
   /**
+    * 地域やAS番号の表示の承諾が必要になったときに処理を打ち切る例外
+    *
+    * createPost の中だけで使う
+    *
+    * @param disclosure 告知の内容
+    * @param cookie 告知済みを示すCookieの名前と値の組
+    * @param context 打ち切った時点の状態
+    */
+  private final case class Disclose(disclosure: IdentityDisclosure, cookie: String, context: PostingContext) extends RuntimeException
+
+  /** 地域やAS番号の表示を承諾した記録の有効期間（秒）。PON Cookieと同じ2年 */
+  private val NoticeSeconds = 63072000
+
+  /**
     * 投稿を拒否して処理を打ち切る例外
     *
     * createPost の中だけで使う
@@ -579,7 +622,9 @@ object PostingService {
   }
 
   private def ponCookie(pon: String, monazilla: Boolean): String =
-    s"PON=$pon; Max-Age=63072000; path=/; ${if (!monazilla) "Secure;" else ""} HttpOnly"
+    s"PON=$pon; Max-Age=63072000; ${cookieAttributes(monazilla)}"
+
+  private def cookieAttributes(monazilla: Boolean): String = s"path=/; ${if (!monazilla) "Secure;" else ""} HttpOnly"
 
   /**
     * 保存と照合に使う接続元IPを返します

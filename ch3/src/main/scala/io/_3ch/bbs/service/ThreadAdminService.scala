@@ -2,6 +2,7 @@ package io._3ch.bbs.service
 
 import cats.data.{EitherT, Kleisli}
 import cats.instances.future.*
+import io._3ch.common.model.posting.SettingNote
 import io._3ch.bbs.model.entity.{Board, Post, PosterLog, Thread, ThreadSettings, ThreadStatus}
 import io._3ch.bbs.model.posting.moderation.{ThreadModeration, ThreadModerationError}
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey}
@@ -96,7 +97,10 @@ object ThreadAdminService {
         case ThreadModeration.Stop                                  => updateStatus(deps, thread, ThreadStatus.Stopped).map(Right(_))
         case ThreadModeration.Resume                                => updateStatus(deps, thread, ThreadStatus.Active).map(Right(_))
         case ThreadModeration.EditPost(number, name, mail, message) =>
-          replacePost(deps, thread, number)(_.copy(name = name, mail = mail, message = message))
+          replacePost(deps, thread, number) { post =>
+            // >>1に足した設定の変更内容は編集の対象にしない
+            post.copy(name = name, mail = mail, message = message + SettingNote.split(post.message)._2)
+          }
         case ThreadModeration.DeletePost(number) => replacePost(deps, thread, number)(_.aboned)
         case ThreadModeration.Move(board, key)   => move(deps, thread, board, key)
       }

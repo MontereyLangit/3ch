@@ -115,6 +115,18 @@ class PostRepositorySuite extends FunSuite {
     }
   }
 
+  test("追記は >>1 の本文の末尾にだけ足す") {
+    for {
+      env <- withThread(2)
+      before <- PostRepository.listPosts(env.worker)(board, key)
+      appended <- PostRepository.appendToFirstPost(env.worker)(board, key, "追記")
+      after <- PostRepository.listPosts(env.worker)(board, key)
+    } yield {
+      assert(appended)
+      assertEquals(after, before.map(row => if (row.resNo == 1) row.copy(message = row.message + "追記") else row))
+    }
+  }
+
   test("投稿者情報はレス番号・投稿者で引け、連投を数えられる") {
     for {
       env <- withThread(2)

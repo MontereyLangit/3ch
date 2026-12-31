@@ -2,6 +2,7 @@ package io._3ch.bbs.views
 
 import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent}
 import io._3ch.common.model.SubjectText
+import io._3ch.common.model.posting.SettingNote
 import io._3ch.bbs.views.components.subback.{PostingFormComponent, PostingFormProps}
 import japgolly.scalajs.react.ScalaFnComponent
 import japgolly.scalajs.react.vdom.html_<^.*
@@ -43,8 +44,15 @@ private[bbs] object ThreadPageView {
       if index % 2 == 0 then TagMod(<.b(text)) else TagMod(text)
     }.toTagMod
 
-  // datをHTMLとして挿入せず、改行とレス参照だけを描画要素として組み立てる
+  // >>1の末尾に足した設定の変更内容だけを、区切り線と赤文字で描画する
   private def body(message: String, url: String): TagMod = {
+    val (text, note) = SettingNote.split(message)
+    if note.isEmpty then content(text, url)
+    else TagMod(content(text, url), <.hr(), <.span(^.className := "text-[#f00]", content(SettingNote.text(note), url)))
+  }
+
+  // datをHTMLとして挿入せず、改行とレス参照だけを描画要素として組み立てる
+  private def content(message: String, url: String): TagMod = {
     val value = message.replaceAll("(?i)<br */?>", "\n").replace("&gt;", ">").replace("&lt;", "<").replace("&amp;", "&")
     var start = 0
     val pieces = reference.findAllMatchIn(value).map { m =>

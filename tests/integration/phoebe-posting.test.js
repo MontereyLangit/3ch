@@ -88,6 +88,27 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
       .decode(await (await fetch(worker().origin + '/owners/dat/' + key + '.dat')).arrayBuffer()).split('\n');
     assert.doesNotMatch(dat[3], /^スレの名無し/);
     assert.match(dat[4], /^スレの名無し☆/);
+    assert.match(dat[0], / first<hr><font color="red">※設定変更 &gt;&gt;3 BBS_PHOEBE=3<\/font> <br> <font color="red">※設定変更 &gt;&gt;4 BBS_PHOEBE=0 <br> ※設定変更 &gt;&gt;4 BBS_NONAME_NAME=スレの名無し☆<\/font> <>test thread$/);
+    const page = await (await fetch(worker().origin + '/test/read.cgi/owners/' + key + '/')).text();
+    assert.match(page, /first<hr\/?><span class="text-\[#f00\]">※設定変更 <a [^>]*>&gt;&gt;3<\/a> BBS_PHOEBE=3/);
+    assert.doesNotMatch(page, /&lt;font/);
+    await accepted(second, 'owners', key, '!SETTING:BBS_ID_SHIKIBETSU=raw', 6);
+    const prompt = await post(second, 'owners', key, 'exposed');
+    assert.equal(prompt.number, null);
+    assert.match(prompt.html, /<title>■ 書き込み確認 ■<\/title>/);
+    assert.match(prompt.html, /2ch_X:cookie/);
+    assert.match(prompt.html, /<ul>[^<]*AS番号[^<]*<\/ul><b>/);
+    await accepted(second, 'owners', key, 'exposed', 7);
+    await accepted(second, 'owners', key, 'again', 8);
+    const { origin } = worker();
+    const authorization = 'Basic ' + Buffer.from('admin:local-integration-password').toString('base64');
+    const edited = await fetch(`${origin}/admin/thread?bbs=owners&key=${key}`, {
+      method: 'POST', headers: { authorization, origin }, redirect: 'manual',
+      body: new URLSearchParams({ action: 'editRes', number: '1', name: 'admin', mail: '', message: 'edited' }),
+    });
+    assert.equal(edited.status, 303);
+    const revised = new TextDecoder('shift_jis').decode(await (await fetch(`${origin}/owners/dat/${key}.dat`)).arrayBuffer());
+    assert.match(revised, /^admin<>.*<> edited<hr><font color="red">※設定変更 &gt;&gt;3 BBS_PHOEBE=3<\/font>/);
   });
 
   test('スレ立ては板の最低 Lv で判定し、投稿成功後はスレの設定を優先する', async () => {

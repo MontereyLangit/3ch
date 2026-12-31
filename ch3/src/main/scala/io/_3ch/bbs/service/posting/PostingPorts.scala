@@ -12,6 +12,7 @@ import scala.concurrent.Future
   * @param boardSettings 板設定の取得（登録されていない板は既定の設定）
   * @param findThread スレッドの取得（スレッドが無いか削除済みならNone）
   * @param changeSettings 設定が変わっていない場合だけスレ設定を変更
+  * @param appendToFirstPost >>1の本文の末尾への追記
   * @param writeThread スレッドへの書き込み
   * @param rules 規制ルールの読み込み先
   * @param caps キャップの照合先
@@ -26,6 +27,7 @@ final case class PostingPorts(
     boardSettings: BoardId => Future[BbsSettings],
     findThread: (BoardId, ThreadKey) => Future[Option[ThreadSnapshot]],
     changeSettings: (BoardId, ThreadKey, BbsSettings, BbsSettings) => Future[Boolean],
+    appendToFirstPost: (BoardId, ThreadKey, String) => Future[Boolean],
     writeThread: ThreadPosting => Future[ThreadWriteResult],
     rules: RuleStore,
     caps: CapStore,

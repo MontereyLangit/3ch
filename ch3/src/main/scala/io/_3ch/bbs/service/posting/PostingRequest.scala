@@ -37,6 +37,7 @@ import scala.scalajs.js.typedarray.Uint8Array
   * @param clientPort 接続元ポート
   * @param serverIp 宛先IP
   * @param serverPort 宛先ポート
+  * @param cookie Cookie
   */
 final case class PostingRequest(
     method: String,
@@ -61,7 +62,8 @@ final case class PostingRequest(
     body: () => Future[Uint8Array] = () => Future.successful(new Uint8Array(0)),
     clientPort: Option[Int] = None,
     serverIp: Option[String] = None,
-    serverPort: Option[Int] = None
+    serverPort: Option[Int] = None,
+    cookie: String = ""
 ) {
 
   /**
@@ -86,6 +88,14 @@ final case class PostingRequest(
     * @return 専用ブラウザかどうか
     */
   def isMonazilla: Boolean = PostingRequest.Monazilla.test(browserUserAgent)
+
+  /**
+    * Cookieに名前と値の組があるかを判定します
+    *
+    * @param pair Cookieの名前と値の組（名前=値）
+    * @return 判定結果
+    */
+  def hasCookie(pair: String): Boolean = cookie.split(";").exists(_.trim == pair)
 
   /**
     * 表示用のホストを返します
@@ -169,6 +179,7 @@ object PostingRequest {
         octets.length == 4 && octets.forall(s => s.matches("0|[1-9][0-9]{0,2}") && s.toInt <= 255)
       }
     PostingRequest(
+      cookie = header("cookie"),
       clientPort = port("client_port"),
       serverPort = port("server_port"),
       serverIp = edgeValue("server_ip").filter(address),

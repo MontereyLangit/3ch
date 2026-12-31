@@ -3,6 +3,16 @@ package io._3ch.common.model.identity
 /** 識別子の表示方式（BBS_ID_SHIKIBETSU の値） */
 enum ShikibetsuMode {
   case Checked, Raw, Ken, City, As, Hidden
+
+  /**
+    * 地域かAS番号をハッシュにせずそのまま表示するかを返します
+    *
+    * @return そのまま表示するかどうか
+    */
+  def exposesConnection: Boolean = this match {
+    case Raw | Ken | City | As => true
+    case Checked | Hidden      => false
+  }
 }
 
 object ShikibetsuMode {

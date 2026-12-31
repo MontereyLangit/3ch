@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler
 
+import io._3ch.common.model.posting.SettingNote
 import io._3ch.bbs.{AuthDependencies, ServiceDependencies}
 import io._3ch.bbs.external.cloudflare.*
 import io._3ch.bbs.external.web.{Request, Response, TextEncoder}
@@ -334,7 +335,7 @@ object AdminHandler {
               out.append(form(
                 hidden + input("name", editable(post.name), "名前") +
                   s"""<label>メール<input name="mail" value="${escape(editable(post.mail))}"></label>""" +
-                  area("message", editable(post.message), "本文（テキスト入力）"),
+                  area("message", editable(SettingNote.split(post.message)._1), "本文（テキスト入力）"),
                 "editRes",
                 "レスを編集"
               ))

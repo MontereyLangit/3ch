@@ -84,6 +84,7 @@ class PostingServiceSuite extends FunSuite {
           ThreadSnapshot(ExistingTitle, existing, BbsSettings.parse(threadSettings, "<>"), creator)
         )),
       changeSettings = (_, _, _, next) => called("setting " + next.value.map { case (k, v) => s"$k=$v" }.mkString(","))(true),
+      appendToFirstPost = (_, _, text) => called("note" + text)(true),
       writeThread = posting => {
         calls += s"write ${posting.boardId.value}/${posting.threadKey.value}"
         postings += posting
@@ -700,9 +701,42 @@ class PostingServiceSuite extends FunSuite {
         replyByOwner.calls.filter(_.startsWith("setting ")).toList,
         List("setting BBS_PHOEBE=9,BBS_FR_LEVEL=off", "setting BBS_PHOEBE=0")
       )
+      assertEquals(
+        replyByOwner.calls.filter(_.startsWith("note")).toList,
+        List(
+          "note<hr><font color=\"red\">※設定変更 &gt;&gt;2 BBS_PHOEBE=9 <br> ※設定変更 &gt;&gt;2 BBS_FR_LEVEL=off</font>",
+          "note<hr><font color=\"red\">※設定変更 &gt;&gt;2 BBS_PHOEBE=0</font>"
+        )
+      )
+      assertEquals(creation.postings.head.post.message, "!バルサン<hr><font color=\"red\">※設定変更 &gt;&gt;1 BBS_PHOEBE=3</font>")
+      assert(!creation.calls.exists(_.startsWith("note")))
+      assert(!denied.calls.exists(_.startsWith("note")))
       assert(replyByOwner.postings.head.rateLimit.nonEmpty, "コマンドを書いた投稿自体は規制を判定する")
       assert(!disabled.calls.exists(_.startsWith("setting ")))
       assert(!denied.calls.exists(_.startsWith("setting ")))
+    }
+  }
+
+  test("スレ主が地域を出す設定にしたスレでは、承諾の Cookie が無い投稿を認証や書き込みの前に確認画面へ回す") {
+    val fake = Fake(threadSettings = "BBS_ID_SHIKIBETSU=raw<>", caps = Map("pass" -> "管理人"))
+    val notice = "IdNotice_sample_1699990000=raw"
+    for {
+      prompt <- fake.post(reply()*)()
+      stale <- fake.post(reply()*)(_.copy(cookie = "PON=x; IdNotice_sample_1699990000=ken"))
+      before = fake.calls.toList
+      agreed <- fake.post(reply()*)(_.copy(cookie = s"PON=x; $notice"))
+      board <- Fake(boardSettings = "BBS_ID_SHIKIBETSU=raw\n", threadSettings = "BBS_ID_SHIKIBETSU=raw<>").post(reply()*)()
+    } yield {
+      prompt match {
+        case PostingOutcome.Disclosure(disclosure, _, headers) =>
+          assertEquals(disclosure.value, "raw")
+          assert(headers.contains("Set-Cookie" -> s"$notice; Max-Age=63072000; path=/; Secure; HttpOnly"))
+        case other => fail(s"確認画面にならなかった: $other")
+      }
+      assert(stale.isInstanceOf[PostingOutcome.Disclosure])
+      assert(!before.exists(call => call == "users" || call.startsWith("write ")))
+      assert(agreed.isInstanceOf[PostingOutcome.Posted])
+      assert(board.isInstanceOf[PostingOutcome.Posted])
     }
   }
 

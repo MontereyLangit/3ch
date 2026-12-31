@@ -11,7 +11,7 @@ import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.{Request, Response}
 import io._3ch.bbs.util.WebHasher
 import io._3ch.bbs.MonazillaRenderer
-import io._3ch.bbs.views.monazilla.{PostingErrorView, PostingSuccessView}
+import io._3ch.bbs.views.monazilla.{IdentityDisclosureView, PostingErrorView, PostingSuccessView}
 import japgolly.scalajs.react.vdom.html_<^.VdomElement
 import io._3ch.bbs.repository.impl.{ArchiveIndexRepository, CapRepository, ModerationRuleRepository}
 
@@ -51,6 +51,7 @@ object Posting {
       boardSettings = BoardService.board(ServiceDependencies.board(env)).map(_.settingTxt).run,
       findThread = (board, key) => replyThread.run((board, key)),
       changeSettings = io._3ch.bbs.repository.impl.ThreadRepository.compareSettings(env),
+      appendToFirstPost = io._3ch.bbs.repository.impl.PostRepository.appendToFirstPost(env),
       writeThread = ThreadWriteService.write(ServiceDependencies.threadWrite(env)).run,
       rules = ModerationRuleRepository.read(env)(_),
       caps = CapRepository.find(env)(_),
@@ -76,7 +77,7 @@ object Posting {
     val context = outcome.context
     val charset = if (context.form.isSJIS) "Shift_JIS" else "UTF-8"
     val result = outcome match {
-      case PostingOutcome.Rejected(_, _, _) | PostingOutcome.Confirmation(_, _, _) => Nil
+      case PostingOutcome.Rejected(_, _, _) | PostingOutcome.Confirmation(_, _, _) | PostingOutcome.Disclosure(_, _, _) => Nil
       case _ => Seq("x-threadkey" -> context.form.key, "x-resnum" -> context.number.toString)
     }
     MonazillaRenderer.respond(view(outcome, charset), encoding = charset, extra = outcome.headers ++ result)
@@ -94,7 +95,8 @@ object Posting {
   private def view(outcome: PostingOutcome, charset: String): VdomElement = outcome match {
     case PostingOutcome.Confirmation(proof, _, _) =>
       io._3ch.bbs.views.monazilla.PostingConfirmationView(proof, charset)
-    case PostingOutcome.Rejected(error, context, _) =>
+    case PostingOutcome.Disclosure(disclosure, _, _) => IdentityDisclosureView(disclosure.mode, charset)
+    case PostingOutcome.Rejected(error, context, _)  =>
       PostingErrorView(context.form, context.identity.host, PostingText.message(error), charset)
     case done => PostingSuccessView(done.context.form, charset)
   }

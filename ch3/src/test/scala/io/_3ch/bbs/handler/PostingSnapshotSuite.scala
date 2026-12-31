@@ -455,11 +455,13 @@ class PostingSnapshotSuite extends FunSuite {
     reply(
       "reply-thread-settings-override",
       c =>
-        c.copy(setup =
-          all(
-            existing(settings = "BBS_NONAME_NAME=a=b<> BBS_ID = off <>BBS_ID_SHIKIBETSU=raw<>"),
-            boardSetting("BBS_NONAME_NAME=板側\nBBS_TITLE=板タイトル\n")
-          )
+        c.copy(
+          setup =
+            all(
+              existing(settings = "BBS_NONAME_NAME=a=b<> BBS_ID = off <>BBS_ID_SHIKIBETSU=raw<>"),
+              boardSetting("BBS_NONAME_NAME=板側\nBBS_TITLE=板タイトル\n")
+            ),
+          headers = Seq("Cookie" -> "IdNotice_sample_1699990000=raw")
         )
     ),
     reply("reply-force-sage", _.copy(setup = existing(settings = "BBS_FORCE_SAGE=1<>"))),
