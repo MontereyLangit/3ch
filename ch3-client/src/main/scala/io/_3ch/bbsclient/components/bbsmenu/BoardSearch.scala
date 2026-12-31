@@ -20,6 +20,7 @@ object BoardSearch {
         ^.className := "flex gap-2",
         <.input(
           ^.`type` := "search",
+          ^.id := "board-search",
           ^.className :=
             "min-w-0 flex-1 border border-solid border-[#dcdcdc] bg-white px-2 py-1.5 text-base focus:border-[#06f] focus:outline-none",
           ^.placeholder := "板を検索",

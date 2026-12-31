@@ -45,7 +45,7 @@ class BoardIndexSuite extends munit.FunSuite {
 
   test("実際の subject を描画し、未実装の表示は出さない") {
     val subback = render(props)
-    for (unimplemented <- List("Coming Soon…", "新着レス一覧", "board-headline", "スレッドフィード", "おすすめ3ちゃんねる", "最終更新", "ダミーデータ")) {
+    for (unimplemented <- List("Coming Soon…", "新着レス一覧", "board-headline", "おすすめ3ちゃんねる", "最終更新", "ダミーデータ")) {
       assert(!subback.contains(unimplemented), unimplemented)
     }
     assert(subback.contains("実スレ &amp; &lt;script&gt;"))
@@ -54,13 +54,22 @@ class BoardIndexSuite extends munit.FunSuite {
     assert(subback.contains("href=\"/test/read.cgi/924/9240000001/\""))
   }
 
+  test("フィードは一覧の代わりにスレごとの範囲リンクと返信フォームを描画する") {
+    val feed = render(props.copy(feed = true))
+    assert(feed.contains("class=\"feed-header\""))
+    assert(feed.contains("class=\"thread feed-content\""))
+    assert(feed.contains("data-draft-key=\"sample/1800000001\""))
+    assert(feed.contains("href=\"/test/read.cgi/sample/1800000001/l50\""))
+    assert(!feed.contains("class=\"subback"))
+  }
+
   test("検索とレス数順を適用する") {
     val sorted = render(props.copy(sort = "res"))
     assert(sorted.indexOf("次の話題") < sorted.indexOf("実スレ"))
     val filtered = render(props.copy(query = "実スレ &", sort = "res"))
     assert(filtered.contains("実スレ &amp; &lt;script&gt;"))
     assert(!filtered.contains("次の話題"))
-    assert(!filtered.contains("?type="))
+    assert(filtered.contains("href=\"/sample/?type=feed\""))
   }
 
   test("共通レイアウトと指定フッターを表示する") {

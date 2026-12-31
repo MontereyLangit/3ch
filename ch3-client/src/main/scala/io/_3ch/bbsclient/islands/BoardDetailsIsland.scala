@@ -5,6 +5,9 @@ import io._3ch.common.islands.BoardDetailsProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
+import japgolly.scalajs.react.vdom.HtmlTagOf
+import org.scalajs.dom
+import scala.scalajs.js
 import scala.scalajs.js.URIUtils
 
 /** 板概要、板設定、新規スレッド作成を開閉するボタンとパネル */
@@ -22,8 +25,6 @@ object BoardDetailsIsland {
       } yield Props(bbs, raw.headText, raw.settingsText, posting)
     }
   }
-
-  private val panelClass = "board-panel details-content mt-2 mb-3 ml-[2em] text-[13px] max-[660px]:ml-3"
 
   private val buttons = List(
     "board-rules" -> "板概要・ローカルルール",
@@ -47,41 +48,58 @@ object BoardDetailsIsland {
 
   final val Component = ScalaFnComponent[Props] { props =>
     for {
-      expanded <- useState(Set.empty[String])
+      current <- useState(Option.empty[String])
+      _ <- useEffectOnMount(CallbackTo {
+        val cancel: js.Function1[dom.Event, Unit] = _ => current.setState(None).runNow()
+        val dialogs = buttons.flatMap { case (id, _) => Option(dom.document.getElementById(id)) }
+        dialogs.foreach(_.addEventListener("cancel", cancel))
+        Callback(dialogs.foreach(_.removeEventListener("cancel", cancel)))
+      })
     } yield {
-      def closed(id: String): Boolean = !expanded.value.contains(id)
-      def toggle(id: String): Callback = expanded.modState(s => if s.contains(id) then s - id else s + id)
+      def toggle(id: String): Callback = {
+        val opening = !current.value.contains(id)
+        current.setState(Option.when(opening)(id)) >> Callback {
+          val panel = dom.document.getElementById(id)
+          val dialog = panel.asInstanceOf[js.Dynamic]
+          if js.isUndefined(dialog.showModal) then {
+            if opening then panel.setAttribute("open", "") else panel.removeAttribute("open")
+          } else if opening then {
+            panel.removeAttribute("hidden")
+            dialog.showModal()
+          } else dialog.close()
+          ()
+        }
+      }
+      def content(id: String): VdomNode = id match {
+        case "board-rules" => <.div(^.dangerouslySetInnerHtml := props.headText)
+        case "board-settings" =>
+          <.div(
+            <.pre(^.className := "m-0 whitespace-pre-wrap font-mono text-xs", props.settingsText),
+            <.a(^.href := s"/${URIUtils.encodeURIComponent(props.bbs.value)}/SETTING.TXT", "SETTING.TXT")
+          )
+        case _ => PostingFormIsland.Component(props.posting)
+      }
       <.div(
         ^.className := "contents",
         <.div(
           ^.className := "board-details mt-[9px] flex flex-wrap items-center gap-2",
-          buttons.toVdomArray { case (id, label) => button(id, label, expanded.value.contains(id), toggle(id)) }
+          buttons.toVdomArray { case (id, label) => button(id, label, current.value.contains(id), toggle(id)) }
         ),
-        <.div(
-          ^.id := "board-rules",
-          ^.hidden := closed("board-rules"),
-          ^.className := s"$panelClass [&_a]:text-[#06f] [&_a:hover]:underline",
-          ^.dangerouslySetInnerHtml := props.headText
-        ),
-        <.div(
-          ^.id := "board-settings",
-          ^.className := panelClass,
-          ^.hidden := closed("board-settings"),
-          <.div(
-            <.pre(^.className := "m-0 whitespace-pre-wrap font-mono text-xs", props.settingsText),
-            <.a(
-              ^.className := "text-[#06f] hover:underline",
-              ^.href := s"/${URIUtils.encodeURIComponent(props.bbs.value)}/SETTING.TXT",
-              "SETTING.TXT"
-            )
+        buttons.toVdomArray { case (id, label) =>
+          HtmlTagOf[dom.html.Element]("dialog")(
+            ^.key := id,
+            ^.id := id,
+            ^.className := "board-panel board-modal",
+            ^.hidden := !current.value.contains(id),
+            ^.aria.label := label,
+            <.div(
+              ^.className := "modal-head",
+              <.h2(s"■ $label"),
+              <.button(^.`type` := "button", ^.aria.label := "閉じる", ^.onClick --> toggle(id), "×")
+            ),
+            content(id)
           )
-        ),
-        <.div(
-          ^.id := "board-new-thread",
-          ^.className := "board-panel",
-          ^.hidden := closed("board-new-thread"),
-          PostingFormIsland.Component(props.posting)
-        )
+        }
       )
     }
   }

@@ -10,6 +10,7 @@ import japgolly.scalajs.react.vdom.html_<^.*
 
 import scala.scalajs.js
 import scala.scalajs.js.URIUtils
+import scala.scalajs.js.JSConverters.*
 
 /**
   * 板top画面のprops
@@ -24,9 +25,7 @@ import scala.scalajs.js.URIUtils
   * @param time 投稿フォームに埋め込む現在時刻（秒）
   * @param imgurClientId ImgurのクライアントID（設定時のみ）
   * @param now スレッド一覧の表示に使う現在時刻（ミリ秒）
-  * @param authEnabled 認証機能が有効かどうか
-  * @param session ログイン中のセッション
-  * @param returnPath 認証後の戻り先パス
+  * @param feed スレッドフィードを表示するか
   */
 final case class BoardIndexProps(
     title: String,
@@ -38,7 +37,8 @@ final case class BoardIndexProps(
     sort: String = "new",
     time: String = "0",
     imgurClientId: String = "",
-    now: Double = js.Date.now()
+    now: Double = js.Date.now(),
+    feed: Boolean = false
 )
 
 /**
@@ -65,50 +65,90 @@ object BoardIndexView {
       val query = props.query
       val sort = props.sort
       val now = props.now
+      val feedCount = Option.when(props.feed) {
+        props.settings.get("BBS_CONTENTS_NUMBER").flatMap(_.toIntOption).filter(n => n > 0 && n <= 100).getOrElse(3).toDouble
+      }.orUndefined
+      val imgurClientId = Option.when(props.feed)(props.imgurClientId).orUndefined
     }
 
-    <.div(
-      ^.className :=
-        "board-ui min-h-screen bg-[#fafafa] text-sm text-[#333] wrap-anywhere [--header-height:64px] [&_summary]:cursor-pointer",
-      HeaderComponent.Component(),
+    def inFeed(content: => TagMod): TagMod = if props.feed then content else TagMod.empty
+    val board = s"/${props.bbs.value}/"
+    val search = <.form(
+      ^.className := "search-input",
+      ^.method := "get",
+      inFeed(<.input(^.`type` := "hidden", ^.name := "type", ^.value := "feed")),
+      <.input(
+        ^.id := "board-search",
+        ^.`type` := "search",
+        ^.name := "q",
+        ^.defaultValue := props.query,
+        ^.placeholder := (if props.feed then "スレッド検索" else "キーワードを入力"),
+        ^.aria.label := "スレッドを検索"
+      ),
+      <.button(^.`type` := "submit", <.img(^.src := "/static/magni.png", ^.alt := ""), "検索"),
+      <.select(
+        ^.name := "sort",
+        ^.defaultValue := props.sort,
+        ^.aria.label := "並び順",
+        <.option(^.value := "new", if props.feed then "掲載順" else "新着順"),
+        <.option(^.value := "speed", "勢い順"),
+        <.option(^.value := "res", "レス数順")
+      )
+    )
+    val crumbs = <.nav(
+      ^.className := "topmenu",
+      <.a(^.href := "/", "３ちゃんねる"),
+      "＞",
+      <.a(^.href := "/bbsmenu.html", "BBS"),
+      "＞",
+      <.a(^.href := board, props.title)
+    )
+    val intro = if props.feed then
       <.div(
-        ^.className := "board-layout grid p-2 grid-cols-[minmax(0,3fr)_minmax(0,1fr)] items-start max-[767px]:block",
+        ^.className := "head feed-content",
+        <.details(
+          ^.open := true,
+          <.summary(^.className := "bbs-title", props.title),
+          crumbs,
+          <.div(^.className := "head-link", <.a(^.href := s"${board}kako/", "↩過去ログ"), <.a(^.href := board, "↩スレ一覧")),
+          <.div(^.className := "description", ^.dangerouslySetInnerHtml := props.headText)
+        ),
+        <.div(^.className := "tools", <.b("最新スレッド"), search),
+        <.div(^.className := "new-topic", "■ 新規スレッド作成"),
+        PostingFormComponent.Component(PostingFormProps(props.bbs, props.time, imgurClientId = props.imgurClientId))
+      )
+    else
+      <.div(
+        crumbs,
+        <.hr(^.className := "topmenu-sep"),
+        <.h1(^.className := "board-title", props.title),
+        IslandComponents.BoardDetailsJs(details),
+        <.noscript(
+          ^.dangerouslySetInnerHtml :=
+            "<style>.board-ui .board-panel[hidden]{display:block!important;position:static}.board-ui .modal-head button,.board-ui .board-details,.board-ui [data-board-reload]{display:none}</style>"
+        ),
+        <.div(^.className := "toolbar", <.a(^.href := s"$board?type=feed", "スレッドフィード"), search)
+      )
+
+    <.div(
+      ^.className := (if props.feed then "board-ui public-ui feed-page" else "board-ui public-ui board-page"),
+      HeaderComponent.Component(),
+      inFeed(
+        <.nav(
+          ^.className := "feed-header",
+          <.a(^.href := "/", "総合/トップ"),
+          <.a(^.href := "?type=feed&sort=new", "新"),
+          <.a(^.href := "/bbsmenu.html", "板一覧"),
+          <.a(^.href := board, "スレ一覧"),
+          <.b(props.title)
+        )
+      ),
+      <.div(
+        ^.className := "board-layout",
         <.main(
-          ^.className := "board-main min-w-0 pr-2 max-[767px]:pr-0",
-          <.h1(^.className := "board-title my-2 text-lg font-bold", props.title),
-          IslandComponents.BoardDetailsJs(details),
-          <.noscript(
-            ^.dangerouslySetInnerHtml :=
-              "<style>.board-ui .board-panel[hidden]{display:block!important}.board-ui .board-details,.board-ui [data-board-reload]{display:none}</style>"
-          ),
-          <.div(
-            ^.className := "toolbar flex flex-wrap gap-2 p-[13px] max-[660px]:p-[9px]",
-            <.form(
-              ^.className := "right-controls ml-auto flex flex-wrap items-center gap-[7px] max-[660px]:ml-0 max-[660px]:w-full",
-              ^.method := "get",
-              <.input(
-                ^.id := "board-search",
-                ^.className :=
-                  "w-[220px] min-w-0 max-w-full scroll-mt-[calc(var(--header-height)+8px)] border border-[#d6dce3] bg-white px-2.5 py-1 text-base hover:border-[#b9c4d0] max-[660px]:w-full max-[660px]:flex-1",
-                ^.`type` := "search",
-                ^.name := "q",
-                ^.defaultValue := props.query,
-                ^.placeholder := "スレッドを検索",
-                ^.aria.label := "スレッドを検索"
-              ),
-              <.select(
-                ^.className :=
-                  "cursor-pointer rounded-md border border-[#d6dce3] bg-white p-[7px] text-[11px] text-[#465565] hover:border-[#b9c4d0]",
-                ^.name := "sort",
-                ^.defaultValue := props.sort,
-                ^.aria.label := "並び順",
-                <.option(^.value := "new", "新着順"),
-                <.option(^.value := "speed", "勢い順"),
-                <.option(^.value := "res", "レス数順")
-              ),
-              <.button(^.className := "cursor-pointer border border-[#d6dce3] bg-white px-2.5 py-1", ^.`type` := "submit", "表示")
-            )
-          ),
+          ^.className := (if props.feed then "board-main feed" else "board-main"),
+          inFeed(<.div(^.className := "bbs-img")),
+          intro,
           IslandComponents.ThreadListJs(list),
           <.div(
             ^.className := "board-admin p-3 text-right",

@@ -59,10 +59,16 @@ trait ThreadListProps extends js.Object {
   val query: String
   val sort: String
   val now: Double
+  val feedCount: js.UndefOr[Double]
+  val imgurClientId: js.UndefOr[String]
 }
 
 object ThreadListProps {
   val fields: List[JsField] =
-    List("bbs", "subjectText", "query", "sort").map(required(_, JsKind.Str)) ++ List(required("now", JsKind.Num))
+    List("bbs", "subjectText", "query", "sort").map(required(_, JsKind.Str)) ++ List(
+      required("now", JsKind.Num),
+      optional("feedCount", JsKind.Num),
+      optional("imgurClientId", JsKind.Str)
+    )
   def validate(raw: js.Any): Either[String, ThreadListProps] = JsShape.validate(raw, fields)
 }

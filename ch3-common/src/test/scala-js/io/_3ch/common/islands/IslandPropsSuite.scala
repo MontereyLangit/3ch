@@ -55,6 +55,8 @@ class IslandPropsSuite extends FunSuite {
       val subjectText = "1800000001.dat<>スレ (3)\n"
       val query = ""
       val sort = "new"
+      val feedCount = js.undefined
+      val imgurClientId = js.undefined
       val now = 1800000100000d
     }
     assert(ThreadListProps.validate(roundTrip(list)).isRight)

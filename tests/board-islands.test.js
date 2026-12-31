@@ -96,6 +96,28 @@ function subjectResponse(buffer) {
   return { ok: true, status: 200, arrayBuffer: async () => buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) };
 }
 
+test('フィードは先頭と最新レスを表示し、途中のレスを展開できる', async () => {
+  const dat = Array.from({ length: 14 }, (_, i) => `name<><>date<>msg${i + 1}&lt;b&gt;<>topic\n`).join('');
+  globalThis.fetch = async url => {
+    assert.equal(url, '/sample/dat/1800000001.dat');
+    return subjectResponse(sjis(dat));
+  };
+  await mount(client.ThreadListJs, { ...listProps, subjectText: '1800000001.dat<>topic (14)\n', feedCount: 3 });
+  await flush();
+  const messages = () => [...document.querySelectorAll('.thread .message')].map(m => m.textContent);
+  assert.deepEqual(messages(), ['msg1<b>', 'msg12<b>', 'msg13<b>', 'msg14<b>']);
+  assert.equal(query('.thread .message b'), null);
+  await click(query('.skip button'));
+  assert.equal(messages().length, 14);
+  assert.equal(query('.skip'), null);
+  assert.equal(query('.thread textarea').rows, 1);
+  await click(query('.feed-title button'));
+  assert.equal(query('.thread'), null);
+  await click(query('.feed-action'));
+  await flush();
+  assert.equal(messages().length, 4);
+});
+
 test('スレ一覧: subject を描画し、全板共通スレとエスケープ・リンクを保つ', async () => {
   await mount(client.ThreadListJs, listProps);
   const rows = [...document.querySelectorAll('[data-thread-key]')];

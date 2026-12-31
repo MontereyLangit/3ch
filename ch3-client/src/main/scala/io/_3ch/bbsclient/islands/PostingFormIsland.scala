@@ -21,13 +21,15 @@ object PostingFormIsland {
     * @param threadKey スレキー（新規スレッドの作成ではNone）
     * @param imgurClientId ImgurのクライアントID
     * @param commands スレ立てで選べるコマンド
+    * @param compact フィードの簡易返信欄かどうか
     */
   final case class Props(
       bbs: BoardId,
       time: String,
       threadKey: Option[ThreadKey],
       imgurClientId: String,
-      commands: List[ThreadCommand]
+      commands: List[ThreadCommand],
+      compact: Boolean = false
   ) {
 
     /**
@@ -255,7 +257,7 @@ object PostingFormIsland {
             ^.className := "m-0 min-w-0 border-0 p-0",
             <.details(
               ^.open := fields.detailsOpen,
-              <.summary("名前・E-mail"),
+              <.summary(if props.compact then "書き込み欄を展開" else "名前・E-mail"),
               <.label("名前：", textInput("FROM", fields.from, 24, fields.setField)),
               <.label(" E-mail：", textInput("mail", fields.mail, 24, fields.setField))
             ),
@@ -270,7 +272,14 @@ object PostingFormIsland {
               <.textarea(
                 ^.className := s"$controlClass block w-full resize-y",
                 ^.name := "MESSAGE",
-                ^.rows := 8,
+                ^.rows := (if props.compact then 1 else 8),
+                ^.placeholder := "書き込む…（Shift+Enterで送信）",
+                ^.onKeyDown ==> { (event: ReactKeyboardEventFromHtml) =>
+                  if event.key == "Enter" && event.shiftKey && !event.repeat && event.keyCode != 229 then {
+                    val form = event.currentTarget.closest("form")
+                    event.preventDefaultCB >> Callback { form.asInstanceOf[scala.scalajs.js.Dynamic].requestSubmit(); () }
+                  } else Callback.empty
+                },
                 ^.cols := 80,
                 ^.required := true,
                 ^.value := fields.message,

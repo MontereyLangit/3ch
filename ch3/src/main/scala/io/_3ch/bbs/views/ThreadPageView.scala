@@ -1,6 +1,7 @@
 package io._3ch.bbs.views
 
-import io._3ch.bbs.views.components.layout.HeaderComponent
+import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent}
+import io._3ch.common.model.SubjectText
 import io._3ch.bbs.views.components.subback.{PostingFormComponent, PostingFormProps}
 import japgolly.scalajs.react.ScalaFnComponent
 import japgolly.scalajs.react.vdom.html_<^.*
@@ -50,29 +51,64 @@ private[bbs] object ThreadPageView {
         <.dt(
           ^.id := number.toString,
           <.a(^.href := s"${props.url}$number", number.toString),
-          " ：",
-          <.span(^.className := "text-green-800", author(fields(0))),
-          " ：",
-          fields(2)
+          " :",
+          <.span(^.className := "name", author(fields(0))),
+          if fields(1).isEmpty then TagMod.empty else <.span(^.className := "mail", s"[${SubjectText.decode(fields(1))}]"),
+          <.span(^.className := "date", fields(2))
         ),
-        <.dd(^.className := "mb-5 ml-6 whitespace-pre-wrap wrap-anywhere", body(fields(3), props.url))
+        <.dd(^.className := "message", body(fields(3), props.url))
       )
     }
+    val board = s"/${props.form.bbs.value}/"
+    val last = props.rows.lastOption.fold(1)(_._1)
+    val ranges = <.nav(
+      ^.className := "bottommenu",
+      <.a(^.href := board, "掲示板に戻る"),
+      <.a(^.href := s"$board?type=feed", "フィード"),
+      <.a(^.href := props.url, "全部"),
+      <.a(^.href := s"${props.url}1-100", "1-100"),
+      <.a(^.href := s"${props.url}l50", "最新50"),
+      <.a(^.href := "#reply", "書き込む")
+    )
     <.div(
-      ^.className := "board-ui min-h-screen bg-[#efefef] text-[#333] [--header-height:64px]",
+      ^.className := "board-ui public-ui read-page",
       HeaderComponent.Component(),
-      <.main(
-        ^.className := "p-4",
-        <.nav(
-          ^.className := "flex gap-4 text-blue-700 underline",
-          <.a(^.href := s"/${props.form.bbs.value}/", "掲示板に戻る"),
-          <.a(^.href := props.url, "全部"),
-          <.a(^.href := s"${props.url}l50", "最新50"),
-          <.a(^.href := "#reply", "書き込む")
+      <.div(
+        ^.className := "board-layout",
+        <.main(
+          ^.className := "board-main",
+          <.nav(
+            ^.className := "topmenu",
+            <.a(^.href := "/", "３ちゃんねる"),
+            "＞",
+            <.a(^.href := "/bbsmenu.html", "BBS"),
+            "＞",
+            <.a(^.href := board, props.form.bbs.value)
+          ),
+          <.hr(^.className := "topmenu-sep"),
+          <.h1(^.className := "title", SubjectText.decode(props.title)),
+          <.dl(^.className := "thread", replies.toTagMod),
+          <.div(^.className := "newposts", <.a(^.href := s"${props.url}?from=$last#$last", "リロード")),
+          ranges,
+          <.div(^.id := "reply", PostingFormComponent.Component(props.form)),
+          FooterComponent.Component()
         ),
-        <.h1(^.className := "my-4 text-xl font-bold text-red-700", props.title),
-        <.dl(replies.toTagMod),
-        <.div(^.id := "reply", PostingFormComponent.Component(props.form))
+        <.aside(
+          ^.className := "side-panel",
+          <.div(
+            ^.className := "side-inner",
+            <.section(
+              <.details(
+                <.summary("■ >>1"),
+                props.rows.find(_._1 == 1).fold[TagMod](<.a(^.href := s"${props.url}1", "先頭レスを読む")) { case (_, fields) =>
+                  <.div(^.className := "whitespace-pre-wrap", body(fields(3), props.url))
+                }
+              )
+            ),
+            <.section(<.h2("■ スレッド"), ranges),
+            <.section(<.a(^.href := s"${board}SETTING.TXT", "■ 板設定"))
+          )
+        )
       )
     )
   }

@@ -190,7 +190,11 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     const feedResponse = await fetch(origin + '/sandbox/?type=feed&sort=new');
     assert.equal(feedResponse.status, 200);
     const feedHtml = await feedResponse.text();
-    assert.match(feedHtml, /thread title/, '?type=feed はスレ一覧にフォールバックする');
+    const feed = JSDOM.fragment(feedHtml);
+    assert.match(feed.querySelector('.feed-title a').textContent, /thread title/);
+    assert.equal(feed.querySelector('.feed .thread [name="key"]').value, key);
+    assert.equal(feed.querySelector('.feed .thread textarea').rows, 1);
+    assert.equal(feed.querySelector('.subback'), null);
     assert.doesNotMatch(feedHtml, /Coming Soon…/);
     const path = `/admin/thread?bbs=sandbox&key=${key}`;
     const creationSettings = {

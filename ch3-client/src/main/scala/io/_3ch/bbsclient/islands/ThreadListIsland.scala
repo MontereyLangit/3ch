@@ -18,13 +18,23 @@ object ThreadListIsland {
    * ThreadListIslandコンポーネントのprops
    * subjectText は Board DO の subject、now はサーバー描画時のミリ秒UNIXTIME
    */
-  final case class Props(bbs: BoardId, subjectText: String, query: String, sort: String, now: Double)
+  final case class Props(
+      bbs: BoardId,
+      subjectText: String,
+      query: String,
+      sort: String,
+      now: Double,
+      feedCount: Option[Int],
+      imgurClientId: String
+  )
 
   object Props {
 
     /** 板名が不正なら None を返す */
     def fromJs(raw: ThreadListProps): Option[Props] =
-      BoardId.create(raw.bbs).toOption.map(bbs => Props(bbs, raw.subjectText, raw.query, raw.sort, raw.now))
+      BoardId.create(raw.bbs).toOption.map { bbs =>
+        Props(bbs, raw.subjectText, raw.query, raw.sort, raw.now, raw.feedCount.toOption.map(_.toInt), raw.imgurClientId.getOrElse(""))
+      }
   }
 
   /** seen は板/スレキーごとに localStorage から読んだ既読レス数 */
@@ -41,12 +51,12 @@ object ThreadListIsland {
     key.startsWith("900") || key.startsWith("924")
   }
 
-  private def speed(thread: BbsSubject, now: Double): Double = {
+  private[islands] def speed(thread: BbsSubject, now: Double): Double = {
     if isCommon(thread) then 0.0
     else thread.resNum / math.max(1.0 / 24, (now / 1000 - thread.key.value) / 86400)
   }
 
-  private def rowKey(bbs: BoardId, thread: BbsSubject): String = s"${if isCommon(thread) then "924" else bbs.value}/${thread.key.value}"
+  private[islands] def rowKey(bbs: BoardId, thread: BbsSubject): String = s"${if isCommon(thread) then "924" else bbs.value}/${thread.key.value}"
 
   /**
    * スレ立て時刻を JST の yyyy/MM/dd HH:mm にする
@@ -115,7 +125,7 @@ object ThreadListIsland {
         <.div(^.className := "sub hidden text-xs text-[#697785] max-[660px]:block", s"勢い $rate")
       ),
       <.span(^.className := "created tabular-nums text-[#aaa] max-[660px]:hidden", if common then "—" else created(thread)),
-      <.span(^.className := "speed numeric text-right tabular-nums text-[#cc3d3d] max-[660px]:hidden", rate),
+      <.span(^.className := "speed numeric text-right tabular-nums text-[#cc3d3d] max-[660px]:hidden", s"$rate/日"),
       <.span(^.className := newClass, badge(state.seen.get(key), thread.resNum)),
       <.span(^.className := "numeric text-right tabular-nums", thread.resNum)
     )
@@ -129,9 +139,14 @@ object ThreadListIsland {
       case "speed" => filtered.sortBy(t => -speed(t, state.now))
       case _       => filtered
     }
+    if props.feedCount.isDefined then <.div(ThreadFeed.Component(ThreadFeed.Props(props, sorted, state.now, markSeen)))
+    else rows(props, state, markSeen, sorted)
+  }
+
+  private def rows(props: Props, state: State, markSeen: (String, Int) => Callback, sorted: List[BbsSubject]): VdomElement = {
     val (commonThreads, threads) = sorted.partition(isCommon)
     <.div(
-      ^.className := "subback",
+      ^.className := "subback old-list",
       <.details(
         ^.className :=
           """common-threads my-2 border-t border-[#dce1e6] [&>summary]:px-4 [&>summary]:py-[9px]
@@ -152,16 +167,17 @@ object ThreadListIsland {
           <.a(
             ^.className := "text-[#06f] hover:underline",
             ^.href := s"/${URIUtils.encodeURIComponent(props.bbs.value)}/kako/",
-            "↩過去ログ倉庫"
+            "過去ログ倉庫はこちら"
           )
         ),
+        <.b("最新スレッド"),
         threads.toVdomArray(row(_, props, state, false, markSeen)),
         if threads.isEmpty then <.p(^.className := "empty-state m-2 text-xs text-[#697785]", "該当するスレッドはありません。") else EmptyVdom
       )
     )
   }
 
-  private def decodeShiftJis(buffer: js.Any): String = {
+  private[islands] def decodeShiftJis(buffer: js.Any): String = {
     val decoder = js.Dynamic.newInstance(js.Dynamic.global.TextDecoder)("shift_jis")
     decoder.decode(buffer).asInstanceOf[String]
   }

@@ -42,7 +42,7 @@ object BoardHandler {
   /**
     * 板top
     *
-    * 板トップのスレッド一覧（subback）画面を描画します
+    * 板トップのスレッド一覧またはフィードを描画します
     * 不正な板名の場合は404
     *
     * @param c リクエストコンテキスト
@@ -64,6 +64,7 @@ object BoardHandler {
           getNowMillis = () => js.Date.now()
         )
         val query = c.req.query("q").getOrElse("")
+        val feed = c.req.query("type").getOrElse("") == "feed"
         val sort = c.req.query("sort").filter(Set("new", "speed", "res")).getOrElse("new")
 
         (for {
@@ -71,7 +72,7 @@ object BoardHandler {
           res <- {
             val layout = new RenderProps {}
             layout.title = props.title
-            c.renderPage(BoardIndexView.Component(props).rawElement, layout).toFuture
+            c.renderPage(BoardIndexView.Component(props.copy(feed = feed)).rawElement, layout).toFuture
           }
         } yield res).toJSPromise
     }
