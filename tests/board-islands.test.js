@@ -221,6 +221,18 @@ const scrollTo = y => act(async () => {
   window.dispatchEvent(new window.Event('scroll'));
 });
 
+test('左メニューは狭い画面で外側のクリックと Escape で閉じる', async () => {
+  const { board, header } = await mountHeader();
+  const tab = query('.left-menu-tab', header);
+  await click(tab);
+  assert.ok(header.classList.contains('menu-open'));
+  await click(board);
+  assert.ok(!header.classList.contains('menu-open'));
+  await click(tab);
+  await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' })); });
+  assert.ok(!header.classList.contains('menu-open'));
+});
+
 test('ヘッダーは下スクロールで隠れ、上スクロールで現れ、--header-height を更新する', async () => {
   const { board, header } = await mountHeader();
   assert.equal(board.style.getPropertyValue('--header-height'), '64px');

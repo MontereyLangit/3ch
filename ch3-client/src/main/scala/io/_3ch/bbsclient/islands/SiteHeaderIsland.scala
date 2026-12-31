@@ -1,11 +1,11 @@
 package io._3ch.bbsclient.islands
 
 import io._3ch.bbsclient.account.AccountNav
+import io._3ch.bbsclient.client.BbsMenuClient
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
 
-import io._3ch.bbsclient.client.BbsMenuClient
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
@@ -27,6 +27,8 @@ object SiteHeaderIsland {
 
   private val storageKey = "3ch:left-menu"
 
+  private def wide: Boolean = dom.window.innerWidth >= 1280
+
   private def links(selector: String): Vector[(String, String)] = {
     val nodes = dom.document.querySelectorAll(selector)
     Vector.tabulate(nodes.length) { i =>
@@ -44,7 +46,27 @@ object SiteHeaderIsland {
       popular <- useState(Vector.empty[(String, String)])
       _ <- useEffectOnMount(CallbackTo {
         val controller = new dom.AbortController()
-        BrowserStorage.read(storageKey).filter(Set("open", "closed")).foreach(value => mode.setState(value).runNow())
+        def restore(): Unit = {
+          val saved = if wide then BrowserStorage.read(storageKey).filter(Set("open", "closed")) else None
+          mode.setState(saved.getOrElse("")).runNow()
+        }
+        restore()
+        var desktop = wide
+        val resize: js.Function1[dom.Event, Unit] = _ => {
+          if desktop != wide then {
+            desktop = wide
+            restore()
+          }
+        }
+        val outside: js.Function1[dom.Event, Unit] = event => {
+          if !wide && event.target.asInstanceOf[dom.Element].closest(".site-header") == null then mode.setState("").runNow()
+        }
+        val escape: js.Function1[dom.KeyboardEvent, Unit] = event => {
+          if !wide && event.key == "Escape" && dom.document.querySelector("dialog[open]") == null then mode.setState("").runNow()
+        }
+        dom.window.addEventListener("resize", resize)
+        dom.document.addEventListener("click", outside)
+        dom.document.addEventListener("keydown", escape)
         popular.setState(links(".thread-link, .feed-title a")).runNow()
         def readMenu(document: dom.Document): Unit = BbsMenuClient.read(document).foreach { menu =>
           val items = menu.categories.filter(_.title.isDefined).flatMap(_.boards)
@@ -62,10 +84,17 @@ object SiteHeaderIsland {
             }
           }
         }
-        Callback(controller.abort())
+        Callback {
+          controller.abort()
+          dom.window.removeEventListener("resize", resize)
+          dom.document.removeEventListener("click", outside)
+          dom.document.removeEventListener("keydown", escape)
+        }
       })
     } yield {
-      def toggle(value: String) = mode.setState(value) >> Callback(BrowserStorage.write(storageKey, value))
+      def toggle(value: String) = mode.setState(value) >> Callback {
+        if wide then BrowserStorage.write(storageKey, value)
+      }
       def group(title: String, entries: Vector[(String, String)]): VdomNode =
         if entries.isEmpty then EmptyVdom
         else
@@ -98,7 +127,11 @@ object SiteHeaderIsland {
             ),
             <.a(^.href := "/", "ホーム"),
             <.a(^.href := "/bbsmenu.html", "板一覧"),
-            <.a(^.href := "#board-search", ^.onClick ==> focusSearch, "検索"),
+            <.a(
+              ^.href := "#board-search",
+              ^.onClick ==> ((e: ReactMouseEvent) => focusSearch(e) >> Callback.when(!wide)(mode.setState(""))),
+              "検索"
+            ),
             group("板一覧", boards.value),
             group("人気スレ", popular.value)
           ),

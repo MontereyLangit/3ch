@@ -17,16 +17,11 @@ private[islands] object ThreadFeed {
   // datのタグは解釈せず、名前の装飾と本文の改行だけを変換する
   private def parse(dat: String): Vector[Row] =
     dat.linesIterator.zipWithIndex.flatMap { case (line, i) =>
-      line.split("<>", 5) match {
-        case Array(name, mail, date, message, _) =>
-          Some(Row(
-            i + 1,
-            SubjectText.decode(name.replaceAll("</?b>", "")),
-            SubjectText.decode(mail),
-            SubjectText.decode(date),
-            SubjectText.decode(message.replaceAll("(?i)<br */?>", "\n"))
-          ))
-        case _ => None
+      val fields = line.split("<>", 5)
+      Option.when(fields.length == 5) {
+        val author = SubjectText.decode(fields(0).replaceAll("</?b>", ""))
+        val message = SubjectText.decode(fields(3).replaceAll("(?i)<br */?>", "\n"))
+        Row(i + 1, author, SubjectText.decode(fields(1)), SubjectText.decode(fields(2)), message)
       }
     }.toVector
 
@@ -47,6 +42,8 @@ private[islands] object ThreadFeed {
     val key = ThreadListIsland.rowKey(list.bbs, thread)
     val url = s"/test/read.cgi/${list.bbs.value}/${thread.key.value}/"
     val title = SubjectText.decode(thread.title.value)
+    val time = math.floor(list.now / 1000).toLong.toString
+    val reply = PostingFormIsland.Props(list.bbs, time, Some(thread.key), list.imgurClientId, Nil, compact = true)
     val rate = ThreadListIsland.speed(thread, item.feed.now).toInt
     for {
       rows <- useState(Option.empty[Vector[Row]])
@@ -68,29 +65,32 @@ private[islands] object ThreadFeed {
         <.a(
           ^.href := path,
           ^.onClick ==> { (event: ReactMouseEvent) =>
-            if event.ctrlKey || event.metaKey || event.shiftKey || event.altKey then Callback.empty
-            else event.preventDefaultCB >> window.setState(Some(path))
+            val modified = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+            if modified then Callback.empty else event.preventDefaultCB >> window.setState(Some(path))
           },
           label
         )
 
       val body = rows.value.fold[VdomNode](<.p("読み込み中…")) { all =>
         val omitted = all.size - count.value - 1
-        if all.isEmpty then <.a(^.href := url, "レスを取得できませんでした。スレッドを開く")
-        else
+        if all.isEmpty then {
+          <.a(^.href := url, "レスを取得できませんでした。スレッドを開く")
+        } else {
           <.div(
             all.take(1).toVdomArray(post(_, url)),
             if omitted <= 0 then EmptyVdom
-            else
+            else {
               <.div(
                 ^.className := "skip",
                 s"… ${omitted}レス省略 …",
                 <.button(^.`type` := "button", ^.onClick --> count.modState(_ + 10), "▲ 前10レス分表示"),
                 open(s"$url${math.max(1, omitted - 98)}-${omitted + 1}", "↩前100レス表示"),
                 <.a(^.href := url, "↩スレッドを開く")
-              ),
+              )
+            },
             all.drop(1).takeRight(count.value).toVdomArray(post(_, url))
           )
+        }
       }
       <.article(
         ^.className := "thread feed-content",
@@ -110,21 +110,11 @@ private[islands] object ThreadFeed {
           )
         ),
         window.value.fold[VdomNode](EmptyVdom) { path =>
-          ModalDialog.Component(ModalDialog.Props(
-            title,
-            window.setState(None),
-            <.iframe(^.src := path, ^.title := title, ^.className := "thread-window")
-          ))
+          val frame = <.iframe(^.src := path, ^.title := title, ^.className := "thread-window")
+          ModalDialog.Component(ModalDialog.Props(title, window.setState(None), frame))
         },
         body,
-        PostingFormIsland.Component(PostingFormIsland.Props(
-          list.bbs,
-          math.floor(list.now / 1000).toLong.toString,
-          Some(thread.key),
-          list.imgurClientId,
-          Nil,
-          compact = true
-        ))
+        PostingFormIsland.Component(reply)
       )
     }
   }
@@ -135,27 +125,44 @@ private[islands] object ThreadFeed {
       limit <- useState(10)
       hidden <- useState(Set.empty[String])
     } yield {
-      val visible = props.threads.filterNot(t => hidden.value.contains(t.key.value.toString))
+      val (news, regular) = props.threads.partition(_.key.value.toString.startsWith("924"))
+      val visible = regular.filterNot(t => hidden.value.contains(t.key.value.toString))
       <.div(
+        if news.isEmpty then EmptyVdom
+        else {
+          <.div(
+            ^.className := "headed feed-content",
+            <.details(
+              ^.open := true,
+              <.summary("３ちゃんねるからのお知らせ"),
+              news.toVdomArray { notice =>
+                val id = notice.key.value.toString
+                <.a(^.key := id, ^.href := s"/test/read.cgi/924/$id/", SubjectText.decode(notice.title.value))
+              }
+            )
+          )
+        },
         if hidden.value.isEmpty then EmptyVdom
-        else
+        else {
           <.button(
             ^.className := "feed-action",
             ^.onClick --> hidden.setState(Set.empty[String]),
             "非表示を解除"
-          ),
+          )
+        },
         visible.take(limit.value).zipWithIndex.toVdomArray { case (thread, index) =>
           val key = thread.key.value.toString
           Card.withKey(s"$key-${props.now}")(Item(props, thread, index, hidden.modState(_ + key)))
         },
         if visible.isEmpty then <.p(^.className := "feed-action", "該当するスレッドはありません。") else EmptyVdom,
         if visible.sizeIs <= limit.value then EmptyVdom
-        else
+        else {
           <.button(
             ^.className := "feed-action",
             ^.onClick --> limit.modState(_ + 10),
             "次の10スレッドを表示"
           )
+        }
       )
     }
   }
