@@ -40,11 +40,11 @@ AuthDependencies.from(env).map { auth =>
 | --- | --- | --- |
 | `Active(context)` | 有効なセッションがある | `context` を使って規制を判定する。**認証が必要な板では `context.isAuthenticated` も確かめる** |
 | `Restricted(context)` | アカウントが停止中か削除済み | 投稿を拒否する。`PostingAccess.check` には `Some(context.status)` を渡す |
-| `ConfirmToken(profile)` | トークンは未使用で有効 | 投稿確認画面を出す。確認の後の要求で `ClientTokenService.redeem` を呼ぶ |
+| `ConfirmToken(profile)` | トークンは未使用で有効 | `ClientTokenService.redeem` で引き換え、Cookie を付けて投稿確認画面を出す |
 | `TokenRejected(reason)` | トークンが使えない | 投稿を拒否する。Cookie や未認証の投稿に切り替えない |
-| `Anonymous(reason)` | 有効なセッションもトークンも無い | Web 版と認証必須の板では認証を求める。認証不要の板の専ブラには投稿確認画面を出し、確認の後に `issueAnonymous` を呼ぶ |
+| `Anonymous(reason)` | 有効なセッションもトークンも無い | Web 版と認証必須の板では認証を求める。認証不要の板の専ブラには `issueAnonymous` でセッションを発行し、Cookie を付けて投稿確認画面を出す |
 
-投稿確認の後に使う処理は次の2つ。どちらも成功すると `SessionService.Issued(context, credential)` を返すので、投稿の続きには `context` をそのまま使える。
+投稿確認画面と一緒にセッションを発行する処理は次の2つ。どちらも成功すると `SessionService.Issued(context, credential)` を返す。この要求では書き込まず、Cookie を付けた再送が `Active` になることで確認済みとする。
 
 | 処理 | 入力 | 戻り値 |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ AuthDependencies.from(env).map { auth =>
 
 - 応答には `SessionCookie.issue(request.url, issued.credential.value, issued.context.session.expiresAt, now)` を `Set-Cookie` として付ける。
   HTTPS か開発用のホスト（`localhost`・`127.0.0.1`）でなければ `None` になる。引換でトークンは使用済みになるので、**引き換える前に** `None` にならないことを確かめる。
-- `authenticate` は `ConfirmToken` を返してもトークンを使用済みにしない。確認の後の要求でも、もう一度同じ手順で検証する。
+- `authenticate` は `ConfirmToken` を返してもトークンを使用済みにしない。使用済みになるのは `redeem` の時点。
 - 引換済みのトークンがメール欄に残っていても、その引換で発行した Cookie が一緒に届けば `Active` になる。
 - `issueAnonymous` は、板が認証不要か、専ブラかを確かめない。投稿側で確かめてから呼ぶ。
 - トークンの利用は `client_token_logs` に記録する。投稿側で記録する必要はない。

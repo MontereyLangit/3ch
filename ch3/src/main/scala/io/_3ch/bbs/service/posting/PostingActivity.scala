@@ -99,7 +99,7 @@ final class PostingActivity(
           } yield ()
         }
         cookie <- attempt("renew", Option.empty[String])(renew(auth))
-      } yield ctx.copy(sessionCookie = cookie.orElse(ctx.sessionCookie))
+      } yield ctx.copy(sessionCookie = cookie)
     }
 }
 

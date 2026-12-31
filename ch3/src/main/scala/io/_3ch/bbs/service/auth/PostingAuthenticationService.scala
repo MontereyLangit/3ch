@@ -47,7 +47,7 @@ object PostingAuthenticationService {
     /**
       * 有効なセッションもトークンも無い
       *
-      * 認証不要の板の専ブラなら、投稿確認の後に [[issueAnonymous]] でセッションを発行する
+      * 認証不要の板の専ブラなら、[[issueAnonymous]] でセッションを発行して投稿確認画面を出す
       *
       * @param reason Cookieがあったのに使えなかった理由
       */
@@ -72,7 +72,7 @@ object PostingAuthenticationService {
     /**
       * トークンは未使用で有効
       *
-      * 投稿確認画面を出し、確認の後に [[ClientTokenService.redeem]] で引き換える
+      * [[ClientTokenService.redeem]] で引き換えて投稿確認画面を出す
       *
       * @param profile トークンを発行したアカウント
       */
@@ -123,7 +123,7 @@ object PostingAuthenticationService {
   /**
     * 未認証のアカウントを作り、専ブラのセッションを発行します
     *
-    * 認証不要の板への初回の書き込みで、利用者が投稿確認画面で確認した後に使う
+    * 認証不要の板への初回の書き込みで、投稿確認画面と一緒にCookieを渡すために使う
     * 板が認証不要かどうかと、専ブラかどうかは呼び出し側で確かめること
     * 接続元ごとの発行数を制限する
     *

@@ -28,7 +28,7 @@ enum Admission {
   /**
     * 投稿の確認を求める
     *
-    * @param cookie 確認署名を渡す Set-Cookie の値
+    * @param cookie 発行したセッションの Set-Cookie の値
     */
   case Confirm(cookie: String)
 }
