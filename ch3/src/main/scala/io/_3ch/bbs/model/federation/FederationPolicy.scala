@@ -2,7 +2,7 @@ package io._3ch.bbs.model.federation
 
 import io._3ch.bbs.model.entity.ActorType
 import io._3ch.common.model.BbsSettings
-import io._3ch.common.model.federation.Threadiverse
+import io._3ch.common.model.federation.{FederationOptOut, Threadiverse}
 
 /**
   * 外部サーバからの投稿の制限
@@ -39,7 +39,7 @@ object FederationPolicy {
     * @return Actorの種類（配送しなければNone）
     */
   def authorType(settings: BbsSettings, mail: String, registered: Boolean, showId: Boolean, cap: Boolean): Option[ActorType] =
-    if (!Threadiverse.from(settings).delivers || mail.contains("sage") || !registered || cap) None
+    if (!Threadiverse.from(settings).delivers || FederationOptOut.isRequested(mail) || !registered || cap) None
     else if (showId) Some(ActorType.Public)
     else Option.when(Threadiverse.allowsAnonymous(settings))(ActorType.BoardAnonymous)
 

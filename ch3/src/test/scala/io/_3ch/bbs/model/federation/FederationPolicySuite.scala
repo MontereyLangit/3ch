@@ -25,7 +25,8 @@ class FederationPolicySuite extends munit.FunSuite {
 
   test("sageの投稿は設定によらず配送しない") {
     assertEquals(author(settings("THREADIVERSE_774_POST" -> "allowed"), mail = "sage", showId = false), None)
-    assertEquals(author(settings(), mail = "sage"), None)
+    assertEquals(Seq("sage", "SAGE", "foo sage").map(mail => author(settings(), mail = mail)), Seq(None, None, None))
+    assertEquals(author(settings(), mail = "nosage"), Some(ActorType.Public))
   }
 
   test("名無しの投稿は許可した板だけ匿名Actorで配送する") {

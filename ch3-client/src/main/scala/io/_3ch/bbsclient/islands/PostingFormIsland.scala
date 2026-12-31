@@ -1,5 +1,6 @@
 package io._3ch.bbsclient.islands
 
+import io._3ch.common.model.federation.FederationOptOut
 import io._3ch.common.model.{BoardId, ThreadCommand, ThreadKey}
 import io._3ch.common.islands.PostingFormProps
 import org.scalajs.dom
@@ -264,8 +265,6 @@ object PostingFormIsland {
       val showCommands = props.threadKey.isEmpty && props.commands.nonEmpty
 
       val isAnonymous = anonymous.value.getOrElse(fields.from.isEmpty)
-      val mail = fields.mail.split("\\s+").filter(_.nonEmpty).toVector
-      val sage = mail.exists(_.equalsIgnoreCase("sage"))
       val uploadField = if props.imgurClientId.nonEmpty then imgurUpload(upload) else EmptyVdom
       val identityFields = if props.compact then {
         React.Fragment(
@@ -278,9 +277,8 @@ object PostingFormIsland {
             "連合なし",
             <.input(
               ^.`type` := "checkbox",
-              ^.checked := sage,
-              ^.onChange -->
-                fields.setField("mail", (if sage then mail.filterNot(_.equalsIgnoreCase("sage")) else mail :+ "sage").mkString(" "))
+              ^.checked := FederationOptOut.isRequested(fields.mail),
+              ^.onChange --> fields.setField("mail", FederationOptOut.toggle(fields.mail))
             )
           ),
           uploadField

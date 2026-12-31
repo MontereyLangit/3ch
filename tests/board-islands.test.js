@@ -1243,6 +1243,13 @@ test('フィードで同一ID・参照元を確認して引用し、連合なし
   assert.equal(query('.thread [name=mail]').value, 'sage');
   await click(query('input', federation));
   assert.equal(query('.thread [name=mail]').value, '');
+  // 配送と同じく、空白で区切った単語だけを見る
+  for (const [mail, checked, toggled] of [['SAGE', true, ''], ['foo sage', true, 'foo'], ['nosage', false, 'nosage sage']]) {
+    await type('.thread [name=mail]', mail);
+    assert.equal(query('input', federation).checked, checked, mail);
+    await click(query('input', federation));
+    assert.equal(query('.thread [name=mail]').value, toggled);
+  }
 });
 
 test('フィードの返信成功時にそのスレだけを再取得する', async () => {
