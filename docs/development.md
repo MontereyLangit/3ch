@@ -103,7 +103,7 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 | script | 内容 |
 | --- | --- |
 | `npm test` | pretest の後、`test:node` と `test:integration` を順に実行する |
-| `npm run test:node` | `node --test tests/*.test.js`（統合テストは含まない） |
+| `npm run test:node` | `tests/*.test.js` と `tools/senbra-sim/test/*.test.js` を `node --test` で実行する（統合テストは含まない） |
 | `npm run test:integration` | `v6:build` で生成・ビルドしてから統合テストを実行する。手元ではこれを使う |
 | `npm run test:integration:run` | ビルドせずに統合テストを実行する（CI はビルド済みの成果物でこれを使う）。`dist/` が無ければ失敗する。古い `dist/` が残っていればそれを対象にするので、ソースを変えた後は `test:integration` を使う |
 
@@ -118,6 +118,14 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
   ループバックはポートを問わず通すので、手元で `npm run dev` を動かしていると Worker から届きうる。テストからそこへ通信しないこと。
   `vars`・KV・R2・D1・Durable Objects・Queues・Static Assets 以外のバインディングや `remote` 指定がある設定では起動しない。
 - テストが失敗すると `server.debug()` が workerd のログとイベントの時系列を出す。
+
+### 専用ブラウザの通信の再現（senbra-sim）
+
+`tools/senbra-sim/` は、ChMate・Siki・Jane Xeno などの専用ブラウザの通信を再現して、読み取りと書き込みを確かめるツール。使い方と、専ブラごとの根拠の強さは [README](../tools/senbra-sim/README.md) にある。
+
+- 統合テスト（`tests/integration/senbra.test.js`）が、既定の8種類をビルド済みの Worker に対して実行する。台帳に記録済みの不具合は `known` に書き、直したら消す。
+- 起動中の掲示板には `npm run senbra -- --url http://127.0.0.1:8787 --board <板ID> --write` で実行する。実際に書き込む。
+- アプリそのものではないので、専ブラに関わる変更を公開する前には実機でも確かめる。
 
 ### 連合の相互接続の確認（Mastodon・Misskey・Lemmy）
 

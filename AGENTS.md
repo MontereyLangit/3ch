@@ -38,6 +38,7 @@ Scala packages use `io._3ch.*`. Package names match the directory path below the
 | migrations/ | D1 migrations per database. Kept identical to docs/bd/DDL.sql (checked by SchemaSuite). |
 | public/ | Static assets, including the remaining legacy 3chiko.html. |
 | tests/ | Node/workerd integration tests, SSR/hydration tests, generator checks and shared golden fixtures. |
+| tools/senbra-sim/ | Dependency-free simulator of dedicated-browser (Monazilla client) traffic, used by tests and from the command line; see its README. |
 | docs/ | Specifications, development guides, design decisions, historical notes and UI mockups. |
 | .github/workflows/ci.yml | CI build, type checking, integration tests and startup smoke checks. |
 | wrangler.jsonc | Worker bindings, migrations, assets and deployment configuration (dist/index.js). |

@@ -1,0 +1,11 @@
+{
+  "name": "senbra-sim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "2ch互換掲示板に、主要な専用ブラウザの通信を再現して互換性を確かめるツール",
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "bin": { "senbra-sim": "cli.mjs" },
+  "exports": "./index.mjs",
+  "scripts": { "test": "node --test test/*.test.js" }
+}
