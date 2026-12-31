@@ -121,7 +121,7 @@ object OAuthService {
   /**
     * OAuthを始めます
     *
-    * 連携の追加は、有効なセッションの認証済みのアカウントだけが使える
+    * 連携の追加は有効なセッションの認証済みのアカウントだけが使える
     *
     * @param deps 依存関係
     * @return 入力から、開始の結果か拒否の理由へのKleisli射
@@ -155,7 +155,7 @@ object OAuthService {
     *
     * 連携済みの外部アカウントなら、そのアカウントでログインする
     * 連携が無ければ、未登録のアカウントのセッションを正式なアカウントにするか、新しいアカウントを作る
-    * 連携の追加では、始めたときのアカウントに連携する
+    * 連携の追加では始めたときのアカウントに連携する
     * 信頼済みでないプロバイダでの新規登録は、先にClient-ID認証をした利用者だけに許す
     *
     * @param deps 依存関係
@@ -247,7 +247,7 @@ object OAuthService {
       input: CallbackInput
   ): Result[String] = {
     val signIn = deps.signIn
-    // ログインの操作では、登録済みのアカウントに連携を追加しない
+    // ログインの操作では登録済みのアカウントに連携を追加しない
     val target = attempt.accountId.orElse(input.current.filterNot(_.isRegistered).map(_.accountId))
     val verified = input.current.exists(context => context.isAuthenticated && target.contains(context.accountId))
     val accountId = target.getOrElse(signIn.sessions.newId())

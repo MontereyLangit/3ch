@@ -26,7 +26,7 @@ final case class HttpReply(status: Int, body: String)
 /**
   * 外部サービスへのHTTP要求
   *
-  * 通信の失敗、時間切れ、2xx以外の応答は、どれもNoneにする
+  * 通信の失敗、タイムアウト、2xx以外の応答はどれもNoneにする
   */
 object HttpClient {
 

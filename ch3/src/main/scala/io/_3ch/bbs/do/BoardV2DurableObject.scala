@@ -69,12 +69,12 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
   DurableSchema.migrate(sql, BoardSchema.migrations)
 
   /**
-    * 板の最終投稿時刻が覚えている時刻より新しければ覚えます
+    * 投稿時刻が保持している時刻より新しければ、板の最終投稿時刻として保持します
     *
     * 同じ秒の2件目以降はfalseになるので、呼び出し側はtrueのときだけBBS D1を更新する
     *
     * @param seconds 投稿時刻（Unix秒）
-    * @return Promise(覚えている時刻を進めたか)
+    * @return Promise(保持している時刻を進めたか)
     */
   def advanceLastPosted(seconds: Double): js.Promise[Boolean] = {
     val advanced = seconds > lastPosted

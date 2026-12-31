@@ -54,7 +54,7 @@ private[bbsclient] object EmailForm {
   /**
     * 入力の状態
     *
-    * handle は、確認コードを要求するまで None
+    * handle は確認コードを要求するまで None
     * attempt が変わるたびに、Turnstileを作り直す
     *
     * @param username ユーザーID

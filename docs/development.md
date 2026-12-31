@@ -130,7 +130,7 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 ### 連合の相互接続の確認（Mastodon・Misskey・Lemmy）
 
 `tests/federation/` は、Docker Compose で動かした本物の Mastodon・Misskey・Lemmy と手元の 3ch の間で、フォロー、スレ立て、返信、お気に入り、編集、削除、フォロー解除を確かめる。
-CI では動かさない。nginx が独自の認証局の証明書で HTTPS を終端し、3ch だけはホストの `wrangler dev` に中継する。サーバの版と設定は `compose.yml` にある。
+CI では動かさない。nginx が独自の認証局の証明書で HTTPS を終端し、3ch だけはホストの `wrangler dev` に中継する。サーバのバージョンと設定は `compose.yml` にある。
 
 1. `*.localhost` を解決しない環境（Linux など）では、hosts に `127.0.0.1 3ch.localhost mastodon.localhost misskey.localhost lemmy.localhost` を足す。
 2. 証明書を作り、サーバを起動する。初回は Mastodon の準備に数分かかる。

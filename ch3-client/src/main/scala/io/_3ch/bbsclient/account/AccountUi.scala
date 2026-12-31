@@ -24,16 +24,16 @@ private[bbsclient] object AccountUi {
   /** 補足の文のクラス */
   val NoteClass: String = "text-xs text-[#697785]"
 
-  /** 状態を示す札のクラス。色は別に付ける */
+  /** 状態を示すバッジのクラス。色は別に付ける */
   val BadgeClass: String = "inline-block rounded border px-1.5 text-xs"
 
-  /** 有効な状態の札の色 */
+  /** 有効な状態のバッジの色 */
   val GoodColor: String = "border-[#b5dfc3] bg-[#e7f5ec] text-[#1a7f37]"
 
-  /** 途中の状態の札の色 */
+  /** 途中の状態のバッジの色 */
   val CautionColor: String = "border-[#e6c98a] bg-[#fff8e6] text-[#8a5a00]"
 
-  /** そのほかの札の色 */
+  /** そのほかのバッジの色 */
   val PlainColor: String = "border-[#d6dce3] bg-[#f4f6f8] text-[#5f6b77]"
 
   /**

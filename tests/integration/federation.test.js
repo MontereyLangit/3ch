@@ -41,7 +41,7 @@ describe('Wrangler: ActivityPubの連合', () => {
     }
   };
 
-  /** alice の鍵で署名して共通の受信口に送る */
+  /** alice の鍵で署名して共通の inbox に送る */
   const send = async (activity, { body = JSON.stringify(activity), host = '3ch.example', key = privateKey, tamper = '' } = {}) => {
     const date = new Date().toUTCString();
     const digest = `SHA-256=${createHash('sha256').update(body).digest('base64')}`;

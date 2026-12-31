@@ -367,7 +367,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   /**
     * スレに書き込みます
     *
-    * コマンドは、書き込みに成功した後に適用する
+    * コマンドは書き込みに成功した後に適用する
     *
     * @param context 投稿処理の途中の状態
     * @param board 書き込み先の板

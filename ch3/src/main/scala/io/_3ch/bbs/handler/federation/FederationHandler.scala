@@ -24,7 +24,7 @@ import scala.util.control.NonFatal
 /**
   * ActivityPubのハンドラ
   *
-  * 連合しない環境では、どのパスも404を返す
+  * 連合しない環境ではどのパスも404を返す
   * URLと応答の形は docs/bd/ActivityPub_Threadiverse_Textboard.md を参照
   */
 private[bbs] object FederationHandler {
@@ -52,7 +52,7 @@ private[bbs] object FederationHandler {
   /**
     * Actorの最近の投稿
     *
-    * 板のGroup Actorでは、最近のスレッドを中継した形で返します
+    * 板のGroup Actorでは最近のスレッドを中継した形で返します
     * Actorが無い -> 404
     *
     * @param c リクエストコンテキスト
@@ -103,7 +103,7 @@ private[bbs] object FederationHandler {
     *
     * 連合していないレス -> 404
     * 削除済みのレス -> 410
-    * Lemmyには、スレッドを題名付きのPageで返す
+    * Lemmyにはスレッドを題名付きのPageで返す
     *
     * @param c リクエストコンテキスト
     * @return Promise(成功 -> 投稿 | 失敗 -> エラー)
@@ -125,7 +125,7 @@ private[bbs] object FederationHandler {
   }
 
   /**
-    * 全Actorに共通の受信口
+    * 全Actorに共通のinbox
     *
     * 署名を検証し、届いたActivityを反映します
     * 本文がActivityでない -> 400
@@ -143,9 +143,9 @@ private[bbs] object FederationHandler {
     serve(c)(receive(c.request, _, PostingDependencies.runInBackground(c.executionCtx)))
 
   /**
-    * Actorごとの受信口
+    * Actorごとのinbox
     *
-    * Activityに宛先が入っているので、共通の受信口と同じ処理をします
+    * Activityに宛先が入っているので、共通のinboxと同じ処理をします
     *
     * @param c リクエストコンテキスト
     * @return Promise(成功 -> 202 | 失敗 -> エラー)
@@ -228,7 +228,7 @@ private[bbs] object FederationHandler {
   /**
     * 予約したActivityの配送
     *
-    * 失敗した配送は、時間をおいて再試行する
+    * 失敗した配送は時間をおいて再試行する
     *
     * @param batch Queuesのメッセージ
     * @param env Workersの実行環境

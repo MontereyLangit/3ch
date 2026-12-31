@@ -48,7 +48,7 @@ object DatHtml {
   private final case class State(html: Vector[String], open: List[String], at: Int)
 
   /**
-    * datの欄を、差し込めるHTMLにします
+    * datの欄を差し込めるHTMLにします
     *
     * &gt;&gt;n はレスへのリンクにする
     * 閉じていないタグは末尾で閉じ、対応する開始タグが無い終了タグは除く

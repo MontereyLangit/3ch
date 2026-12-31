@@ -13,7 +13,7 @@ import scala.scalajs.js
   * MisskeyのOAuth 2.0（認可コードとPKCE）
   *
   * 事前登録の代わりに、クライアント情報のページのURLをclient_idにする
-  * MiAuthは、他人に承認させた結果を横取りできるので使わないこと
+  * MiAuthは他人に承認させた結果を横取りできるので使わないこと
   * 許可したホストだけを使い、受け取ったアクセストークンは保存しない
   */
 object MisskeyIdentityProvider {

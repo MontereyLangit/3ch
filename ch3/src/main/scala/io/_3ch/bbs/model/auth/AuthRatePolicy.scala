@@ -56,7 +56,7 @@ object AuthRatePolicy {
     * 失敗として数えない理由
     *
     * 数えると、制限に達するまでの回数から、メールアドレスが登録済みかどうかが分かってしまう
-    * これらの要求は、確認メールの要求の回数で制限する
+    * これらの要求は確認メールの要求の回数で制限する
     */
   val UncountedReasons: Vector[String] = Vector(EmailAlreadyRegistered, LoginMismatch)
 }

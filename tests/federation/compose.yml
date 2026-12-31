@@ -52,7 +52,7 @@ services:
     depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_started } }
 
   lemmy:
-    # 0.19.9 以降の版には、検証用の認証局を信頼させる設定が無いものがある
+    # 0.19.9 以降のバージョンには検証用の認証局を信頼させる設定が無いものがある
     image: dessalines/lemmy:0.19.8
     networks: [federation]
     environment: { SSL_CERT_FILE: /ca.pem, LEMMY_CONFIG_LOCATION: /lemmy.hjson, LEMMY_TEST_FAST_FEDERATION: "1" }

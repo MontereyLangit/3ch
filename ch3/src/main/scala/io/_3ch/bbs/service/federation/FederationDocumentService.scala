@@ -119,7 +119,7 @@ object FederationDocumentService {
   /**
     * outboxの内容を取得します
     *
-    * 板のGroup Actorでは、このサイトの投稿で始まったスレッドを載せる
+    * 板のGroup Actorではこのサイトの投稿で始まったスレッドを載せる
     *
     * @param deps 依存関係
     * @return ユーザー名からoutboxへのKleisli射

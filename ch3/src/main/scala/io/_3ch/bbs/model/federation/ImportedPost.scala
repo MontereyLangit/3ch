@@ -86,7 +86,7 @@ object ImportedPost {
     slip + (if (signature.isOwner && layout.isOwnerHost) NusiMark.suffix else "")
   }
 
-  /** ★と◆は、このサイトのキャップやトリップと区別できるように置き換える */
+  /** ★と◆はこのサイトのキャップやトリップと区別できるように置き換える */
   private def plain(raw: String): String = {
     val text = if (CharReferences.hasForbidden(raw) || CharReferences.hasNameMark(raw)) raw.replace("&", "＆") else raw
     text.replace("★", "☆").replace("◆", "◇").replaceAll("\\s+", " ")

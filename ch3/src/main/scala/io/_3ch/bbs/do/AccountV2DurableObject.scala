@@ -110,7 +110,7 @@ class AccountV2DurableObject(state: DurableObjectState, env: js.Any) extends Dur
     * 専ブラトークンを専ブラに紐づけ、セッションを発行します
     *
     * 紐づけ済み、失効済み、期限切れのトークンでは発行せず、undefinedを返す
-    * 紐づけたトークンの期限は、セッションの期限にそろえる
+    * 紐づけたトークンの期限はセッションの期限にそろえる
     * 上限を超えたトークンとセッションは古い順に失効し、互いに紐づくものも失効する
     * session は client_tokens_id と user_agent を必ず持つこと
     *

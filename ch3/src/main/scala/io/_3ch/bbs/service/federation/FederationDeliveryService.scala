@@ -55,7 +55,7 @@ object FederationDeliveryService {
   /**
     * Activityを配送します
     *
-    * 応答が無い、混雑、相手のサーバの障害の場合だけ、間隔を倍にしながら再試行する
+    * 応答が無い場合と、相手のサーバが混雑か障害を示した場合だけ、間隔を倍にしながら再試行する
     *
     * @param deps 依存関係
     * @return 予約から結果へのKleisli射

@@ -42,7 +42,7 @@ object SettingNote {
     */
   def add(text: String, number: Int, first: String): String = s"${lead(first)}※追記 &gt;&gt;$number <br> $text"
 
-  /** 区切り線は、最初に足すときだけ入れる */
+  /** 区切り線は最初に足すときだけ入れる */
   private def lead(first: String): String = if (first.contains(Separator)) " <br> " else Separator
 
   /**

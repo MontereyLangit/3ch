@@ -45,7 +45,7 @@ object SessionCookie {
   /**
     * 投稿で使うセッションのSet-Cookieを作ります
     *
-    * HTTPで接続した専ブラには、SecureとSameSiteを付けずに平文で渡す（KB-53）
+    * HTTPで接続した専ブラにはSecureとSameSiteを付けずに平文で渡す（KB-53）
     * それ以外は issue と同じ
     *
     * @param request リクエスト

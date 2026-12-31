@@ -117,7 +117,7 @@ ORDER BY c.sort_order, c.id, b.last_posted_at DESC, b.sort_order, b.board_id"""
   /**
     * 板の最終投稿時刻を進めます
     *
-    * 板のDOが覚えている時刻より新しい場合だけBBS D1を更新するので、更新は1秒に1回までになる
+    * 板のDOが保持している時刻より新しい場合だけBBS D1を更新するので、更新は1秒に1回までになる
     * 記録済みの時刻より古い時刻には戻さない
     *
     * @param env Workersの実行環境

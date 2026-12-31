@@ -8,9 +8,9 @@ import japgolly.scalajs.react.vdom.html_<^.*
 object FooterComponent {
 
   /**
-    * 稼働中の版のソースコードのURLを作ります（AGPL-3.0 第13条）
+    * 稼働中のコミットのソースコードのURLを作ります（AGPL-3.0 第13条）
     *
-    * 変更のない既知の版はその版のツリー、それ以外はリポジトリのトップを指す
+    * コミットが分かり、コミットしていない変更が無ければそのコミットのツリー、それ以外はリポジトリのトップを指す
     *
     * @param repositoryUrl リポジトリのURL
     * @param version 稼働中のコミット（不明なら空文字）

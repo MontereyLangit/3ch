@@ -67,7 +67,7 @@ object FederatedText {
   }
 
   /**
-    * datの本文を、配送するHTMLにします
+    * datの本文を配送するHTMLにします
     *
     * >>1に足した設定の変更内容は除く
     *
@@ -88,7 +88,7 @@ object FederatedText {
   }
 
   /**
-    * datの本文を、Misskeyの書式（MFM）で配送する文字列にします
+    * datの本文をMisskeyの書式（MFM）で配送する文字列にします
     *
     * 行頭の &gt;&gt; は引用になるので、アンカーはレスへのリンクにする
     *

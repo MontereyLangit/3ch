@@ -207,7 +207,11 @@ private[islands] object ThreadFeed {
     }
   }
 
-  /** 末尾が見えたときだけ次の10件を読み込む。未対応ブラウザではボタンで進める。 */
+  /**
+    * 末尾が見えたときだけ次の10件を読み込む
+    *
+    * IntersectionObserverに未対応のブラウザではボタンで進める
+    */
   private val More = ScalaFnComponent[Callback] { next =>
     for {
       _ <- useEffectOnMount(CallbackTo {

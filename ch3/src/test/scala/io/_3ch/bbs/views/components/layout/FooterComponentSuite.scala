@@ -4,7 +4,7 @@ class FooterComponentSuite extends munit.FunSuite {
   private val repo = "https://example.com/fork/3ch"
   private val sha = "0123456789abcdef0123456789abcdef01234567"
 
-  test("変更のない既知の版は、その版のツリーへのリンクにする") {
+  test("コミットが分かり、コミットしていない変更が無ければ、そのコミットのツリーへのリンクにする") {
     assertEquals(FooterComponent.sourceUrl(repo, sha, modified = false), s"$repo/tree/$sha")
     assertEquals(FooterComponent.sourceUrl(s"$repo/", sha, modified = false), s"$repo/tree/$sha")
   }

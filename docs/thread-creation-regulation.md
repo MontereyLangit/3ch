@@ -14,7 +14,7 @@
 | 本人 | 直近の件数・期間内の、同じアカウントか同じ IP | `BBS_THREAD_TATESUGI` | `thread-creation:account`・`thread-creation:ip` |
 | 回線・端末 | 直近の件数・期間内の、同じグループ。Lv10 は判定しない | `BBS_THREAD_TATESUGI` | `thread-creation:network`・`thread-creation:device` |
 
-同じグループは、Lv3 以上では AS と県の組、Lv2 以下（未認証）では AS・県・端末情報のどれか1つの一致。指定 AS は県で分けず AS 全体、海外は国・AS によらず海外全体を1つにする。
+同じグループとみなすのは、Lv3 以上では AS と県の組、Lv2 以下（未認証）では AS・県・端末情報のどれか1つが一致する場合。指定 AS は県で分けずに AS 全体を、海外は国・AS によらず海外全体を1つのグループにする。
 国が不明な場合は回線を空として扱い、未知の投稿者同士をまとめない。User-Agent は照合しない。
 IPv6の表記はURLの正規化を使って揃える。タイトルはフォーム処理後・作成者ID付加前の値を使う。
 
@@ -29,7 +29,7 @@ IPv6の表記はURLの正規化を使って揃える。タイトルはフォー�
 
 | SETTING.TXT | 既定値 | 意味 |
 | --- | --- | --- |
-| `BBS_THREAD_TATESUGI` | `1` | 照合するスレ立ての件数。0で本人・回線・端末の判定を無効 |
+| `BBS_THREAD_TATESUGI` | `1` | 照合するスレ立ての件数。0なら本人・回線・端末の判定を無効にする |
 | `BBS_THREAD_TATESUGI_RESET` | `3600` | 照合する期間（秒） |
 | `BBS_THREAD_INTERVAL` | `0` | 板全体のスレ立ての間隔（秒）。0で無効 |
 | `BBS_THREAD_COPIPE_INTERVAL` | `86400` | 同名のスレ立てを拒否する期間（秒）。0で無効 |

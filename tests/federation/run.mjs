@@ -39,7 +39,7 @@ const until = async (label, find, seconds = 25) => {
     }
     await new Promise(resolve => setTimeout(resolve, 500));
   }
-  throw new Error(`時間切れ: ${label}${last ? `（${last.message}）` : ''}`);
+  throw new Error(`タイムアウト: ${label}${last ? `（${last.message}）` : ''}`);
 };
 
 const check = async (label, work) => {
