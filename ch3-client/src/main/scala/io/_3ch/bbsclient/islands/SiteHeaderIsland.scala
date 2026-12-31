@@ -32,7 +32,7 @@ object SiteHeaderIsland {
   private def links(selector: String): Vector[(String, String)] = {
     val nodes = dom.document.querySelectorAll(selector)
     Vector.tabulate(nodes.length) { i =>
-      val link = nodes(i).asInstanceOf[dom.Element]
+      val link = nodes(i)
       (link.getAttribute("href"), link.textContent)
     }.distinct.take(12)
   }
