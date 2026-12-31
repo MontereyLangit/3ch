@@ -3,6 +3,8 @@
 2026-11-02、利用者の指示による仕様変更。**状態: 実装済み（認証は未実装。認証ブランチのマージ後に有効になる部分あり）。**
 本ブランチは認証機能（[auth-phoebe-rate-limit-design.md](https://github.com/MontereyLangit/ch3s/blob/claude/auth-phoebe-ratelimit-design-df5utn/docs/auth-phoebe-rate-limit-design.md)、別ブランチで設計中）の実装後にマージする前提。
 
+**2026-12-31 追記**: ID の廃止（§2.2）は取り消した。`BBS_ID` と `BBS_SLIP` で ID と識別子を出す（[phoebe-posting-rules.md](phoebe-posting-rules.md) の「識別子」）。`BBS_ID_SHIKIBETSU`・`BBS_ID_GROUP`・`BBS_ID_RESET` は廃止した。
+
 ## 1. 指示の要約
 
 - トリップ機能を廃止する。代替の本人証明として、名前欄の `!id`（Web 版はフォームのユーザー名表示チェックボックス）で `(@ユーザーID)` を出す。

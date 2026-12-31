@@ -15,6 +15,7 @@ import io._3ch.bbs.model.posting.moderation.{
 }
 import io._3ch.bbs.handler.PostingText
 import io._3ch.bbs.external.web.TextEncoder
+import io._3ch.bbs.util.WebHasher
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
 import io._3ch.common.model.posting.CapHandle
 import munit.FunSuite
@@ -68,7 +69,9 @@ class PostingServiceSuite extends FunSuite {
       write: ThreadPosting => Future[ThreadWriteResult] =
         posting => Future.successful(ThreadWriteResult.Written(posting.post.resNo)),
       indexWritten: Boolean = true,
-      record: PostRateObservation => Unit = _ => ()
+      record: PostRateObservation => Unit = _ => (),
+      hash: Option[Hasher] = None,
+      secret: String = "salt"
   ) {
     val calls: mutable.Buffer[String] = mutable.Buffer.empty
     val postings: mutable.Buffer[ThreadPosting] = mutable.Buffer.empty
@@ -121,10 +124,11 @@ class PostingServiceSuite extends FunSuite {
         ): Future[Admission] =
           called("users")(if (confirmation) Admission.Confirm("proof") else Admission.Allowed(ctx.copy(auth = auth), user))
       },
-      hasher = new Hasher {
+      dailySalt = (board, day) => called(s"dailySalt ${board.value}/$day")("daily"),
+      hasher = hash.getOrElse(new Hasher {
         def sha1Base64(value: String): Future[String] = Future.successful(s"s1($value)")
         def sha256Hex(value: String): Future[String] = { sha256Inputs += value; Future.successful(s"s2($value)") }
-      },
+      }),
       clock = new Clock {
         def nowMillis(): Double = Now
         def datDate(unixtime: Double): String = s"date($unixtime)"
@@ -166,7 +170,7 @@ class PostingServiceSuite extends FunSuite {
         city = Some("Chiyoda"),
         body = () => { calls += "body"; Future.successful(new TextEncoder().encode(text)) }
       )
-      new PostingService(ports, "salt", activity).createPost(headers(request))
+      new PostingService(ports, secret, activity).createPost(headers(request))
     }
   }
 
@@ -226,7 +230,7 @@ class PostingServiceSuite extends FunSuite {
           assertEquals(context.form.key, "1700000000")
           assertEquals(context.sage, false)
           assertEquals(context.settings.value.toList, List("BBS_TITLE" -> "看板", "BBS_SHIKIBETSU" -> "off"))
-          val shikibetsu = "JP.s1.s1 s1-s2(Mozilla/5.0 ("
+          val shikibetsu = "ﾜｯﾁｮｲ s1-s2(s2(salt)s2(s2"
           assertEquals(context.shikibetsu, shikibetsu)
           assertEquals(context.form.name, s"名無しさん＠３ちゃんねる </b>($shikibetsu)<b>")
           assertEquals(context.identity.host, "192.0.2.1")
@@ -243,7 +247,16 @@ class PostingServiceSuite extends FunSuite {
       assertEquals(posting.title.value, "題名")
       assertEquals(
         posting.post,
-        Post(1, outcome.context.form.name, "", "date(1700000000)", "", "本文", ThreadTitle.create("題名").toOption, Now.toLong)
+        Post(
+          1,
+          outcome.context.form.name,
+          "",
+          "date(1700000000)",
+          outcome.context.posterId,
+          "本文",
+          ThreadTitle.create("題名").toOption,
+          Now.toLong
+        )
       )
       assertEquals(
         (posting.log.ip, posting.log.asn, posting.log.country, posting.log.region, posting.log.accountId),
@@ -424,28 +437,24 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("BBS_ID_RESET の負のゼロと負数のアンダーフローは同じ識別子の日付窓になる") {
-    def seed(reset: String): Future[Seq[String]] = {
-      val fake = Fake(boardSettings = s"BBS_ID_RESET=$reset\n")
-      fake.post()().map(_ => fake.sha256Inputs.filter(_.startsWith("Mozilla/5.0 (Test)sample-")).toSeq)
-    }
+  test("salt が未設定なら、板のその日のソルトで ID と識別子を作る") {
+    val fake = Fake(secret = "", hash = Some(WebHasher))
     for {
-      negativeZero <- seed("-0")
-      underflow <- seed("-1e-2147483649")
-      positive <- seed("86400")
+      daily <- fake.post(reply()*)()
+      configured <- Fake(hash = Some(WebHasher)).post(reply()*)()
     } yield {
-      assertEquals(negativeZero, Seq("Mozilla/5.0 (Test)sample-Infinitys2(salt)"))
-      assertEquals(negativeZero, underflow)
-      assertNotEquals(negativeZero, positive)
+      assert(fake.calls.contains("dailySalt sample/19676"), fake.calls.toString)
+      assert(daily.context.posterId.matches("ID:.{10}"), daily.context.posterId)
+      assertNotEquals(daily.context.posterId, configured.context.posterId)
     }
   }
 
   test("連投規制の判定に使う値は識別子の後に作り、IP と識別子を書き込みに渡す") {
-    val fake = Fake(boardSettings = "BBS_TITLE=看板\nBBS_SAMBA24=30\ntimecount=5\n")
+    val fake = Fake(boardSettings = "BBS_TITLE=看板\nBBS_SAMBA24=30\ntimecount=5\n", hash = Some(WebHasher))
     fake.post(reply()*)().map { outcome =>
       val check = fake.postings.head.rateLimit.getOrElse(fail("rateLimit が無い"))
       assertEquals(check.level, PostRateLevel.Enforce(Some(1)))
-      assertEquals(check.identity, PostRateIdentity("192.0.2.1", outcome.context.shikibetsu, ""))
+      assertEquals(check.identity, PostRateIdentity("192.0.2.1", outcome.context.shikibetsu.stripPrefix("ﾜｯﾁｮｲ "), ""))
       assertEquals((check.board.timecount, check.board.timeclose, check.board.samba24, check.board.fr), (5, 10, 30, 1))
       assertEquals((check.thread.count, check.thread.resetSeconds), (40, 3600d))
       assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
@@ -493,22 +502,12 @@ class PostingServiceSuite extends FunSuite {
     }.map(results => assertEquals(results, cases.map(_._2)))
   }
 
-  test("識別子が checked 以外の板では shiki を照合値にしない（県・市・AS 単位で別人が一致するため）") {
-    Future.traverse(Seq("checked", "raw", "ken", "city", "as", "hidden")) { mode =>
-      val fake = Fake(boardSettings = s"BBS_ID_SHIKIBETSU=$mode\n")
+  test("shiki は 16 桁の識別子がある表示方式だけで照合値にする（ニックネームや AS 単位で別人が一致するため）") {
+    Future.traverse(Seq("vvv", "none", "checked", "verbose", "vvvv", "vvvvv")) { mode =>
+      val fake = Fake(boardSettings = s"BBS_SLIP=$mode\n", hash = Some(WebHasher))
       fake.post(reply()*)().map(_ => mode -> fake.postings.head.rateLimit.map(_.identity.shiki.nonEmpty))
     }.map(results =>
-      assertEquals(
-        results,
-        Seq(
-          "checked" -> Some(true),
-          "raw" -> Some(false),
-          "ken" -> Some(false),
-          "city" -> Some(false),
-          "as" -> Some(false),
-          "hidden" -> Some(false)
-        )
-      )
+      assertEquals(results, Seq("vvv", "none", "checked", "verbose", "vvvv", "vvvvv").map(mode => mode -> Some(mode == "vvv")))
     )
   }
 
@@ -571,7 +570,7 @@ class PostingServiceSuite extends FunSuite {
       assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
       assertEquals(
         fake.observations.toList,
-        List(PostRateObservation("sample", "1699990000", 2, findings, s"s2(192.0.2.1:$salt)", s"s2(${outcome.context.shikibetsu}:$salt)"))
+        List(PostRateObservation("sample", "1699990000", 2, findings, s"s2(192.0.2.1:$salt)", ""))
       )
       assert(fake.calls.contains("archive.writeHeadline"))
     }
@@ -717,19 +716,18 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("スレ主が地域を出す設定にしたスレでは、承諾の Cookie が無い投稿を認証や書き込みの前に確認画面へ回す") {
-    val fake = Fake(threadSettings = "BBS_ID_SHIKIBETSU=raw<>", caps = Map("pass" -> "管理人"))
-    val notice = "IdNotice_sample_1699990000=raw"
+  test("スレ主が AS 番号と地域を出す設定にしたスレでは、承諾の Cookie が無い投稿を認証や書き込みの前に確認画面へ回す") {
+    val fake = Fake(threadSettings = "BBS_SLIP=vvvv<>", caps = Map("pass" -> "管理人"))
+    val notice = "IdNotice_sample_1699990000=vvvv"
     for {
       prompt <- fake.post(reply()*)()
-      stale <- fake.post(reply()*)(_.copy(cookie = "PON=x; IdNotice_sample_1699990000=ken"))
+      stale <- fake.post(reply()*)(_.copy(cookie = "PON=x; IdNotice_sample_1699990000=x"))
       before = fake.calls.toList
       agreed <- fake.post(reply()*)(_.copy(cookie = s"PON=x; $notice"))
-      board <- Fake(boardSettings = "BBS_ID_SHIKIBETSU=raw\n", threadSettings = "BBS_ID_SHIKIBETSU=raw<>").post(reply()*)()
+      board <- Fake(boardSettings = "BBS_SLIP=vvvv\n", threadSettings = "BBS_SLIP=vvvv<>").post(reply()*)()
     } yield {
       prompt match {
-        case PostingOutcome.Disclosure(disclosure, _, headers) =>
-          assertEquals(disclosure.value, "raw")
+        case PostingOutcome.Disclosure(_, headers) =>
           assert(headers.contains("Set-Cookie" -> s"$notice; Max-Age=63072000; path=/; Secure; HttpOnly"))
         case other => fail(s"確認画面にならなかった: $other")
       }

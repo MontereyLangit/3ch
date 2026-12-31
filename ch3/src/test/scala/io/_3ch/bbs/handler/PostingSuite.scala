@@ -566,11 +566,11 @@ class PostingSuite extends FunSuite {
         _ = assertEquals(key, "1700000000")
         d <- dat(env, "sample", key)
       } yield {
-        // 実測値(salt='test-salt-12345', IP=192.0.2.1, asn=2516, country=JP, region=Tokyo, city=Tokyo,
+        // 実測値(salt='test-salt-12345', IP=192.0.2.1, asn=2516, country=JP, region=Tokyo,
         // unixtime=1700000000固定)。末尾の改行1つも含めdat全体を厳密一致させる。
         assertEquals(
           d,
-          "名前太郎 </b>(JP.Tw.oT wA-4bf50373e5a55843)<b><><>2023/11/15(水) 07:13:20<> テスト本文 <>たておき\n"
+          "名前太郎 </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ID:geq93DwyZI<> テスト本文 <>たておき\n"
         )
         val fields = d.stripSuffix("\n").split("<>", -1)
         assertEquals(fields.length, 5)
@@ -597,8 +597,8 @@ class PostingSuite extends FunSuite {
         // (fields[4])はどちらも空文字になる。
         assertEquals(
           d,
-          "名無しさん＠３ちゃんねる </b>(JP.Tw.oT wA-4bf50373e5a55843)<b><><>2023/11/15(水) 07:13:20<> テスト本文 <>たておき2\n" +
-            "名無しさん＠３ちゃんねる </b>(JP.Tw.oT wA-4bf50373e5a55843)<b><><>2023/11/15(水) 07:13:20<> 2番目の返信 <>\n"
+          "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ID:geq93DwyZI<> テスト本文 <>たておき2\n" +
+            "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ID:geq93DwyZI<> 2番目の返信 <>\n"
         )
         val lines = d.stripSuffix("\n").split("\n", -1)
         assertEquals(lines.length, 2)
@@ -837,37 +837,30 @@ class PostingSuite extends FunSuite {
 
   // ==================== 10. ID・識別ID生成 ====================
 
-  test("日付欄にIDは付かず、日付だけになる") {
+  test("日付の後にIDと末尾2文字が付き、スレタイには付かない") {
     withFixedTime(1700000000d * 1000) {
       firstRow(DurableTestKit.newEnv(), "subject" -> "idfreetest").map { fields =>
-        assertEquals(fields(2), "2023/11/15(水) 07:13:20")
+        assertEquals(fields(2), "2023/11/15(水) 07:13:20 ID:geq93DwyZI")
         assertEquals(fields(4), "idfreetest") // スレタイにも[ID:...★]が付かない
       }
     }
   }
 
-  test("BBS_ID/BBS_ID_LV は読まれず、日付欄は変わらない") {
+  test("BBS_ID=none と BBS_SLIP=none では、日付だけになり名前欄に括弧も付かない") {
     val env = DurableTestKit.newEnv()
-    env.putSettings("sample", "BBS_ID=siberia\nBBS_ID_LV=checked\n")
+    env.putSettings("sample", "BBS_ID=none\nBBS_SLIP=none\n")
     withFixedTime(1700000000d * 1000) {
-      firstRow(env, "subject" -> "idsettingignored").map { fields =>
+      firstRow(env, "subject" -> "idhidden").map { fields =>
+        assertEquals(fields(0), "名無しさん＠３ちゃんねる")
         assertEquals(fields(2), "2023/11/15(水) 07:13:20")
       }
     }
   }
 
-  test("makeIdAndShikibetuId: BBS_ID_SHIKIBETSU=d では識別IDは空文字だが、名前欄には空の\" </b>()<b>\"が残る（既知の癖）") {
-    val env = DurableTestKit.newEnv()
-    env.putSettings("sample", "BBS_ID_SHIKIBETSU=d\n")
-    firstRow(env, "subject" -> "iddtest").map { fields =>
-      assertEquals(fields(0), "名無しさん＠３ちゃんねる </b>()<b>")
-    }
-  }
-
-  test("makeShikibetsu: 同じ入力(AS・地域・UA・時刻窓)なら同じ識別IDが再現される（決定性）、かつ実測した具体的な値と一致する") {
+  test("識別子: 同じ入力(AS・地域・UA・時刻窓)なら同じ識別IDが再現される（決定性）、かつ実測した具体的な値と一致する") {
     // 「2回実行して一致するか」の比較だけでは、ハッシュの入力順序やソルト、時刻窓の取り方が違っても
     // 決定的な実装なら通ってしまい、移植の検証にならない。時刻を固定し、実測した文字列と一致することまで確認する
-    // 時刻を固定しないと、2回の投稿が BBS_ID_RESET の日付の境界をまたいだときに ID が変わり、テストが不安定になる
+    // 時刻を固定しないと、2回の投稿が 日付の境界をまたいだときに ID が変わり、テストが不安定になる
     withFixedTime(1700000000d * 1000) {
       val headers = Seq("CF-Connecting-IP" -> "203.0.113.9")
       val cf = Seq("country" -> "US", "asn" -> "999", "region" -> "CA", "city" -> "LA")
@@ -876,9 +869,9 @@ class PostingSuite extends FunSuite {
         f2 <- firstRowWith(DurableTestKit.newEnv(), Seq("subject" -> "dettest2", "FROM" -> "samename"), headers, cf)
       } yield {
         assertEquals(f1(0), f2(0)) // 名前欄(識別ID込み)が一致
-        // 実測値(salt='test-salt-12345', asn=999, country=US, region=CA, city=LA,
+        // 実測値(salt='test-salt-12345', asn=999, country=US, region=CA,
         // unixtime=1700000000固定)。
-        assertEquals(f1(0), "samename </b>(US.9E.K6 oL-4bf50373e5a55843)<b>")
+        assertEquals(f1(0), "samename </b>(ﾜｯﾁｮｲ Ft-1b20c5a5aa53247c)<b>")
       }
     }
   }
@@ -895,52 +888,12 @@ class PostingSuite extends FunSuite {
       d <- dat(env, bbs, threadKey(p))
     } yield fieldsOf(d)
 
-  test("makeShikibetsu: BBS_ID_RESETの日付境界(JST)を1秒跨ぐと識別IDが変わる") {
-    // BBS_ID_RESET(既定86400秒)による時刻窓は Math.floor((unixtime+32400)/BBS_ID_RESET) で計算され、
-    // 32400(=9時間, JSTオフセット)が加算されるためJST日付境界で切り替わる。
-    // unixtime ≡ 54000 (mod 86400) が窓の切り替わり瞬間で、その1秒前(1699973999)と(1699974000)を比較する。
-    // 板名・スレキーは BoardId（英数字16文字以内）・ThreadKey（9〜10桁）の制約内に収める。
-    def at(t: Long): Future[Array[String]] =
-      withFixedTime(t.toDouble * 1000) {
-        val bbs = s"bb$t"
-        firstRowWith(DurableTestKit.newEnv(), Seq("FROM" -> "boundary", "subject" -> "boundarytest", "bbs" -> bbs), Nil, Nil, bbs)
-      }
-    for {
-      before <- at(1699973999L)
-      after <- at(1699974000L)
-    } yield {
-      // 実測値。窓が変わるため、識別ID(地域/AS由来ハッシュ)が変化する。
-      assertEquals(before(0), "boundary </b>(JP.Qn.GW xr-bb2f33323f65d785)<b>")
-      assertEquals(after(0), "boundary </b>(JP.c3.rK gL-a3e7001d7faa5a50)<b>")
-      assertNotEquals(before(0), after(0))
-    }
-  }
-
-  test("makeShikibetsu: BBS_ID_GROUP/BBS_ID_RESETを明示指定した場合の実測値") {
-    // BBS_ID_GROUPが空の場合はbbs名がグループとして使われるが、明示指定すると板名の代わりに使われる。
-    // BBS_ID_RESETも既定の86400(1日)から変更できる。両方を明示指定した場合の実際の出力値を固定する。
-    withFixedTime(1700000000d * 1000) {
-      val env = DurableTestKit.newEnv()
-      env.putSettings("idsettingsboard", "BBS_ID_GROUP=customgroup\nBBS_ID_RESET=3600\n")
-      firstRowWith(
-        env,
-        Seq("FROM" -> "settingstest", "subject" -> "settingstest", "bbs" -> "idsettingsboard"),
-        Nil,
-        Nil,
-        "idsettingsboard"
-      ).map { fields =>
-        // 実測値(BBS_ID_GROUP=customgroup, BBS_ID_RESET=3600, unixtime=1700000000固定)。
-        assertEquals(fields(0), "settingstest </b>(JP.DF.Qa TU-2f375863c0fe791c)<b>")
-      }
-    }
-  }
-
   // ==================== 12. !id・!no・スレ主表示 ====================
 
   private val Alice = Some(PostingUser("aid1", "alice"))
   private val OtherHeaders = Seq("CF-Connecting-IP" -> "192.0.2.2", "user-agent" -> "Mozilla/5.0 Other")
   private val OtherCf = Seq("region" -> "Osaka", "city" -> "Osaka")
-  private val Shiki = "(JP.Tw.oT wA-4bf50373e5a55843)"
+  private val Shiki = "(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)"
 
   /**
     * 時刻を固定して実行します

@@ -45,6 +45,13 @@ CREATE TABLE thread_tatesugi_count (
     device TEXT,
     created_at INTEGER NOT NULL
 );
+""",
+    """
+-- salt が未設定のときに使う、日替わりのソルト。day は日本時間の日の番号。前日より古い行は消す。
+CREATE TABLE daily_salts (
+    day INTEGER PRIMARY KEY,
+    salt TEXT NOT NULL
+);
 """
   )
 }

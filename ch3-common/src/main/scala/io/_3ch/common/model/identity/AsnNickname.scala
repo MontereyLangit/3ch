@@ -8,7 +8,7 @@ import io._3ch.common.model.BbsSettings
 object AsnNickname {
 
   /** 板とスレに使える設定が無いときの候補 */
-  private val defaults = Vector("赤座", "歳納", "船見", "吉川", "杉浦", "池田", "大室", "古谷", "松本", "西垣", "なもり")
+  private val defaults = Vector("ﾜｯﾁｮｲ")
 
   private def parse(settings: BbsSettings): Option[Vector[String]] =
     settings.get("BBS_ASN_NICKNAMES").filter(_.length <= 8192).flatMap { raw =>

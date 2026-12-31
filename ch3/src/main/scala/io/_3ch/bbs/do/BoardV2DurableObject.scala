@@ -4,12 +4,14 @@ import io._3ch.bbs.`do`.schema.{BoardSchema, DurableSchema, FeedPostRow, NewPost
 import io._3ch.bbs.`do`.support.DurableSql
 import io._3ch.bbs.external.cloudflare.{CachedThreads, DurableObject, DurableObjectState, ReservedPost}
 import io._3ch.bbs.external.sql.{SqlRow, SqlText}
+import io._3ch.bbs.external.web.GlobalCrypto
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 import scala.scalajs.js.annotation.JSExportTopLevel
+import scala.scalajs.js.typedarray.Uint8Array
 
 /**
   * 板のスレッド一覧・フィード・スレ立て履歴を管理するDurable Object
@@ -136,6 +138,23 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
     */
   def releasePost(id: Double): js.Promise[Unit] = Future {
     reservations = reservations.filterNot { case (reserved, _) => reserved == id }
+  }.toJSPromise
+
+  /**
+    * その日のソルトを返します
+    *
+    * まだ無ければ乱数で作って保存し、前日より古いものは消す
+    *
+    * @param day 日の番号
+    * @return Promise(ソルト)
+    */
+  def resolveDailySalt(day: Double): js.Promise[String] = Future {
+    sql.transaction {
+      val random = GlobalCrypto.getRandomValues(new Uint8Array(32)).toSeq.map(byte => f"$byte%02x").mkString
+      sql.execute("INSERT INTO daily_salts(day, salt) VALUES (?1, ?2) ON CONFLICT DO NOTHING", day, random)
+      sql.execute("DELETE FROM daily_salts WHERE day < ?1", day - 1)
+      sql.values[String]("SELECT salt FROM daily_salts WHERE day = ?1", day).mkString
+    }
   }.toJSPromise
 
   /**

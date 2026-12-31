@@ -251,7 +251,7 @@ object PostRateLimit {
   }
 
   private def entry(createdAt: Long, name: String, ip: Option[String], accountId: Option[String]): Entry =
-    Entry(createdAt / 1000.0, PostRateIdentity(ip.getOrElse(""), PosterName.shikibetsu(name), accountId.getOrElse("")))
+    Entry(createdAt / 1000.0, PostRateIdentity(ip.getOrElse(""), PosterName.comparable(name), accountId.getOrElse("")))
 
   /**
     * 板単位の連投を判定します

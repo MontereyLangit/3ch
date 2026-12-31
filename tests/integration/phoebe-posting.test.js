@@ -9,7 +9,7 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     kind: 'production', main: 'phoebe-posting-worker.mjs',
     vars: {
       ADMIN_PASSWORD: 'local-integration-password', AUTH_SECRET: 'local-integration-auth-secret-0123456789',
-      TURNSTILE_SECRET_KEY: 'test', TURNSTILE_SITE_KEY: 'site-key', MISSKEY_HOSTS: 'misskey.example',
+      TURNSTILE_SECRET_KEY: 'test', TURNSTILE_SITE_KEY: 'site-key', MISSKEY_HOSTS: 'misskey.example', salt: '',
     },
   });
   const open = (address, agent) => browser(worker().origin, address, agent);
@@ -48,6 +48,21 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     if (!key) assert.match(result.key, /^\d{10}$/);
     return result.key;
   };
+
+  test('salt が未設定でも、同じ日の同じ人には同じ ID と識別子を付ける', async () => {
+    await save('daily');
+    const page = open('192.0.2.80');
+    await login(page);
+    const key = await accepted(page, 'daily', '', 'first', 1);
+    await accepted(page, 'daily', key, 'second', 2);
+    const dat = await fetch(worker().origin + '/daily/dat/' + key + '.dat');
+    const lines = new TextDecoder('shift_jis').decode(await dat.arrayBuffer()).trimEnd().split('\n');
+    const [first, second] = lines.map(line => [
+      / (ID:[A-Za-z0-9+/]{10})<>/.exec(line)?.[1], /\((ﾜｯﾁｮｲ [A-Za-z0-9+/]{2}-[0-9a-f]{16})\)/.exec(line)?.[1],
+    ]);
+    assert.ok(first[0] && first[1], lines[0]);
+    assert.deepEqual(second, first);
+  });
 
   test('別人の操作は通常の返信になり、作成者は別 Session でもスレの最低 Lv を変更できる', async () => {
     await save('owners');
@@ -92,7 +107,7 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     const page = await (await fetch(worker().origin + '/test/read.cgi/owners/' + key + '/')).text();
     assert.match(page, /first<hr><font color="red">※設定変更 <a [^>]*>&gt;&gt;3<\/a> BBS_PHOEBE=3/);
     assert.doesNotMatch(page, /&lt;font/);
-    await accepted(second, 'owners', key, '!SETTING:BBS_ID_SHIKIBETSU=raw', 6);
+    await accepted(second, 'owners', key, '!SETTING:BBS_SLIP=vvvv', 6);
     const prompt = await post(second, 'owners', key, 'exposed');
     assert.equal(prompt.number, null);
     assert.match(prompt.html, /<title>■ 書き込み確認 ■<\/title>/);

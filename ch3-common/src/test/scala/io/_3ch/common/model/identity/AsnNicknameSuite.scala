@@ -16,7 +16,7 @@ class AsnNicknameSuite extends FunSuite {
     List("", ",", "名前,<br>", "A" * 17, "a&b", "x\ny").foreach { value =>
       assertEquals(AsnNickname.resolve(settings("板"), Some(settings(value))), Vector("板"))
     }
-    assertEquals(AsnNickname.resolve(settings(""), None).head, "赤座")
+    assertEquals(AsnNickname.resolve(settings(""), None).head, "ﾜｯﾁｮｲ")
   }
 
   test("日本時間の午前0時と実板の境界を区別する") {

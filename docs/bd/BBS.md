@@ -314,6 +314,9 @@ ERROR: 別の人が同時刻にスレッドを立てようとしています。�
     - subject (>>1のみ)
     - pv: 書き込み時点でのPV数記録 (>>1のみ)
     - ccu: 書き込み時点での同時接続数記録 (>>1のみ)
+- daily_salts
+  - day: 日本時間の日の番号。PKEY
+  - salt: `salt` が未設定のときに ID・識別子の生成に使う、日替わりの乱数。前日より古い行は消す
 - thread_tatesugi_count
     - asn（asn×region の判定は asn と region の組で行う）
     - region

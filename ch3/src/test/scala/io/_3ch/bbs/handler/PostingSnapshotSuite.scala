@@ -311,13 +311,13 @@ class PostingSnapshotSuite extends FunSuite {
     create("create-time-nondigits", withFields(_, "time" -> "12a34")),
     create("create-key-with-subject", withFields(_, "key" -> "12345", "subject" -> "題名")),
     // 識別子・ID
-    create("create-shikibetsu-raw", _.copy(setup = boardSetting("BBS_ID_SHIKIBETSU=raw\n"))),
-    create("create-shikibetsu-ken", _.copy(setup = boardSetting("BBS_ID_SHIKIBETSU=ken\n"))),
-    create("create-shikibetsu-city", _.copy(setup = boardSetting("BBS_ID_SHIKIBETSU=city\n"))),
-    create("create-shikibetsu-as", _.copy(setup = boardSetting("BBS_ID_SHIKIBETSU=as\n"))),
-    create("create-shikibetsu-other", _.copy(setup = boardSetting("BBS_ID_SHIKIBETSU=d\n"))),
-    create("create-shikibetsu-empty", _.copy(setup = boardSetting("BBS_ID_SHIKIBETSU=\n"))),
-    create("create-id-group-reset", _.copy(setup = boardSetting("BBS_ID_GROUP=grp\nBBS_ID_RESET=3600\n"))),
+    create("create-slip-vvvv", _.copy(setup = boardSetting("BBS_SLIP=vvvv\n"))),
+    create("create-slip-checked", _.copy(setup = boardSetting("BBS_SLIP=checked\n"))),
+    create("create-slip-verbose", _.copy(setup = boardSetting("BBS_SLIP=verbose\n"))),
+    create("create-slip-vvvvv", _.copy(setup = boardSetting("BBS_SLIP=vvvvv\n"))),
+    create("create-slip-none", _.copy(setup = boardSetting("BBS_SLIP=none\n"))),
+    create("create-id-none", _.copy(setup = boardSetting("BBS_ID=none\n"))),
+    create("create-id-daily", _.copy(setup = boardSetting("BBS_ID=1\n"))),
     // !id・スレ主表示
     create("create-name-id-user", c => withFields(c.copy(user = Alice), "FROM" -> "名前!id")),
     create("create-name-id-escape", c => withFields(c.copy(user = Some(PostingUser("aid2", "<b>\"x\"&'"))), "FROM" -> "!id")),
@@ -458,10 +458,10 @@ class PostingSnapshotSuite extends FunSuite {
         c.copy(
           setup =
             all(
-              existing(settings = "BBS_NONAME_NAME=a=b<> BBS_ID = off <>BBS_ID_SHIKIBETSU=raw<>"),
+              existing(settings = "BBS_NONAME_NAME=a=b<> BBS_ID = off <>BBS_SLIP=vvvv<>"),
               boardSetting("BBS_NONAME_NAME=板側\nBBS_TITLE=板タイトル\n")
             ),
-          headers = Seq("Cookie" -> "IdNotice_sample_1699990000=raw")
+          headers = Seq("Cookie" -> "IdNotice_sample_1699990000=vvvv")
         )
     ),
     reply("reply-force-sage", _.copy(setup = existing(settings = "BBS_FORCE_SAGE=1<>"))),

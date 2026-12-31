@@ -22,21 +22,6 @@ class PostRateSettingsSuite extends FunSuite {
     )
   }
 
-  test("shiki の照合値は識別子が checked でキャップでないときだけ使う") {
-    import io._3ch.common.model.identity.ShikibetsuMode
-    assertEquals(PostRateSettings.shikiSource(ShikibetsuMode.Checked, cap = false, "ID-1"), "ID-1")
-    assertEquals(PostRateSettings.shikiSource(ShikibetsuMode.Checked, cap = true, "★"), "")
-    Seq(
-      ShikibetsuMode.Raw,
-      ShikibetsuMode.Ken,
-      ShikibetsuMode.City,
-      ShikibetsuMode.As,
-      ShikibetsuMode.Hidden
-    ).foreach { mode =>
-      assertEquals(PostRateSettings.shikiSource(mode, cap = false, "JP.13"), "", mode.toString)
-    }
-  }
-
   test("板単位の件数・秒数は板設定だけで決まり、広域連投規制を判定しない段階でも fr を保持する") {
     val board = parse("BBS_FR_SECOND=3600\n")
     val merged = parse("BBS_FR_SECOND=1\nBBS_FR_LEVEL=0\ntimecount=1\n")

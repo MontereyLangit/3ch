@@ -237,4 +237,22 @@ class BoardDoRepositorySuite extends FunSuite {
       assertEquals((passed, unknown), (none, none))
     }
   }
+
+  test("日替わりのソルトは同じ日なら同じ値で、日と板で変わり、前日より古いものは消す") {
+    val env = new SqliteTestKit.Env().worker
+    val other = BoardId.create("other").toOption.get
+    for {
+      first <- DailySaltRepository.resolve(env)(news, 100)
+      again <- DailySaltRepository.resolve(env)(news, 100)
+      board <- DailySaltRepository.resolve(env)(other, 100)
+      next <- DailySaltRepository.resolve(env)(news, 101)
+      previous <- DailySaltRepository.resolve(env)(news, 100)
+      _ <- DailySaltRepository.resolve(env)(news, 102)
+      expired <- DailySaltRepository.resolve(env)(news, 100)
+    } yield {
+      assert(first.matches("[0-9a-f]{64}"), first)
+      assertEquals((again, previous), (first, first))
+      assertEquals(Set(first, board, next, expired).size, 4)
+    }
+  }
 }

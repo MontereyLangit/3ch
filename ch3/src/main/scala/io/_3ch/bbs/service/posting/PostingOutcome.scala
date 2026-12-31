@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.model.posting.{IdentityDisclosure, PostingContext, PostingError}
+import io._3ch.bbs.model.posting.{PostingContext, PostingError}
 
 /**
   * 投稿処理の結果
@@ -33,15 +33,14 @@ enum PostingOutcome {
   case Confirmation(proof: String, context: PostingContext, headers: Seq[(String, String)])
 
   /**
-    * 地域やAS番号が表示されることの承諾を求める
+    * AS番号と地域が表示されることの承諾を求める
     *
     * ヘッダのCookieを付けた再送で承諾とみなす
     *
-    * @param disclosure 告知の内容
     * @param context 最後の状態
     * @param headers 応答に足すヘッダ
     */
-  case Disclosure(disclosure: IdentityDisclosure, context: PostingContext, headers: Seq[(String, String)])
+  case Disclosure(context: PostingContext, headers: Seq[(String, String)])
 
   /**
     * 書き込んだ

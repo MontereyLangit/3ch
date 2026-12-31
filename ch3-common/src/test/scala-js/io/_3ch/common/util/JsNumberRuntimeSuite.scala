@@ -1,7 +1,6 @@
 package io._3ch.common.util
 
 import scala.scalajs.js
-import io._3ch.common.model.identity.DateSalt
 
 /** JsNumber が実行環境の Number・parseInt と一致するか */
 class JsNumberRuntimeSuite extends munit.FunSuite {
@@ -91,16 +90,5 @@ class JsNumberRuntimeSuite extends munit.FunSuite {
 
   test("parseInt と parseInt が一致する") {
     inputs.foreach(s => same(JsNumber.parseInt(s), js.Dynamic.global.parseInt(s).asInstanceOf[Double], s))
-  }
-
-  test("識別子の日付窓は JavaScript の数値解釈と一致する") {
-    for {
-      time <- List("1700000000", "-32400", "bad")
-      reset <- List("86400", "-0", "-0.0", "0e99999999999999999999999999999", "1e2147483648", "1e-2147483649", "bad")
-    } {
-      val expected = js.Math.floor((js.Dynamic.global.parseInt(time).asInstanceOf[Double] + 32400) /
-        js.Dynamic.global.Number(reset).asInstanceOf[Double])
-      same(DateSalt.window(time, reset), expected, s"time=$time reset=$reset")
-    }
   }
 }

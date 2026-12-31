@@ -18,6 +18,7 @@ import scala.concurrent.Future
   * @param caps キャップの照合先
   * @param archive 過去ログ目次の読み書き先
   * @param users 投稿者の認証
+  * @param dailySalt saltが未設定のときに使う、板のその日のソルトの取得
   * @param hasher ハッシュ
   * @param clock 時計
   * @param random 乱数
@@ -33,6 +34,7 @@ final case class PostingPorts(
     caps: CapStore,
     archive: ArchiveIndexStore,
     users: PostingUserSource,
+    dailySalt: (BoardId, Long) => Future[String],
     hasher: Hasher,
     clock: Clock,
     random: Random,

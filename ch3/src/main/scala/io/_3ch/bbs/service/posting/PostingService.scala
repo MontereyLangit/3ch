@@ -16,7 +16,7 @@ import io._3ch.bbs.model.posting.moderation.{
 }
 import io._3ch.bbs.external.web.URL
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}
-import io._3ch.common.model.identity.{DateSalt, ShikibetsuFormat, ShikibetsuMode, ShikibetsuSeeds}
+import io._3ch.common.model.identity.IdPeriod
 import io._3ch.common.model.posting.{ArchiveIndexText, CapHandle, DatLineFormatter, NameField, PostForm, PostKind, SageRule, UserInfo}
 import io._3ch.common.util.JsNumber
 
@@ -32,7 +32,7 @@ import scala.util.control.NonFatal
   * 処理の順序はこのクラスの createPost だけで決まる
   *
   * @param ports 外部の読み書き、時計、乱数、記録先
-  * @param salt 投稿者の照合値に混ぜる秘密の値
+  * @param salt 投稿者の照合値に混ぜる秘密の値（空ならIDと識別子には日替わりのソルトを使う）
   * @param activity 投稿後のAccount DOとD1への記録（無ければ記録しない）
   */
 final class PostingService(ports: PostingPorts, salt: String, activity: Option[PostingActivity] = None) {
@@ -81,7 +81,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       sized = PostFormLimits.check(moderated.form, moderated.settings, moderated.number, moderated.cap.exists(_.strong))
         .fold(reject(_, moderated), form => moderated.copy(form = form))
       creationLimit = threadCreationLimit(sized, request, board.settings, bypass)
-      named <- makeShikibetsu(sized, user, board.id)
+      named <- identifyPublicly(sized, user, board)
       marked = markNusi(named, user, board.settings)
       decided = marked.copy(sage =
         SageRule.sage(marked.number, marked.form.mail, marked.form.key, marked.unixtime, marked.settings, ports.random.next())
@@ -94,15 +94,15 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         _ <- updateHeadline(written)
       } yield PostingOutcome.Posted(written, headers(written))
     } yield outcome).recover {
-      case Confirm(signature, context)           => PostingOutcome.Confirmation(signature, context, Seq("Cache-Control" -> "no-store"))
-      case Disclose(disclosure, cookie, context) =>
+      case Confirm(signature, context) => PostingOutcome.Confirmation(signature, context, Seq("Cache-Control" -> "no-store"))
+      case Disclose(cookie, context)   =>
         val notice = s"$cookie; Max-Age=$NoticeSeconds; ${cookieAttributes(context.form.isMonazilla)}"
-        PostingOutcome.Disclosure(disclosure, context, Seq("Cache-Control" -> "no-store", "Set-Cookie" -> notice))
+        PostingOutcome.Disclosure(context, Seq("Cache-Control" -> "no-store", "Set-Cookie" -> notice))
       case Rejected(error, context) => PostingOutcome.Rejected(error, context, headers(context))
     }.flatMap { result =>
       val event = result match {
         case PostingOutcome.Confirmation(_, _, _) => Some("post_confirmation")
-        case PostingOutcome.Disclosure(_, _, _)   => Some("post_disclosure")
+        case PostingOutcome.Disclosure(_, _)      => Some("post_disclosure")
         case PostingOutcome.Swallowed(_, _)       => Some("post_swallowed")
         case PostingOutcome.Rejected(error, _, _) => Some("post_rejected:" + error.code)
         case PostingOutcome.Posted(_, _)          => None
@@ -205,14 +205,14 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   }
 
   /**
-    * 地域やAS番号が表示されるスレなら、承諾していない投稿者に確認を求めます
+    * AS番号と地域が表示されるスレなら、承諾していない投稿者に確認を求めます
     *
     * 識別子を★にするキャップは対象外
     */
   private def confirmDisclosure(context: PostingContext, board: PostingBoard, request: PostingRequest): Unit =
-    IdentityDisclosure.required(board.settings, context.settings).filter(_ => context.cap.isEmpty).foreach { disclosure =>
-      val cookie = disclosure.cookie(board.id, threadKey(context))
-      if (!request.hasCookie(cookie)) throw Disclose(disclosure, cookie, context)
+    if (context.cap.isEmpty && IdentityDisclosure.required(board.settings, context.settings)) {
+      val cookie = IdentityDisclosure.cookie(board.id, threadKey(context))
+      if (!request.hasCookie(cookie)) throw Disclose(cookie, context)
     }
 
   private def moderate(context: PostingContext, userInfo: UserInfo, bypass: BypassPoster): Future[PostingContext] = {
@@ -255,35 +255,38 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   private def threadKey(context: PostingContext): ThreadKey =
     ThreadKey.parse(context.form.key).fold(_ => reject(PostingError.InvalidKey, context), identity)
 
-  private def makeShikibetsu(context: PostingContext, user: Option[PostingUser], board: BoardId): Future[PostingContext] = {
+  /** IDと識別子を作り、識別子を名前欄に付ける。キャップは★だけにする */
+  private def identifyPublicly(context: PostingContext, user: Option[PostingUser], board: PostingBoard): Future[PostingContext] = {
     val identity = context.identity
-    val date = DateSalt.window(context.unixtime, context.settings.orElse("BBS_ID_RESET", "86400")).toString
-    val seeds = ShikibetsuSeeds(
-      identity.region,
-      identity.city,
-      identity.asn,
-      identity.userAgent,
-      context.settings.orElse("BBS_ID_GROUP", context.form.bbs),
-      date,
-      identity.salt
-    )
-    val hasher = ports.hasher
-    def id(seed: String): Future[String] = hasher.sha256Hex(seed).flatMap(hasher.sha1Base64)
-    val shikibetsu = if (context.cap.isDefined) Future.successful(PosterName.CapShikibetsu)
-    else ShikibetsuMode.parse(context.settings.orElse("BBS_ID_SHIKIBETSU", "checked")) match {
-      case ShikibetsuMode.Checked =>
-        for {
-          region <- id(seeds.regionSeed)
-          city <- id(seeds.citySeed)
-          asn <- id(seeds.asnSeed)
-          userAgent <- hasher.sha256Hex(seeds.userAgentSeed)
-        } yield ShikibetsuFormat.checked(identity.country, region, city, asn, userAgent)
-      case mode => Future.successful(ShikibetsuFormat.plain(mode, identity.country, identity.region, identity.city, identity.asn))
-    }
-    shikibetsu.map { value =>
+    val seconds = JsNumber.parseInt(context.unixtime).toLong
+    def secret = if (salt.isEmpty) ports.dailySalt(board.id, IdPeriod.window(seconds, 1)) else Future.successful(identity.salt)
+    val derived =
+      if (context.cap.isDefined) Future.successful(PosterIdentityService.PublicIdentity("", PosterName.CapShikibetsu))
+      else secret.flatMap(PosterIdentityService.derive(
+        ports.hasher,
+        _,
+        board.settings,
+        context.settings,
+        PosterIdentityService.Input(
+          board = board.id.value,
+          epochSeconds = seconds,
+          account = user.map(_.accountKey),
+          registered = context.auth.exists(auth => auth.isAuthenticated && auth.profile.account.username.nonEmpty),
+          asn = identity.asn,
+          country = identity.country,
+          region = identity.region,
+          userAgent = identity.userAgent,
+          monazilla = context.form.isMonazilla
+        )
+      ))
+    derived.map { shown =>
       val publicName = PostingUser.nameSuffix(user, context.form.showId, context.cap.isDefined)
-      val suffix = if (publicName.nonEmpty && context.auth.exists(_.rolesOn(board).nonEmpty)) publicName + " ★" else publicName
-      context.copy(shikibetsu = value, form = context.form.copy(name = NameField.withIdentity(context.form.name, suffix, value)))
+      val suffix = if (publicName.nonEmpty && context.auth.exists(_.rolesOn(board.id).nonEmpty)) publicName + " ★" else publicName
+      context.copy(
+        shikibetsu = shown.slip,
+        posterId = shown.id,
+        form = context.form.copy(name = NameField.withIdentity(context.form.name, suffix, shown.slip))
+      )
     }
   }
 
@@ -353,8 +356,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   ): Option[PostRateCheck] = {
     val settings = PostRateSettings.from(boardSettings, context.settings)
     Option.when(settings.applies(bypass)) {
-      val mode = ShikibetsuMode.parse(context.settings.orElse("BBS_ID_SHIKIBETSU", "checked"))
-      val shiki = PostRateSettings.shikiSource(mode, context.cap.isDefined, context.shikibetsu)
+      val shiki = PosterName.comparable(context.form.name)
       val identity = PostRateIdentity(canonicalIp(request).getOrElse(""), shiki, user.fold("")(_.accountKey))
       PostRateCheck(settings.level, settings.pass, identity, settings.board, settings.thread)
     }
@@ -411,7 +413,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
           name = form.name,
           mail = "",
           date = ports.clock.datDate(JsNumber.parseInt(spaced.unixtime)),
-          id = "",
+          id = spaced.posterId,
           message = form.message + changed.filter(_ => spaced.creating).fold("")(SettingNote.append(original, _, 1, form.message)),
           subject = Option.when(spaced.creating)(title),
           createdAt = now
@@ -574,17 +576,16 @@ object PostingService {
   private final case class Confirm(signature: String, context: PostingContext) extends RuntimeException
 
   /**
-    * 地域やAS番号の表示の承諾が必要になったときに処理を打ち切る例外
+    * AS番号と地域の表示の承諾が必要になったときに処理を打ち切る例外
     *
     * createPost の中だけで使う
     *
-    * @param disclosure 告知の内容
     * @param cookie 告知済みを示すCookieの名前と値の組
     * @param context 打ち切った時点の状態
     */
-  private final case class Disclose(disclosure: IdentityDisclosure, cookie: String, context: PostingContext) extends RuntimeException
+  private final case class Disclose(cookie: String, context: PostingContext) extends RuntimeException
 
-  /** 地域やAS番号の表示を承諾した記録の有効期間（秒）。PON Cookieと同じ2年 */
+  /** AS番号と地域の表示を承諾した記録の有効期間（秒）。PON Cookieと同じ2年 */
   private val NoticeSeconds = 63072000
 
   /**

@@ -34,7 +34,7 @@
       "settings": ""
     },
     "sample/1699990000": {
-      "dat": "名無しさん＠３ちゃんねる </b>(JP.Tw.fv wA-4bf50373e5a55843)<b><><>2023/11/15(水) 04:26:40<> テスト本文 <>テストスレ\n名無しさん＠３ちゃんねる </b>(JP.Tw.fv wA-4bf50373e5a55843)<b><><>2023/11/15(水) 07:13:20<> 返信本文 <>\n",
+      "dat": "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 04:26:40 ID:geq93DwyZI<> テスト本文 <>テストスレ\n名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ID:geq93DwyZI<> 返信本文 <>\n",
       "log": "1<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n2<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n",
       "settings": "BBS_DISABLE_NUSI=checked\nBBS_SHIKIBETSU=off\n"
     }
@@ -44,7 +44,7 @@
   },
   "r2": {
     "sample/thread/1700/subject.txt": null,
-    "sample/thread/1699/subject.txt": "1699990000\n1699990000<>テストスレ<>名無しさん＠３ちゃんねる </b>(JP.Tw.fv wA-4bf50373e5a55843)<b><>JP.Tw.fv wA-4bf50373e5a55843<><>テスト本文\n",
+    "sample/thread/1699/subject.txt": "1699990000\n1699990000<>テストスレ<>名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><>ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c<><>テスト本文\n",
     "sample/thread/subject.txt": "1699990000\n1699<>1699990000\n",
     "headline.txt": "1700000000\nsample<>undefined<>1700000000<>1699990000<>返信本文\n"
   }

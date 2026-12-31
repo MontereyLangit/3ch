@@ -34,9 +34,9 @@
       "settings": ""
     },
     "sample/1699990000": {
-      "dat": "名無しさん＠３ちゃんねる </b>(JP.Tw.fv wA-4bf50373e5a55843)<b> </b>(主)<b><><>2023/11/15(水) 04:26:40<> テスト本文 <>テストスレ\n名無しさん＠３ちゃんねる </b>(JP.Tw.fv wA-20794c976ca248eb)<b> </b>(主)<b><><>2023/11/15(水) 07:13:20<> 返信本文 <>\n",
+      "dat": "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b> </b>(主)<b><><>2023/11/15(水) 04:26:40 ID:+rfNaTaYZI<> テスト本文 <>テストスレ\n名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-84660dd09f182d40)<b> </b>(主)<b><><>2023/11/15(水) 07:13:20 ID:+rfNaTaYZI<> 返信本文 <>\n",
       "log": "1<>UID:aid1 IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n2<>UID:aid1 IP:192.0.2.77 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (OtherBrowser)\n",
-      "settings": "BBS_TITLE=sample＠3ch掲示板\nBBS_NONAME_NAME=名無しさん＠３ちゃんねる\nBBS_MAX_MENU_THREAD=300\nBBS_FORCE_SAGE=\nBBS_ADD_THREAD=on\nBBS_SHIKIBETSU=off\nBBS_ID_GROUP=\nBBS_ID_RESET=86400\nBBS_ID_SHIKIBETSU=checked\nBBS_SUBJECT_COUNT=64\nBBS_NAME_COUNT=64\nBBS_MAIL_COUNT=64\nBBS_MESSAGE_COUNT=4096\nBBS_LINE_NUMBER=30\nBBS_THREAD_TATESUGI=1\nBBS_THREAD_TATESUGI_RESET=3600\nBBS_THREAD_JUNBAN=1\nBBS_THREAD_JUNBAN_RESET=3600\nBBS_THREAD_JUNBAN_AS_ONLY=\nBBS_CREATETHREAD_INTERVAL=5\nBBS_COPIPE=3/86400\ntimecount=18\ntimeclose=10\ntimecover=3600\nBBS_COOK82=10\nBBS_COOK82_POST_LIMIT=60\nBBS_LIVE=\nBBS_KISEIOFF=\nBBS_NO_MADAKANA=\nBBS_THREAD_SETTINGS=on\nBBS_DISABLE_NUSI=\nBBS_FORCE_NONAME=\nBBS_ARR=\nBBS_HEISA=\n"
+      "settings": "BBS_TITLE=sample＠3ch掲示板\nBBS_NONAME_NAME=名無しさん＠３ちゃんねる\nBBS_MAX_MENU_THREAD=300\nBBS_FORCE_SAGE=\nBBS_ADD_THREAD=on\nBBS_SHIKIBETSU=off\nBBS_ID=7\nBBS_SLIP=vvv\nBBS_SUBJECT_COUNT=64\nBBS_NAME_COUNT=64\nBBS_MAIL_COUNT=64\nBBS_MESSAGE_COUNT=4096\nBBS_LINE_NUMBER=30\nBBS_THREAD_TATESUGI=1\nBBS_THREAD_TATESUGI_RESET=3600\nBBS_THREAD_JUNBAN=1\nBBS_THREAD_JUNBAN_RESET=3600\nBBS_THREAD_JUNBAN_AS_ONLY=\nBBS_CREATETHREAD_INTERVAL=5\nBBS_COPIPE=3/86400\ntimecount=18\ntimeclose=10\ntimecover=3600\nBBS_COOK82=10\nBBS_COOK82_POST_LIMIT=60\nBBS_LIVE=\nBBS_KISEIOFF=\nBBS_NO_MADAKANA=\nBBS_THREAD_SETTINGS=on\nBBS_DISABLE_NUSI=\nBBS_FORCE_NONAME=\nBBS_ARR=\nBBS_HEISA=\n"
     }
   },
   "boards": {
@@ -44,7 +44,7 @@
   },
   "r2": {
     "sample/thread/1700/subject.txt": null,
-    "sample/thread/1699/subject.txt": "1699990000\n1699990000<>テストスレ<>名無しさん＠３ちゃんねる </b>(JP.Tw.fv wA-4bf50373e5a55843)<b> </b>(主)<b><>JP.Tw.fv wA-4bf50373e5a55843<><>テスト本文\n",
+    "sample/thread/1699/subject.txt": "1699990000\n1699990000<>テストスレ<>名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b> </b>(主)<b><>ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c<><>テスト本文\n",
     "sample/thread/subject.txt": "1699990000\n1699<>1699990000\n",
     "headline.txt": "1700000000\nsample<>sample＠3ch掲示板<>1700000000<>1699990000<>返信本文\n"
   }

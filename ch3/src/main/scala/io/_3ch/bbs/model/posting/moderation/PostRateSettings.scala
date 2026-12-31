@@ -2,7 +2,6 @@ package io._3ch.bbs.model.posting.moderation
 
 import io._3ch.bbs.model.posting.moderation.PostRateLimit.{BoardSettings, ThreadSettings}
 import io._3ch.common.model.BbsSettings
-import io._3ch.common.model.identity.ShikibetsuMode
 
 /**
   * 連投規制の段階（BBS_FR_LEVEL）
@@ -140,21 +139,6 @@ object PostRateSettings {
 
   /** BBS_FR_SECOND の既定（秒） */
   val DefaultFrSeconds: Int = 1
-
-  /**
-    * 連投規制で照合する識別子を返します
-    *
-    * 識別子の設定がcheckedのときだけ使い、それ以外は空文字列（照合しない）にする
-    * ken、city、as、rawなどは、県、市、AS、機種の単位で別人が一致してしまうため
-    * キャップ（★）も空文字列にする
-    *
-    * @param mode 識別子の設定
-    * @param cap キャップを付けた投稿かどうか
-    * @param shikibetsu 識別子
-    * @return 照合する識別子
-    */
-  def shikiSource(mode: ShikibetsuMode, cap: Boolean, shikibetsu: String): String =
-    if (cap || mode != ShikibetsuMode.Checked) "" else shikibetsu
 
   /** スレ立て時にスレ設定へ書き写さないキー */
   val NotCopiedToThread: Set[String] =

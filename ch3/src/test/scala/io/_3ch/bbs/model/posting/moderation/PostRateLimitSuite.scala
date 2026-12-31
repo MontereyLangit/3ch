@@ -1,5 +1,6 @@
 package io._3ch.bbs.model.posting.moderation
 
+import io._3ch.bbs.model.posting.PosterName
 import io._3ch.bbs.model.posting.moderation.PostRateLimit.{BoardSettings, Entry, ThreadSettings}
 import io._3ch.bbs.model.entity.{Post, PosterLog, RecentPoster}
 import io._3ch.common.model.BbsSettings
@@ -168,15 +169,24 @@ class PostRateLimitSuite extends FunSuite {
     )
   }
 
-  private val shown = "名前 </b>(JP.a)<b> </b>(主)<b>"
+  private val shown = "名前 </b>(ﾜｯﾁｮｲ aB-0123456789abcdef)<b> </b>(主)<b>"
   private val capped = "管理人 ★ </b>(★)<b>"
 
   test("板の履歴は名前欄の識別子と、IP・アカウントから作り、免除される投稿者を除く") {
     def poster(name: String, ip: Option[String]) =
       RecentPoster(name, None, Some("a"), ip, None, None, None, None, 2500)
     val posters = Seq(poster(shown, Some("ip")), poster(capped, None))
-    assertEquals(PostRateLimit.boardHistory(posters, BypassLevel.Default), Seq(Entry(2.5, PostRateIdentity("ip", "JP.a", "a"))))
+    assertEquals(
+      PostRateLimit.boardHistory(posters, BypassLevel.Default),
+      Seq(Entry(2.5, PostRateIdentity("ip", "aB-0123456789abcdef", "a")))
+    )
     assertEquals(PostRateLimit.boardHistory(posters, BypassLevel.Admin).size, 2)
+  }
+
+  test("ニックネーム・AS番号・KOROKORO だけの識別子は照合値にしない") {
+    Seq("ﾜｯﾁｮｲW", "ﾜｯﾁｮｲ AS2516 Tokyo", "ﾜｯﾁｮｲ aBcD-eFgH", "★").foreach { slip =>
+      assertEquals(PosterName.comparable(s"名前 </b>($slip)<b>"), "", slip)
+    }
   }
 
   test("スレの履歴はレスに投稿者情報を番号で合わせ、無ければ識別子だけにする") {
@@ -184,7 +194,7 @@ class PostRateLimitSuite extends FunSuite {
     val log = PosterLog(2, Some("a"), None, None, Some("ip"), None, None, None, None, None, None, None, None, 2000, 9000)
     assertEquals(
       PostRateLimit.threadHistory(posts, Seq(log), BypassLevel.Default),
-      Seq(Entry(1, PostRateIdentity("", "JP.a", "")), Entry(2, PostRateIdentity("ip", "JP.a", "a")))
+      Seq(Entry(1, PostRateIdentity("", "aB-0123456789abcdef", "")), Entry(2, PostRateIdentity("ip", "aB-0123456789abcdef", "a")))
     )
   }
 }
