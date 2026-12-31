@@ -19,6 +19,7 @@ class IslandPropsSuite extends FunSuite {
       val description = "コマンド"
     }).toJSArray
     val threadKey = key
+    val compact = js.undefined
   }
 
   test("PostingFormProps は JSON の往復後も検証を通り、省いた値は undefined のまま") {
@@ -55,6 +56,7 @@ class IslandPropsSuite extends FunSuite {
       val subjectText = "1800000001.dat<>スレ (3)\n"
       val query = ""
       val sort = "new"
+      val feedTab = js.undefined
       val feedCount = js.undefined
       val imgurClientId = js.undefined
       val now = 1800000100000d

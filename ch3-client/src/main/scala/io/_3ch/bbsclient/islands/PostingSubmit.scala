@@ -112,7 +112,7 @@ private[islands] object PostingSubmit {
 
   /** 
    * form action
-   * 成功時は下書きを消し、送信ボタンを移動中にして遷移する（返信は暫定でリロード）
+   * 成功時は下書きを消し、フィードなら表示を更新し、それ以外では遷移する
    * 失敗時は入力を残して結果を返す
    */
   private def submitAction(props: PostingFormIsland.Props, fields: PostingFields, upload: ImgurUpload, setPhase: SubmitPhase => Callback)(
@@ -131,7 +131,10 @@ private[islands] object PostingSubmit {
       AsyncCallback.fromFuture(postForm(payload)).map {
         case PostingOutcome.Posted(redirect) =>
           fields.clearPosted.runNow()
-          if props.threadKey.isDefined then leave(setPhase)(dom.window.location.reload())
+          if props.onPosted.isDefined then {
+            props.onPosted.foreach(_.runNow())
+            SubmitResult.Idle
+          } else if props.threadKey.isDefined then leave(setPhase)(dom.window.location.reload())
           else {
             redirect match {
               case Some(url) => leave(setPhase)(dom.window.location.assign(url))

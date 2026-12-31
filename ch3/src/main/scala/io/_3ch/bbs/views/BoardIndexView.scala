@@ -26,6 +26,7 @@ import scala.scalajs.js.JSConverters.*
   * @param imgurClientId ImgurのクライアントID（設定時のみ）
   * @param now スレッド一覧の表示に使う現在時刻（ミリ秒）
   * @param feed スレッドフィードを表示するか
+  * @param tab フィードの表示タブ（latest、recommended、trend）
   */
 final case class BoardIndexProps(
     title: String,
@@ -38,7 +39,8 @@ final case class BoardIndexProps(
     time: String = "0",
     imgurClientId: String = "",
     now: Double = js.Date.now(),
-    feed: Boolean = false
+    feed: Boolean = false,
+    tab: String = "latest"
 )
 
 /**
@@ -65,6 +67,7 @@ object BoardIndexView {
       val query = props.query
       val sort = props.sort
       val now = props.now
+      val feedTab = Option.when(props.feed)(props.tab).orUndefined
       val feedCount = Option.when(props.feed) {
         props.settings.get("BBS_CONTENTS_NUMBER").flatMap(_.toIntOption).filter(n => n > 0 && n <= 100).getOrElse(3).toDouble
       }.orUndefined
@@ -73,10 +76,21 @@ object BoardIndexView {
 
     def inFeed(content: => TagMod): TagMod = if props.feed then content else TagMod.empty
     val board = s"/${props.bbs.value}/"
+    val terms = s"q=${URIUtils.encodeURIComponent(props.query)}&sort=${URIUtils.encodeURIComponent(props.sort)}"
+    val filtered = props.query.nonEmpty || props.sort != "new"
+    val threadList = if filtered then s"$board?$terms" else board
+    val feed = if filtered then s"$board?type=feed&$terms" else s"$board?type=feed"
+    def feedTab(tab: String, label: String): VdomElement =
+      <.a(
+        ^.href := s"$board?type=feed&tab=$tab&$terms",
+        if props.tab == tab then VdomAttr("aria-current") := "page" else TagMod.empty,
+        label
+      )
     val search = <.form(
       ^.className := "search-input",
       ^.method := "get",
       inFeed(<.input(^.`type` := "hidden", ^.name := "type", ^.value := "feed")),
+      inFeed(<.input(^.`type` := "hidden", ^.name := "tab", ^.value := props.tab)),
       <.input(
         ^.id := "board-search",
         ^.`type` := "search",
@@ -110,12 +124,18 @@ object BoardIndexView {
           ^.open := true,
           <.summary(^.className := "bbs-title", props.title),
           crumbs,
-          <.div(^.className := "head-link", <.a(^.href := s"${board}kako/", "↩過去ログ"), <.a(^.href := board, "↩スレ一覧")),
-          <.div(^.className := "description", ^.dangerouslySetInnerHtml := props.headText)
-        ),
-        <.div(^.className := "tools", <.b("最新スレッド"), search),
-        <.div(^.className := "new-topic", "■ 新規スレッド作成"),
-        PostingFormComponent.Component(PostingFormProps(props.bbs, props.time, imgurClientId = props.imgurClientId))
+          <.div(^.className := "head-link", <.a(^.href := s"${board}kako/", "↩過去ログ"), <.a(^.href := threadList, "↩スレ一覧")),
+          <.div(^.className := "description", ^.dangerouslySetInnerHtml := props.headText),
+          <.div(
+            ^.className := "tools",
+            feedTab("latest", "最新スレッド"),
+            feedTab("recommended", "おすすめ"),
+            feedTab("trend", "トレンド"),
+            search
+          ),
+          <.div(^.className := "new-topic", "■ 新規スレッド作成"),
+          PostingFormComponent.Component(PostingFormProps(props.bbs, props.time, imgurClientId = props.imgurClientId, compact = true))
+        )
       )
     else
       <.div(
@@ -127,7 +147,7 @@ object BoardIndexView {
           ^.dangerouslySetInnerHtml :=
             "<style>.board-ui .board-panel[hidden]{display:block!important;position:static}.board-ui .modal-head button,.board-ui .board-details,.board-ui [data-board-reload]{display:none}</style>"
         ),
-        <.div(^.className := "toolbar", <.a(^.href := s"$board?type=feed", "スレッドフィード"), search)
+        <.div(^.className := "toolbar", <.a(^.href := feed, "スレッドフィード"), search)
       )
 
     <.div(
@@ -136,18 +156,26 @@ object BoardIndexView {
       inFeed(
         <.nav(
           ^.className := "feed-header",
+          ^.aria.label := "フィード",
           <.a(^.href := "/", "総合/トップ"),
           <.a(^.href := "?type=feed&sort=new", "新"),
           <.a(^.href := "/bbsmenu.html", "板一覧"),
-          <.a(^.href := board, "スレ一覧"),
-          <.b(props.title)
+          <.a(^.href := threadList, "スレ一覧"),
+          <.a(^.href := s"$board?type=feed", VdomAttr("aria-current") := "page", props.title)
         )
       ),
       <.div(
         ^.className := "board-layout",
         <.main(
           ^.className := (if props.feed then "board-main feed" else "board-main"),
-          inFeed(<.div(^.className := "bbs-img")),
+          inFeed(
+            <.div(
+              ^.className := "bbs-img",
+              props.settings.get("BBS_TITLE_PICTURE").filter(_.startsWith("https://")).fold[VdomNode](EmptyVdom) { src =>
+                <.img(^.src := src, ^.alt := props.title, VdomAttr("referrerPolicy") := "no-referrer")
+              }
+            )
+          ),
           intro,
           IslandComponents.ThreadListJs(list),
           <.div(
@@ -159,7 +187,8 @@ object BoardIndexView {
             )
           )
         ),
-        RightSidebarComponent.Component(RightSidebarProps(props.bbs.value, props.headText, props.settings))
+        if props.feed then EmptyVdom
+        else RightSidebarComponent.Component(RightSidebarProps(props.bbs.value, props.headText, props.settings))
       ),
       FooterComponent.Component()
     )

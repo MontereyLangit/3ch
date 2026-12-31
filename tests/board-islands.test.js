@@ -262,9 +262,13 @@ test('隠れたヘッダーはフォーカスで現れ、フォーカス中は�
 
 test('ヘッダーの検索リンクは入力欄へフォーカスを移してスクロールする', async () => {
   const { search, header } = await mountHeader();
+  const details = document.createElement('details');
+  search.replaceWith(details);
+  details.appendChild(search);
   const event = new window.MouseEvent('click', { bubbles: true, cancelable: true });
   await act(async () => { query('a[href="#board-search"]', header).dispatchEvent(event); });
   assert.equal(event.defaultPrevented, true);
+  assert.equal(details.open, true);
   assert.equal(document.activeElement, search);
   assert.equal(scrollIntoViewCalls.length, 1);
   assert.equal(scrollIntoViewCalls[0].element, search);
@@ -1166,4 +1170,86 @@ test('props を持つ 3 個の island は hydrate 前の検証関数を持ち、
   assert.equal(client.SiteHeaderJs.hx4sValidate, undefined);
   assert.equal(client.ThreadListJs.hx4sValidate(listProps), undefined);
   assert.equal(client.ThreadListJs.hx4sValidate({ ...listProps, now: '1' }), 'props.now: expected number, got string');
+});
+test('フィードは末尾の表示で10件ずつ追加し、直接開く設定を保存する', async () => {
+  const subjectText = Array.from({ length: 21 }, (_, i) => `${1800000000 + i}.dat<>topic${i} (1)\n`).join('');
+  globalThis.fetch = async () => subjectResponse(sjis('name<><>date<>message<>topic\n'));
+  let observer;
+  globalThis.IntersectionObserver = class {
+    constructor(callback) { this.callback = callback; observer = this; }
+    observe(target) { this.target = target; }
+    disconnect() { this.target = null; }
+  };
+  try {
+    await mount(client.ThreadListJs, { ...listProps, subjectText, feedCount: 3 });
+    assert.equal(document.querySelectorAll('.thread').length, 10);
+    assert.equal(observer.target, query('#feed-more'));
+    await act(async () => observer.callback([{ isIntersecting: true }], observer));
+    assert.equal(document.querySelectorAll('.thread').length, 20);
+    await click(query('#feed-more'));
+    assert.equal(document.querySelectorAll('.thread').length, 21);
+    assert.equal(query('#feed-more'), null);
+    assert.equal(observer.target, null);
+    await click(query('.feed-preference input'));
+    assert.equal(localStorage.getItem('3ch:feed:direct'), '1');
+  } finally {
+    delete globalThis.IntersectionObserver;
+  }
+});
+
+test('フィードのおすすめは続きのあるスレ、トレンドは勢いが高いスレを優先する', async () => {
+  globalThis.fetch = async () => subjectResponse(sjis('name<><>date<>message<>topic\n'));
+  localStorage.setItem('3ch:threadSeen:sample/1800000001', '1');
+  const first = async feedTab => {
+    const container = await mount(client.ThreadListJs, { ...listProps, feedCount: 3, feedTab });
+    return query('.feed-title', container).textContent;
+  };
+  assert.match(await first('recommended'), /実スレ/);
+  assert.match(await first('trend'), /次の話題/);
+});
+
+test('フィードで同一ID・参照元を確認して引用し、連合なしを切り替えられる', async () => {
+  const dat = 'a<><>date ID:abc<>hello&lt;b&gt;<>topic\nb<><>date ID:abc<>&gt;&gt;1 reply<>\n';
+  globalThis.fetch = async () => subjectResponse(sjis(dat));
+  await mount(client.ThreadListJs, { ...listProps, subjectText: '1800000001.dat<>topic (2)\n', feedCount: 3 });
+  await flush();
+  await click(query('.post .id'));
+  assert.equal(document.querySelectorAll('.treeView .post').length, 2);
+  await click(query('.post .id'));
+  await click(query('.message a'));
+  assert.equal(query('.treeView .message').textContent, 'hello<b>');
+  await click(query('.post-actions [aria-label="引用"]'));
+  const input = query('.thread textarea');
+  assert.equal(input.value, '>>1\n> hello<b>\n');
+  assert.equal(document.activeElement, input);
+  const federation = [...document.querySelectorAll('.thread label')].find(label => label.textContent.includes('連合なし'));
+  await click(query('input', federation));
+  assert.equal(query('.thread [name=mail]').value, 'sage');
+  await click(query('input', federation));
+  assert.equal(query('.thread [name=mail]').value, '');
+});
+
+test('フィードの返信成功時にそのスレだけを再取得する', async () => {
+  let posted = false;
+  const paths = [];
+  globalThis.fetch = async url => {
+    if (url === '/test/bbs.cgi') {
+      posted = true;
+      return postResponse(POSTED_HTML);
+    }
+    if (url.endsWith('.dat')) {
+      paths.push(url);
+      return subjectResponse(sjis('a<><>date<>one<>topic\n' + (posted ? 'b<><>date<>two<>\n' : '')));
+    }
+    return { ok: true, status: 200, text: async () => '{"enabled":false}' };
+  };
+  await mount(client.ThreadListJs, { ...listProps, feedCount: 3 });
+  await flush();
+  paths.length = 0;
+  await type('.thread textarea', 'two');
+  await click(query('.thread button[type=submit]'));
+  await flush();
+  assert.deepEqual(paths, ['/sample/dat/1800000001.dat']);
+  assert.equal(query('.thread textarea').value, '');
+  assert.deepEqual([...query('.thread').querySelectorAll('.message')].map(el => el.textContent), ['one', 'two']);
 });

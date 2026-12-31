@@ -63,13 +63,33 @@ class BoardIndexSuite extends munit.FunSuite {
     assert(!feed.contains("class=\"subback"))
   }
 
+  test("フィードのタブと検索フォームは検索語・並び順・選択中のタブを引き継ぐ") {
+    val html = render(props.copy(feed = true, tab = "trend", query = "A&B", sort = "res"))
+    for ((tab, title) <- List("latest" -> "最新スレッド", "recommended" -> "おすすめ", "trend" -> "トレンド")) {
+      assert(html.contains(s"/sample/?type=feed&amp;tab=$tab&amp;q=A%26B&amp;sort=res"))
+      assert(html.contains(title))
+    }
+    assert(html.contains("""aria-current="page">トレンド</a>"""))
+    assert(html.contains("""name="tab" value="trend""""))
+    assert(html.contains("スレッドタイトル："))
+    assert(html.contains("""rows="3""""))
+    assert(!html.contains("""class="side-panel"""))
+  }
+
+  test("フィードの看板は HTTPS 画像だけを出す") {
+    def withBanner(url: String) = render(props.copy(feed = true, settings = Map("BBS_TITLE_PICTURE" -> url)))
+    assert(withBanner("https://example.com/board.png").contains("""src="https://example.com/board.png""""))
+    assert(withBanner("javascript:alert(1)").contains("""class="bbs-img"></div>"""))
+  }
+
   test("検索とレス数順を適用する") {
     val sorted = render(props.copy(sort = "res"))
     assert(sorted.indexOf("次の話題") < sorted.indexOf("実スレ"))
     val filtered = render(props.copy(query = "実スレ &", sort = "res"))
     assert(filtered.contains("実スレ &amp; &lt;script&gt;"))
     assert(!filtered.contains("次の話題"))
-    assert(filtered.contains("href=\"/sample/?type=feed\""))
+    val query = js.URIUtils.encodeURIComponent("実スレ &")
+    assert(filtered.contains(s"""href="/sample/?type=feed&amp;q=$query&amp;sort=res""""))
   }
 
   test("共通レイアウトと指定フッターを表示する") {

@@ -25,7 +25,8 @@ object ThreadListIsland {
       sort: String,
       now: Double,
       feedCount: Option[Int],
-      imgurClientId: String
+      imgurClientId: String,
+      feedTab: String
   )
 
   object Props {
@@ -33,13 +34,23 @@ object ThreadListIsland {
     /** 板名が不正なら None を返す */
     def fromJs(raw: ThreadListProps): Option[Props] =
       BoardId.create(raw.bbs).toOption.map { bbs =>
-        Props(bbs, raw.subjectText, raw.query, raw.sort, raw.now, raw.feedCount.toOption.map(_.toInt), raw.imgurClientId.getOrElse(""))
+        Props(
+          bbs,
+          raw.subjectText,
+          raw.query,
+          raw.sort,
+          raw.now,
+          raw.feedCount.toOption.map(_.toInt),
+          raw.imgurClientId.getOrElse(""),
+          raw.feedTab.getOrElse("latest")
+        )
       }
   }
 
   /** seen は板/スレキーごとに localStorage から読んだ既読レス数 */
   final case class State(subjects: BbsSubjects, now: Double, loading: Boolean, status: String, seen: Map[String, String])
 
+  private[islands] val FeedCreated = "3ch:feed:created"
   private val SeenPrefix = "3ch:threadSeen:"
 
   private val rowGrid =
@@ -135,10 +146,19 @@ object ThreadListIsland {
   private def subback(props: Props, state: State, markSeen: (String, Int) => Callback): VdomElement = {
     val query = props.query.toLowerCase
     val filtered = state.subjects.value.filter(t => SubjectText.decode(t.title.value).toLowerCase.contains(query))
-    val sorted = props.sort match {
-      case "res"   => filtered.sortBy(t => -t.resNum)
-      case "speed" => filtered.sortBy(t => -speed(t, state.now))
+    // おすすめは続きを読めるスレを優先。トレンドは勢い順。同順位は掲載順を保つ。
+    val ranked = props.feedTab match {
+      case "recommended" => filtered.sortBy { thread =>
+          val previous = state.seen.get(rowKey(props.bbs, thread)).flatMap(_.toIntOption)
+          if previous.exists(_ < thread.resNum) then 0 else if previous.isEmpty then 1 else 2
+        }
+      case "trend" => filtered.sortBy(t => -speed(t, state.now))
       case _       => filtered
+    }
+    val sorted = props.sort match {
+      case "res"   => ranked.sortBy(t => -t.resNum)
+      case "speed" => ranked.sortBy(t => -speed(t, state.now))
+      case _       => ranked
     }
     if props.feedCount.isDefined then <.div(ThreadFeed.Component(ThreadFeed.Props(props, sorted, state.now, markSeen)))
     else rows(props, state, markSeen, sorted)
@@ -188,31 +208,9 @@ object ThreadListIsland {
       state <- useState(State(BbsSubjects.create(props.subjectText), props.now, loading = false, status = "", seen = Map.empty))
       mounted <- useRef(false)
       request <- useRef(Option.empty[dom.AbortController])
-      _ <- useEffectOnMount(CallbackTo {
-        val onStorage: js.Function1[dom.StorageEvent, Unit] = event => {
-          state.modState(withStorageChange(_, event.key, event.newValue)).runNow()
-        }
-        mounted.value = true
-        dom.window.addEventListener("storage", onStorage)
-        val seen = loadSeen(props.bbs, state.value.subjects)
-        state.modState(_.copy(seen = seen)).runNow()
-        Callback {
-          mounted.value = false
-          dom.window.removeEventListener("storage", onStorage)
-          request.value.foreach(_.abort())
-          request.value = None
-        }
-      })
-    } yield {
-
-      /** 表示中の既読数を更新し、localStorageへ保存する */
-      def markSeen(key: String, count: Int): Callback = {
-        state.modState(s => s.copy(seen = s.seen.updated(key, count.toString))) >>
-          Callback(BrowserStorage.write(s"$SeenPrefix$key", count.toString))
-      }
 
       /** リロードで /<板>/subject.txt を SJIS で取得する */
-      def reload: Callback = {
+      reload = {
         state.modState(_.copy(loading = true, status = "更新中…")) >> Callback {
           request.value.foreach(_.abort())
           val controller = new dom.AbortController()
@@ -240,6 +238,35 @@ object ThreadListIsland {
               }
             }
         }
+      }
+
+      _ <- useEffectOnMount(CallbackTo {
+        val onStorage: js.Function1[dom.StorageEvent, Unit] = event => {
+          if props.feedCount.isEmpty then state.modState(withStorageChange(_, event.key, event.newValue)).runNow()
+        }
+        val onCreated: js.Function1[dom.Event, Unit] = _ => reload.runNow()
+        mounted.value = true
+        if props.feedCount.isDefined then dom.window.addEventListener(FeedCreated, onCreated)
+        dom.window.addEventListener("storage", onStorage)
+        val seen = loadSeen(props.bbs, state.value.subjects)
+        state.modState(_.copy(seen = seen)).runNow()
+        Callback {
+          mounted.value = false
+          dom.window.removeEventListener(FeedCreated, onCreated)
+          dom.window.removeEventListener("storage", onStorage)
+          request.value.foreach(_.abort())
+          request.value = None
+        }
+      })
+    } yield {
+
+      /** 表示中の既読数を更新し、localStorageへ保存する */
+      def markSeen(key: String, count: Int): Callback = {
+        // 閲覧中におすすめ順を変えると、開いたカードが表示範囲外に移動してしまう。
+        val update =
+          if props.feedCount.isDefined then Callback.empty else state.modState(s => s.copy(seen = s.seen.updated(key, count.toString)))
+        update >>
+          Callback(BrowserStorage.write(s"$SeenPrefix$key", count.toString))
       }
 
       <.div(

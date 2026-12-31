@@ -18,6 +18,7 @@ object SiteHeaderIsland {
     Option(dom.document.getElementById("board-search")) match {
       case Some(input: dom.html.Input) =>
         e.preventDefaultCB >> Callback {
+          Option(input.closest("details")).foreach(_.setAttribute("open", ""))
           input.focus(js.Dynamic.literal(preventScroll = true).asInstanceOf[dom.FocusOptions])
           input.asInstanceOf[js.Dynamic].scrollIntoView(js.Dynamic.literal(block = "start"))
         }

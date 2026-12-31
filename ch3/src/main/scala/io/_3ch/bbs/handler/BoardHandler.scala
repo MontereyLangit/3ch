@@ -64,6 +64,7 @@ object BoardHandler {
           getNowMillis = () => js.Date.now()
         )
         val query = c.req.query("q").getOrElse("")
+        val tab = c.req.query("tab").filter(Set("recommended", "trend")).getOrElse("latest")
         val feed = c.req.query("type").getOrElse("") == "feed"
         val sort = c.req.query("sort").filter(Set("new", "speed", "res")).getOrElse("new")
 
@@ -72,7 +73,7 @@ object BoardHandler {
           res <- {
             val layout = new RenderProps {}
             layout.title = props.title
-            c.renderPage(BoardIndexView.Component(props.copy(feed = feed)).rawElement, layout).toFuture
+            c.renderPage(BoardIndexView.Component(props.copy(feed = feed, tab = tab)).rawElement, layout).toFuture
           }
         } yield res).toJSPromise
     }
