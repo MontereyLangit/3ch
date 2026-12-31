@@ -270,7 +270,8 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         PosterIdentityService.Input(
           board = board.id.value,
           epochSeconds = seconds,
-          account = user.map(_.accountKey),
+          source = context.auth.filterNot(_.isAuthenticated).map(auth => PosterIdentityService.Source.Session(auth.session.id))
+            .orElse(user.map(poster => PosterIdentityService.Source.Account(poster.accountKey))),
           registered = context.auth.exists(auth => auth.isAuthenticated && auth.profile.account.username.nonEmpty),
           asn = identity.asn,
           country = identity.country,

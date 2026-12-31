@@ -150,6 +150,9 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     const key = await accepted(guest, 'guests', '', 'first', 1, proof);
     assert.ok(guest.cookies.has('WrtAgreementKey'));
     await accepted(guest, 'guests', key, 'next', 2);
+    const dat = await (await fetch(worker().origin + '/guests/dat/' + key + '.dat')).text();
+    const ids = [...dat.matchAll(/ (ID:[A-Za-z0-9+/]{10})<>/g)].map(match => match[1]);
+    assert.deepEqual(ids, [ids[0], ids[0]]);
     const denied = await post(guest, 'members', '', 'forbidden');
     assert.equal(denied.number, null);
     assert.match(denied.html, /2ch_X:error/);

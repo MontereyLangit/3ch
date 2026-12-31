@@ -29,7 +29,7 @@
   },
   "threads": {
     "sample/1700000000": {
-      "dat": "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ID:geq93DwyZI<> テスト本文 <>テストスレ\n",
+      "dat": "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ZI<> テスト本文 <>テストスレ\n",
       "log": "1<>UID: IP:192.0.2.1 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (TestBrowser)\n",
       "settings": "BBS_THREAD_JUNBAN_AS_ONLY=AS2516\nBBS_SHIKIBETSU=off\n"
     },

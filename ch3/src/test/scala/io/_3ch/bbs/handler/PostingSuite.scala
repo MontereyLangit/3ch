@@ -570,7 +570,7 @@ class PostingSuite extends FunSuite {
         // unixtime=1700000000固定)。末尾の改行1つも含めdat全体を厳密一致させる。
         assertEquals(
           d,
-          "名前太郎 </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ID:geq93DwyZI<> テスト本文 <>たておき\n"
+          "名前太郎 </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ZI<> テスト本文 <>たておき\n"
         )
         val fields = d.stripSuffix("\n").split("<>", -1)
         assertEquals(fields.length, 5)
@@ -597,8 +597,8 @@ class PostingSuite extends FunSuite {
         // (fields[4])はどちらも空文字になる。
         assertEquals(
           d,
-          "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ID:geq93DwyZI<> テスト本文 <>たておき2\n" +
-            "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ID:geq93DwyZI<> 2番目の返信 <>\n"
+          "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ZI<> テスト本文 <>たておき2\n" +
+            "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ Xg-1b20c5a5aa53247c)<b><><>2023/11/15(水) 07:13:20 ZI<> 2番目の返信 <>\n"
         )
         val lines = d.stripSuffix("\n").split("\n", -1)
         assertEquals(lines.length, 2)
@@ -837,10 +837,10 @@ class PostingSuite extends FunSuite {
 
   // ==================== 10. ID・識別ID生成 ====================
 
-  test("日付の後にIDと末尾2文字が付き、スレタイには付かない") {
+  test("日付の後に末尾2文字が付き、スレタイには付かない") {
     withFixedTime(1700000000d * 1000) {
       firstRow(DurableTestKit.newEnv(), "subject" -> "idfreetest").map { fields =>
-        assertEquals(fields(2), "2023/11/15(水) 07:13:20 ID:geq93DwyZI")
+        assertEquals(fields(2), "2023/11/15(水) 07:13:20 ZI")
         assertEquals(fields(4), "idfreetest") // スレタイにも[ID:...★]が付かない
       }
     }

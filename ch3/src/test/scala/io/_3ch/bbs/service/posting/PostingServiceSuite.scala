@@ -438,10 +438,11 @@ class PostingServiceSuite extends FunSuite {
   }
 
   test("salt が未設定なら、板のその日のソルトで ID と識別子を作る") {
-    val fake = Fake(secret = "", hash = Some(WebHasher))
+    val poster = Some(PostingUser("account", ""))
+    val fake = Fake(secret = "", hash = Some(WebHasher), user = poster)
     for {
       daily <- fake.post(reply()*)()
-      configured <- Fake(hash = Some(WebHasher)).post(reply()*)()
+      configured <- Fake(hash = Some(WebHasher), user = poster).post(reply()*)()
     } yield {
       assert(fake.calls.contains("dailySalt sample/19676"), fake.calls.toString)
       assert(daily.context.posterId.matches("ID:.{10}"), daily.context.posterId)
@@ -735,6 +736,27 @@ class PostingServiceSuite extends FunSuite {
       assert(!before.exists(call => call == "users" || call.startsWith("write ")))
       assert(agreed.isInstanceOf[PostingOutcome.Posted])
       assert(board.isInstanceOf[PostingOutcome.Posted])
+    }
+  }
+
+  test("未認証の ID はセッションから、認証済みの ID はアカウントから作る") {
+    val kit = new AuthTestKit
+    for {
+      profile <- kit.clientAccount()
+      session <- kit.signIn(profile)
+      guest = session.context.copy(profile =
+        profile.copy(state =
+          profile.state.copy(username = None, hasClientId = false, hasEmail = false, oauthCount = 0, oauthTrust = None)
+        )
+      )
+      ids <- Future.traverse(Seq(session.context, guest).flatMap(auth => Seq(auth, auth.copy(session = auth.session.copy(id = "other"))))) {
+        auth =>
+          Fake(auth = Some(auth), user = Some(PostingUser(auth.accountId, "")), hash = Some(WebHasher)).post()().map(_.context.posterId)
+      }
+    } yield {
+      assert(!guest.isAuthenticated)
+      assertEquals(ids(0), ids(1))
+      assertEquals(ids.distinct.size, 3)
     }
   }
 

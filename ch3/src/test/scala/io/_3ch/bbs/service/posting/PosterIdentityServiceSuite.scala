@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.service.posting.PosterIdentityService.{Input, PublicIdentity}
+import io._3ch.bbs.service.posting.PosterIdentityService.{Input, PublicIdentity, Source}
 import io._3ch.bbs.util.WebHasher
 import io._3ch.common.model.BbsSettings
 import munit.FunSuite
@@ -10,7 +10,7 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
 class PosterIdentityServiceSuite extends FunSuite {
   // 2023-11-16 07:13:20 JST（7日の区切りの初日）
-  private val poster = Input("sample", 1700086400L, Some("account-1"), false, "2516", "JP", "Tokyo", "Mozilla/5.0", false)
+  private val poster = Input("sample", 1700086400L, Some(Source.Account("account-1")), false, "2516", "JP", "Tokyo", "Mozilla/5.0", false)
 
   private def derive(settings: String, input: Input = poster): Future[PublicIdentity] = {
     val effective = BbsSettings.parse(settings, "\n")
@@ -45,14 +45,17 @@ class PosterIdentityServiceSuite extends FunSuite {
     } yield assertEquals(Seq(registered, desktop, mobile).map(_.slip), Seq("ﾜｯﾁｮｲ", "ﾜｯﾁｮｲW", "ﾜｯﾁｮｲWW"))
   }
 
-  test("未認証の ID は回線・地域・端末から作る") {
-    val guest = poster.copy(account = None)
+  test("ID はセッションごとに変わり、アカウントとは区別する") {
+    def id(source: Option[Source]): Future[String] = derive("", poster.copy(source = source)).map(_.id)
     for {
-      now <- derive("BBS_SLIP=none", guest)
-      others <- Future.traverse(Seq(guest.copy(asn = "9999"), guest.copy(region = "Osaka"), guest.copy(userAgent = "Other"), poster))(
-        derive("BBS_SLIP=none", _)
-      )
-    } yield others.foreach(other => assertNotEquals(other.id, now.id))
+      session <- id(Some(Source.Session("s1")))
+      same <- id(Some(Source.Session("s1")))
+      other <- id(Some(Source.Session("s2")))
+      account <- id(Some(Source.Account("s1")))
+    } yield {
+      assertEquals(same, session)
+      assertEquals(Set(session, other, account).size, 3)
+    }
   }
 
   test("ID は日数ごと、末尾は月ごと、識別子は日ごとに変わり、板ごとにも変わる") {
@@ -63,7 +66,7 @@ class PosterIdentityServiceSuite extends FunSuite {
       nextWeek <- derive("", poster.copy(epochSeconds = poster.epochSeconds + day * 7))
       nextMonth <- derive("", poster.copy(epochSeconds = poster.epochSeconds + day * 20))
       other <- derive("", poster.copy(board = "other"))
-      account <- derive("", poster.copy(account = Some("account-2")))
+      account <- derive("", poster.copy(source = Some(Source.Account("account-2"))))
       network <- derive("", poster.copy(asn = "9999", region = "Osaka", country = "US"))
     } yield {
       assertEquals(tomorrow.id, now.id)

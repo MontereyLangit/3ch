@@ -17,11 +17,28 @@ import scala.scalajs.js
 object PosterIdentityService {
 
   /**
+    * IDの元にする内部の値
+    *
+    * @param kind 種類。同じ値でも種類が違えば別のIDになる
+    */
+  enum Source(val kind: String) {
+
+    /** 認証済みの投稿者の内部アカウントID */
+    case Account(id: String) extends Source("account")
+
+    /** 未認証の投稿者のセッションID */
+    case Session(id: String) extends Source("session")
+
+    /** 内部の値 */
+    def id: String
+  }
+
+  /**
     * 生成に使う投稿者の情報
     *
     * @param board 板ID
     * @param epochSeconds 投稿日時（Unix秒）
-    * @param account 内部アカウントID（未認証はNone）
+    * @param source IDの元にする、アカウントかセッション（セッションの無い投稿は認証で拒否するため、通常は必ずある）
     * @param registered ユーザーIDを登録したアカウントかどうか
     * @param asn 自律システム番号
     * @param country 国
@@ -32,7 +49,7 @@ object PosterIdentityService {
   final case class Input(
       board: String,
       epochSeconds: Long,
-      account: Option[String],
+      source: Option[Source],
       registered: Boolean,
       asn: String,
       country: String,
@@ -77,10 +94,8 @@ object PosterIdentityService {
     // 末尾は日本時間の暦月ごとに変える
     val month = new js.Date((input.epochSeconds + 32400d) * 1000).toISOString().take(7)
     val area = Seq(input.country, input.region)
-    // 未認証は従来の識別子と同じく回線・地域・端末で見分ける
-    val poster = input.account.fold(Seq("network", input.asn) ++ area :+ input.userAgent)(Seq("account", _))
-    val hashed = IdPeriod.days(effective).fold(Future.successful("")) { days =>
-      token(8, "id", s"$days:${IdPeriod.window(input.epochSeconds, days)}", poster*).map("ID:" + _)
+    val hashed = IdPeriod.days(effective).zip(input.source).fold(Future.successful("")) { (days, source) =>
+      token(8, "id", s"$days:${IdPeriod.window(input.epochSeconds, days)}", source.kind, source.id).map("ID:" + _)
     }
     def nickname: Future[String] = {
       val number = input.asn.toLongOption.getOrElse(0L)
