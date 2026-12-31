@@ -50,9 +50,9 @@ object ReadHandler {
   private val interval = "([1-9][0-9]{0,8})-([1-9][0-9]{0,8})?".r
 
   private def bounds(selection: String): Option[Int => (Int, Int)] = selection match {
-    case ""            => Some(size => (0, size))
-    case latest(count) => Some(size => (math.max(0, size - count.toInt), size))
-    case single(n)     => Some(_ => (n.toInt - 1, n.toInt))
+    case ""                                                         => Some(size => (0, size))
+    case latest(count)                                              => Some(size => (math.max(0, size - count.toInt), size))
+    case single(n)                                                  => Some(_ => (n.toInt - 1, n.toInt))
     case interval(from, to) if to == null || from.toInt <= to.toInt =>
       Some(size => (from.toInt - 1, Option(to).fold(size)(_.toInt)))
     case _ => None
@@ -71,13 +71,13 @@ object ReadHandler {
 
     PublicSupport.guard(req.path) {
       target match {
-        case None => Future.successful(PublicSupport.notFound(req.path))
+        case None                                      => Future.successful(PublicSupport.notFound(req.path))
         case Some((board, owner, thread, key, select)) =>
           val time = math.floor(js.Date.now() / 1000).toLong.toString
           val form = PostingFormProps(board, time, Some(thread), req.env.IMGUR_CLIENT_ID.getOrElse(""))
           val env = Env(DatService.show(ServiceDependencies.dat(req.env)).run, form)
           load(owner, thread, s"/test/read.cgi/${board.value}/$key/", select).run(env).flatMap {
-            case None => Future.successful(PublicSupport.notFound(req.path))
+            case None        => Future.successful(PublicSupport.notFound(req.path))
             case Some(props) =>
               val layout = new RenderProps {}
               layout.title = props.title

@@ -481,7 +481,10 @@ class PublicRoutesSuite extends FunSuite {
     val env = DurableTestKit.newEnv()
     env.putR2("headline.txt", "1700000000\nhidden<>Old Name<>1700000000<>ThreadTitle<>lastmsg\n")
     def add(id: String, category: Option[Int], order: Int): Future[Boolean] =
-      BoardRepository.insert(env.worker)(Board.initial(DurableTestKit.boardId(id), 0).copy(title = id, categoriesId = category, sortOrder = order))
+      BoardRepository.insert(env.worker)(Board.initial(
+        DurableTestKit.boardId(id),
+        0
+      ).copy(title = id, categoriesId = category, sortOrder = order))
     for {
       last <- BoardRepository.insertCategory(env.worker)("後半", 2)
       first <- BoardRepository.insertCategory(env.worker)("前半", 1)
