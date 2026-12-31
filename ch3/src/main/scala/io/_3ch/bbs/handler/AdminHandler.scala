@@ -278,7 +278,8 @@ object AdminHandler {
         val deps = ServiceDependencies.board(e)
         for {
           subjects <- BoardService.subjects(deps).run(bbs)
-          removed <- BoardService.removedKeys(deps).run(bbs)
+          stopped <- BoardService.threadKeys(deps).run((bbs, ThreadStatus.Stopped))
+          removed <- BoardService.threadKeys(deps).run((bbs, ThreadStatus.Deleted))
         } yield {
           val name = bbs.value
           val out = new StringBuilder(s"""<h1>スレ管理: $name</h1><form action="/admin/thread">${input(
@@ -289,8 +290,10 @@ object AdminHandler {
           subjects.value.foreach { subject =>
             out.append(s"""<li><a href="/admin/thread?bbs=$name&amp;key=${subject.key.value}">${escape(subject.toString)}</a></li>""")
           }
-          out.append("</ul><h2>削除・移動済み（ログ保持）</h2><ul>")
-          removed.map(_.value).foreach(k => out.append(s"""<li><a href="/admin/thread?bbs=$name&amp;key=$k">$k</a></li>"""))
+          Seq("停止中" -> stopped, "削除・移動済み（ログ保持）" -> removed).foreach { (heading, keys) =>
+            out.append(s"</ul><h2>$heading</h2><ul>")
+            keys.map(_.value).foreach(k => out.append(s"""<li><a href="/admin/thread?bbs=$name&amp;key=$k">$k</a></li>"""))
+          }
           out.append("</ul>").toString
         }
       case "/admin/thread" =>

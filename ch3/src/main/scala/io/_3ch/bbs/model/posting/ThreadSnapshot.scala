@@ -8,10 +8,17 @@ import io._3ch.common.model.{BbsSettings, ThreadTitle}
   *
   * @param title スレッドタイトル
   * @param posts レス番号順のレス
-  * @param settings スレッド設定（停止中ならBBS_HEISAを含む）
+  * @param settings スレッド設定
   * @param creatorLog >>1の投稿者情報（保存期限が切れていればNone）
+  * @param stopped 停止中かどうか
   */
-final case class ThreadSnapshot(title: ThreadTitle, posts: Vector[Post], settings: BbsSettings, creatorLog: Option[PosterLog]) {
+final case class ThreadSnapshot(
+    title: ThreadTitle,
+    posts: Vector[Post],
+    settings: BbsSettings,
+    creatorLog: Option[PosterLog],
+    stopped: Boolean = false
+) {
 
   /**
     * 次のレス番号を返します

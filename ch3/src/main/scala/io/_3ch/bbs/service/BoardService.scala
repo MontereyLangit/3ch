@@ -3,7 +3,7 @@ package io._3ch.bbs.service
 import cats.data.Kleisli
 import cats.instances.future.*
 import cats.syntax.apply.*
-import io._3ch.bbs.model.entity.{Board, Thread}
+import io._3ch.bbs.model.entity.{Board, Thread, ThreadStatus}
 import io._3ch.bbs.model.posting.GlobalThread
 import io._3ch.common.model.{BbsSettings, BbsSubject, BbsSubjects, BoardId, ThreadKey}
 
@@ -19,14 +19,14 @@ object BoardService {
     * 依存関係
     *
     * @param findBoard 板の取得
-    * @param listThreads スレッドの取得（削除済みを除き、更新の新しい順）
-    * @param listRemovedKeys 削除済みのスレッドキーの取得
+    * @param listThreads スレッドの取得（停止中と削除済みを除き、更新の新しい順）
+    * @param listKeys 指定した状態のスレッドキーの取得
     * @param nowMillis 現在時刻（Unixミリ秒）の取得
     */
   final case class Dependencies(
       findBoard: BoardId => Future[Option[Board]],
       listThreads: BoardId => Future[Vector[Thread]],
-      listRemovedKeys: BoardId => Future[Vector[ThreadKey]],
+      listKeys: (BoardId, ThreadStatus) => Future[Vector[ThreadKey]],
       nowMillis: () => Double
   )
 
@@ -73,12 +73,12 @@ object BoardService {
   }
 
   /**
-    * 板の削除済みのスレッドキーを取得します
+    * 板のスレッドのうち、指定した状態のもののキーを取得します
     *
     * @param deps 依存関係
-    * @return 板IDからスレッドキーへのKleisli射
+    * @return 板IDと状態からスレッドキーへのKleisli射
     */
-  def removedKeys(deps: Dependencies): Kleisli[Future, BoardId, Vector[ThreadKey]] = Kleisli(deps.listRemovedKeys)
+  def threadKeys(deps: Dependencies): Kleisli[Future, (BoardId, ThreadStatus), Vector[ThreadKey]] = Kleisli(deps.listKeys.tupled)
 
   /**
     * スレッドをBBS_MAX_MENU_THREADの件数までに絞ります

@@ -11,11 +11,27 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 class PosterIdentityServiceSuite extends FunSuite {
   // 2023-11-16 07:13:20 JST（7日の区切りの初日）
   private val poster =
-    Input("sample", 1700086400L, Some(Source.Account("account-1")), false, "2516", "JP", "Tokyo", "Mozilla/5.0", false, false)
+    Input("sample", "1700000000", 1700086400L, Some(Source.Account("account-1")), false, "2516", "JP", "Tokyo", "Mozilla/5.0", false, false)
 
   private def derive(settings: String, input: Input = poster): Future[PublicIdentity] = {
     val effective = BbsSettings.parse(settings, "\n")
     PosterIdentityService.derive(WebHasher, "salt", effective, effective, input)
+  }
+
+  test("BBS_IDCHANGE=checked なら、同じ人のIDだけをスレごとに変える") {
+    val other = poster.copy(threadKey = "1700000001")
+    for {
+      plain <- derive("")
+      same <- derive("", other)
+      first <- derive("BBS_IDCHANGE=checked")
+      again <- derive("BBS_IDCHANGE=checked")
+      second <- derive("BBS_IDCHANGE=checked", other)
+    } yield {
+      assertEquals(same, plain)
+      assertEquals(again, first)
+      assertEquals(Set(plain, first, second).map(_.id.take(11)).size, 3)
+      assertEquals(Set(plain, first, second).map(identity => (identity.id.drop(11), identity.slip)).size, 1)
+    }
   }
 
   test("BBS_ID と BBS_SLIP は別々に表示を決める") {

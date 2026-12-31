@@ -2,7 +2,8 @@ package io._3ch.bbs.handler
 
 import io._3ch.bbs.service.posting.ports.PostingUserSource
 import io._3ch.bbs.model.posting.{ArchiveIndexFile, StoredIndex}
-import io._3ch.bbs.service.BoardService
+import io._3ch.bbs.model.posting.moderation.ThreadModeration
+import io._3ch.bbs.service.{BoardService, ThreadAdminService}
 import io._3ch.bbs.service.posting.{PostingOutcome, PostingPorts, PostingRequest, PostingService, ReplyThreadService, ThreadWriteService}
 import io._3ch.bbs.service.posting.ports.{ArchiveIndexStore, Clock, PostRateLog, Random}
 import cats.instances.future.*
@@ -55,6 +56,12 @@ object Posting {
       findThread = (board, key) => replyThread.run((board, key)),
       changeSettings = io._3ch.bbs.repository.impl.ThreadRepository.compareSettings(env),
       appendToFirstPost = io._3ch.bbs.repository.impl.PostRepository.appendToFirstPost(env),
+      stopThread = (board, key, stop) =>
+        ThreadAdminService.moderate(ServiceDependencies.threadAdmin(env)).run(ThreadAdminService.ModerationInput(
+          board,
+          key,
+          if (stop) ThreadModeration.Stop else ThreadModeration.Resume
+        )).map(_ => ()),
       writeThread = ThreadWriteService.write(ServiceDependencies.threadWrite(env)).run,
       rules = ModerationRuleRepository.read(env)(_),
       caps = CapRepository.find(env)(_),

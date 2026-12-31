@@ -38,6 +38,7 @@ enum ThreadPostingKind {
   * @param log 投稿者情報
   * @param userAgent User-Agentヘッダー
   * @param rateLimit 連投規制（判定しない投稿はNone）
+  * @param starred 停止中のスレッドにも書き込める、★の出る投稿か
   */
 final case class ThreadPosting(
     boardId: BoardId,
@@ -49,7 +50,8 @@ final case class ThreadPosting(
     post: Post,
     log: PosterLog,
     userAgent: String,
-    rateLimit: Option[PostRateCheck]
+    rateLimit: Option[PostRateCheck],
+    starred: Boolean = false
 ) {
 
   /**

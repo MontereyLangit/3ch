@@ -70,11 +70,20 @@ final case class Thread(
   def cursor: ThreadCursor = ThreadCursor(lastPostedAt, boardId, threadKey)
 
   /**
-    * 板のスレッド一覧に載せるかを判定します
+    * スレッド一覧に載せるかを判定します
+    *
+    * 停止したスレッドは、一覧には載せないが閲覧はできる
     *
     * @return スレッド一覧に載せるか
     */
-  def isListed: Boolean = status != ThreadStatus.Deleted
+  def isListed: Boolean = status == ThreadStatus.Active
+
+  /**
+    * 削除済みかを判定します
+    *
+    * @return 削除済みかどうか
+    */
+  def isDeleted: Boolean = status == ThreadStatus.Deleted
 }
 
 /**
@@ -126,10 +135,11 @@ final case class ThreadState(status: ThreadStatus, lastResNo: Int) {
     * レスを追記できない理由を判定します
     *
     * @param creating スレ立てによる書き込みか
+    * @param starred 停止中でも書き込める、★の出る投稿か
     * @return 追記できない理由
     */
-  def writeRejection(creating: Boolean): Option[ThreadWriteRejection] =
-    if (status != ThreadStatus.Active) Some(ThreadWriteRejection.Unavailable)
+  def writeRejection(creating: Boolean, starred: Boolean = false): Option[ThreadWriteRejection] =
+    if (status == ThreadStatus.Deleted || (status == ThreadStatus.Stopped && !starred)) Some(ThreadWriteRejection.Unavailable)
     else if (creating && lastResNo > 0) Some(ThreadWriteRejection.DuplicateKey)
     else if (!creating && lastResNo == 0) Some(ThreadWriteRejection.Missing)
     else None
@@ -141,12 +151,14 @@ object ThreadState {
   val MaxResNo: Int = 999
 
   /**
-    * レスを追記できるただ1つの状態を返します
+    * 追記の条件にするスレッドの状態を返します
     *
     * 書き込む時点でこの状態であることを、保存先での追記の条件にする
     *
     * @param lastResNo 書き込みの判定に使った最後のレス番号（スレ立てなら0）
+    * @param stopped 停止中のスレッドに書き込むか
     * @return 追記できる状態
     */
-  def writable(lastResNo: Int): ThreadState = ThreadState(ThreadStatus.Active, lastResNo)
+  def writable(lastResNo: Int, stopped: Boolean = false): ThreadState =
+    ThreadState(if (stopped) ThreadStatus.Stopped else ThreadStatus.Active, lastResNo)
 }

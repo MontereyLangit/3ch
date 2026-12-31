@@ -2,6 +2,7 @@ package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.service.posting.ports.Hasher
 import io._3ch.common.model.BbsSettings
+import io._3ch.common.model.posting.ThreadCommand
 import io._3ch.common.model.identity.{AsnNickname, IdPeriod, SlipMode}
 
 import scala.concurrent.Future
@@ -37,6 +38,7 @@ object PosterIdentityService {
     * 生成に使う投稿者の情報
     *
     * @param board 板ID
+    * @param threadKey スレッドキー（BBS_IDCHANGE=checked でIDをスレッドごとに変えるときに使う）
     * @param epochSeconds 投稿日時（Unix秒）
     * @param source IDの元にする、アカウントかセッション（セッションの無い投稿は認証で拒否するため、通常は必ずある）
     * @param registered メールかOAuthで登録したアカウントかどうか
@@ -49,6 +51,7 @@ object PosterIdentityService {
     */
   final case class Input(
       board: String,
+      threadKey: String,
       epochSeconds: Long,
       source: Option[Source],
       registered: Boolean,
@@ -106,7 +109,8 @@ object PosterIdentityService {
     val tailMonth = month(input.epochSeconds)
     val area = Seq(input.country, input.region)
     val hashed = input.source.filter(_ => IdPeriod.days(effective).isDefined).fold(Future.successful("")) { source =>
-      token(8, "id", period, source.kind, source.id).map("ID:" + _)
+      val scope = if (effective.checked(ThreadCommand.IdChangeSetting)) Seq("thread", input.threadKey) else Nil
+      token(8, "id", period, (Seq(source.kind, source.id) ++ scope)*).map("ID:" + _)
     }
     def nickname: Future[String] = {
       val number = input.asn.toLongOption.getOrElse(0L)

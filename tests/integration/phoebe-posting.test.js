@@ -107,7 +107,8 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     assert.doesNotMatch(dat[3], /^スレの名無し/);
     assert.match(dat[4], /^スレの名無し☆/);
     assert.match(dat[0], / first<hr><font color="red">※設定変更 &gt;&gt;3 BBS_PHOEBE=3<\/font> <br> <font color="red">※設定変更 &gt;&gt;4 BBS_PHOEBE=0 <br> ※設定変更 &gt;&gt;4 BBS_NONAME_NAME=スレの名無し☆<\/font> <>test thread \[ID:[A-Za-z0-9+/]{10} ★\]$/);
-    const page = await (await fetch(worker().origin + '/test/read.cgi/owners/' + key + '/')).text();
+    const readPage = async () => (await fetch(worker().origin + '/test/read.cgi/owners/' + key + '/')).text();
+    const page = await readPage();
     assert.match(page, /first<hr><font color="red">※設定変更 <a [^>]*>&gt;&gt;3<\/a> BBS_PHOEBE=3/);
     assert.doesNotMatch(page, /&lt;font/);
     const { origin } = worker();
@@ -118,6 +119,12 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     });
     assert.equal(edited.status, 303);
     const revised = new TextDecoder('shift_jis').decode(await (await fetch(`${origin}/owners/dat/${key}.dat`)).arrayBuffer());
+    await accepted(second, 'owners', key, '!add 追記の1行目\n2行目', 6);
+    assert.match(await readPage(), /※追記 <a [^>]*>&gt;&gt;6<\/a>\s*<br\/?>\s*追記の1行目<br\/?>2行目/);
+    await accepted(second, 'owners', key, '!stop', 7);
+    assert.match((await post(second, 'owners', key, 'stopped')).html, /停止/);
+    assert.equal(await (await fetch(`${origin}/owners/subject.txt`)).text(), '');
+    assert.match(await readPage(), /!stop/);
     assert.match(revised, /^admin<>.*<> edited<hr><font color="red">※設定変更 &gt;&gt;3 BBS_PHOEBE=3<\/font>/);
   });
 

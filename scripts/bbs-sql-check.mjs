@@ -60,22 +60,22 @@ q("B-07", "bbs", "書き込みの反映（遅れて届いた古い更新は無�
 again("B-07", ["news", KEY, 2, 100, 4, T + 50 * S], changes(0));
 q("B-08", "bbs", "板の最新N件（subject.txt・subback・Board DO のキャッシュ）",
   `SELECT board_id, thread_key, subject, creater_id, resnum, pv, ccu, status, last_posted_at FROM threads
-WHERE board_id = ?1 AND status <> 'deleted' ORDER BY last_posted_at DESC LIMIT ?2`,
+WHERE board_id = ?1 AND status = 'active' ORDER BY last_posted_at DESC LIMIT ?2`,
   ["news", 300], all(rows(2), first({ thread_key: KEY, resnum: 3 })));
 q("B-09", "bbs", "全板の更新順（新フィード）",
   `SELECT board_id, thread_key, subject, creater_id, resnum, pv, ccu, status, last_posted_at FROM threads
-WHERE status <> 'deleted' AND (last_posted_at, board_id, thread_key) < (?1, ?2, ?3)
+WHERE status = 'active' AND (last_posted_at, board_id, thread_key) < (?1, ?2, ?3)
 ORDER BY last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?4`,
   [T + D, "", 0, 20], all(rows(3), first({ thread_key: KEY, board_id: "news" })));
 q("B-10", "bbs", "総合フィード・トレンド（直近に書き込みのあったスレを勢い順）",
   `SELECT board_id, thread_key, subject, creater_id, resnum, pv, ccu, status, last_posted_at FROM threads
-WHERE status <> 'deleted' AND last_posted_at > ?1
+WHERE status = 'active' AND last_posted_at > ?1
 ORDER BY resnum * 86400.0 / max(?2 / 1000 - thread_key, 1) DESC, pv DESC LIMIT ?3`,
   [T - H, T + H, 20], all(rows(2), first({ board_id: "news" })));
 q("B-11", "bbs", "カテゴリ配下の板のフィード",
   `SELECT t.board_id, t.thread_key, t.subject, t.creater_id, t.resnum, t.pv, t.ccu, t.status, t.last_posted_at
 FROM threads t JOIN boards b ON b.board_id = t.board_id
-WHERE b.categories_id = ?1 AND t.status <> 'deleted' AND (t.last_posted_at, t.board_id, t.thread_key) < (?2, ?3, ?4)
+WHERE b.categories_id = ?1 AND t.status = 'active' AND (t.last_posted_at, t.board_id, t.thread_key) < (?2, ?3, ?4)
 ORDER BY t.last_posted_at DESC, t.board_id DESC, t.thread_key DESC LIMIT ?5`,
   [1, T + D, "", 0, 20], all(rows(2), first({ board_id: "news" })));
 q("B-12", "bbs", "書き込み・表示時の設定取得（板設定とスレ設定）",
@@ -96,7 +96,7 @@ q("B-16", "bbs", "FlyRibbon のスレ立て制限（同じ作成者IDと板全�
   ["news", T / S - 3600, "ID:abcdefghAR"], first({ total: 1, own: 1 }));
 q("B-17", "bbs", "スレタイ検索・タグの仮実装（部分一致、更新順）",
   `SELECT board_id, thread_key, subject, creater_id, resnum, pv, ccu, status, last_posted_at FROM threads
-WHERE instr(subject, ?1) > 0 AND status <> 'deleted' AND (+last_posted_at, board_id, thread_key) < (?2, ?3, ?4)
+WHERE instr(subject, ?1) > 0 AND status = 'active' AND (+last_posted_at, board_id, thread_key) < (?2, ?3, ?4)
 ORDER BY +last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?5`,
   ["#3ch", T + D, "", 0, 50], all(rows(1), first({ board_id: "livegalileo" })));
 q("B-18", "bbs", "スレッドの停止・削除",
@@ -110,9 +110,9 @@ q("B-20", "bbs", "読み込んだ後に更新されていない場合だけの�
   `UPDATE boards SET title = ?2, setting_txt = ?3, updated_at = max(?4, updated_at + 1) WHERE board_id = ?1 AND updated_at = ?5`,
   ["news", "ニュース速報", "BBS_TITLE=ニュース速報\nBBS_THREAD_TATESUGI=2", T + 1, T + 1], changes(1));
 again("B-20", ["news", "ニュース速報", "", T + 9, T + 1], changes(0));
-q("B-21", "bbs", "板の削除済みスレッドのキー（過去ログ一覧・管理画面）",
-  `SELECT thread_key FROM threads WHERE board_id = ?1 AND status = 'deleted' ORDER BY thread_key`,
-  ["news"], all(rows(1), first({ thread_key: T / S - 90000 })));
+q("B-21", "bbs", "板の停止中・削除済みスレッドのキー（過去ログ一覧・headline.txt・管理画面）",
+  `SELECT thread_key FROM threads WHERE board_id = ?1 AND status = ?2 ORDER BY thread_key`,
+  ["news", "deleted"], all(rows(1), first({ thread_key: T / S - 90000 })));
 
 // ===== LOGGING D1（掲示板側） ====================================================
 
@@ -308,7 +308,7 @@ const benchQueries = {
     ["B-14", () => ["b0", T / S - 86400, "該当なし"]],
     ["B-15", () => ["b0", T / S]],
     ["B-16", () => ["b0", T / S - 3600, "ID:1"]],
-    ["B-21", () => ["b0"]],
+    ["B-21", () => ["b0", "deleted"]],
     ["B-17", () => ["スレッドタイトル 9999", NOW + D, "", 0, 50]],
   ],
   logging: [

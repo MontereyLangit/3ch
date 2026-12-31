@@ -37,8 +37,8 @@ object FeedRepository {
     for {
       _ <- stub(env, feed).putFeedPosts(posts.map(SqlRow[FeedPost].encode).toJSArray).toFuture
       threads <- Future.traverse(posts.map(post => (post.boardId, post.threadKey)).distinct)(ThreadRepository.find(env))
-      deleted = threads.flatten.filter(_.status == ThreadStatus.Deleted)
-      _ <- Future.traverse(deleted)(thread => deleteThread(env)(feed, thread.boardId, thread.threadKey))
+      unlisted = threads.flatten.filterNot(_.isListed)
+      _ <- Future.traverse(unlisted)(thread => deleteThread(env)(feed, thread.boardId, thread.threadKey))
     } yield ()
 
   /**
@@ -80,7 +80,7 @@ object FeedRepository {
   /**
     * スレッドを削除します
     *
-    * BBS D1の状態を削除済みにした後に呼ぶこと
+    * BBS D1の状態を停止か削除済みにした後に呼ぶこと
     *
     * @param env Workersの実行環境
     * @param feed フィードの板ID（Noneは全板のスレッドを載せる総合フィード）

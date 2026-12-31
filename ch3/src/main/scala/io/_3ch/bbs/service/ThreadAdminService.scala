@@ -93,7 +93,7 @@ object ThreadAdminService {
       input.action match {
         case ThreadModeration.Delete => updateStatus(deps, thread, ThreadStatus.Deleted).map(Right(_))
         // 削除済みのスレッドを停止・解除しても、一覧には戻さない
-        case ThreadModeration.Stop | ThreadModeration.Resume if !thread.isListed => Future.successful(Right(()))
+        case ThreadModeration.Stop | ThreadModeration.Resume if thread.isDeleted => Future.successful(Right(()))
         case ThreadModeration.Stop                                  => updateStatus(deps, thread, ThreadStatus.Stopped).map(Right(_))
         case ThreadModeration.Resume                                => updateStatus(deps, thread, ThreadStatus.Active).map(Right(_))
         case ThreadModeration.EditPost(number, name, mail, message) =>
@@ -153,10 +153,10 @@ object ThreadAdminService {
   ): Future[Either[ThreadModerationError, Unit]] = {
     val target = source.copy(boardId = board, threadKey = key, lastPostedAt = deps.nowMillis().toLong)
     if (source.boardId == board && source.threadKey == key) rejected(ThreadModerationError.SameThread)
-    else if (!source.isListed) rejected(ThreadModerationError.AlreadyRemoved)
+    else if (source.isDeleted) rejected(ThreadModerationError.AlreadyRemoved)
     else deps.findThread(board, key).flatMap {
       // 移動元へ戻す操作は、写した内容が同じでも再実行ではない
-      case Some(used) if !used.isListed => rejected(ThreadModerationError.TargetUsed)
+      case Some(used) if used.isDeleted => rejected(ThreadModerationError.TargetUsed)
       case _                            => copyAndRemove(deps, source, target)
     }
   }

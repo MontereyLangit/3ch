@@ -2,12 +2,12 @@ package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.service.posting.ports.Admission
 import io._3ch.bbs.model.posting.PhoebeLevel
-import io._3ch.common.model.posting.{SettingNote, ThreadSettingCommand}
+import io._3ch.common.model.posting.{SettingNote, ThreadCommand}
 import io._3ch.bbs.model.entity.{Post, PosterLog}
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
   PostRouting, PosterName, PostingContext, PostingError, PostingIdentity, PostingStage, PostingUser, ReplyThread, ThreadOwner,
-  ThreadPosting, ThreadPostingKind, ThreadWriteResult
+  ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult
 }
 import io._3ch.bbs.model.posting.moderation.{
   BypassPoster, ModerationDecision, ModerationInput, PostRateCheck, PostRateFinding, PostRateIdentity, PostRateSettings,
@@ -73,7 +73,8 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         identified.identity.deviceInfo,
         identified.identity.userAgent
       )
-      bypass = BypassPoster(identified.cap.isDefined)
+      bypass = BypassPoster(identified.cap.isDefined, publicName(identified, user, board).endsWith(PosterName.RoleMark))
+      _ = if (identified.thread.exists(_.stopped) && !bypass.isStarred) reject(PostingError.Closed, identified)
       moderated <- moderate(identified, userInfo, bypass)
       sized = PostFormLimits.check(moderated.form, moderated.settings, moderated.number, moderated.cap.exists(_.strong))
         .fold(reject(_, moderated), form => moderated.copy(form = form))
@@ -84,7 +85,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         SageRule.sage(marked.number, marked.form.mail, marked.form.key, marked.unixtime, marked.settings, ports.random.next())
       )
       rateLimit <- accountInterval(decided, postRateCheck(decided, board.settings, user, bypass, request))
-      (written, swallowed) <- updateThread(decided, board, creationLimit, rateLimit, request, user)
+      (written, swallowed) <- updateThread(decided, board, creationLimit, rateLimit, request, user, bypass.isStarred)
       outcome <- if (swallowed) Future.successful(PostingOutcome.Swallowed(written, headers(written)))
       else for {
         _ <- updateSubback(written)
@@ -182,7 +183,9 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
             settings = context.settings.merged(thread.settings),
             thread = Some(thread)
           )
-          if (replying.settings.checked("BBS_HEISA")) reject(PostingError.Closed, replying)
+          // 停止中でも★は書き込める。公開名の★は認証の後に決まるので、★が付きうる投稿だけを先へ進める
+          val starrable = replying.cap.isDefined || replying.form.showId
+          if (replying.settings.checked("BBS_HEISA") || (thread.stopped && !starrable)) reject(PostingError.Closed, replying)
           replying
         }
       }
@@ -231,6 +234,17 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   private def threadKey(context: PostingContext): ThreadKey =
     ThreadKey.parse(context.form.key).fold(_ => reject(PostingError.InvalidKey, context), identity)
 
+  /**
+    * 名前欄に付ける公開名を返します
+    *
+    * 投稿先の板で行使できる権限があれば★も付ける
+    * 公開の指定が無いか、キャップを付けた投稿では空
+    */
+  private def publicName(context: PostingContext, user: Option[PostingUser], board: PostingBoard): String = {
+    val name = PostingUser.nameSuffix(user, context.form.showId, context.cap.isDefined)
+    if (name.nonEmpty && context.auth.exists(_.rolesOn(board.id).nonEmpty)) name + PosterName.RoleMark else name
+  }
+
   /** IDと識別子を作り、識別子を名前欄に付ける。キャップは★だけにする */
   private def identifyPublicly(context: PostingContext, user: Option[PostingUser], board: PostingBoard): Future[PostingContext] = {
     val identity = context.identity
@@ -247,6 +261,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         context.settings,
         PosterIdentityService.Input(
           board = board.id.value,
+          threadKey = context.form.key,
           epochSeconds = seconds,
           source = context.auth.filterNot(_.isAuthenticated).map(auth => PosterIdentityService.Source.Session(auth.session.id))
             .orElse(user.map(poster => PosterIdentityService.Source.Account(poster.accountKey))),
@@ -260,8 +275,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
         )
       ))
     derived.map { shown =>
-      val publicName = PostingUser.nameSuffix(user, context.form.showId, context.cap.isDefined)
-      val suffix = if (publicName.nonEmpty && context.auth.exists(_.rolesOn(board.id).nonEmpty)) publicName + " ★" else publicName
+      val suffix = publicName(context, user, board)
       context.copy(
         shikibetsu = shown.slip,
         posterId = shown.id,
@@ -346,7 +360,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   /**
     * スレに書き込みます
     *
-    * 認証したスレ主の設定コマンドは、書き込みに成功した後の投稿から有効にし、変更内容を>>1の末尾に足す
+    * コマンドは、書き込みに成功した後に適用する
     *
     * @param context 投稿処理の途中の状態
     * @param board 書き込み先の板
@@ -354,6 +368,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     * @param rateLimit 連投規制（判定しない投稿はNone）
     * @param request 投稿リクエスト
     * @param user 認証した投稿者
+    * @param starred ★の出る投稿かどうか
     * @return 書き込み後の状態と、コピペ吸い込みで捨てたかどうか
     */
   private def updateThread(
@@ -362,7 +377,8 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       creationLimit: Option[ThreadCreationLimit],
       rateLimit: Option[PostRateCheck],
       request: PostingRequest,
-      user: Option[PostingUser]
+      user: Option[PostingUser],
+      starred: Boolean
   ): Future[(PostingContext, Boolean)] = {
     val spaced = context.copy(form = context.form.copy(message = DatLineFormatter.spaceFirstBreak(context.form.message)))
     guarded(spaced, PostingStage.ThreadWrite, FailureClock.Unixtime) {
@@ -371,23 +387,15 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       val title = ThreadTitle.create(spaced.title).fold(message => throw new IllegalStateException(message), identity)
       val now = ports.clock.nowMillis().toLong
       val original = spaced.thread.fold(PostRateSettings.copiedToThread(spaced.settings))(_.settings)
-      val changed = for {
-        auth <- spaced.auth if spaced.cap.isEmpty && board.settings.orElse("BBS_THREAD_SETTINGS", "on") == "on"
-        commands = ThreadSettingCommand.parse(context.form.message)
-        if spaced.thread.forall(t =>
-          t.creatorLog.exists(log => log.resNo == 1 && log.expiresAt > now) &&
-            t.owner.exists(_.matches(ThreadOwner("", "", auth.accountId)))
-        )
-        next = ThreadSettingCommand.applyTo(commands, original, PhoebeLevel.minimum(board.settings))
-        if next != original
-      } yield next
+      val commands = if (acceptsCommands(spaced, board.settings, starred, now)) ThreadCommand.parse(context.form.message) else Nil
+      val next = ThreadCommand.applyTo(commands, original, PhoebeLevel.minimum(board.settings))
       val posting = ThreadPosting(
         boardId = board.id,
         threadKey = key,
         title = title,
         createrId = spaced.createrId,
         sage = spaced.sage,
-        kind = spaced.thread.fold(ThreadPostingKind.Create(changed.getOrElse(original), creationLimit))(
+        kind = spaced.thread.fold(ThreadPostingKind.Create(next, creationLimit))(
           ThreadPostingKind.Reply(_)
         ),
         post = Post(
@@ -396,7 +404,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
           mail = "",
           date = ports.clock.datDate(JsNumber.parseInt(spaced.unixtime)),
           id = spaced.posterId,
-          message = form.message + changed.filter(_ => spaced.creating).fold("")(SettingNote.append(original, _, 1, form.message)),
+          message = form.message + (if (spaced.creating) SettingNote.append(original, next, 1, form.message) else ""),
           subject = Option.when(spaced.creating)(title.withCreator(spaced.createrId)),
           createdAt = now
         ),
@@ -418,20 +426,14 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
           expiresAt = now + PosterLogLifetimeMillis
         ),
         userAgent = request.userAgent,
-        rateLimit = rateLimit
+        rateLimit = rateLimit,
+        starred = starred
       )
       ports.writeThread(posting).flatMap {
         case ThreadWriteResult.Written(number, observed) =>
           val written = spaced.copy(number = number)
-          val first = spaced.thread.flatMap(_.posts.headOption).fold("")(_.message)
           for {
-            _ <- changed.filter(_ => spaced.thread.nonEmpty).fold(Future.unit) { next =>
-              Future.delegate(ports.changeSettings(board.id, key, original, next)).recover { case NonFatal(_) => false }
-                .flatMap { applied =>
-                  if (applied) noteChange(written, board.id, key, SettingNote.append(original, next, number, first), now)
-                  else activity.fold(Future.unit)(_.event(written, "post_setting_conflict", now))
-                }
-            }
+            _ <- spaced.thread.fold(Future.unit)(applyCommands(written, board.id, key, _, commands, next, now))
             saved <- activity.fold(Future.successful(written))(_.written(written, posting))
             _ <- rateLimit.filter(_ => observed.nonEmpty).fold(Future.unit)(recordRate(saved, observed, _))
           } yield (saved, false)
@@ -496,15 +498,63 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     }
 
   /**
-    * 設定の変更内容を>>1の末尾に足します
+    * コマンドを使える投稿かを判定します
     *
-    * 書き込みと設定の変更は済んでいるため、足せなくても投稿は失敗にせず、監査記録に残す
+    * スレ主と★の出る投稿だけが使える
+    * BBS_DISABLE_NUSI=checked の板とスレでは、スレ主は>>1でだけ使える
     */
-  private def noteChange(context: PostingContext, board: BoardId, key: ThreadKey, note: String, now: Long): Future[Unit] =
-    Future.delegate(ports.appendToFirstPost(board, key, note)).recover { case NonFatal(_) => false }.flatMap { noted =>
-      if (noted) Future.unit
-      else activity.fold(Future.unit)(_.event(context, "post_setting_note_failed", now))
+  private def acceptsCommands(context: PostingContext, boardSettings: BbsSettings, starred: Boolean, now: Long): Boolean = {
+    val nusiEnabled = !Seq(boardSettings, context.settings).exists(_.checked("BBS_DISABLE_NUSI"))
+    def byOwner = context.auth.exists { auth =>
+      context.thread.forall(thread =>
+        nusiEnabled && thread.creatorLog.exists(log => log.resNo == 1 && log.expiresAt > now) &&
+          thread.owner.exists(_.matches(ThreadOwner("", "", auth.accountId)))
+      )
     }
+    boardSettings.orElse("BBS_THREAD_SETTINGS", "on") == "on" && (starred || byOwner)
+  }
+
+  /**
+    * 返信に書かれたコマンドを適用します
+    *
+    * 設定の変更と追記の内容を>>1の末尾に足し、!stop なら最後に停止か停止の解除をする
+    * 書き込みは済んでいるため、適用できなくても投稿は失敗にせず、監査記録に残す
+    *
+    * @param context 書き込み後の状態
+    * @param board 板ID
+    * @param key スレッドキー
+    * @param thread 書き込む前のスレッド
+    * @param commands コマンド
+    * @param next 適用後のスレ設定
+    * @param now 現在時刻（Unixミリ秒）
+    */
+  private def applyCommands(
+      context: PostingContext,
+      board: BoardId,
+      key: ThreadKey,
+      thread: ThreadSnapshot,
+      commands: List[ThreadCommand],
+      next: BbsSettings,
+      now: Long
+  ): Future[Unit] = {
+    def attempt(failure: String)(applied: => Future[Boolean]): Future[Boolean] =
+      Future.delegate(applied).recover { case NonFatal(_) => false }.flatMap { done =>
+        if (done) Future.successful(true)
+        else activity.fold(Future.unit)(_.event(context, failure, now)).map(_ => false)
+      }
+    val first = thread.posts.headOption.fold("")(_.message)
+    for {
+      changed <- if (next == thread.settings) Future.successful(false)
+      else attempt("post_setting_conflict")(ports.changeSettings(board, key, thread.settings, next))
+      note = if (changed) SettingNote.append(thread.settings, next, context.number, first) else ""
+      added = commands.collectFirst { case ThreadCommand.Add(text) => SettingNote.add(text, context.number, first + note) }
+      notes = note + added.getOrElse("")
+      _ <- if (notes.isEmpty) Future.successful(true)
+      else attempt("post_setting_note_failed")(ports.appendToFirstPost(board, key, notes))
+      _ <- if (!commands.contains(ThreadCommand.Stop)) Future.successful(true)
+      else attempt("post_stop_failed")(ports.stopThread(board, key, !thread.stopped).map(_ => true))
+    } yield ()
+  }
 
   private def updateHeadline(context: PostingContext): Future[Unit] =
     if (context.sage) Future.unit

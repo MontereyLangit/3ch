@@ -273,7 +273,7 @@ class BbsRepositorySuite extends FunSuite {
       _ <- ThreadRepository.insert(env)(thread(live, now, "別の板", T), settings(""))
       _ <- ThreadRepository.updateStatus(env)(news, removed, ThreadStatus.Deleted)
       _ <- ThreadRepository.updateStatus(env)(live, now, ThreadStatus.Deleted)
-      keys <- ThreadRepository.listRemovedKeys(env)(news)
+      keys <- ThreadRepository.listKeys(env)(news, ThreadStatus.Deleted)
     } yield assertEquals(keys, Vector(removed))
   }
 }

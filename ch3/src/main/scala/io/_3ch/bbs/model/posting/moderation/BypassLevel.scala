@@ -1,9 +1,22 @@
 package io._3ch.bbs.model.posting.moderation
 
-/** 規制の免除を判定される投稿者。cap はキャップを付けた投稿（★）かどうか */
-final case class BypassPoster(cap: Boolean = false)
+/**
+  * 規制の免除を判定される投稿者
+  *
+  * @param cap キャップを付けた投稿かどうか
+  * @param role 板の権限により、公開名に★を付けた投稿かどうか
+  */
+final case class BypassPoster(cap: Boolean = false, role: Boolean = false) {
 
-/** 規制を免除する投稿者の段階（設計書 §7）。value は設定に書く値。アカウントの役割と認証による免除は無く、キャップを付けた投稿だけを免除する */
+  /**
+    * 名前に★が出る投稿かを返します
+    *
+    * @return ★が出るかどうか
+    */
+  def isStarred: Boolean = cap || role
+}
+
+/** 規制を免除する投稿者の段階（設計書 §7）。value は設定に書く値。★の出る投稿（キャップか、板の権限のある公開名）だけを免除し、★の出ない投稿は権限や認証があっても免除しない */
 enum BypassLevel(val value: String) {
   case Admin extends BypassLevel("admin")
   case Staff extends BypassLevel("staff")
@@ -14,7 +27,7 @@ enum BypassLevel(val value: String) {
   /** 免除するかどうか。admin と staff は誰も免除しない */
   def exempts(poster: BypassPoster): Boolean = this match {
     case Admin | Staff            => false
-    case Privileged | L10 | Login => poster.cap
+    case Privileged | L10 | Login => poster.isStarred
   }
 }
 

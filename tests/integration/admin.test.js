@@ -226,8 +226,10 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     }
     assert.equal((await save(path, {action: 'stop'})).status, 303);
     assert.match(await post('sandbox', key), /停止/);
-    assert.match(await publicText('/sandbox/subject.txt'), /\(2\)/);
+    assert.equal(await publicText('/sandbox/subject.txt'), '');
+    assert.match(await publicText(`/sandbox/dat/${key}.dat`), /second message/);
     await save(path, {action: 'resume'});
+    assert.match(await publicText('/sandbox/subject.txt'), /\(2\)/);
     assert.match(await post('sandbox', key, 'third message'), /書きこみました/);
     assert.equal((await save(path, {
       action: 'editRes',

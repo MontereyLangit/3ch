@@ -83,7 +83,12 @@ class AdminHandlerSuite extends FunSuite {
       _ <- thread(env, "sample", key, "action" -> "stop")
       stopped <- thread(env, "sample", key)
       listed <- env.subject("sample")
+      threads <- admin(
+        request("https://example.test/admin/threads?bbs=sample", Seq("authorization" -> basic("admin:test"))),
+        env.worker.asInstanceOf[js.Dynamic]
+      ).flatMap(text)
       _ <- thread(env, "sample", key, "action" -> "resume")
+      relisted <- env.subject("sample")
       resumed <- thread(env, "sample", key)
       _ <- thread(env, "sample", key, "action" -> "delete")
       _ <- thread(env, "sample", key, "action" -> "resume")
@@ -95,7 +100,9 @@ class AdminHandlerSuite extends FunSuite {
       ).flatMap(text)
     } yield {
       assert(stopped._2.contains("状態: 停止中"), stopped._2)
-      assertEquals(listed, s"$key.dat<>題名 (2)\n")
+      assertEquals(listed, "")
+      assert(threads.contains(s"停止中</h2><ul><li><a href=\"/admin/thread?bbs=sample&amp;key=$key\">"), threads)
+      assertEquals(relisted, s"$key.dat<>題名 (2)\n")
       assert(resumed._2.contains("状態: 公開中"), resumed._2)
       assert(removed._2.contains("状態: 削除・移動済み"), removed._2)
       assert(removed._2.contains("本文A"), removed._2)

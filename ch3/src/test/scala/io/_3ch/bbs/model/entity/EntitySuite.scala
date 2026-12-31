@@ -18,6 +18,14 @@ class EntitySuite extends FunSuite {
       assertEquals(ThreadState(status, lastResNo = 1).writeRejection(creating = true), Some(ThreadWriteRejection.Unavailable))
   }
 
+  test("停止中は★の出る投稿だけが追記でき、削除済みには誰も追記できない") {
+    assertEquals(ThreadState(ThreadStatus.Stopped, 1).writeRejection(creating = false, starred = true), None)
+    assertEquals(
+      ThreadState(ThreadStatus.Deleted, 1).writeRejection(creating = false, starred = true),
+      Some(ThreadWriteRejection.Unavailable)
+    )
+  }
+
   test("writable の状態には拒否の理由が無い") {
     assertEquals(ThreadState.writable(0).writeRejection(creating = true), None)
     assertEquals(ThreadState.writable(5).writeRejection(creating = false), None)

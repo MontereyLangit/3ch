@@ -23,7 +23,7 @@ private[bbs] object ServiceDependencies {
   def board(env: WorkerEnv): BoardService.Dependencies = BoardService.Dependencies(
     findBoard = BoardRepository.find(env),
     listThreads = ThreadRepository.list(env),
-    listRemovedKeys = ThreadRepository.listRemovedKeys(env),
+    listKeys = ThreadRepository.listKeys(env),
     nowMillis = () => js.Date.now()
   )
 

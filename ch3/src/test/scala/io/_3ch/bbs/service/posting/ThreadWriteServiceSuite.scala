@@ -2,13 +2,13 @@ package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.`do`.DurableTestKit
-import io._3ch.bbs.model.entity.{Post, PosterLog}
+import io._3ch.bbs.model.entity.{Post, PosterLog, ThreadStatus}
 import io._3ch.bbs.model.posting.{ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult}
 import io._3ch.bbs.model.posting.moderation.{
   BypassLevel, PostRateCheck, PostRateIdentity, PostRateLevel, PostRateSettings, PostRateRejection, ThreadCreationLimit,
   ThreadCreationRejection, ThreadCreationSettings
 }
-import io._3ch.bbs.repository.impl.{PostRepository, RecentPostRepository}
+import io._3ch.bbs.repository.impl.{PostRepository, RecentPostRepository, ThreadRepository}
 import io._3ch.common.model.{BbsSettings, ThreadTitle}
 import io._3ch.common.model.posting.ThreadWriteRejection
 import munit.FunSuite
@@ -132,6 +132,33 @@ class ThreadWriteServiceSuite extends FunSuite {
       assertEquals(results.flatMap(written), Vector(1))
       assertEquals(results.count { case ThreadWriteResult.CreationLimited(_) => true; case _ => false }, 2)
       assertEquals(subject.linesIterator.size, 1)
+    }
+  }
+
+  test("停止中のスレには★の出る投稿だけを書き込み、読んだ後に停止・再開しても書き直す") {
+    val env = DurableTestKit.newEnv()
+    def status(value: ThreadStatus): Future[Unit] = for {
+      _ <- ThreadRepository.updateStatus(env.worker)(board, DurableTestKit.threadKey(key), value)
+      _ <- PostRepository.updateStatus(env.worker)(board, DurableTestKit.threadKey(key), value)
+    } yield ()
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(1))
+      plain <- reply(env, "一般")
+      starred <- reply(env, "★").map(_.copy(starred = true))
+      _ <- status(ThreadStatus.Stopped)
+      refused <- write(env, plain)
+      first <- write(env, starred)
+      listed <- env.subject("sample")
+      stopped = starred.kind match {
+        case ThreadPostingKind.Reply(thread) => starred.copy(kind = ThreadPostingKind.Reply(thread.copy(stopped = true)))
+        case other                           => fail(other.toString)
+      }
+      _ <- status(ThreadStatus.Active)
+      second <- write(env, stopped)
+    } yield {
+      assertEquals(refused, ThreadWriteResult.Refused(ThreadWriteRejection.Unavailable))
+      assertEquals((written(first), written(second)), (Some(2), Some(3)))
+      assertEquals(listed, "")
     }
   }
 

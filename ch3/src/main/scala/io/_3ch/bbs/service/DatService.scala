@@ -43,7 +43,7 @@ object DatService {
   def show(deps: Dependencies): Kleisli[Future, (BoardId, ThreadKey), Option[Dat]] = Kleisli { (board, key) =>
     // 存在しないスレッドの要求でThread DOを作らないように、先に一覧情報で確かめる
     deps.findThread(board, key).flatMap {
-      case Some(thread) if thread.isListed =>
+      case Some(thread) if !thread.isDeleted =>
         deps.listPosts(board, key).map(posts =>
           posts.lastOption.map(last => Dat(posts.map(_.datLine + "\n").mkString, last.createdAt, posts.exists(_.isAboned)))
         )

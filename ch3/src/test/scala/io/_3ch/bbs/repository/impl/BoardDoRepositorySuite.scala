@@ -200,14 +200,14 @@ class BoardDoRepositorySuite extends FunSuite {
     }
   }
 
-  test("停止したスレッドのレスはフィードに残す") {
+  test("停止したスレッドのレスはフィードに載せない") {
     val env = new SqliteTestKit.Env()
     for {
       _ <- withThreads(env)
       _ <- ThreadRepository.updateStatus(env.worker)(news, key(1), ThreadStatus.Stopped)
       _ <- FeedRepository.putPosts(env.worker)(None, Vector(feedPost(news, 1, 1, T)))
       threads <- FeedRepository.listThreads(env.worker)(None, 10, 0)
-    } yield assertEquals(threads.map(_.threadKey), Vector(key(1)))
+    } yield assertEquals(threads, Vector.empty)
   }
 
   test("フィードは500スレッドを超えると更新の古いものから消す") {
