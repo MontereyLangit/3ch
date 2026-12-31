@@ -5,7 +5,7 @@ import munit.FunSuite
 import scala.scalajs.js.typedarray.Uint8Array
 
 /**
- * [[SjisEncoding]] を v5 golden と独立参照実装に全数照合する。KB-17 / KB-18 以外の差異で失敗する。
+ * [[SjisEncoding]] を v5 golden と独立参照実装に全数照合する。KB-04 / KB-17 / KB-18 / KB-51 以外の差異で失敗する。
  * 検証内容は docs/v6s実装メモ.md 4.5。
  */
 class SjisEncodingSuite extends FunSuite {
@@ -38,8 +38,22 @@ class SjisEncodingSuite extends FunSuite {
       e.field("byte").asInt -> charFromCodePoint(e.field("char").asInt).charAt(0)
     }.toMap
 
+  /** 2バイト目の並び順 */
+  private val seconds = (0x40 to 0xfc).filter(_ != 0x7f)
+
+  /** KB-04: IBM拡張文字（0xFA〜0xFC）。Python の cp932 から作った表なので、実装の TextDecoder とは独立している */
+  private val ibmExtension: Seq[(Int, Int, Char)] = {
+    val rows = Json.parse(GoldenFile.readText("sjis-ibm-extension.json"))
+    Seq(0xfa, 0xfb, 0xfc).flatMap(lead => seconds.zip(rows.field(lead.toHexString).asString).map((second, ch) => (lead, second, ch)))
+  }
+
+  /** v5実表に、KB-04 の IBM拡張文字、外字（0xF0〜0xF9 は `?`）、割り当ての無い 0xFC の後半（U+FFFD）を足した枝 */
+  private lazy val refLead: Map[Int, Map[Int, Char]] = v5Lead ++
+    (0xf0 to 0xf9).map(_ -> seconds.map(_ -> '?').toMap) ++
+    ibmExtension.groupBy(_._1).map((lead, rows) => lead -> (seconds.map(_ -> '\ufffd').toMap ++ rows.map((_, second, ch) => second -> ch)))
+
   /** v5実表のリードバイト側（枝）。`this.d` に相当する */
-  private val refLead: Map[Int, Map[Int, Char]] =
+  private val v5Lead: Map[Int, Map[Int, Char]] =
     goldenTable("doubleByte").asArr
       .groupBy(_.field("lead").asInt)
       .view
@@ -111,6 +125,26 @@ class SjisEncodingSuite extends FunSuite {
       checked += 1
     }
     assertEquals(checked, 9027, "sjis-table.json の件数が変わっている(想定9,027件)")
+  }
+
+  test("KB-04: IBM拡張文字(388件)を読み、encodeはv5と同じNEC選定の符号を使う") {
+    assertEquals(ibmExtension.size, 388)
+    for ((lead, second, ch) <- ibmExtension) {
+      assertEquals(SjisEncoding.decode(bytesOf(Seq(lead, second))), ch.toString)
+      assertEquals(toIntArray(SjisEncoding.encode(ch.toString)).toList, refEncodeTable(ch.toInt).toList)
+    }
+    assertEquals(SjisEncoding.decode(bytesOf(Seq(0xfb, 0xfc, 0x8b, 0xb4, 0xfa, 0xb1, 0xf0, 0x40, 0x41))), "髙橋﨑?A")
+  }
+
+  test("KB-51: 異体字セレクタのUTF-8のバイト列を読み、後ろの文字をずらさない") {
+    // EF B8 に当たる文字が無いことが、本文と区別できる前提
+    assertEquals(v5Lead(0xef)(0xb8), '\ufffd')
+    assertEquals(SjisEncoding.decode(bytesOf(Seq(0x82, 0xa0, 0xef, 0xb8, 0x8f, 0x82, 0xc5))), "あ\ufe0fで")
+    assertEquals(SjisEncoding.decode(bytesOf(Seq(0xef, 0xb8, 0x8f))), "\ufe0f")
+    // 途中で切れたものは、これまでどおり不正な文字として扱う
+    assertEquals(SjisEncoding.decode(bytesOf(Seq(0xef, 0xb8, 0x41))), "\ufffdA")
+    // 2バイト目が EF の文字では、文字の途中から数えない
+    assertEquals(SjisEncoding.decode(bytesOf(Seq(0x88, 0xef, 0xb8, 0x8f))).length, 3)
   }
 
   // ============================================================

@@ -6,7 +6,8 @@ import scala.scalajs.js.typedarray.Uint8Array
 
 /**
  * Shift_JIS 変換。v5 `src/common.js` の `sjis` と同じ手順でテーブルを構築する
- * v5 との差異は KB-17（未登録文字は NCR）と KB-18（不正バイトは `?`）のみ
+ * v5 との差異は、KB-17（未登録文字は NCR）、KB-18（不正バイトは `?`）、
+ * KB-04（IBM 拡張文字 0xFA〜0xFC を読む）、KB-51（異体字セレクタの UTF-8 のバイト列を読む）のみ
  */
 @js.native
 @JSGlobal("TextDecoder")
@@ -19,7 +20,12 @@ object SjisEncoding {
   /** 初回参照時に一度だけ構築する。decode 側は密な JS 配列 */
   private val (encodeTable, rootTable): (Map[Int, Array[Int]], js.Array[js.Any]) = buildTables()
 
-  /** v5 `sjis` コンストラクタを、そのまま再現する */
+  /**
+    * v5 `sjis` コンストラクタの手順に、リードバイト 0xF0〜0xFC を加えたもの
+    *
+    * IBM 拡張文字は NEC 選定の符号でも表せるので、encode は v5 のまま NEC 選定の符号を使う
+    * 外字（0xF0〜0xF9）は環境ごとに字が違うので、2 バイトで 1 つの `?` にする
+    */
   private def buildTables(): (Map[Int, Array[Int]], js.Array[js.Any]) = {
     val td = new NativeTextDecoder("sjis")
     val encode = scala.collection.mutable.LinkedHashMap.empty[Int, Array[Int]]
@@ -37,9 +43,10 @@ object SjisEncoding {
         u8(k) = bytes(k).toShort
         k += 1
       }
-      val decoded = td.decode(u8)
+      val lead = bytes(0)
+      val decoded = if lead >= 0xf0 && lead <= 0xf9 then "?" else td.decode(u8)
       if decoded.length == 1 then {
-        encode(decoded.charAt(0).toInt) = bytes
+        if lead < 0xf0 then encode(decoded.charAt(0).toInt) = bytes
         if bytes.length == 1 then root(bytes(0)) = decoded
         else {
           val branch: js.Array[js.Any] =
@@ -59,7 +66,7 @@ object SjisEncoding {
     }
 
     var i = 0
-    while i < 238 do {
+    while i < 251 do {
       if i < 191 then record(Array(i + (if i < 128 then 0 else 0xa1 - 128)))
       else {
         val leadByte = (i - 191) + (if (i - 191) < 31 then 0x81 else 0xe0 - 31)
@@ -119,7 +126,10 @@ object SjisEncoding {
     while i < n do {
       val b = bytes(i) & 0xff
       val slot = rootTable(b)
-      if js.typeOf(slot) == "string" then {
+      if isVariationSelector(bytes, i) then {
+        sb.append((0xfe00 + (bytes(i + 2) & 0x0f)).toChar)
+        i += 3
+      } else if js.typeOf(slot) == "string" then {
         sb.append(slot.asInstanceOf[String])
         i += 1
       } else if !js.isUndefined(slot) then
@@ -135,12 +145,19 @@ object SjisEncoding {
           i += 1
         }
       else {
-        sb.append('?') // KB-18: 未知のバイト（KB-04のIBM拡張行 0xF0-0xFC を含む）
+        sb.append('?') // KB-18: 未知のバイト
         i += 1
       }
     }
     sb.toString
   }
+
+  /** 異体字セレクタ（U+FE00〜U+FE0F）の UTF-8 のバイト列か。EF B8 に当たる Shift_JIS の文字は無いので、正しい本文とは重ならない */
+  private def isVariationSelector(bytes: Uint8Array, at: Int): Boolean =
+    at + 2 < bytes.length &&
+      (bytes(at) & 0xff) == 0xef &&
+      (bytes(at + 1) & 0xff) == 0xb8 &&
+      (bytes(at + 2) & 0xf0) == 0x80
 
   private def isHighSurrogate(c: Char): Boolean = c >= 0xd800 && c <= 0xdbff
   private def isLowSurrogate(c: Char): Boolean = c >= 0xdc00 && c <= 0xdfff
