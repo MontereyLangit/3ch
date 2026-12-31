@@ -99,6 +99,22 @@ class RangeSuite extends FunSuite {
     }
   }
 
+  test("KB-52: dat Range: Last-Modifiedと同じ秒でも、取得済みの先に続きがあれば206、無ければ304") {
+    for {
+      d <- datWith("hello")
+      modified <- d.fetchDat().map(res => header(res, "last-modified").get)
+      behind <- d.fetchDat("range" -> "bytes=5-", "if-modified-since" -> modified)
+      current <- d.fetchDat("range" -> s"bytes=${d.total - 1}-", "if-modified-since" -> modified)
+      end <- d.fetchDat("range" -> s"bytes=${d.total}-", "if-modified-since" -> modified)
+      whole <- d.fetchDat("if-modified-since" -> modified)
+      rest <- bytes(behind)
+    } yield {
+      assertEquals(status(behind), 206)
+      assertEquals(rest, d.full.drop(5))
+      assertEquals(Seq(current, end, whole).map(status), Seq(304, 304, 304))
+    }
+  }
+
   test("dat: If-Modified-SinceがLast-Modifiedより未来なら304・ボディなし。過去なら200") {
     for {
       d <- datWith("hello")

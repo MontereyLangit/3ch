@@ -13,7 +13,7 @@ object Responses {
     new Response(body, init)
   }
 
-  /** 本文を指定の文字コードで返す。extra に同名の既存ヘッダがあれば置き換える。extra に同名のヘッダを複数並べたときは、複数とも出す */
+  /** 本文を指定の文字コードで返す。Last-Modified は秒の精度なので、since が同じ秒でも range の先に続きがあれば 304 にしない（KB-52）。extra に同名の既存ヘッダがあれば置き換える。extra に同名のヘッダを複数並べたときは、複数とも出す */
   def plain(
       text: String,
       kind: String,
@@ -23,14 +23,17 @@ object Responses {
       since: String = "",
       extra: Seq[(String, String)] = Nil
   ): Response = {
-    if since.nonEmpty && modified.getTime() <= new js.Date(since).getTime() then
+    val sjis = encoding == "Shift_JIS"
+    lazy val bytes =
+      if sjis then SjisEncoding.encode(text)
+      else new TextEncoder().encode(text)
+    lazy val size = bytes.length
+    // 専ブラは取得済みの末尾の1バイトから求めるので、開始位置が末尾の1バイトより前なら続きがある
+    def continues = "bytes=([0-9]{1,9})-".r.unapplySeq(range).flatMap(_.headOption).exists(_.toInt < size - 1)
+    val elapsed = new js.Date(since).getTime() - modified.getTime()
+    if since.nonEmpty && (elapsed > 0 || elapsed == 0 && !continues) then
       response(null, 304, js.Dictionary("Last-Modified" -> modified.toUTCString()))
     else {
-      val sjis = encoding == "Shift_JIS"
-      val bytes =
-        if sjis then SjisEncoding.encode(text)
-        else new TextEncoder().encode(text)
-      val size = bytes.length
       val headers = js.Dictionary.empty[String]
       val result = if range.nonEmpty then {
         for {
