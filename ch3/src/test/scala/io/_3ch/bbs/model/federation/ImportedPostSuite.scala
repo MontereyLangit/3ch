@@ -20,8 +20,8 @@ class ImportedPostSuite extends munit.FunSuite {
   }
 
   test("題名と同じ見出しが本文の先頭にあれば除く") {
-    assertEquals(convert("<p>スレ: 題名<br>本文</p>", Some("題名")).map(post => (post.subject, post.message)), Some(("題名", "本文")))
-    assertEquals(convert("<p>スレ: 別</p><p>本文</p>", Some("題名")).map(_.message), Some("スレ: 別<br><br>本文"))
+    assertEquals(convert("<p>スレタイ: 題名<br>本文</p>", Some("題名")).map(post => (post.subject, post.message)), Some(("題名", "本文")))
+    assertEquals(convert("<p>スレタイ: 別</p><p>本文</p>", Some("題名")).map(_.message), Some("スレタイ: 別<br><br>本文"))
   }
 
   test("返信は先頭のメンションを除き、返信先のアンカーを足す") {

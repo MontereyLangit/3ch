@@ -66,8 +66,8 @@ class ActivityJsonSuite extends munit.FunSuite {
     val thread = FederatedArticle("https://3ch.example/1", "u", actor, "f", "g", Some("題<&"), "<p>x</p>", "x", None, None, 0)
     val note = JsonObject.parse(ActivityEncoder.encodeArticle(thread, isPage = false)).get
     assertEquals((note.text("type"), note.text("name"), note.text("audience")), (Some("Note"), None, Some("g")))
-    assertEquals(note.text("content"), Some("<p>スレ: 題&lt;&amp;<br>x</p>"))
-    assertEquals(note.text("_misskey_content"), Some("スレ: 題<&\nx"))
+    assertEquals(note.text("content"), Some("<p>スレタイ: 題&lt;&amp;<br>x</p>"))
+    assertEquals(note.text("_misskey_content"), Some("スレタイ: 題<&\nx"))
     assertEquals(ActivityDecoder.decodeObject(note).flatMap(_.title), Some("題<&"))
     val relayed = ActivityEncoder.encodeActivity(OutboundActivity.Relay("r", "g/", OutboundActivity.Create("c", thread)))
     val page = JsonObject.parse(relayed).flatMap(_.child("object")).flatMap(_.child("object")).get

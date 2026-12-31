@@ -128,7 +128,7 @@ describe('Wrangler: ActivityPubの連合', () => {
     const key = thread.id.split('/').at(-3);
     const fetched = await json(new URL(thread.id).pathname);
     assert.deepEqual([fetched.id, fetched.type, fetched.name], [thread.id, 'Note', undefined]);
-    assert.match(fetched.content, /^<p>スレ: 連合スレ<br>こんにちは/);
+    assert.match(fetched.content, /^<p>スレタイ: 連合スレ<br>こんにちは/);
     const titled = await (await fetch(`${origin}${new URL(thread.id).pathname}`, { headers: { 'User-Agent': 'Lemmy/0.19.8; +https://lemmy.example' } })).json();
     assert.deepEqual([titled.id, titled.type, titled.name], [thread.id, 'Page', '連合スレ']);
     assert.equal((await json('/ap/actors/bbs_sandbox/outbox/')).orderedItems[0].object.object.id, thread.id);

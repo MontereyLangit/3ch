@@ -11,7 +11,7 @@ import scala.util.matching.Regex
 object FederatedText {
 
   /** 題名を読まないサーバに送る本文で、スレッドタイトルの前に付ける見出し */
-  val ThreadLabel = "スレ: "
+  val ThreadLabel = "スレタイ: "
 
   /** タグの前後で行を分ける要素 */
   private val Blocks = Set("p", "div", "blockquote", "pre", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "table", "tr")
