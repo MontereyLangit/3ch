@@ -81,6 +81,13 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     assert.deepEqual(result.authors, [true, false, true]);
     assert.deepEqual(result.sessions, [true, false, false]);
     assert.equal(result.consistent, true);
+    await accepted(second, 'owners', key, '!SETTING:BBS_PHOEBE=0\n!SETTING:BBS_NONAME_NAME=スレの名無し★\n本文', 4);
+    assert.equal((await inspect('owners', key)).minimum, '0');
+    await accepted(second, 'owners', key, 'next', 5);
+    const dat = new TextDecoder('shift_jis')
+      .decode(await (await fetch(worker().origin + '/owners/dat/' + key + '.dat')).arrayBuffer()).split('\n');
+    assert.doesNotMatch(dat[3], /^スレの名無し/);
+    assert.match(dat[4], /^スレの名無し☆/);
   });
 
   test('スレ立ては板の最低 Lv で判定し、投稿成功後はスレの設定を優先する', async () => {

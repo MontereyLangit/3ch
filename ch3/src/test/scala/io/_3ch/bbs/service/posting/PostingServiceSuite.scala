@@ -83,7 +83,7 @@ class PostingServiceSuite extends FunSuite {
         called(s"thread ${board.value}/${key.value}")(Option.when(key.value == 1699990000L)(
           ThreadSnapshot(ExistingTitle, existing, BbsSettings.parse(threadSettings, "<>"), creator)
         )),
-      changeSettings = (_, _, _, next) => called("setting " + next.orElse("BBS_PHOEBE", ""))(true),
+      changeSettings = (_, _, _, next) => called("setting " + next.value.map { case (k, v) => s"$k=$v" }.mkString(","))(true),
       writeThread = posting => {
         calls += s"write ${posting.boardId.value}/${posting.threadKey.value}"
         postings += posting
@@ -665,7 +665,7 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("本人の別セッションでだけスレ設定を上げ、拒否と期限切れでは変更しない") {
+  test("本人の別セッションでだけスレ設定を変更し、拒否と期限切れでは変更しない") {
     val kit = new AuthTestKit
     for {
       profile <- kit.clientAccount()
@@ -678,12 +678,16 @@ class PostingServiceSuite extends FunSuite {
       log = creation.postings.head.log
       replyByOwner = Fake(
         boardSettings = "BBS_PHOEBE=4",
-        threadSettings = "BBS_PHOEBE=1",
+        threadSettings = "BBS_PHOEBE=2",
         auth = Some(second.context),
         user = poster,
         creator = Some(log)
       )
-      _ <- replyByOwner.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE:9")*)()
+      _ <- replyByOwner.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE:9\n!SETTING:BBS_FR_LEVEL=off")*)()
+      _ <- replyByOwner.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE=0")*)()
+      _ <- replyByOwner.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE=2")*)()
+      disabled = Fake(boardSettings = "BBS_THREAD_SETTINGS=off", auth = Some(second.context), user = poster, creator = Some(log))
+      _ <- disabled.post(reply("MESSAGE" -> "!SETTING:BBS_LIVE=checked")*)()
       denied = Fake(auth = Some(second.context), user = poster, creator = Some(log), write = _ => Future.successful(ThreadWriteResult.Full))
       _ <- denied.post(reply("MESSAGE" -> "!バルサン")*)()
       _ <- Future.traverse(List(log.copy(accountId = None), log.copy(accountId = Some("other")), log.copy(expiresAt = Now.toLong))) { old =>
@@ -692,7 +696,12 @@ class PostingServiceSuite extends FunSuite {
       }
     } yield {
       assert(initialSettings(creation.postings.head).exists(_.contains("BBS_PHOEBE=3")))
-      assert(replyByOwner.calls.contains("setting 3"))
+      assertEquals(
+        replyByOwner.calls.filter(_.startsWith("setting ")).toList,
+        List("setting BBS_PHOEBE=9,BBS_FR_LEVEL=off", "setting BBS_PHOEBE=0")
+      )
+      assert(replyByOwner.postings.head.rateLimit.nonEmpty, "コマンドを書いた投稿自体は規制を判定する")
+      assert(!disabled.calls.exists(_.startsWith("setting ")))
       assert(!denied.calls.exists(_.startsWith("setting ")))
     }
   }

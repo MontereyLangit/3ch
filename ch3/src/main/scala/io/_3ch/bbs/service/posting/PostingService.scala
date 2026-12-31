@@ -2,7 +2,7 @@ package io._3ch.bbs.service.posting
 
 import io._3ch.bbs.service.posting.ports.Admission
 import io._3ch.bbs.model.posting.PhoebeLevel
-import io._3ch.common.model.posting.PhoebeCommand
+import io._3ch.common.model.posting.ThreadSettingCommand
 import io._3ch.bbs.model.entity.{Post, PosterLog}
 import io._3ch.bbs.model.posting.{
   ArchiveIndexFile, ClientIdentity, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
@@ -346,6 +346,8 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   /**
     * スレに書き込みます
     *
+    * 認証したスレ主の設定コマンドは、書き込みに成功した後の投稿から有効にする
+    *
     * @param context 投稿処理の途中の状態
     * @param board 書き込み先の板
     * @param creationLimit スレ立て規制（判定しない投稿はNone）
@@ -371,14 +373,14 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       val original = spaced.thread.fold(PostRateSettings.copiedToThread(spaced.settings))(_.settings)
       val changed = for {
         auth <- spaced.auth if spaced.cap.isEmpty && board.settings.orElse("BBS_THREAD_SETTINGS", "on") == "on"
-        command <- PhoebeCommand.parse(context.form.message)
-        owner = spaced.thread.forall(t =>
+        commands = ThreadSettingCommand.parse(context.form.message)
+        if spaced.thread.forall(t =>
           t.creatorLog.exists(log => log.resNo == 1 && log.expiresAt > now) &&
             t.owner.exists(_.matches(ThreadOwner("", "", auth.accountId)))
         )
-        change <- command.request(owner, staff = false, PhoebeLevel.minimum(board.settings), auth.lv)
-        level <- change.next(original.get("BBS_PHOEBE"))
-      } yield original.updated("BBS_PHOEBE", level.toString)
+        next = ThreadSettingCommand.applyTo(commands, original, PhoebeLevel.minimum(board.settings))
+        if next != original
+      } yield next
       val posting = ThreadPosting(
         boardId = board.id,
         threadKey = key,
