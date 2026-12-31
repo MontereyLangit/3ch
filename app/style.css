@@ -86,13 +86,11 @@ body {
 .public-ui .newposts { border-block: 1px solid #aaa; padding: 3px; text-align: center; margin: 4px 0 }
 .public-ui .bottommenu { display: flex; gap: 4px 14px; flex-wrap: wrap }
 .public-ui .side-panel .bottommenu { font-size: inherit }
-.public-ui .bbsmenu .title { margin-bottom: 16px }
-.public-ui .bbsmenu section { margin: 20px 0 }
-.public-ui .bbsmenu section h2 button { font-size: 16px; border-bottom: 1px solid #333; color: #333; padding: 0 }
-.public-ui .bbsmenu section ul:not([hidden]) { display: block; padding: 0 }
-.public-ui .bbsmenu section li { padding: 5px 0; border-bottom: .5px solid #dcdcdc }
-.public-ui .bbsmenu section li a { display: block; font-size: 16px; color: #333; text-decoration: none }
-.public-ui .bbsmenu section li a:hover { color: #0187e8 }
+.public-ui .bbsmenu b { display: block; border-bottom: 1px solid #333; font-size: 16px }
+.public-ui .bbsmenu a { display: block; border-bottom: .5px solid #dcdcdc; padding-bottom: 5px; color: #333; font-size: 16px; text-decoration: none }
+.public-ui .bbsmenu a:hover { color: #0187e8 }
+.public-ui .menu-thread { display: block; margin: 5px 0 }
+.public-ui .menu-thread small { color: #666 }
 .public-ui .toolbar, .public-ui .search-input, .public-ui .tools {
     display: flex;
     flex-wrap: wrap;

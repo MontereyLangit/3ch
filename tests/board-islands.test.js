@@ -205,7 +205,7 @@ test('リロード失敗時は一覧を変えずエラーを表示する', async
 
 // ---------------------------------------------------------------- ヘッダー（SiteHeaderJs）
 
-const headerProps = {};
+const headerProps = { boards: [{ url: '/news/', title: 'ニュース速報' }] };
 
 async function mountHeader() {
   const board = document.body.appendChild(document.createElement('div'));
@@ -258,6 +258,19 @@ test('隠れたヘッダーはフォーカスで現れ、フォーカス中は�
   await act(async () => { search.focus(); });
   await scrollTo(300);
   assert.equal(header.classList.contains('header-hidden'), true);
+});
+
+test('左メニューの板一覧はサーバーが描画し、検索は検索欄のある画面だけに出す', async () => {
+  const html = renderToString(createElement(client.SiteHeaderJs, headerProps));
+  assert.match(html, /<a href="\/news\/">ニュース速報<\/a>/);
+  assert.doesNotMatch(html, /#board-search/);
+  const requests = [];
+  globalThis.fetch = async url => { requests.push(url); return { ok: false }; };
+  const page = document.body.appendChild(document.createElement('div'));
+  page.className = 'public-ui';
+  await mount(client.SiteHeaderJs, headerProps, page);
+  assert.equal(query('a[href="#board-search"]', page), null);
+  assert.ok(!requests.some(url => /bbsmenu|\/api\/boards/.test(url)), '板一覧は取得しない');
 });
 
 test('ヘッダーの検索リンクは入力欄へフォーカスを移してスクロールする', async () => {
@@ -1160,10 +1173,9 @@ test('フォーム送信: 送信後に編集した下書きは成功しても消
   assert.deepEqual(JSON.parse(window.localStorage.getItem(DRAFT)), { subject: FILLED[2], MESSAGE: '次の書き込みの下書き' });
 });
 
-test('props を持つ 3 個の island は hydrate 前の検証関数を持ち、props の無い SiteHeaderJs は持たない', () => {
-  const typed = ['BoardDetailsJs', 'PostingFormJs', 'ThreadListJs'];
+test('island は hydrate 前の検証関数を持つ', () => {
+  const typed = ['SiteHeaderJs', 'BoardDetailsJs', 'PostingFormJs', 'ThreadListJs'];
   for (const name of typed) assert.equal(typeof client[name].hx4sValidate, 'function', name);
-  assert.equal(client.SiteHeaderJs.hx4sValidate, undefined);
   assert.equal(client.ThreadListJs.hx4sValidate(listProps), undefined);
   assert.equal(client.ThreadListJs.hx4sValidate({ ...listProps, now: '1' }), 'props.now: expected number, got string');
 });

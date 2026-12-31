@@ -1,6 +1,7 @@
 package io._3ch.bbs.views
 
 import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent}
+import io._3ch.bbs.model.entity.BoardMenuEntry
 import io._3ch.common.model.SubjectText
 import io._3ch.common.model.posting.DatHtml
 import io._3ch.bbs.views.components.subback.{PostingFormComponent, PostingFormProps}
@@ -17,6 +18,7 @@ import japgolly.scalajs.react.vdom.html_<^.*
   * @param boardTitle パンくずの板名
   * @param first 先頭レスの本文
   * @param settings 右欄に表示する公開設定
+  * @param menu 左メニューに出す板
   */
 private[bbs] final case class ThreadPageProps(
     title: String,
@@ -25,7 +27,8 @@ private[bbs] final case class ThreadPageProps(
     form: PostingFormProps,
     boardTitle: String,
     first: String,
-    settings: List[String]
+    settings: List[String],
+    menu: Vector[BoardMenuEntry]
 )
 
 /**
@@ -64,7 +67,7 @@ private[bbs] object ThreadPageView {
     )
     <.div(
       ^.className := "board-ui public-ui read-page",
-      HeaderComponent.Component(),
+      HeaderComponent.Component(props.menu),
       <.div(
         ^.className := "board-layout",
         <.main(

@@ -4,7 +4,7 @@ import cats.data.Kleisli
 import cats.instances.future.*
 import io._3ch.bbs.{BuildInfo, Main, ServiceDependencies}
 import io._3ch.bbs.`do`.DurableTestKit
-import io._3ch.bbs.model.entity.Board
+import io._3ch.bbs.model.entity.{Board, BoardMenuEntry}
 import io._3ch.bbs.service.BoardService
 import io._3ch.bbs.views.BoardIndexProps
 import io._3ch.common.model.{BbsSettings, BbsSubjects, BoardId}
@@ -24,9 +24,11 @@ class BoardHandlerSuite extends munit.FunSuite {
   private val settings = BbsSettings(ListMap("BBS_TITLE" -> "test"))
   private val subjects = BbsSubjects(Nil)
   private val found = Board(testBoard, "test", settings, "test", None, 0, 0, 0)
+  private val menu = Vector(BoardMenuEntry(1, "雑談", testBoard, "test"))
   private val loadEnv = BoardIndexEnv(
     _ => Future.successful(found),
     _ => Future.successful(subjects),
+    getMenu = () => Future.successful(menu),
     imgurClientId = "client",
     getNowMillis = () => 12345.0
   )
@@ -53,7 +55,8 @@ class BoardHandlerSuite extends munit.FunSuite {
       "speed",
       "12",
       "client",
-      now = 12345.0
+      now = 12345.0,
+      menu = menu
     )
     for {
       id <- requested.future

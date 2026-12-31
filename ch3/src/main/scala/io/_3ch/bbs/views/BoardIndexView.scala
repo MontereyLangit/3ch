@@ -2,6 +2,7 @@ package io._3ch.bbs.views
 
 import io._3ch.bbs.views.components.subback.{PostingFormComponent, PostingFormProps}
 import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent, RightSidebarComponent, RightSidebarProps}
+import io._3ch.bbs.model.entity.BoardMenuEntry
 import io._3ch.bbs.generated.IslandComponents
 import io._3ch.common.model.{BbsSubjects, BoardId}
 import io._3ch.common.islands
@@ -26,6 +27,7 @@ import scala.scalajs.js.JSConverters.*
   * @param imgurClientId ImgurのクライアントID（設定時のみ）
   * @param now スレッド一覧の表示に使う現在時刻（ミリ秒）
   * @param feed スレッドフィードを表示するか
+  * @param menu 左メニューに出す板
   */
 final case class BoardIndexProps(
     title: String,
@@ -38,7 +40,8 @@ final case class BoardIndexProps(
     time: String = "0",
     imgurClientId: String = "",
     now: Double = js.Date.now(),
-    feed: Boolean = false
+    feed: Boolean = false,
+    menu: Vector[BoardMenuEntry] = Vector.empty
 )
 
 /**
@@ -132,7 +135,7 @@ object BoardIndexView {
 
     <.div(
       ^.className := (if props.feed then "board-ui public-ui feed-page" else "board-ui public-ui board-page"),
-      HeaderComponent.Component(),
+      HeaderComponent.Component(props.menu),
       inFeed(
         <.nav(
           ^.className := "feed-header",

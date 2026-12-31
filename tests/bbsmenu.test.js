@@ -9,16 +9,16 @@ import { JSDOM } from 'jsdom';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const clientOutput = path.join(root, 'ch3-client/target/scala-3.3.8/bbsclient-fastopt');
 
-// サーバーが返す BBSMENU の body（BbsMenuView の出力。専ブラが読むのと同じ並び）
-const island = '<honox-island component-name="/app/islands/bbs-menu.tsx" data-serialized-props="{}"></honox-island>';
-const legacyBody = island +
-  '<font size="2"><a href="https://www.3ch.io/" target="_blank">3chの入口</a><br/>' +
-  '<a href="https://wiki.3chbbs.com/" target="_blank">3ch Wiki</a><br/><br/><br/><b>３ちゃんねる</b><br/>\n' +
-  '<a href="https://www.3ch.io/sample/">サンプル板</a><br/>\n<a href="https://www.3ch.io/news/">ニュース速報</a><br/>\n' +
-  '<br/><br/><b>他のサイト</b><br/><br/>更新日 2026/10/5</font>';
+// サーバーが返す枠（BbsMenuView の出力と同じ id）
+const list = '<div class="bbsmenu"><font size="2"><b>案内</b><br/>\n<a href="https://www.3ch.io/info/">お知らせ</a><br/>\n</font></div>';
+const page = '<div class="board-ui public-ui"><honox-island></honox-island><div id="bbsmenu-path"></div>' + list +
+  '<div id="bbsmenu-footer"></div><aside><div id="bbsmenu-side"></div></aside></div>';
+const props = {
+  footerHtml: '<footer>3ch ver 6</footer>',
+  header: { boards: [{ url: '/info/', title: 'お知らせ' }] },
+};
 
-const dom = new JSDOM(`<html><head></head><body>${legacyBody}</body></html>`, { url: 'https://www.3ch.io/bbsmenu.html' });
-const { window } = dom;
+const { window } = new JSDOM(`<html><body>${page}</body></html>`, { url: 'https://www.3ch.io/bbsmenu.html' });
 const shared = {
   window, document: window.document, navigator: window.navigator, localStorage: window.localStorage,
   HTMLElement: window.HTMLElement, HTMLInputElement: window.HTMLInputElement, Node: window.Node, Event: window.Event,
@@ -34,87 +34,58 @@ const { renderToString } = await import('react-dom/server');
 const { BbsMenuJs } = await import(pathToFileURL(path.join(clientOutput, 'island-bbs-menu.js')).href);
 const Component = BbsMenuJs();
 const roots = [];
+let requests;
+let threads;
 
-// SSR と同じ空の island に hydrate し、スタイルシートの読み込み完了（jsdom は読み込まないので load を送る）まで進める
-async function start({ loaded = true } = {}) {
-  const container = document.querySelector('honox-island');
-  assert.equal(renderToString(createElement(Component, {})), '', 'サーバー描画は何も描かない');
+async function start() {
+  assert.equal(renderToString(createElement(Component, props)), '', 'サーバー描画は何も描かない');
   const errors = [];
-  await act(async () => { roots.push(hydrateRoot(container, createElement(Component, {}), { onRecoverableError: e => errors.push(e.message) })); });
+  await act(async () => {
+    roots.push(hydrateRoot(document.querySelector('honox-island'), createElement(Component, props), { onRecoverableError: e => errors.push(e.message) }));
+  });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
   assert.deepEqual(errors, [], 'hydration は一致する');
-  const link = document.querySelector('head link[rel=stylesheet]');
-  if (loaded && link) await act(async () => { link.dispatchEvent(new window.Event('load')); });
-  return link;
 }
 
-const query = (selector) => document.querySelector(selector);
-const titles = () => [...document.querySelectorAll('section h2')].map(h => h.textContent);
-const visibleBoards = () => [...document.querySelectorAll('section ul:not([hidden]) a')].map(a => a.textContent);
-const click = (element) => act(async () => { element.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true })); });
-async function type(value) {
-  const input = query('input[type=search]');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
-    input.dispatchEvent(new window.Event('input', { bubbles: true }));
-  });
-}
+const side = () => [...document.querySelectorAll('#bbsmenu-side section')].map(section =>
+  [section.querySelector('h2').textContent, ...[...section.querySelectorAll('a')].map(a => [a.getAttribute('href'), a.textContent])]);
 
 beforeEach(async () => {
-  await act(async () => { for (const root of roots.splice(0)) root.unmount(); });
-  window.localStorage.clear();
-  document.head.innerHTML = '';
-  document.body.innerHTML = legacyBody;
+  await act(async () => { for (const entry of roots.splice(0)) entry.unmount(); });
+  document.body.innerHTML = page;
+  requests = [];
+  const thread = { url: '/test/read.cgi/info/1800000000/', title: '<題名>', count: 12 };
+  threads = { trending: [{ ...thread, postedAt: 0 }], recent: [{ ...thread, postedAt: Date.now() - 2 * 3600 * 1000 }] };
+  globalThis.fetch = async url => {
+    requests.push(url);
+    if (url !== '/api/threads/') return { ok: false, status: 404, text: async () => '' };
+    return threads ? { ok: true, status: 200, text: async () => JSON.stringify(threads) } : { ok: false, status: 500, text: async () => '' };
+  };
 });
 
-test('island は hydrate 後に Tailwind を読み込み、完了したら元の一覧を隠して検索つきの一覧に置き換える', async () => {
-  const link = await start({ loaded: false });
-  assert.equal(link.getAttribute('href'), '/static/assets/client.css');
-  assert.equal(query('body > font').hasAttribute('hidden'), false, 'スタイルシートが届くまでは元の一覧のまま');
-  assert.equal(query('input[type=search]'), null);
-  await act(async () => { link.dispatchEvent(new window.Event('load')); });
-  assert.equal(query('body > font').hasAttribute('hidden'), true, '元の一覧は残して隠す');
-  assert.equal(query('body > font a').getAttribute('href'), 'https://www.3ch.io/', '元の一覧のリンクは変えない');
-  assert.deepEqual(titles(), ['▾３ちゃんねる2'], '板の無い「他のサイト」は出さない');
-  assert.deepEqual(visibleBoards(), ['サンプル板', 'ニュース速報']);
-  assert.equal(query('ul a[target=_blank]').textContent, '3chの入口');
-  assert.match(query('p.mt-4').textContent, /更新日 2026\/10\/5/);
-});
-
-test('island は板を読み取れなければ何もせず、元の一覧もスタイルシートもそのまま', async () => {
-  document.body.innerHTML = island + '<font size="2">何もありません</font>';
-  const link = await start();
-  assert.equal(link, null);
-  assert.equal(query('body > font').hasAttribute('hidden'), false);
-});
-
-test('検索: 全角半角・カナの違いを無視して絞り込み、件数と該当なしを知らせる', async () => {
+test('枠の中身と左メニューだけを描画し、専ブラ向けの一覧は読み直しも置き換えもしない', async () => {
   await start();
-  await type('ＮＥＷＳ');
-  assert.deepEqual(visibleBoards(), ['ニュース速報']);
-  assert.equal(query('[role=status]').textContent, '1 件');
-  await type('ありません');
-  assert.equal(query('[role=status]').textContent, '該当する板がありません');
-  assert.deepEqual(titles(), []);
-  await type('');
-  assert.deepEqual(visibleBoards(), ['サンプル板', 'ニュース速報']);
+  assert.equal(document.querySelector('.bbsmenu').outerHTML, document.createRange().createContextualFragment(list).firstChild.outerHTML);
+  assert.equal(document.querySelector('#bbsmenu-path').textContent, '３ちゃんねる＞BBS');
+  assert.equal(document.querySelector('#bbsmenu-footer').textContent, '3ch ver 6');
+  assert.equal(document.querySelector('.left-menu details a[href="/info/"]').textContent, 'お知らせ');
+  assert.ok(!requests.some(url => url.includes('bbsmenu')));
 });
 
-test('カテゴリの開閉: 見出しで閉じ、状態を保存して次回も復元する。検索中は閉じていても一致を見せる', async () => {
+test('右サイドバーに勢いの強いスレッドと更新の新しいスレッドを出す', async () => {
   await start();
-  const heading = query('section h2 button');
-  assert.equal(heading.getAttribute('aria-expanded'), 'true');
-  await click(heading);
-  assert.equal(heading.getAttribute('aria-expanded'), 'false');
-  assert.deepEqual(visibleBoards(), []);
-  assert.equal(window.localStorage.getItem('3ch:bbsmenu:collapsed'), '３ちゃんねる');
-  await type('サンプル');
-  assert.deepEqual(visibleBoards(), ['サンプル板'], '検索中は開く');
-  await type('');
-  assert.equal(query('input[type=search]').nextElementSibling.textContent, 'すべて開く');
-  await click(query('input[type=search]').nextElementSibling);
-  assert.equal(heading.getAttribute('aria-expanded'), 'true');
-  assert.equal(window.localStorage.getItem('3ch:bbsmenu:collapsed'), '');
-  await click(query('input[type=search]').nextElementSibling);
-  assert.equal(heading.getAttribute('aria-expanded'), 'false');
-  assert.equal(window.localStorage.getItem('3ch:bbsmenu:collapsed'), '３ちゃんねる');
+  assert.deepEqual(side(), [
+    ['■ トレンド（勢い）', ['/test/read.cgi/info/1800000000/', '<題名> (12)']],
+    ['■ 最新スレッド', ['/test/read.cgi/info/1800000000/', '<題名> (12) 2時間']],
+  ]);
+});
+
+test('スレッドが無いか取得できないときは、右サイドバーに見出しも出さない', async () => {
+  threads = { trending: [], recent: [] };
+  await start();
+  assert.deepEqual(side(), []);
+  threads = null;
+  await act(async () => { for (const entry of roots.splice(0)) entry.unmount(); });
+  await start();
+  assert.deepEqual(side(), []);
 });

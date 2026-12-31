@@ -107,7 +107,7 @@ async function mount(Component, props = {}) {
 const agree = () => click(dialog().querySelector('input[type=checkbox]'));
 
 test('SSR と hydration ではアカウントの表示を出さず、読み込んだ後に出す。認証が無効なら何も出さない', async () => {
-  const html = renderToString(createElement(SiteHeader, {}));
+  const html = renderToString(createElement(SiteHeader, { boards: [] }));
   assert.doesNotMatch(html, /ログイン|アカウント/);
   const errors = [];
   for (const enabled of [true, false]) {
@@ -115,7 +115,7 @@ test('SSR と hydration ではアカウントの表示を出さず、読み込�
     const container = document.body.appendChild(document.createElement('div'));
     container.innerHTML = html;
     const header = container.querySelector('header');
-    await act(async () => { mounted.push(hydrateRoot(container, createElement(SiteHeader, {}), { onRecoverableError: error => errors.push(error) })); });
+    await act(async () => { mounted.push(hydrateRoot(container, createElement(SiteHeader, { boards: [] }), { onRecoverableError: error => errors.push(error) })); });
     await flush();
     assert.equal(container.querySelector('header'), header, 'SSR の要素をそのまま使う');
     assert.equal(button('ログイン', container) !== undefined, enabled);
@@ -129,7 +129,7 @@ test('かんたん認証: 同意と確認欄が済むまで送れず、二重送
     release = () => { routes['GET session/'] = sessionOf(client); resolve({ account: client }); };
   });
   routes['GET sessions/'] = { sessions: [], limit: 5 };
-  const header = await mount(SiteHeader);
+  const header = await mount(SiteHeader, { boards: [] });
   await click(button('認証・登録', header));
   assert.equal(dialog().getAttribute('aria-labelledby'), dialog().querySelector('h2').id);
   assert.match(text(), /User-Agentが変わると/);
@@ -158,7 +158,7 @@ test('かんたん認証: 同意と確認欄が済むまで送れず、二重送
 test('失敗の表示: 拒否と通信の失敗を伝え、確認欄を作り直して送り直せる', async () => {
   const outcomes = [[403, { error: 'turnstile_failed' }], undefined, [429, { error: 'rate_limited' }]];
   routes['POST client-id/'] = () => outcomes.shift();
-  await click(button('認証・登録', await mount(SiteHeader)));
+  await click(button('認証・登録', await mount(SiteHeader, { boards: [] })));
   await agree();
   for (const message of [/人間であることを確認できませんでした/, /通信できませんでした/, /試行回数が多すぎます/]) {
     await submit('[data-client-id]');
@@ -173,7 +173,7 @@ test('メールでの登録とログイン: 入力を確かめ、確認コード
   routes['POST email/verify/'] = [400, { error: 'code_invalid' }];
   routes['GET sessions/'] = { sessions: [], limit: 5 };
   routes['GET identities/'] = { identities: [] };
-  await click(button('認証・登録', await mount(SiteHeader)));
+  await click(button('認証・登録', await mount(SiteHeader, { boards: [] })));
   await agree();
   await click(dialog().querySelector('input[type=radio][value=Email]'));
   await fill('ユーザーID', 'a!');
@@ -196,7 +196,7 @@ test('メールでの登録とログイン: 入力を確かめ、確認コード
 
 test('ログインでは端末情報を送らない', async () => {
   routes['POST email/login/'] = { handle: 'handle-2' };
-  await click(button('ログイン', await mount(SiteHeader)));
+  await click(button('ログイン', await mount(SiteHeader, { boards: [] })));
   await fill('ユーザーID', 'alice');
   await fill('メールアドレス', 'alice@example.com');
   await submit('[data-email-request=login]');
@@ -206,7 +206,7 @@ test('ログインでは端末情報を送らない', async () => {
 
 test('OAuth では端末情報の採取を始めず、今の画面を戻り先にする', async () => {
   routes['POST oauth/start/'] = { url: 'https://accounts.example/authorize' };
-  await click(button('認証・登録', await mount(SiteHeader)));
+  await click(button('認証・登録', await mount(SiteHeader, { boards: [] })));
   await agree();
   await click(dialog().querySelector('[data-oauth=google]'));
   assert.deepEqual(called('POST oauth/start/')[0].body, { provider: 'google', returnPath: '/sample/?type=subback', link: false });
@@ -217,7 +217,7 @@ test('OAuth では端末情報の採取を始めず、今の画面を戻り先�
 
 test('OAuth から戻ると結果を表示し、URL から消す', async () => {
   window.history.replaceState(null, '', '/sample/#auth_error=device_verification_required');
-  await mount(SiteHeader);
+  await mount(SiteHeader, { boards: [] });
   assert.match(text(), /先にかんたん認証が必要です/);
   assert.equal(window.location.href, 'https://board.example/sample/');
   await click(dialog().querySelector('button[aria-label=閉じる]'));
@@ -229,7 +229,7 @@ test('OAuth から戻ると結果を表示し、URL から消す', async () => {
   routes['GET sessions/'] = { sessions: [], limit: 5 };
   routes['GET identities/'] = { identities: [{ id: 'i1', provider: 'google', username: 'nick', createdAt: 1 }] };
   routes['POST username/'] = { username: 'nick' };
-  await mount(SiteHeader);
+  await mount(SiteHeader, { boards: [] });
   assert.match(text(), /外部アカウントで認証しました/);
   await submit('[data-username-form]');
   assert.deepEqual(called('POST username/')[0].body, { username: 'nick' });
@@ -242,7 +242,7 @@ test('ログイン方法: 最後の1つは解除できず、2つ以上あれば�
   let identities = [identity('i1', 'google'), identity('i2', 'misskey.example')];
   routes['GET identities/'] = () => ({ identities });
   routes['POST identities/unlink/'] = body => { identities = identities.filter(item => item.id !== body.id); return {}; };
-  await click((await mount(SiteHeader)).querySelector('nav[aria-label=アカウント] button'));
+  await click((await mount(SiteHeader, { boards: [] })).querySelector('nav[aria-label=アカウント] button'));
   await click(dialog().querySelector('[data-identity=i2] button'));
   assert.equal(called('POST identities/unlink/').length, 0, '確認するまで解除しない');
   await click(button('実行する'));
@@ -280,7 +280,7 @@ test('専ブラ連携: 平文は発行した直後だけ出し、4つの状態�
   const original = console.log;
   console.log = (...args) => logs.push(args.join(' '));
   try {
-    const header = await mount(SiteHeader);
+    const header = await mount(SiteHeader, { boards: [] });
     await click(button('専ブラ連携', header));
     const labels = [...dialog().querySelectorAll('[data-token]')].map(item => [item.dataset.token, item.dataset.tokenState, item.querySelector('span span').textContent]);
     assert.deepEqual(labels, [['t1', 'unused', '未使用'], ['t2', 'linked', '連携済み'], ['t3', 'expired', '期限切れ'], ['t4', 'revoked', '失効']]);
@@ -322,7 +322,7 @@ test('認証が切れた操作は、ログインの画面に戻して理由を�
   ], limit: 5 };
   routes['POST sessions/revoke/'] = () => { routes['GET session/'] = sessionOf(null); return [401, { error: 'sign_in_required' }]; };
   routes['GET sessions/'] = Object.assign(routes['GET sessions/']);
-  await click((await mount(SiteHeader)).querySelector('nav[aria-label=アカウント] button'));
+  await click((await mount(SiteHeader, { boards: [] })).querySelector('nav[aria-label=アカウント] button'));
   await click(dialog().querySelector('[data-session=s2] button'));
   await click(button('実行する'));
   assert.match(text(), /認証の有効期限が切れました/);
@@ -334,7 +334,7 @@ test('ログアウト: 全端末は確認してから行い、終わるとヘッ
   routes['GET identities/'] = { identities: [] };
   routes['GET sessions/'] = { sessions: [], limit: 5 };
   routes['POST logout/'] = () => { routes['GET session/'] = sessionOf(null); return {}; };
-  const header = await mount(SiteHeader);
+  const header = await mount(SiteHeader, { boards: [] });
   await click(header.querySelector('nav[aria-label=アカウント] button'));
   await click(button('すべての端末からログアウト'));
   assert.equal(called('POST logout/').length, 0);
@@ -345,14 +345,14 @@ test('ログアウト: 全端末は確認してから行い、終わるとヘッ
 
 test('停止中のアカウントにはログアウトだけを出す', async () => {
   routes['GET session/'] = sessionOf(member, { status: 'restricted' });
-  await click((await mount(SiteHeader)).querySelector('nav[aria-label=アカウント] button'));
+  await click((await mount(SiteHeader, { boards: [] })).querySelector('nav[aria-label=アカウント] button'));
   assert.match(text(), /停止中のため/);
   assert.equal(dialog().querySelector('[data-session]'), null);
   assert.ok(button('ログアウト', dialog()));
 });
 
 test('モーダルは見出しにフォーカスを移し、閉じると開いたボタンに戻す', async () => {
-  const header = await mount(SiteHeader);
+  const header = await mount(SiteHeader, { boards: [] });
   const opener = button('ログイン', header);
   opener.focus();
   await click(opener);

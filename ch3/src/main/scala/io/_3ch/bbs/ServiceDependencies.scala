@@ -2,7 +2,7 @@ package io._3ch.bbs
 
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.repository.impl.{BoardRepository, PostRepository, RecentPostRepository, ThreadRepository}
-import io._3ch.bbs.service.{BoardAdminService, BoardService, DatService, ThreadAdminService}
+import io._3ch.bbs.service.{BoardAdminService, BoardService, DatService, MenuService, ThreadAdminService}
 import io._3ch.bbs.service.posting.{ReplyThreadService, ThreadWriteService}
 
 import scala.scalajs.js
@@ -24,6 +24,19 @@ private[bbs] object ServiceDependencies {
     findBoard = BoardRepository.find(env),
     listThreads = ThreadRepository.list(env),
     listKeys = ThreadRepository.listKeys(env),
+    nowMillis = () => js.Date.now()
+  )
+
+  /**
+    * [[MenuService]]の依存関係を組み立てます
+    *
+    * @param env Workersの実行環境
+    * @return 依存関係
+    */
+  def menu(env: WorkerEnv): MenuService.Dependencies = MenuService.Dependencies(
+    listMenu = BoardRepository.listMenu(env),
+    listTrending = ThreadRepository.listTrending(env),
+    listRecent = ThreadRepository.listRecent(env),
     nowMillis = () => js.Date.now()
   )
 

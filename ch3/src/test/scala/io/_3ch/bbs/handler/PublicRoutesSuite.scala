@@ -503,7 +503,8 @@ class PublicRoutesSuite extends FunSuite {
       assertEquals(header(res, "content-type"), Some("text/html;charset=Shift_JIS"))
       assert(!html.contains("hidden/"))
       assert(!html.contains("Old Name"))
-      val positions = List("<b>前半</b>", "/board3/", "/board2/", "<b>後半</b>", "/board1/").map(token => html.indexOf(token))
+      val list = html.substring(html.indexOf("<div class=\"bbsmenu\">"))
+      val positions = List("<b>前半</b>", "/board3/", "/board2/", "<b>後半</b>", "/board1/").map(token => list.indexOf(token))
       assert(positions.forall(_ >= 0))
       assertEquals(positions, positions.sorted)
     }

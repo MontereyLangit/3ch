@@ -9,8 +9,8 @@ import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.Response
-import io._3ch.bbs.model.entity.Board
-import io._3ch.bbs.service.BoardService
+import io._3ch.bbs.model.entity.{Board, BoardMenuEntry}
+import io._3ch.bbs.service.{BoardService, MenuService}
 import io._3ch.common.model.{BbsSubjects, BoardId}
 
 import scala.concurrent.Future
@@ -24,12 +24,14 @@ import scala.scalajs.js.JSConverters.JSRichFutureNonThenable
   *
   * @param getBoard 板の取得
   * @param getMergedSubjects 全板共通スレを含むスレッド一覧の取得
+  * @param getMenu 左メニューに出す板の取得
   * @param imgurClientId ImgurのクライアントID（設定時のみ）
   * @param getNowMillis 現在時刻（ミリ秒）の取得
   */
 private[handler] final case class BoardIndexEnv(
     getBoard: BoardId => Future[Board],
     getMergedSubjects: BoardId => Future[BbsSubjects],
+    getMenu: () => Future[Vector[BoardMenuEntry]],
     imgurClientId: String,
     getNowMillis: () => Double
 )
@@ -60,6 +62,7 @@ object BoardHandler {
         val env = BoardIndexEnv(
           getBoard = BoardService.board(deps).run,
           getMergedSubjects = BoardService.mergedSubjects(deps).run,
+          getMenu = () => MenuService.boards(ServiceDependencies.menu(bindings)),
           imgurClientId = bindings.IMGUR_CLIENT_ID.getOrElse(""),
           getNowMillis = () => js.Date.now()
         )
@@ -95,7 +98,7 @@ object BoardHandler {
   /**
     * 板トップの表示に必要なデータを取得し、画面のpropsを生成します
     *
-    * 板とスレッド一覧を並行して取得
+    * 板、スレッド一覧、左メニューの板を並行して取得
     * いずれかの取得に失敗した場合はFutureの失敗
     *
     * @param board 板ID
@@ -107,8 +110,9 @@ object BoardHandler {
     Kleisli { env =>
       (
         env.getBoard(board),
-        env.getMergedSubjects(board)
-      ).mapN { (found, subjects) =>
+        env.getMergedSubjects(board),
+        env.getMenu()
+      ).mapN { (found, subjects, menu) =>
         val now = env.getNowMillis()
         BoardIndexProps(
           title = found.settingTxt.value.getOrElse("BBS_TITLE", "???＠3ch掲示板"),
@@ -120,7 +124,8 @@ object BoardHandler {
           sort = sort,
           time = math.floor(now / 1000).toLong.toString,
           imgurClientId = env.imgurClientId,
-          now = now
+          now = now,
+          menu = menu
         )
       }
     }
