@@ -59,8 +59,9 @@ private[bbsclient] object AccountNav {
       val menu: VdomNode = auth.value.filter(_.isEnabled).fold[VdomNode](EmptyVdom) { state =>
         val signedOut = state.account.filter(_.isAuthenticated).isEmpty
         <.nav(
-          ^.className := "ml-auto",
+          ^.className := "left-menu-account",
           ^.aria.label := "アカウント",
+          "■ アカウント",
           if (signedOut)
             React.Fragment(
               button("認証・登録", AccountDialog.View.Account, SignInPanel.Tab.Register),
@@ -79,7 +80,8 @@ private[bbsclient] object AccountNav {
               ),
               <.span("|"),
               button("専ブラ連携", AccountDialog.View.ClientLink, SignInPanel.Tab.Login)
-            )
+            ),
+          <.a(^.href := "/admin/", "管理者ログイン")
         )
       }
       React.Fragment(

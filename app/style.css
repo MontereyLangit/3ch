@@ -48,21 +48,21 @@ body {
 }
 .public-ui .left-menu { display: none; width: 10em; font-size: .81em; flex-direction: column }
 .public-ui .left-menu-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin }
-.public-ui .left-menu-scroll a, .public-ui .left-menu-account > a, .public-ui .left-menu-account nav button {
+.public-ui .left-menu-scroll a, .public-ui .left-menu-account > a, .public-ui .left-menu-account > button {
     display: block;
     width: 100%;
     text-align: left;
     padding: .2rem .1rem .5rem 18px;
     color: black;
 }
-.public-ui .left-menu-scroll a:hover, .public-ui .left-menu-account > a:hover, .public-ui .left-menu-account nav button:hover { background: #f5f5f5 }
+.public-ui .left-menu-scroll a:hover, .public-ui .left-menu-account > a:hover, .public-ui .left-menu-account > button:hover { background: #f5f5f5 }
 .public-ui .left-menu .left-menu-logo, .public-ui .left-menu-head, .public-ui .left-menu summary { padding: 10px 10px 0 }
 .public-ui .left-menu-logo img { width: 95%; height: auto }
 .public-ui .left-menu-head { display: flex; align-items: center; justify-content: space-between; padding-right: 4px }
 .public-ui .left-menu-head button { color: #888 }
 .public-ui .left-menu-account { border-top: 1px solid #bdbdbd; padding: 10px 0 6px; text-indent: 10px }
 .public-ui .left-menu-account > * { text-indent: 0 }
-.public-ui .left-menu-account nav[aria-label="アカウント"] > span { display: none }
+.public-ui .left-menu-account > span { display: none }
 .public-ui .menu-open .left-menu { display: flex; box-shadow: 2px 0 8px #0003 }
 .public-ui .menu-open .left-menu-tab { display: none }
 @media (min-width: 1280px) {

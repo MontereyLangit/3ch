@@ -135,12 +135,7 @@ object SiteHeaderIsland {
             group("板一覧", boards.value),
             group("人気スレ", popular.value)
           ),
-          <.div(
-            ^.className := "left-menu-account",
-            "■ アカウント",
-            AccountNav.Component(),
-            <.a(^.href := "/admin/", "管理者ログイン")
-          )
+          AccountNav.Component()
         )
       ).withRef(header.ref)
     }
