@@ -1504,7 +1504,7 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("updateSubback: onlyIf.etagMatchesの競合注入時は実際にエラーになる（コンディショナルputが機能していることの検証）") {
+  test("updateSubback: onlyIf.etagMatchesの競合注入時は読み直して書き込み、両方のスレを目次に残す") {
     val env = DurableTestKit.newEnv()
     withoutPostRate(env, settings = "BBS_THREAD_TATESUGI=0\nBBS_THREAD_COPIPE_INTERVAL=0\n")
     for {
@@ -1530,23 +1530,12 @@ class PostingSuite extends FunSuite {
       }
       p2 <- post(env, Seq("subject" -> "conflict2"))
     } yield {
-      // エラー応答には x-threadkey ヘッダが付かないため、2本目で使われたkey(=投稿時のunixtime)は
-      // Date.now()から予測せず、エラー文言から取り出す
-      val errMsg = errorMessage(p2.text)
-      val at = errMsg.map(_.indexOf("key:")).getOrElse(-1)
-      val key2 = if at < 0 then "" else errMsg.get.substring(at + 4, at + 14)
-      assert(key2.length == 10 && key2.forall(_.isDigit), s"key2が取得できなかった: $errMsg")
-      assertNotEquals(key2, key1) // 秒境界を跨いでkeyが変わっていること
-      // 読んだ後にetagが変わったため、onlyIf.etagMatchesの条件でputが失敗してエラーになる
-      // 常に無条件でputするとこの投稿は成功するので、この失敗で条件付きputが働いていることを確かめる
-      assertEquals(status(p2.res), 200)
-      assertEquals(header(p2.res, "x-resnum"), None)
-      assertEquals(
-        errMsg,
-        Some(
-          s"updateSubback error. 板飛びそうなので、またの機会にどうぞ。。。(unixtime:undefined bbs:sample key:$key2 number:1 errmsg:updateSubback->SubbackFIle_update_conflicted!)"
-        )
-      )
+      // 読んだ後にetagが変わると条件付きputが失敗するので、読み直してもう一度書く
+      assertEquals(header(p2.res, "x-resnum"), Some("1"))
+      val key2 = threadKey(p2)
+      assertNotEquals(key2, key1)
+      val listed = env.r2Text(subbackFile).fold(List.empty[String])(_.linesIterator.drop(1).map(_.takeWhile(_ != '<')).toList)
+      assertEquals(listed, List(key2, key1))
     }
   }
 

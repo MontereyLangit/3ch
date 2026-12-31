@@ -10,6 +10,7 @@ import io._3ch.bbs.model.auth.AdminOperation
 import io._3ch.bbs.model.entity.{Role, ThreadStatus}
 import io._3ch.bbs.model.posting.moderation.{ModerationRuleSet, ThreadCreationSettings, ThreadModeration, ThreadModerationError}
 import io._3ch.bbs.service.federation.{FederationPublishService, FederationRelationService}
+import io._3ch.bbs.service.posting.ArchiveIndexService
 import io._3ch.bbs.service.{BoardAdminService, BoardService, ThreadAdminService}
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey}
 import scala.scalajs.js
@@ -276,13 +277,19 @@ object AdminHandler {
                   .flatMap(_ => e.ch3www.put(file, blank(data.rules)).toFuture).map(_ => ())
               case "/admin/thread" =>
                 val bbs = board(url.searchParams.get("bbs")); val k = key(url.searchParams.get("key"))
-                val input = ThreadAdminService.ModerationInput(bbs, k, moderation(data))
-                access.authorize(AdminOperation.of(input.action), threadTarget(input))
-                  .flatMap(_ => ThreadAdminService.moderate(ServiceDependencies.threadAdmin(e)).run(input))
-                  .map(_.fold(error => fail(AdminText.moderationError(error)), identity))
-                  .flatMap { _ =>
-                    FederationDependencies.moderate(e)(FederationPublishService.ModerationInput(input.board, input.key, input.action))
-                  }
+                if str(data.action) == "repairArchiveIndex" then
+                  access.authorize(AdminOperation.RepairArchiveIndex, Target(Seq(Some(bbs)), "thread", s"${bbs.value}/${k.value}"))
+                    .flatMap(_ => ArchiveIndexService.repair(ServiceDependencies.archiveIndex(e)).run((bbs, k)))
+                    .map(found => if !found then fail(AdminText.moderationError(ThreadModerationError.ThreadMissing)))
+                else {
+                  val input = ThreadAdminService.ModerationInput(bbs, k, moderation(data))
+                  access.authorize(AdminOperation.of(input.action), threadTarget(input))
+                    .flatMap(_ => ThreadAdminService.moderate(ServiceDependencies.threadAdmin(e)).run(input))
+                    .map(_.fold(error => fail(AdminText.moderationError(error)), identity))
+                    .flatMap { _ =>
+                      FederationDependencies.moderate(e)(FederationPublishService.ModerationInput(input.board, input.key, input.action))
+                    }
+                }
               case _ => fail("操作先が不正です。")
             }
             save.map { _ => headers("location") = path + str(url.search); Responses.response(null, 303, headers) }
@@ -365,6 +372,8 @@ object AdminHandler {
           )
           if canModerate then {
             out.append(form("", if stopped then "resume" else "stop", if stopped then "スレ停止解除" else "スレ停止"))
+            if found.thread.status != ThreadStatus.Deleted then
+              out.append(form("", "repairArchiveIndex", "過去ログ目次に載せ直す"))
             out.append("<details><summary>スレッド削除（本文・投稿者ログは保持）</summary>" + form("", "delete", "公開一覧とdatから削除") + "</details>")
             out.append("<details><summary>スレッド移動（板移動 / key変更）</summary>" +
               form(input("targetBoard", name, "移動先の板") + input("targetKey", number, "移動先key"), "move", "移動する") + "</details>")

@@ -657,26 +657,27 @@ class PostingSnapshotSuite extends FunSuite {
           "mail" -> "#!weakpass"
         )
     ),
+    // 書き込み後の過去ログ目次とheadlineの失敗（投稿は成功にする）
+    create(
+      "index-failure-subback-conflict",
+      _.copy(setup = all(r2("sample/thread/1700/subject.txt", "1699999999\n"), conflictOnR2Get("sample/thread/1700/subject.txt")))
+    ),
+    create(
+      "index-failure-archive-conflict",
+      _.copy(setup = all(r2("sample/thread/subject.txt", "1699999999\n"), conflictOnR2Get("sample/thread/subject.txt")))
+    ),
+    create(
+      "index-failure-subback-read",
+      _.copy(setup = all(r2("sample/thread/1700/subject.txt", "1699999999\n"), failR2Get("sample/thread/1700/subject.txt")))
+    ),
+    create("index-failure-headline", _.copy(setup = all(r2("headline.txt", "1\n"), failR2Get("headline.txt")))),
+    reply("index-failure-headline-reply", c => c.copy(setup = all(existing(), r2("headline.txt", "1\n"), failR2Get("headline.txt")))),
     // エラー: 内部エラー
     create("error-internal-board-settings", _.copy(setup = failSql("FROM boards", "D1 read failed"))),
     create("error-internal-thread-read-create", _.copy(setup = failSql("FROM threads", "D1 read failed"))),
     reply("error-internal-thread-read-reply", c => c.copy(setup = all(existing(), failThread("getPosts", "getPosts failed")))),
     reply("error-thread-stopped", _.copy(setup = existing(status = ThreadStatus.Stopped))),
     create("error-internal-update-thread-fail", _.copy(setup = failThread("append", "append failed"))),
-    create(
-      "error-internal-subback-conflict",
-      _.copy(setup = all(r2("sample/thread/1700/subject.txt", "1699999999\n"), conflictOnR2Get("sample/thread/1700/subject.txt")))
-    ),
-    create(
-      "error-internal-archive-conflict",
-      _.copy(setup = all(r2("sample/thread/subject.txt", "1699999999\n"), conflictOnR2Get("sample/thread/subject.txt")))
-    ),
-    create(
-      "error-internal-subback-read",
-      _.copy(setup = all(r2("sample/thread/1700/subject.txt", "1699999999\n"), failR2Get("sample/thread/1700/subject.txt")))
-    ),
-    create("error-internal-headline", _.copy(setup = all(r2("headline.txt", "1\n"), failR2Get("headline.txt")))),
-    reply("error-internal-headline-reply", c => c.copy(setup = all(existing(), r2("headline.txt", "1\n"), failR2Get("headline.txt")))),
     create("error-moderation-r2-failure", _.copy(setup = all(r2("deny.cgi", "<><>x<>deny\n"), failR2Get("deny.cgi"))))
   )
 

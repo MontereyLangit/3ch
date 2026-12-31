@@ -2,11 +2,10 @@ package io._3ch.bbs.handler
 
 import hx4s.hono.ExecutionContext
 import io._3ch.bbs.service.posting.ports.PostingUserSource
-import io._3ch.bbs.model.posting.{ArchiveIndexFile, StoredIndex}
 import io._3ch.bbs.model.posting.moderation.ThreadModeration
 import io._3ch.bbs.service.{BoardService, ThreadAdminService}
 import io._3ch.bbs.service.posting.{PostingOutcome, PostingPorts, PostingRequest, PostingService, ReplyThreadService, ThreadWriteService}
-import io._3ch.bbs.service.posting.ports.{ArchiveIndexStore, Clock, PostRateLog, Random}
+import io._3ch.bbs.service.posting.ports.{Clock, PostRateLog, Random}
 import cats.instances.future.*
 import io._3ch.bbs.{FederationDependencies, ServiceDependencies}
 import io._3ch.bbs.external.cloudflare.WorkerEnv
@@ -15,7 +14,7 @@ import io._3ch.bbs.util.WebHasher
 import io._3ch.bbs.MonazillaRenderer
 import io._3ch.bbs.views.monazilla.{PostingConfirmationView, PostingErrorView, PostingSuccessView}
 import japgolly.scalajs.react.vdom.html_<^.VdomElement
-import io._3ch.bbs.repository.impl.{ArchiveIndexRepository, CapRepository, ModerationRuleRepository, PosterSaltRepository}
+import io._3ch.bbs.repository.impl.{CapRepository, ModerationRuleRepository, PosterSaltRepository}
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -75,7 +74,7 @@ object Posting {
       publish = FederationDependencies.publish(env),
       rules = ModerationRuleRepository.read(env)(_),
       caps = CapRepository.find(env)(_),
-      archive = archive(env),
+      archive = ServiceDependencies.archiveStore(env),
       users = users,
       generatedSalt = PosterSaltRepository.resolve(env),
       hasher = WebHasher,
@@ -88,14 +87,6 @@ object Posting {
       Option(env.salt).filterNot(js.isUndefined).fold("")(String.valueOf),
       activity
     ).createPost(PostingRequest.from(request)).map(respond(_, PlainHttp.isPlain(request))).toJSPromise
-  }
-
-  private def archive(env: WorkerEnv): ArchiveIndexStore = new ArchiveIndexStore {
-    def read(file: ArchiveIndexFile): Future[Option[StoredIndex]] = ArchiveIndexRepository.find(env)(file)
-    def write(file: ArchiveIndexFile, value: String, etag: Option[String]): Future[Boolean] =
-      ArchiveIndexRepository.save(env)(file, value, etag)
-    def readHeadline(): Future[Option[StoredIndex]] = ArchiveIndexRepository.findHeadline(env)()
-    def writeHeadline(value: String, etag: Option[String]): Future[Unit] = ArchiveIndexRepository.saveHeadline(env)(value, etag)
   }
 
   private def respond(outcome: PostingOutcome, plainHttp: Boolean): Response = {

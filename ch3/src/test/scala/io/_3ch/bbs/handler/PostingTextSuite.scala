@@ -50,8 +50,6 @@ class PostingTextSuite extends FunSuite {
     PostingError.ThreadCreation(ThreadCreationRejection.Device) -> "この端末では、しばらくスレッドが立てられません。またの機会にどうぞ。",
     PostingError.PostRate(PostRateRejection.Caution(40)) -> "SMB48:Caution 連投禁止！(40回)",
     PostingError.PostRate(PostRateRejection.Violation(5, 35, 40, 200, 60)) -> "SMB48:Violation 最長200時間ほど書けません。(wait 60 sec.) 5+35/40",
-    PostingError.ArchiveConflict("SubbackFIle", site) ->
-      "updateSubback error. 板飛びそうなので、またの機会にどうぞ。。。(unixtime:undefined bbs:sample key:1700000000 number:1 errmsg:updateSubback->SubbackFIle_update_conflicted!)",
     PostingError.ThreadRefused(ThreadWriteRejection.Unavailable, site) ->
       "updateThreadFile error. ログファイルに書けませんでした。(unixtime:undefined bbs:sample key:1700000000 number:1 errmsg:updateThreadFile->Error: このスレッドは停止・移動または削除されています。)<br>このメッセージをコピペして、運用情報板で報告していただけるとありがたいです。",
     PostingError.Internal(
@@ -95,9 +93,7 @@ class PostingTextSuite extends FunSuite {
         "不明なエラーが発生しました。",
         "internal:get-thread-data-and-thread-settings"
       ),
-      (PostingStage.ThreadWrite, "updateThreadFile", "ログファイルに書けませんでした。", "internal:update-thread-file"),
-      (PostingStage.Subback, "updateSubback", "不明なエラーが発生しました。", "internal:update-subback"),
-      (PostingStage.Headline, "updateHeadline", "不明なエラーが発生しました。", "internal:update-headline")
+      (PostingStage.ThreadWrite, "updateThreadFile", "ログファイルに書けませんでした。", "internal:update-thread-file")
     )
     assertEquals(cases.map(_._1).toSet, PostingStage.values.toSet)
     cases.foreach { (stage, label, description, code) =>

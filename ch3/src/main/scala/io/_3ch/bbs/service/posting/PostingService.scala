@@ -6,7 +6,7 @@ import io._3ch.common.model.posting.{SettingNote, ThreadCommand}
 import io._3ch.bbs.model.entity.{Post, PosterLog}
 import io._3ch.bbs.model.federation.{FederationPolicy, LocalPost}
 import io._3ch.bbs.model.posting.{
-  ArchiveIndexFile, FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
+  FailureClock, FailureSite, GlobalThread, KeyIp, NusiMark, PostFormLimits, PostRateObservation,
   PostRouting, PosterName, PostingContext, PostingError, PostingIdentity, PostingStage, PostingUser, ReplyThread, ThreadOwner,
   ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult
 }
@@ -88,10 +88,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
       rateLimit <- accountInterval(decided, postRateCheck(decided, board.settings, user, bypass, request))
       (written, swallowed) <- updateThread(decided, board, creationLimit, rateLimit, request, user, bypass.isStarred)
       outcome <- if (swallowed) Future.successful(PostingOutcome.Swallowed(written, headers(written)))
-      else for {
-        _ <- updateSubback(written)
-        _ <- updateHeadline(written)
-      } yield PostingOutcome.Posted(written, headers(written))
+      else updateIndexes(written).map(_ => PostingOutcome.Posted(written, headers(written)))
     } yield outcome).recover {
       case Confirm(cookie, context) => PostingOutcome.Confirmation(context, Seq("Cache-Control" -> "no-store", "Set-Cookie" -> cookie))
       case Rejected(error, context) => PostingOutcome.Rejected(error, context, headers(context))
@@ -447,7 +444,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
           } yield (saved, false)
         case ThreadWriteResult.Swallowed(number)  => Future.successful((spaced.copy(number = number), true))
         case ThreadWriteResult.Refused(rejection) =>
-          reject(PostingError.ThreadRefused(rejection, site(spaced, FailureClock.Unixtime, spaced.time)), spaced)
+          reject(PostingError.ThreadRefused(rejection, site(spaced, FailureClock.Unixtime)), spaced)
         case ThreadWriteResult.Full                       => reject(PostingError.ThreadFull, spaced)
         case ThreadWriteResult.CreationLimited(rejection) => reject(PostingError.ThreadCreation(rejection), spaced)
         case ThreadWriteResult.RateLimited(rejection)     => reject(PostingError.PostRate(rejection), spaced)
@@ -492,38 +489,33 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   } yield ports.rateLog.record(PostRateObservation(context.form.bbs, context.form.key, context.number, observed, ip, shiki)))
     .recover { case NonFatal(_) => () }
 
-  private def updateSubback(context: PostingContext): Future[Unit] =
+  /**
+    * 書き込んだ投稿を過去ログ目次とheadline.txtに反映します
+    *
+    * 書き込みは済んでいるため、反映できなくても投稿は失敗にせず、スレッドを添えて監査記録に残す
+    *
+    * @param context 書き込み後の状態
+    */
+  private def updateIndexes(context: PostingContext): Future[Unit] = {
+    def attempt(failure: String)(update: => Future[Unit]): Future[Unit] = Future.delegate(update).recoverWith { case NonFatal(_) =>
+      activity.fold(Future.unit)(
+        _.event(context, s"$failure:${context.form.bbs}/${context.form.key}", ports.clock.nowMillis().toLong)
+      )
+    }
+    for {
+      _ <- attempt("post_archive_index_failed")(updateArchiveIndex(context))
+      _ <- attempt("post_headline_failed")(updateHeadline(context))
+    } yield ()
+  }
+
+  private def updateArchiveIndex(context: PostingContext): Future[Unit] =
     if (context.number > 1) Future.unit
-    else guarded(context, PostingStage.Subback, FailureClock.Unixtime) {
+    else {
       val form = context.form
-      val index = ArchiveIndexFile.ThreadIndex(form.bbs, form.key)
-      val bands = ArchiveIndexFile.BandList(form.bbs)
       val title = ThreadTitle.create(form.subject).fold(message => throw new IllegalStateException(message), identity)
-      def save(file: ArchiveIndexFile, value: String, etag: Option[String], label: String): Future[Unit] =
-        ports.archive.write(file, value, etag).map { written =>
-          if (!written) reject(PostingError.ArchiveConflict(label, site(context, FailureClock.Unixtime, UnsetTime)), context)
-        }
-      for {
-        current <- ports.archive.read(index)
-        entry = ArchiveIndexText.threadIndex(
-          context.unixtime,
-          form.key,
-          title.withCreator(context.createrId).value,
-          form.name,
-          context.shikibetsu,
-          form.message,
-          current.map(_.text)
-        )
-        _ <- current match {
-          case None =>
-            for {
-              list <- ports.archive.read(bands)
-              _ <- save(bands, ArchiveIndexText.bandList(context.unixtime, form.key, list.map(_.text)), list.flatMap(_.etag), "kakologList")
-              _ <- save(index, entry, None, "SubbackFIle")
-            } yield ()
-          case Some(stored) => save(index, entry, stored.etag, "SubbackFIle")
-        }
-      } yield ()
+      val subject = title.withCreator(context.createrId).value
+      val entry = ArchiveIndexService.Entry(form.bbs, form.key, subject, form.name, context.shikibetsu, form.message)
+      ArchiveIndexService.add(ports.archive, entry, context.unixtime)
     }
 
   /**
@@ -587,7 +579,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
 
   private def updateHeadline(context: PostingContext): Future[Unit] =
     if (context.sage) Future.unit
-    else guarded(context, PostingStage.Headline, FailureClock.Unixtime) {
+    else {
       val form = context.form
       for {
         current <- ports.archive.readHeadline()
@@ -608,17 +600,11 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
 
   /**
     * 処理の途中で起きた例外を内部エラーにします
-    *
-    * 受付時刻を出すのは板設定の読み込みとスレの読み込み・書き込みだけで、ほかの段階では出さない
     */
   private def guarded[A](context: PostingContext, stage: PostingStage, clock: FailureClock)(f: => Future[A]): Future[A] =
     Future.unit.flatMap(_ => f).recoverWith {
       case e: Rejected => Future.failed(e)
-      case e           =>
-        val time = if (clock == FailureClock.Time || stage == PostingStage.ThreadDataAndSettings || stage == PostingStage.ThreadWrite)
-          context.time
-        else UnsetTime
-        reject(PostingError.Internal(stage, site(context, clock, time), causeText(e)), context)
+      case e           => reject(PostingError.Internal(stage, site(context, clock), causeText(e)), context)
     }
 }
 
@@ -658,13 +644,10 @@ object PostingService {
   /** 投稿者情報を保存する期間（90日） */
   private val PosterLogLifetimeMillis = 90L * 24 * 60 * 60 * 1000
 
-  /** 内部エラーの文言で、受付時刻を持たない段が出す時刻 */
-  private val UnsetTime = "undefined"
-
   private def reject(error: PostingError, context: PostingContext): Nothing = throw Rejected(error, context)
 
-  private def site(context: PostingContext, clock: FailureClock, time: String): FailureSite =
-    FailureSite(clock, time, context.form.bbs, context.form.key, context.number.toString)
+  private def site(context: PostingContext, clock: FailureClock): FailureSite =
+    FailureSite(clock, context.time, context.form.bbs, context.form.key, context.number.toString)
 
   private def causeText(e: Throwable): String = e match {
     case x: js.JavaScriptException => String.valueOf(x.exception)

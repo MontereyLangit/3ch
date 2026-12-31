@@ -37,8 +37,6 @@ enum PostingStage(val code: String) {
   case BoardSettings extends PostingStage("get-board-settings")
   case ThreadDataAndSettings extends PostingStage("get-thread-data-and-thread-settings")
   case ThreadWrite extends PostingStage("update-thread-file")
-  case Subback extends PostingStage("update-subback")
-  case Headline extends PostingStage("update-headline")
 }
 
 /**
@@ -55,7 +53,7 @@ enum FailureClock(val label: String) {
   * 内部エラーが起きたときの時刻、板、スレキー、レス番号
   *
   * @param clock 時刻の種類
-  * @param time 時刻（設定されていなければ undefined）
+  * @param time 投稿の受付時刻
   * @param bbs 板の名前
   * @param key スレキー
   * @param number レス番号
@@ -193,14 +191,6 @@ enum PostingError {
   case PostRate(rejection: PostRateRejection)
 
   /**
-    * 過去ログ目次の書き込みが ETag の競合で失敗した
-    *
-    * @param target 文言に出す対象名
-    * @param site 失敗した位置
-    */
-  case ArchiveConflict(target: String, site: FailureSite)
-
-  /**
     * Thread DO が書き込みを拒否した
     *
     * 文言は内部エラーと同じ形
@@ -253,7 +243,6 @@ enum PostingError {
     case InvalidCreationSettings(_)  => "thread-creation:settings"
     case ThreadCreation(rejection)   => rejection.code
     case PostRate(rejection)         => rejection.code
-    case ArchiveConflict(_, _)       => "internal:archive-conflict"
     case ThreadRefused(rejection, _) => rejection.code
     case Internal(stage, _, _)       => "internal:" + stage.code
   }

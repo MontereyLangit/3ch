@@ -42,6 +42,9 @@ enum AdminOperation(val code: String, val role: Role) {
     */
   case MoveThread extends AdminOperation("thread.move", Role.Deleter)
 
+  /** スレッドの過去ログ目次への登録 */
+  case RepairArchiveIndex extends AdminOperation("thread.repair_archive_index", Role.Deleter)
+
   /** レスの編集 */
   case EditPost extends AdminOperation("post.edit", Role.Deleter)
 

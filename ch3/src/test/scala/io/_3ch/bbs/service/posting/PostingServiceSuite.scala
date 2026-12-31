@@ -71,6 +71,7 @@ class PostingServiceSuite extends FunSuite {
       write: ThreadPosting => Future[ThreadWriteResult] =
         posting => Future.successful(ThreadWriteResult.Written(posting.post.resNo)),
       indexWritten: Boolean = true,
+      headline: => Future[Unit] = Future.unit,
       record: PostRateObservation => Unit = _ => (),
       hash: Option[Hasher] = None,
       secret: String = "salt",
@@ -118,7 +119,7 @@ class PostingServiceSuite extends FunSuite {
         def readHeadline(): Future[Option[StoredIndex]] = called("archive.readHeadline")(None)
         def writeHeadline(value: String, etag: Option[String]): Future[Unit] = {
           writes += ("headline" -> value)
-          called("archive.writeHeadline")(())
+          called("archive.writeHeadline")(()).flatMap(_ => headline)
         }
       },
       users = new PostingUserSource {
@@ -328,7 +329,10 @@ class PostingServiceSuite extends FunSuite {
       auth = guest.copy(profile = profile.copy(state = profile.state.copy(hasEmail = true)))
       stored = fake(auth, _ => Future.successful(ThreadWriteResult.Written(7)))
       _ <- stored.post(reply()*)()
-      _ <- stored.post(reply("mail" -> "sage")*)()
+      opted <- Future.traverse(Seq("sage", "SAGE", "foo sage", "nosage")) { mail =>
+        val posted = fake(auth, _ => Future.successful(ThreadWriteResult.Written(7)))
+        posted.post(reply("mail" -> mail)*)().map(_ => mail -> posted.published.nonEmpty)
+      }
       full = fake(auth, _ => Future.successful(ThreadWriteResult.Full))
       _ <- full.post()()
       unregistered = fake(guest, _ => Future.successful(ThreadWriteResult.Written(1)))
@@ -338,6 +342,7 @@ class PostingServiceSuite extends FunSuite {
         stored.published.toList.map(p => (p.boardId.value, p.threadKey.value, p.post.resNo, p.authorType, p.accountId)),
         List(("sample", 1699990000L, 7, ActorType.BoardAnonymous, auth.accountId))
       )
+      assertEquals(opted, Seq("sage" -> false, "SAGE" -> false, "foo sage" -> false, "nosage" -> true))
       assertEquals((full.published.toList, unregistered.published.toList), (Nil, Nil))
     }
   }
@@ -439,14 +444,28 @@ class PostingServiceSuite extends FunSuite {
     }
   }
 
-  test("過去ログ目次の競合は時刻を undefined にして拒否する（KB-39）") {
-    val fake = Fake(indexWritten = false)
+  test("書き込み後に過去ログ目次とheadlineを更新できなくても、投稿は成功にして監査記録に残す") {
+    val events = mutable.Buffer.empty[String]
+    val sink = new PostingActivity(
+      _ => Future.successful(None),
+      (_, _, _) => Future.unit,
+      (_, _) => Future.failed(new IllegalStateException("exp")),
+      (_, _, _, _) => Future.successful(false),
+      (_, _) => Future.unit,
+      log => { events += log.event; Future.unit },
+      _ => Future.successful(None),
+      () => "id",
+      _ => ()
+    )
+    val fake = Fake(indexWritten = false, headline = Future.failed(js.JavaScriptException(new js.Error("down"))), activity = Some(sink))
     fake.post()().map { outcome =>
+      assert(outcome.isInstanceOf[PostingOutcome.Posted], outcome.toString)
+      assertEquals((outcome.context.number, outcome.context.form.key), (1, "1700000000"))
       assertEquals(
-        rejected(outcome).error,
-        PostingError.ArchiveConflict("kakologList", FailureSite(FailureClock.Unixtime, "undefined", "sample", "1700000000", "1"))
+        events.toList,
+        List("post_archive_index_failed:sample/1700000000", "post_headline_failed:sample/1700000000")
       )
-      assert(!fake.calls.contains("archive.readHeadline"))
+      assertEquals(fake.calls.count(_ == "archive.write BandList(sample)"), 3)
     }
   }
 

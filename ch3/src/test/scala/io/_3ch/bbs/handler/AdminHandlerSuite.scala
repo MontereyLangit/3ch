@@ -76,6 +76,24 @@ class AdminHandlerSuite extends FunSuite {
     }
   }
 
+  test("過去ログ目次への載せ直しは、無いスレと削除したスレを拒否する") {
+    val env = newAdminEnv()
+    def repair(target: String): Future[Int] = thread(env, "sample", target, "action" -> "repairArchiveIndex").map(_._1)
+    for {
+      _ <- env.putThread("sample", key, "題名", dat)
+      page <- thread(env, "sample", key)
+      repaired <- repair(key)
+      missing <- repair("1800000009")
+      _ <- thread(env, "sample", key, "action" -> "delete")
+      deleted <- repair(key)
+      removed <- thread(env, "sample", key)
+    } yield {
+      assertEquals((repaired, missing, deleted), (303, 400, 400))
+      assertEquals((page._2.contains("過去ログ目次に載せ直す"), removed._2.contains("過去ログ目次に載せ直す")), (true, false))
+      assert(env.r2Text("sample/thread/1800/subject.txt").exists(_.contains(s"\n$key<>題名<>名前A<>")))
+    }
+  }
+
   test("停止と再開と削除は一覧と管理画面の状態に反映し、削除したスレは再開しても戻らない") {
     val env = newAdminEnv()
     for {

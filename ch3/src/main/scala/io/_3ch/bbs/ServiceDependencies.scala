@@ -1,9 +1,11 @@
 package io._3ch.bbs
 
 import io._3ch.bbs.external.cloudflare.WorkerEnv
-import io._3ch.bbs.repository.impl.{BoardRepository, PostRepository, RecentPostRepository, ThreadRepository}
+import io._3ch.bbs.repository.impl.{ArchiveIndexRepository, BoardRepository, PostRepository, RecentPostRepository, ThreadRepository}
 import io._3ch.bbs.service.{BoardAdminService, BoardService, DatService, MenuService, ThreadAdminService}
-import io._3ch.bbs.service.posting.{ReplyThreadService, ThreadWriteService}
+import io._3ch.bbs.model.posting.{ArchiveIndexFile, StoredIndex}
+import io._3ch.bbs.service.posting.{ArchiveIndexService, ReplyThreadService, ThreadWriteService}
+import io._3ch.bbs.service.posting.ports.ArchiveIndexStore
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -83,6 +85,33 @@ private[bbs] object ServiceDependencies {
     insertThread = ThreadRepository.insert(env),
     importPosts = PostRepository.importPosts(env),
     updateList = ThreadRepository.updateList(env),
+    nowMillis = () => js.Date.now()
+  )
+
+  /**
+    * 過去ログ目次とheadline.txtのストアを組み立てます
+    *
+    * @param env Workersの実行環境
+    * @return ストア
+    */
+  def archiveStore(env: WorkerEnv): ArchiveIndexStore = new ArchiveIndexStore {
+    def read(file: ArchiveIndexFile): Future[Option[StoredIndex]] = ArchiveIndexRepository.find(env)(file)
+    def write(file: ArchiveIndexFile, value: String, etag: Option[String]): Future[Boolean] =
+      ArchiveIndexRepository.save(env)(file, value, etag)
+    def readHeadline(): Future[Option[StoredIndex]] = ArchiveIndexRepository.findHeadline(env)()
+    def writeHeadline(value: String, etag: Option[String]): Future[Unit] = ArchiveIndexRepository.saveHeadline(env)(value, etag)
+  }
+
+  /**
+    * [[ArchiveIndexService]]の依存関係を組み立てます
+    *
+    * @param env Workersの実行環境
+    * @return 依存関係
+    */
+  def archiveIndex(env: WorkerEnv): ArchiveIndexService.Dependencies = ArchiveIndexService.Dependencies(
+    store = archiveStore(env),
+    findThread = ThreadRepository.find(env),
+    listPosts = PostRepository.listPosts(env),
     nowMillis = () => js.Date.now()
   )
 

@@ -17,6 +17,12 @@ object ArchiveIndexText {
   ): String =
     s"$unixtime\n$key<>$subject<>$name<>$shikibetsu<><>$message\n${body(current)}"
 
+  /** スレ帯の目次に key のスレが載っているか */
+  def listsThread(index: String, key: String): Boolean = lists(index, key + "<>")
+
+  /** 板のスレ帯一覧に key の帯（上 4 桁）が載っているか */
+  def listsBand(list: String, key: String): Boolean = lists(list, key.take(4) + "<>")
+
   /** 板のスレ帯一覧の先頭に key の帯（上 4 桁）を足す */
   def bandList(unixtime: String, key: String, current: Option[String]): String =
     s"$unixtime\n${key.take(4)}<>$key\n${body(current)}"
@@ -34,6 +40,8 @@ object ArchiveIndexText {
       .map(_.take(5).mkString("", "<>", "\n"))
     head + kept.mkString
   }
+
+  private def lists(text: String, prefix: String): Boolean = text.split("\n", -1).drop(1).exists(_.startsWith(prefix))
 
   private def body(current: Option[String]): String = current.fold("")(_.split("\n", -1).drop(1).mkString("\n"))
 

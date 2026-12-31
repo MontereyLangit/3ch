@@ -45,8 +45,6 @@ object PostingText {
     case PostingStage.BoardSettings         => "getBoardSettings"
     case PostingStage.ThreadDataAndSettings => "getThreadDataAndThreadSettings"
     case PostingStage.ThreadWrite           => "updateThreadFile"
-    case PostingStage.Subback               => "updateSubback"
-    case PostingStage.Headline              => "updateHeadline"
   }
 
   /**
@@ -120,8 +118,6 @@ object PostingText {
     case PostingError.PostRate(PostRateRejection.Samba24(seconds)) => s"Samba24 で規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"
     case PostingError.PostRate(PostRateRejection.Fr(seconds))      => s"広域連投規制中です。(あと $seconds 秒) しばらく待ってから投稿してください。"
     case PostingError.PostRate(PostRateRejection.ThreadRentou)     => "このスレッドへの連続投稿が多すぎます。しばらく待ってから投稿してください。"
-    case PostingError.ArchiveConflict(target, site)                =>
-      s"updateSubback error. 板飛びそうなので、またの機会にどうぞ。。。(${site.clock.label}:${site.time} bbs:${site.bbs} key:${site.key} number:${site.number} errmsg:updateSubback->${target}_update_conflicted!)"
     case PostingError.ThreadRefused(rejection, site) => internal(PostingStage.ThreadWrite, site, "Error: " + threadWriteMessage(rejection))
     case PostingError.Internal(stage, site, cause)   => internal(stage, site, cause)
   }
