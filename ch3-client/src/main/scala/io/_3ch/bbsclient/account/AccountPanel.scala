@@ -1,5 +1,6 @@
 package io._3ch.bbsclient.account
 
+import io._3ch.bbsclient.islands.BrowserStorage
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
@@ -235,6 +236,47 @@ private[bbsclient] object AccountPanel {
     )
   }
 
+  /** このブラウザだけで使うフィードの閲覧設定 */
+  private final val FeedSettings = ScalaFnComponent[Unit] { _ =>
+    for {
+      direct <- useState(BrowserStorage.openThreadsDirectly)
+      seconds <- useState(BrowserStorage.feedSeconds.toString)
+    } yield {
+      def interval(raw: String): Option[Int] = raw.toIntOption.filter(n => n >= 1 && n <= 3600)
+      val invalid = interval(seconds.value).isEmpty
+      section("スレッドフィード")(
+        <.p(^.className := NoteClass, "このブラウザにのみ保存されます。"),
+        <.label(
+          ^.className := "my-2 block",
+          <.input(
+            ^.`type` := "checkbox",
+            ^.checked := direct.value,
+            ^.onChange ==> { (e: ReactEventFromInput) =>
+              val checked = e.target.checked
+              direct.setState(checked) >> Callback(BrowserStorage.setOpenThreadsDirectly(checked))
+            }
+          ),
+          " スレッドを直接開く"
+        ),
+        <.label(^.htmlFor := "feed-seconds", "自動更新間隔（秒）"),
+        <.input(
+          ^.id := "feed-seconds",
+          ^.`type` := "number",
+          ^.className := "w-20 border border-[#aaa] px-2 py-1",
+          VdomAttr("min") := "1",
+          VdomAttr("max") := "3600",
+          VdomAttr("aria-invalid") := invalid.toString,
+          ^.value := seconds.value,
+          ^.onChange ==> { (e: ReactEventFromInput) =>
+            val raw = e.target.value
+            seconds.setState(raw) >> Callback(interval(raw).foreach(BrowserStorage.setFeedSeconds))
+          }
+        ),
+        if invalid then <.p(^.role := "alert", "1〜3600の整数を入力してください。") else EmptyVdom
+      )
+    }
+  }
+
   /** アカウント管理の画面 */
   final val Component = ScalaFnComponent[Props] { props =>
     val account = props.account
@@ -259,6 +301,7 @@ private[bbsclient] object AccountPanel {
         )
       else EmptyVdom,
       if (account.isRegistered) LoginMethods(props) else Upgrade(props),
+      FeedSettings(),
       Sessions(props)
     )
   }

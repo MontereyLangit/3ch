@@ -14,12 +14,22 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 /** スレ一覧と検索・並べ替え・既読情報を共有する板フィード */
 private[islands] object ThreadFeed {
   final case class Props(list: ThreadListIsland.Props, threads: List[BbsSubject], now: Double, seen: (String, Int) => Callback)
-  private final case class Item(feed: Props, thread: BbsSubject, index: Int, hide: Callback, direct: Boolean)
+  private final case class Item(feed: Props, thread: BbsSubject, index: Int, hide: Callback)
 
   private enum Panel {
-    case Menu, Reactions, Author, Replies
+    case Menu, Author, Replies
     case Reference(number: Int)
   }
+
+  private def icon(name: String, label: String, action: Callback): VdomElement =
+    <.button(
+      ^.`type` := "button",
+      ^.className := "post-icon",
+      ^.aria.label := label,
+      ^.title := label,
+      ^.onClick --> action,
+      <.img(^.src := s"/static/$name.svg", ^.alt := "", ^.width := "16", ^.height := "16")
+    )
 
   private def button(label: String, action: Callback, css: String = "link", description: String = "") =
     <.button(
@@ -45,7 +55,7 @@ private[islands] object ThreadFeed {
       insertion <- useState((0, ""))
       count <- useState(list.feedCount.getOrElse(3))
       revision <- useState(0)
-      _ <- useEffectWithDeps(revision.value) { _ =>
+      _ <- useEffectWithDeps((revision.value, thread.resNum)) { _ =>
         CallbackTo {
           val request = new dom.AbortController()
           val init = new dom.RequestInit {}
@@ -81,7 +91,7 @@ private[islands] object ThreadFeed {
           ^.href := path,
           ^.onClick ==> { (event: ReactMouseEvent) =>
             val modified = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
-            val navigation = if modified || item.direct then Callback.empty
+            val navigation = if modified || BrowserStorage.openThreadsDirectly then Callback.empty
             else event.preventDefaultCB >> window.setState(Some(path))
             navigation >> item.feed.seen(key, total)
           },
@@ -136,21 +146,13 @@ private[islands] object ThreadFeed {
               <.div(
                 ^.className := "post-actions",
                 if replies.isEmpty then EmptyVdom else button(s"返信 ${replies.size}", toggle(Panel.Replies)),
-                button("↩", compose(""), "link", "返信"),
-                button("❞", compose(row.quote), "link", "引用"),
-                button("＋", toggle(Panel.Reactions), "link", "リアクション"),
-                button("…", toggle(Panel.Menu), "link", "レス操作")
+                icon("ares", "返信", compose("")),
+                icon("quote", "引用", compose(row.quote)),
+                icon("more", "レス操作", toggle(Panel.Menu))
               )
             ,
             expanded.fold[VdomNode](EmptyVdom) {
-              case Panel.Menu      => EmptyVdom
-              case Panel.Reactions => <.div(
-                  ^.className := "menu",
-                  "返信欄に追加 ",
-                  List("👍", "❤️", "😂", "😮", "😢").toVdomArray(emoji =>
-                    <.button(^.key := emoji, ^.`type` := "button", ^.onClick --> compose(emoji), emoji)
-                  )
-                )
+              case Panel.Menu         => EmptyVdom
               case Panel.Author       => tree(author)
               case Panel.Replies      => tree(replies)
               case Panel.Reference(n) => tree(all.byNumber.get(n).toList.toVector)
@@ -205,8 +207,6 @@ private[islands] object ThreadFeed {
     }
   }
 
-  private val DirectKey = "3ch:feed:direct"
-
   /** 末尾が見えたときだけ次の10件を読み込む。未対応ブラウザではボタンで進める。 */
   private val More = ScalaFnComponent[Callback] { next =>
     for {
@@ -231,23 +231,10 @@ private[islands] object ThreadFeed {
     for {
       limit <- useState(10)
       hidden <- useState(Set.empty[String])
-      direct <- useState(false)
-      _ <- useEffectOnMount(Callback {
-        direct.setState(BrowserStorage.read(DirectKey).contains("1")).runNow()
-      })
     } yield {
       val (news, regular) = props.threads.partition(_.key.value.toString.startsWith("924"))
       val visible = regular.filterNot(t => hidden.value.contains(t.key.value.toString))
       <.div(
-        <.label(
-          ^.className := "feed-preference",
-          <.input(
-            ^.`type` := "checkbox",
-            ^.checked := direct.value,
-            ^.onChange --> (Callback(BrowserStorage.write(DirectKey, if direct.value then "0" else "1")) >> direct.setState(!direct.value))
-          ),
-          "スレッドを直接開く"
-        ),
         if news.isEmpty then EmptyVdom
         else {
           <.div(
@@ -273,7 +260,7 @@ private[islands] object ThreadFeed {
         },
         visible.take(limit.value).zipWithIndex.toVdomArray { case (thread, index) =>
           val key = thread.key.value.toString
-          Card.withKey(s"$key-${props.now}")(Item(props, thread, index, hidden.modState(_ + key), direct.value))
+          Card.withKey(key)(Item(props, thread, index, hidden.modState(_ + key)))
         },
         if visible.isEmpty then <.p(^.className := "feed-action", "該当するスレッドはありません。") else EmptyVdom,
         if visible.sizeIs <= limit.value then EmptyVdom

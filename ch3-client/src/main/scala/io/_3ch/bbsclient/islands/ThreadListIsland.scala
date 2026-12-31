@@ -241,6 +241,29 @@ object ThreadListIsland {
       }
 
       _ <- useEffectOnMount(CallbackTo {
+        if props.feedCount.isEmpty then Callback.empty
+        else {
+          def start(): Int = dom.window.setInterval(
+            () => if request.value.isEmpty && !dom.document.hidden then reload.runNow(),
+            BrowserStorage.feedSeconds * 1000
+          )
+          var timer = start()
+          val reset: js.Function1[dom.Event, Unit] = _ => {
+            dom.window.clearInterval(timer)
+            timer = start()
+          }
+          val storage: js.Function1[dom.StorageEvent, Unit] = e =>
+            if e.key == BrowserStorage.FeedSecondsKey || e.key == null then reset(e)
+          dom.window.addEventListener(BrowserStorage.FeedSecondsKey, reset)
+          dom.window.addEventListener("storage", storage)
+          Callback {
+            dom.window.clearInterval(timer)
+            dom.window.removeEventListener(BrowserStorage.FeedSecondsKey, reset)
+            dom.window.removeEventListener("storage", storage)
+          }
+        }
+      })
+      _ <- useEffectOnMount(CallbackTo {
         val onStorage: js.Function1[dom.StorageEvent, Unit] = event => {
           if props.feedCount.isEmpty then state.modState(withStorageChange(_, event.key, event.newValue)).runNow()
         }
@@ -271,30 +294,35 @@ object ThreadListIsland {
 
       <.div(
         ^.id := "thread-list",
-        <.div(
-          ^.className := "newposts border-b-2 border-[#e0e0e0] py-0.5 text-center",
-          <.button(
-            ^.className :=
-              """inline-flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-1 text-base text-[#0187e8]
+        if props.feedCount.isDefined then {
+          if state.value.loading || state.value.status.isEmpty then EmptyVdom
+          else <.p(^.role := "status", ^.className := "feed-action", state.value.status)
+        } else
+          <.div(
+            ^.className := "newposts border-b-2 border-[#e0e0e0] py-0.5 text-center",
+            <.button(
+              ^.className :=
+                """inline-flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-1 text-base text-[#0187e8]
               | hover:underline disabled:cursor-wait""".stripMargin,
-            ^.`type` := "button",
-            VdomAttr("data-board-reload") := "",
-            ^.disabled := state.value.loading,
-            ^.onClick --> reload,
-            "リロード",
-            <.img(
-              ^.src := "/static/reload.svg",
-              ^.alt := "",
-              ^.className := (if state.value.loading then "inline size-4 animate-spin" else "inline size-4")
+              ^.`type` := "button",
+              VdomAttr("data-board-reload") := "",
+              ^.disabled := state.value.loading,
+              ^.onClick --> reload,
+              "リロード",
+              <.img(
+                ^.src := "/static/reload.svg",
+                ^.alt := "",
+                ^.className := (if state.value.loading then "inline size-4 animate-spin" else "inline size-4")
+              )
+            ),
+            <.span(
+              ^.className := "block text-xs text-[#777]",
+              VdomAttr("data-board-reload-status") := "",
+              VdomAttr("aria-live") := "polite",
+              state.value.status
             )
-          ),
-          <.span(
-            ^.className := "block text-xs text-[#777]",
-            VdomAttr("data-board-reload-status") := "",
-            VdomAttr("aria-live") := "polite",
-            state.value.status
           )
-        ),
+        ,
         subback(props, state.value, markSeen)
       )
     }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import test, { beforeEach } from 'node:test';
+import test, { beforeEach, after } from 'node:test';
 import { JSDOM } from 'jsdom';
 
 // 板topのIslandを、リンク済みの実モジュールのままjsdom上で動かす
@@ -44,6 +44,7 @@ Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', {
 });
 
 const mounted = [];
+after(async () => { await act(async () => { for (const entry of mounted.splice(0)) entry.unmount(); }); });
 beforeEach(async () => {
   await act(async () => { for (const entry of mounted.splice(0)) entry.unmount(); });
   document.body.innerHTML = '';
@@ -1171,7 +1172,7 @@ test('props を持つ 3 個の island は hydrate 前の検証関数を持ち、
   assert.equal(client.ThreadListJs.hx4sValidate(listProps), undefined);
   assert.equal(client.ThreadListJs.hx4sValidate({ ...listProps, now: '1' }), 'props.now: expected number, got string');
 });
-test('フィードは末尾の表示で10件ずつ追加し、直接開く設定を保存する', async () => {
+test('フィードは末尾の表示で10件ずつ追加し、設定ボタンを表示しない', async () => {
   const subjectText = Array.from({ length: 21 }, (_, i) => `${1800000000 + i}.dat<>topic${i} (1)\n`).join('');
   globalThis.fetch = async () => subjectResponse(sjis('name<><>date<>message<>topic\n'));
   let observer;
@@ -1190,8 +1191,11 @@ test('フィードは末尾の表示で10件ずつ追加し、直接開く設定
     assert.equal(document.querySelectorAll('.thread').length, 21);
     assert.equal(query('#feed-more'), null);
     assert.equal(observer.target, null);
-    await click(query('.feed-preference input'));
-    assert.equal(localStorage.getItem('3ch:feed:direct'), '1');
+    assert.equal(query('.feed-preference'), null);
+    assert.equal(query('[data-board-reload]'), null);
+    assert.deepEqual([...query('.post-actions').querySelectorAll('img')].map(img => img.getAttribute('src')),
+      ['/static/ares.svg', '/static/quote.svg', '/static/more.svg']);
+    assert.equal(query('[aria-label="リアクション"]'), null);
   } finally {
     delete globalThis.IntersectionObserver;
   }
@@ -1252,4 +1256,41 @@ test('フィードの返信成功時にそのスレだけを再取得する', as
   assert.deepEqual(paths, ['/sample/dat/1800000001.dat']);
   assert.equal(query('.thread textarea').value, '');
   assert.deepEqual([...query('.thread').querySelectorAll('.message')].map(el => el.textContent), ['one', 'two']);
+});
+
+test('フィードは5秒ごとに一覧を確認し、変更のあったカードだけを下書きを保って更新する', async () => {
+  const intervals = new Map();
+  const { setInterval, clearInterval } = window;
+  window.setInterval = (fn, ms) => { intervals.set(ms, fn); return ms; };
+  window.clearInterval = id => intervals.delete(id);
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+  let count = 1;
+  const paths = [];
+  const subjects = () => `1800000001.dat<>topic (${count})\n1800000002.dat<>other (1)\n`;
+  globalThis.fetch = async url => {
+    paths.push(url);
+    return subjectResponse(sjis(url.endsWith('subject.txt') ? subjects() : 'a<><>date<>one<>topic\n'.repeat(count)));
+  };
+  try {
+    await mount(client.ThreadListJs, { ...listProps, feedCount: 3, subjectText: subjects() });
+    await flush();
+    await type('.thread textarea', '下書き');
+    paths.length = 0;
+    await act(async () => intervals.get(5000)());
+    assert.deepEqual(paths, ['/sample/subject.txt']);
+    localStorage.setItem('3ch:feed:seconds', '12');
+    await act(async () => window.dispatchEvent(new Event('3ch:feed:seconds')));
+    assert.equal(intervals.has(5000), false);
+    count++;
+    paths.length = 0;
+    await act(async () => intervals.get(12000)());
+    await flush();
+    assert.deepEqual(paths, ['/sample/subject.txt', '/sample/dat/1800000001.dat']);
+    assert.equal(query('.thread textarea').value, '下書き');
+    await act(async () => mounted.pop().unmount());
+    assert.equal(intervals.size, 0);
+  } finally {
+    Object.assign(window, { setInterval, clearInterval });
+    delete document.hidden;
+  }
 });
