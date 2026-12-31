@@ -83,6 +83,19 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     assert.equal(result.consistent, true);
   });
 
+  test('スレ立ては板の最低 Lv で判定し、投稿成功後はスレの設定を優先する', async () => {
+    const owner = open('192.0.2.84');
+    await login(owner);
+    await save('levels', 'BBS_PHOEBE=4\nBBS_FR_LEVEL=off');
+    const command = '!SETTING:BBS_PHOEBE=1';
+    const denied = await post(owner, 'levels', '', command);
+    assert.match(denied.html, /Lv4/);
+    await save('levels');
+    const key = await accepted(owner, 'levels', '', command, 1);
+    await save('levels', 'BBS_PHOEBE=4\nBBS_FR_LEVEL=off');
+    await accepted(owner, 'levels', key, 'reply', 2);
+  });
+
   test('未認証専ブラは許可板で確認後に投稿できるが、同じ Cookie でも必須板では拒否される', async () => {
     await save('guests', 'BBS_PHOEBE=0\nBBS_FR_LEVEL=off');
     await save('members', 'BBS_PHOEBE=3\nBBS_FR_LEVEL=off');

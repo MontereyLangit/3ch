@@ -377,7 +377,7 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
             t.owner.exists(_.matches(ThreadOwner("", "", auth.accountId)))
         )
         change <- command.request(owner, staff = false, PhoebeLevel.minimum(board.settings), auth.lv)
-        level <- change.next(original.get("BBS_PHOEBE")) if level > PhoebeLevel.minimum(board.settings)
+        level <- change.next(original.get("BBS_PHOEBE"))
       } yield original.updated("BBS_PHOEBE", level.toString)
       val posting = ThreadPosting(
         boardId = board.id,

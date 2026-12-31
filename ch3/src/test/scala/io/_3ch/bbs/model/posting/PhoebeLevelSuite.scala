@@ -4,11 +4,15 @@ import io._3ch.bbs.model.entity.AccountExp
 import io._3ch.common.model.BbsSettings
 
 final class PhoebeLevelSuite extends munit.FunSuite {
-  test("板とスレの高い方を要求し、不正値で緩めない") {
+  test("明示したスレ設定を優先し、未設定なら板設定を使う") {
     def settings(n: String) = BbsSettings.parse("BBS_PHOEBE=" + n, "<>")
-    assertEquals(PhoebeLevel.required(settings("4"), settings("1")), 4)
+    assertEquals(PhoebeLevel.required(settings("4"), settings("1")), 1)
+    assertEquals(PhoebeLevel.required(settings("4"), settings("0")), 0)
+    assertEquals(PhoebeLevel.required(settings("4"), BbsSettings.parse("", "<>")), 4)
     assertEquals(PhoebeLevel.required(settings("0"), settings("3")), 3)
-    assertEquals(PhoebeLevel.required(settings("bad"), settings("0")), 11)
+    assertEquals(PhoebeLevel.required(settings("bad"), settings("0")), 0)
+    assertEquals(PhoebeLevel.required(settings("0"), settings("bad")), 11)
+    assertEquals(PhoebeLevel.required(settings("bad"), BbsSettings.parse("", "<>")), 11)
   }
 
   test("時間と成功回数の両境界、メールの有無と未認証") {

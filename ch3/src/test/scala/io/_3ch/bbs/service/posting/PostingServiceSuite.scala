@@ -676,7 +676,13 @@ class PostingServiceSuite extends FunSuite {
       creation = Fake(auth = Some(first.context), user = poster)
       _ <- creation.post("MESSAGE" -> "!バルサン")()
       log = creation.postings.head.log
-      replyByOwner = Fake(auth = Some(second.context), user = poster, creator = Some(log))
+      replyByOwner = Fake(
+        boardSettings = "BBS_PHOEBE=4",
+        threadSettings = "BBS_PHOEBE=1",
+        auth = Some(second.context),
+        user = poster,
+        creator = Some(log)
+      )
       _ <- replyByOwner.post(reply("MESSAGE" -> "!SETTING:BBS_PHOEBE:9")*)()
       denied = Fake(auth = Some(second.context), user = poster, creator = Some(log), write = _ => Future.successful(ThreadWriteResult.Full))
       _ <- denied.post(reply("MESSAGE" -> "!バルサン")*)()

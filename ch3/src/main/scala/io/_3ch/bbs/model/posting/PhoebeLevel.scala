@@ -23,13 +23,14 @@ object PhoebeLevel {
   /**
     * 投稿に必要なLvを求めます
     *
-    * 板の最低Lvはスレ設定で緩めない
+    * 投稿前のスレ設定を優先し、未設定なら板の最低Lvを使う
     *
     * @param board 板設定
     * @param thread スレ設定
     * @return 必要なLv
     */
-  def required(board: BbsSettings, thread: BbsSettings): Int = minimum(board).max(minimum(thread))
+  def required(board: BbsSettings, thread: BbsSettings): Int =
+    if (thread.get("BBS_PHOEBE").exists(_.nonEmpty)) minimum(thread) else minimum(board)
 
   /**
     * 昇格先のLvを求めます

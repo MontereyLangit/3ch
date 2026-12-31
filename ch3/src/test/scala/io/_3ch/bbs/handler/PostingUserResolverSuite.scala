@@ -17,7 +17,7 @@ class PostingUserResolverSuite extends munit.FunSuite {
     val kit = new AuthTestKit
     kit.now = js.Date.now().toLong
     val origin = "https://www.3ch.io"
-    def resolve(value: String, level: Int = 0, thread: Int = 0, client: Boolean = false, from: String = origin) = {
+    def resolve(value: String, level: Int = 0, thread: Option[Int] = None, client: Boolean = false, from: String = origin) = {
       val request = HandlerTestKit.request(
         origin + "/test/bbs.cgi",
         Seq(
@@ -28,7 +28,7 @@ class PostingUserResolverSuite extends munit.FunSuite {
         )
       )
       PostingUserResolver.live(request, kit.env).admit(
-        ctx.copy(form = form.copy(isMonazilla = client), settings = settings(thread)),
+        ctx.copy(form = form.copy(isMonazilla = client), settings = thread.fold(BbsSettings.parse("", "<>"))(settings)),
         settings(level),
         None,
         ""
@@ -44,7 +44,8 @@ class PostingUserResolverSuite extends munit.FunSuite {
       missing <- resolve("")
       accepted <- resolve(value)
       board <- resolve(value, level = 1)
-      thread <- resolve(value, thread = 1)
+      thread <- resolve(value, thread = Some(1))
+      overridden <- resolve(value, level = 1, thread = Some(0))
       wrong <- resolve(value, client = true)
       cross <- resolve(value, from = "https://example.org")
       _ = ban((kit.now + 60000L).toString)
@@ -56,6 +57,7 @@ class PostingUserResolverSuite extends munit.FunSuite {
     } yield {
       assert(accepted.isInstanceOf[Admission.Allowed])
       assert(expired.isInstanceOf[Admission.Allowed])
+      assert(overridden.isInstanceOf[Admission.Allowed])
       Seq(missing, board, thread, wrong, cross, broken).foreach(outcome => assert(outcome.isInstanceOf[Admission.Denied]))
       assertEquals(burned.asInstanceOf[Admission.Denied].error, PostingError.Burned)
     }
