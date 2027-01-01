@@ -267,27 +267,22 @@ test('ヘッダーの検索リンクは入力欄へフォーカスを移して�
 const detailsProps = { bbs: 'sample', headText: '<b>ルール</b>', settingsText: 'BBS_TITLE=テスト\nBBS_NONAME_NAME=名無し',
   postingForm: { bbs: 'sample', time: '1', imgurClientId: '', commands: [] } };
 
-test('パネルのボタンは開閉と aria-expanded・矢印を切り替える', async () => {
+test('板情報のボタンは、選んだ内容だけを共通モーダルで開く', async () => {
   await mount(client.BoardDetailsJs, detailsProps);
-  const buttons = [...document.querySelectorAll('[data-board-panel]')];
-  assert.deepEqual(buttons.map(button => button.dataset.boardPanel), ['board-rules', 'board-settings', 'board-new-thread']);
-  for (const button of buttons) {
-    assert.equal(button.getAttribute('aria-expanded'), 'false');
-    assert.equal(button.getAttribute('aria-controls'), button.dataset.boardPanel);
-    assert.equal(query('span', button).textContent, '▸ ');
-    assert.equal(document.getElementById(button.dataset.boardPanel).hidden, true);
-  }
-  assert.equal(query('#board-rules b').textContent, 'ルール');
-  assert.equal(query('#board-settings pre').textContent, 'BBS_TITLE=テスト\nBBS_NONAME_NAME=名無し');
-  assert.equal(query('#board-new-thread form.posting-form').dataset.draftKey, 'sample/new');
-  await click(buttons[0]);
-  assert.equal(buttons[0].getAttribute('aria-expanded'), 'true');
-  assert.equal(query('span', buttons[0]).textContent, '▾ ');
-  assert.equal(document.getElementById('board-rules').hidden, false);
-  assert.equal(document.getElementById('board-settings').hidden, true);
-  await click(buttons[0]);
-  assert.equal(buttons[0].getAttribute('aria-expanded'), 'false');
-  assert.equal(document.getElementById('board-rules').hidden, true);
+  const open = label => click([...document.querySelectorAll('.board-details button')].find(button => button.textContent === `▸ ${label}`));
+  const close = () => click(query('dialog [aria-label="閉じる"]'));
+  assert.equal(query('dialog'), null);
+  await open('板概要・ローカルルール');
+  assert.equal(query('dialog h2').textContent, '板概要・ローカルルール');
+  assert.equal(query('dialog b').textContent, 'ルール');
+  await close();
+  assert.equal(query('dialog'), null);
+  await open('板設定');
+  assert.equal(query('dialog pre').textContent, 'BBS_TITLE=テスト\nBBS_NONAME_NAME=名無し');
+  assert.equal(query('dialog a').getAttribute('href'), '/sample/SETTING.TXT');
+  await close();
+  await open('新規スレッド作成');
+  assert.equal(query('dialog form.posting-form').dataset.draftKey, 'sample/new');
 });
 
 // ---------------------------------------------------------------- 書き込みフォーム（PostingFormJs）

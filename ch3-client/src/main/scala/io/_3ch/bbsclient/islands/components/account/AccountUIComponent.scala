@@ -41,7 +41,7 @@ private[bbsclient] object AccountUIComponent {
     * 見出しと枠の付いた区画を返します
     *
     * @param title 見出し
-    * @param content モーダルの内容
+    * @param content 区画の内容
     * @return 区画
     */
   def section(title: String)(content: TagMod*): VdomElement =
@@ -54,7 +54,7 @@ private[bbsclient] object AccountUIComponent {
   /**
     * 中身を罫線で区切って並べる枠を返します
     *
-    * @param content モーダルの内容
+    * @param content 枠の内容
     * @return 枠
     */
   def card(content: TagMod*): VdomElement =

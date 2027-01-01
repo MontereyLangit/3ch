@@ -52,11 +52,12 @@ object SubbackView {
     * 板の案内、スレッド一覧、投稿フォームを表示
     */
   final val Component = ScalaFnComponent[SubbackProps] { props =>
+    val form = PostingFormProps(props.bbs, props.time, imgurClientId = props.imgurClientId)
     val details = new islands.BoardDetailsProps {
       val bbs = props.bbs.value
       val headText = props.headText
       val settingsText = props.settings.map { case (k, v) => s"$k=$v" }.mkString("\n")
-      val postingForm = PostingFormComponent.islandProps(PostingFormProps(props.bbs, props.time, imgurClientId = props.imgurClientId))
+      val postingForm = PostingFormComponent.islandProps(form)
     }
     val list = new islands.ThreadListProps {
       val bbs = props.bbs.value
@@ -76,10 +77,8 @@ object SubbackView {
           <.hr(^.className := "topmenu-sep"),
           <.h1(^.className := "board-title", props.title),
           IslandComponents.BoardDetailsJs(details),
-          <.noscript(
-            ^.dangerouslySetInnerHtml :=
-              "<style>.board-ui .board-panel[hidden]{display:block!important;position:static}.board-ui .modal-head button,.board-ui .board-details button,.board-ui [data-board-reload]{display:none}</style>"
-          ),
+          // モーダルを開けない環境では、新規スレッド作成のフォームをそのまま出す
+          <.noscript(<.h2("■ 新規スレッド作成"), PostingFormComponent.Component(form)),
           <.div(
             ^.className := "toolbar",
             SearchFormComponent.Component(SearchFormComponent.Props(props.query, props.sort, "キーワードを入力", "新着順"))

@@ -1,5 +1,6 @@
 package io._3ch.bbsclient.islands
 
+import io._3ch.bbsclient.islands.components.layouts.RModal
 import io._3ch.bbsclient.islands.components.posting.PostingForm
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
@@ -9,13 +10,8 @@ import io._3ch.common.islands.BoardDetailsProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
-import japgolly.scalajs.react.vdom.HtmlTagOf
-import org.scalajs.dom
-import scala.scalajs.js
-import scala.scalajs.js.URIUtils
-
 /**
-  * 板概要・板設定・新規スレッド作成のボタンとパネル
+  * 板概要・板設定・新規スレッド作成のボタンとモーダル
   */
 object BoardDetailsIsland {
 
@@ -29,7 +25,7 @@ object BoardDetailsIsland {
   def boardDetails(): IslandExport[BoardDetailsProps] = IslandExport("BoardDetailsJs", BoardDetailsProps.fields)(render)
 
   /**
-    * 板情報パネルのprops
+    * 板情報のprops
     *
     * @param bbs 板ID
     * @param headText 板概要とローカルルール
@@ -39,17 +35,17 @@ object BoardDetailsIsland {
   final case class Props(bbs: BoardId, headText: String, settingsText: String, posting: PostingForm.Props)
 
   /**
-    * 板情報パネルのpropsの変換
+    * 板情報のpropsの変換
     */
   object Props {
 
     /**
-      * JavaScriptの値を板情報パネルのpropsに変換します
+      * JavaScriptの値を板情報のpropsに変換します
       *
       * 板IDまたは投稿フォームが不正な場合はNone
       *
       * @param raw 検証済みのprops
-      * @return 板情報パネルのprops
+      * @return 板情報のprops
       */
     def fromJs(raw: BoardDetailsProps): Option[Props] = {
       for {
@@ -59,101 +55,64 @@ object BoardDetailsIsland {
     }
   }
 
-  /** 各パネルのIDとボタンの表示名 */
-  private val buttons = List(
-    "board-rules" -> "板概要・ローカルルール",
-    "board-settings" -> "板設定",
-    "board-new-thread" -> "新規スレッド作成"
-  )
+  /**
+    * 板情報のモーダル
+    *
+    * @param label ボタンと見出しの文言
+    */
+  private enum Panel(val label: String) {
+    case Rules extends Panel("板概要・ローカルルール")
+    case Settings extends Panel("板設定")
+    case NewThread extends Panel("新規スレッド作成")
+  }
 
-  private def button(id: String, label: String, isExpanded: Boolean, toggle: Callback) = {
-    <.button(
-      ^.key := id,
-      ^.`type` := "button",
-      ^.className := "cursor-pointer border-0 bg-transparent px-1 py-[3px] text-xs hover:text-[#2464b5]",
-      VdomAttr("data-board-panel") := id,
-      VdomAttr("aria-expanded") := isExpanded.toString,
-      VdomAttr("aria-controls") := id,
-      ^.onClick --> toggle,
-      <.span(^.aria.hidden := true, if isExpanded then "▾ " else "▸ "),
-      label
+  private def content(panel: Panel, props: Props): VdomNode = panel match {
+    case Panel.Rules    => <.div(^.dangerouslySetInnerHtml := props.headText)
+    case Panel.Settings => <.div(
+        <.pre(^.className := "m-0 whitespace-pre-wrap font-mono text-xs", props.settingsText),
+        <.a(^.href := s"/${props.bbs.value}/SETTING.TXT", "SETTING.TXT")
+      )
+    case Panel.NewThread => PostingForm.Component(props.posting)
+  }
+
+  /** 板情報のボタンと選択中のモーダル */
+  final val Component = ScalaFnComponent[Props] { props =>
+    for {
+      current <- useState(Option.empty[Panel])
+    } yield React.Fragment(
+      <.div(
+        ^.className := "board-details mt-[9px] flex flex-wrap items-center gap-2",
+        Panel.values.toVdomArray { panel =>
+          <.button(
+            ^.key := panel.label,
+            ^.`type` := "button",
+            ^.className := "cursor-pointer border-0 bg-transparent px-1 py-[3px] text-xs hover:text-[#2464b5] noscript:hidden",
+            VdomAttr("aria-haspopup") := "dialog",
+            ^.onClick --> current.setState(Some(panel)),
+            <.span(^.aria.hidden := true, "▸ "),
+            panel.label
+          )
+        },
+        <.a(
+          ^.className := "px-1 py-[3px] text-xs",
+          ^.href := s"/${props.bbs.value}/",
+          <.span(^.aria.hidden := true, "▸ "),
+          "スレッドフィード"
+        )
+      ),
+      current.value.fold[VdomNode](EmptyVdom) { panel =>
+        RModal.Component(RModal.Props(panel.label, current.setState(None), content(panel, props)))
+      }
     )
   }
 
-  /** 板情報の開閉ボタンと選択中のパネル */
-  final val Component = ScalaFnComponent[Props] { props =>
-    for {
-      current <- useState(Option.empty[String])
-      _ <- useEffectOnMount(CallbackTo {
-        val cancel: js.Function1[dom.Event, Unit] = _ => current.setState(None).runNow()
-        val dialogs = buttons.flatMap { case (id, _) => Option(dom.document.getElementById(id)) }
-        dialogs.foreach(_.addEventListener("cancel", cancel))
-        Callback(dialogs.foreach(_.removeEventListener("cancel", cancel)))
-      })
-    } yield {
-      def toggle(id: String): Callback = {
-        val opening = !current.value.contains(id)
-        current.setState(Option.when(opening)(id)) >> Callback {
-          val panel = dom.document.getElementById(id)
-          val dialog = panel.asInstanceOf[js.Dynamic]
-          if js.isUndefined(dialog.showModal) then {
-            if opening then panel.setAttribute("open", "") else panel.removeAttribute("open")
-          } else if opening then {
-            panel.removeAttribute("hidden")
-            dialog.showModal()
-          } else dialog.close()
-          ()
-        }
-      }
-      def content(id: String): VdomNode = id match {
-        case "board-rules" =>
-          <.div(^.dangerouslySetInnerHtml := props.headText)
-        case "board-settings" =>
-          <.div(
-            <.pre(^.className := "m-0 whitespace-pre-wrap font-mono text-xs", props.settingsText),
-            <.a(^.href := s"/${URIUtils.encodeURIComponent(props.bbs.value)}/SETTING.TXT", "SETTING.TXT")
-          )
-        case _ =>
-          PostingForm.Component(props.posting)
-      }
-      <.div(
-        ^.className := "contents",
-        <.div(
-          ^.className := "board-details mt-[9px] flex flex-wrap items-center gap-2",
-          buttons.toVdomArray { case (id, label) => button(id, label, current.value.contains(id), toggle(id)) },
-          <.a(
-            ^.className := "px-1 py-[3px] text-xs",
-            ^.href := s"/${props.bbs.value}/",
-            <.span(^.aria.hidden := true, "▸ "),
-            "スレッドフィード"
-          )
-        ),
-        buttons.toVdomArray { case (id, label) =>
-          HtmlTagOf[dom.html.Element]("dialog")(
-            ^.key := id,
-            ^.id := id,
-            ^.className := "board-panel board-modal",
-            ^.hidden := !current.value.contains(id),
-            ^.aria.label := label,
-            <.div(
-              ^.className := "modal-head",
-              <.h2(s"■ $label"),
-              <.button(^.`type` := "button", ^.aria.label := "閉じる", ^.onClick --> toggle(id), "×")
-            ),
-            content(id)
-          )
-        }
-      )
-    }
-  }
-
   /**
-    * 板情報パネルを描画します
+    * 板情報を描画します
     *
     * propsを変換できない場合は何も表示しない
     *
     * @param raw 検証済みのprops
-    * @return 板情報パネル
+    * @return 板情報
     */
   def render(raw: BoardDetailsProps): VdomNode = Props.fromJs(raw).fold[VdomNode](EmptyVdom)(Component(_))
 }

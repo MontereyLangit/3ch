@@ -168,7 +168,7 @@ private[islands] object ThreadList {
           <.button(
             ^.className :=
               """inline-flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-1 text-base text-[#0187e8]
-              | hover:underline disabled:cursor-wait""".stripMargin,
+              | hover:underline disabled:cursor-wait noscript:hidden""".stripMargin,
             ^.`type` := "button",
             VdomAttr("data-board-reload") := "",
             ^.disabled := state.loading,

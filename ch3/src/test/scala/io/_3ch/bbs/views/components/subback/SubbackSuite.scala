@@ -87,7 +87,7 @@ class SubbackSuite extends munit.FunSuite {
     assert(html.contains("Monterey Langit ★"))
     assert(html.contains("class=\"version\""))
     assert(html.contains(BuildInfo.sourceRepositoryUrl))
-    assert(html.contains("aria-controls=\"board-new-thread\""))
+    assert(html.contains("aria-haspopup=\"dialog\""))
   }
 
   test("投稿フィールドを form 内にまとめ、スレ立て用 submit 値を保持する") {
