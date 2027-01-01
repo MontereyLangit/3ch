@@ -1,13 +1,14 @@
 package io._3ch.bbs.handler
 
+import io._3ch.bbs.di.ServiceDependencies
 import cats.data.Kleisli
 import hx4s.annotation.route
-import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
-import io._3ch.bbs.external.web.Response
+import io._3ch.bbs.external.web.{Response, URL}
 import io._3ch.bbs.model.posting.GlobalThread
 import io._3ch.bbs.model.entity.{BoardMenuEntry, Post, ThreadSettings, ThreadStatus}
+import io._3ch.bbs.middleware.ErrorResponses
 import io._3ch.bbs.service.MenuService
 import io._3ch.bbs.views.{ThreadPageProps, ThreadPageView}
 import io._3ch.bbs.views.components.subback.PostingFormProps
@@ -87,24 +88,24 @@ object ReadHandler {
   }
 
   private def serve(c: HonoContextFacade, selection: String): js.Promise[Response] = {
-    val req = PublicRequest.from(c)
+    val path = new URL(c.request.url).pathname
     val target = for {
-      raw <- PublicRequest.param(c, "bbs", "^[a-zA-Z0-9_-]+$")
-      key <- PublicRequest.param(c, "key", "^[0-9]{10}$")
+      raw <- c.req.param("bbs").toOption
+      key <- c.req.param("key").toOption.filter(_.matches("[0-9]{10}"))
       board <- BoardId.create(raw).toOption
       owner <- BoardId.create(if GlobalThread.kindOf(key).isDefined then GlobalThread.board else raw).toOption
       thread <- ThreadKey.parse(key).toOption
       select <- bounds(selection)
     } yield (board, owner, thread, key, select)
 
-    PublicSupport.guard(req.path) {
+    ErrorResponses.guard(path) {
       target match {
-        case None                                      => Future.successful(PublicSupport.notFound(req.path))
+        case None                                      => Future.successful(ErrorResponses.notFound(path))
         case Some((board, owner, thread, key, select)) =>
           val time = math.floor(js.Date.now() / 1000).toLong.toString
-          val form = PostingFormProps(board, time, Some(thread), req.env.IMGUR_CLIENT_ID.getOrElse(""))
-          val deps = ServiceDependencies.replyThread(req.env)
-          val env = Env(deps.findSettings, deps.listPosts, () => MenuService.boards(ServiceDependencies.menu(req.env)), form)
+          val form = PostingFormProps(board, time, Some(thread), c.env.IMGUR_CLIENT_ID.getOrElse(""))
+          val deps = ServiceDependencies.replyThread(c.env)
+          val env = Env(deps.findSettings, deps.listPosts, () => MenuService.boards(ServiceDependencies.menu(c.env)), form)
           load(
             owner,
             thread,
@@ -112,7 +113,7 @@ object ReadHandler {
             select,
             selection.isEmpty || selection.startsWith("l") || selection.endsWith("-")
           ).run(env).flatMap {
-            case None        => Future.successful(PublicSupport.notFound(req.path))
+            case None        => Future.successful(ErrorResponses.notFound(path))
             case Some(props) =>
               val layout = new RenderProps {}
               layout.title = props.title

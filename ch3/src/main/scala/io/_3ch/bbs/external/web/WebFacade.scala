@@ -47,6 +47,7 @@ class URL(url: String, base: js.UndefOr[String] = js.native) extends js.Object {
   val hostname: String = js.native
   val origin: String = js.native
   val pathname: String = js.native
+  val search: String = js.native
   val searchParams: URLSearchParams = js.native
 }
 

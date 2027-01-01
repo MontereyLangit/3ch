@@ -1,12 +1,14 @@
 package io._3ch.bbs.handler.monazilla
 
+import io._3ch.bbs.di.ServiceDependencies
+import io._3ch.bbs.model.posting.DomainMigration
+import io._3ch.bbs.util.Responses
 import hx4s.annotation.route
 import io._3ch.bbs.model.posting.GlobalThread
-import io._3ch.bbs.external.web.Response
+import io._3ch.bbs.external.web.{Response, URL}
+import io._3ch.bbs.middleware.ErrorResponses
 import io._3ch.bbs.external.hono.HonoContextFacade
-import io._3ch.bbs.ServiceDependencies
-import io._3ch.bbs.handler.{DomainMigration, PublicRequest, Responses}
-import io._3ch.bbs.handler.PublicSupport.*
+import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.service.DatService
 import io._3ch.common.model.{BoardId, ThreadKey}
 import scala.scalajs.js
@@ -36,45 +38,50 @@ private[bbs] object DatHandler {
     */
   @route("[bbs]/dat/[file]")
   @JSExportTopLevel("datHandler", "server")
-  def dat(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoardAnd(c, "file", "^[0-9]{10}\\.dat$") { (req, bbs, file) =>
-    serveDat(req, bbs, file.dropRight(4))
+  def dat(c: HonoContextFacade): js.Promise[Response] = {
+    val path = new URL(c.request.url).pathname
+    val target = for {
+      bbs <- c.req.param("bbs").toOption.filter(_.matches("[a-zA-Z0-9\\-_]+"))
+      file <- c.req.param("file").toOption.filter(_.matches("[0-9]{10}\\.dat"))
+    } yield (bbs, file.dropRight(4))
+    target.fold(Future.successful(ErrorResponses.notFound(path)))((bbs, key) => ErrorResponses.guard(path)(serve(c, bbs, key))).toJSPromise
   }
 
-  private def serveDat(req: PublicRequest, bbs: String, key: String): Future[Response] = {
-    val canonical = s"/$bbs/dat/$key.dat"
+  private def serve(c: HonoContextFacade, bbs: String, key: String): Future[Response] = {
+    val url = new URL(c.request.url)
+    val isOldHost = DomainMigration.isOldHost(url.hostname)
+    def header(name: String): String = c.req.header(name).getOrElse("")
     // 全板共通スレ(924/900始まり)はどの板のURLからでも板924のスレを読む。
     val owner = if GlobalThread.kindOf(key).isDefined then GlobalThread.board else bbs
     val target = for {
       boardId <- BoardId.create(owner)
       threadKey <- ThreadKey.parse(key)
     } yield (boardId, threadKey)
-    guard(canonical) {
-      target.fold(_ => Future.successful(None), DatService.show(ServiceDependencies.dat(req.env)).run).map {
-        case None =>
-          if req.oldDomain && key == DomainMigration.key then
-            Responses.plain(
-              DomainMigration.dat(bbs),
-              "plain",
-              "Shift_JIS",
-              req.header("range"),
-              new js.Date(DomainMigration.modifiedMillis),
-              req.header("if-modified-since"),
-              Seq("cache-control" -> "no-store")
-            )
-          else notFound(canonical)
-        case Some(dat) =>
-          val full = dat.rewritten || req.oldDomain
+    target.fold(_ => Future.successful(None), DatService.show(ServiceDependencies.dat(c.env)).run).map {
+      case None =>
+        if isOldHost && key == DomainMigration.key then
           Responses.plain(
-            if req.oldDomain then DomainMigration.annotateDat(dat.text, bbs, key) else dat.text,
+            DomainMigration.dat(bbs),
             "plain",
             "Shift_JIS",
-            if full then "" else req.header("range"),
-            // Last-Modified は秒精度なので、If-Modified-Since との比較も秒に切り捨てた値で行う。
-            new js.Date((dat.postedAt / 1000 * 1000).toDouble),
-            if full then "" else req.header("if-modified-since"),
-            Seq("cache-control" -> "no-store", "Accept-Ranges" -> (if req.oldDomain then "none" else "bytes"))
+            header("Range"),
+            new js.Date(DomainMigration.modifiedMillis),
+            header("If-Modified-Since"),
+            Seq("cache-control" -> "no-store")
           )
-      }
+        else ErrorResponses.notFound(url.pathname)
+      case Some(dat) =>
+        val full = dat.rewritten || isOldHost
+        Responses.plain(
+          if isOldHost then DomainMigration.annotateDat(dat.text, bbs, key) else dat.text,
+          "plain",
+          "Shift_JIS",
+          if full then "" else header("Range"),
+          // Last-Modified は秒精度なので、If-Modified-Since との比較も秒に切り捨てた値で行う。
+          new js.Date((dat.postedAt / 1000 * 1000).toDouble),
+          if full then "" else header("If-Modified-Since"),
+          Seq("cache-control" -> "no-store", "Accept-Ranges" -> (if isOldHost then "none" else "bytes"))
+        )
     }
   }
 }

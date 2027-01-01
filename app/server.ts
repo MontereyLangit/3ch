@@ -7,13 +7,14 @@ import {
   ThreadV2DurableObject,
   acceptClientHints,
   deliverActivities,
+  notFoundHandler,
   redirectToHttps,
-  // @ts-expect-error scalajs:server.js is resolved by the Scala.js Vite plugin.
-  publicHandler,
 } from "scalajs:server.js";
 
 const app = createApp({
   trailingSlash: true,
+  // 既定の指定では、ビルドの際に .well-known/ のルートが対象から外れる
+  ROUTES: import.meta.glob(["/app/routes/**/*.ts", "!/app/routes/**/_*"], { eager: true, exhaustive: true }),
   init: (app) => {
     app.use("*", async (c, next) => {
       const redirect = redirectToHttps(c.req.raw);
@@ -27,8 +28,8 @@ const app = createApp({
     }));
   },
 });
-// ファイルルートに一致しないリクエストは既存の公開ハンドラで処理する(LegacyDispatch)
-app.all("*", (c) => publicHandler(c));
+// どのルートにも一致しないリクエスト
+app.notFound((c) => notFoundHandler(c));
 
 // Queues の配送も同じ Worker で処理する。
 export default Object.assign(app, { queue: deliverActivities });

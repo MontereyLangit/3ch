@@ -15,7 +15,7 @@ import io._3ch.bbs.model.posting.moderation.{
   ModerationRuleFile, ModerationRuleSet, ModerationRuleSource, PostRateFinding, PostRateIdentity, PostRateLevel,
   BypassPoster, PostRateRejection, ThreadCreationLimit, ThreadCreationRejection
 }
-import io._3ch.bbs.handler.PostingText
+import io._3ch.bbs.views.PostingText
 import io._3ch.bbs.external.web.TextEncoder
 import io._3ch.bbs.util.WebHasher
 import io._3ch.common.model.{BbsSettings, BoardId, ThreadKey, ThreadTitle}

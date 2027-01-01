@@ -1,10 +1,13 @@
 package io._3ch.bbs.handler.auth
 
+import io._3ch.bbs.middleware.AuthRequest
+import io._3ch.bbs.middleware.SessionCookie
+import io._3ch.bbs.model.auth.DeviceReport
+import io._3ch.bbs.util.Responses
 import hx4s.annotation.route
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{Response, URL}
-import io._3ch.bbs.handler.Responses
 import io._3ch.bbs.model.auth.{AccountIcon, AuthContext, AuthRejection, AuthTrust, DeviceObservation, OAuthPurpose}
 import io._3ch.bbs.service.auth.*
 import io._3ch.bbs.service.auth.SessionService.Resolution
@@ -511,7 +514,7 @@ object AuthHandler {
       .fold(Future.successful(rejected(AuthRejection.SignInRequired)))(f(request, _))
 
   private def device(request: AuthRequest): Option[DeviceObservation] =
-    request.body.child("device").flatMap(DeviceReport.read(_, request.request))
+    request.body.child("device").flatMap(DeviceReport.read(_, name => Option(request.request.headers.get(name)).getOrElse("")))
 
   private def codeRequested(result: Either[AuthRejection, String]): Response =
     result.fold(rejected, handle => json(js.Dynamic.literal(handle = handle)))

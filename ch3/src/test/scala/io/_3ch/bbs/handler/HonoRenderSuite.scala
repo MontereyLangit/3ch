@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler
 
+import io._3ch.bbs.util.Responses
 import hx4s.hono.ExecutionContext
 import io._3ch.bbs.Main
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
@@ -39,7 +40,8 @@ private object ReactRendererMiddleware extends js.Function1[js.Function1[ReactRe
 private class RenderApp() extends js.Object {
   def use(path: String, middleware: RenderMiddleware): RenderApp = js.native
   def get(path: String, handler: js.Function1[HonoContextFacade, js.Promise[Response]]): RenderApp = js.native
-  def all(path: String, handler: js.Function1[HonoContextFacade, js.Promise[Response]]): RenderApp = js.native
+  def post(path: String, handler: js.Function1[HonoContextFacade, js.Promise[Response]]): RenderApp = js.native
+  def notFound(handler: js.Function1[HonoContextFacade, Response]): RenderApp = js.native
   def fetch(request: Request, env: js.Object, ctx: ExecutionContext): js.Promise[Response] = js.native
   def request(path: String): js.Promise[Response] = js.native
   def request(path: String, init: js.Object, env: js.Object): js.Promise[Response] = js.native

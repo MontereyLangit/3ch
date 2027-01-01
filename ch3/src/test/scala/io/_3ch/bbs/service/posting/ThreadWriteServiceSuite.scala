@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.ServiceDependencies
+import io._3ch.bbs.di.ServiceDependencies
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.model.entity.{Post, PosterLog, ThreadStatus}
 import io._3ch.bbs.model.posting.{ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult}

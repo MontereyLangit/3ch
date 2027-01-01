@@ -14,7 +14,7 @@ object TestPosting {
   val unresolved: Resolver = (_, _) => Future.successful(None)
 
   def bbscgi(request: Request, env: WorkerEnv, resolveUser: Resolver): js.Promise[Response] =
-    Posting.handle(
+    PostingHandler.handle(
       request,
       env,
       new PostingUserSource {

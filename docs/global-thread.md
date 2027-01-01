@@ -73,4 +73,4 @@ dat の5フィールド構造、Shift_JIS 出力、識別子・キャップの�
 
 - `model/posting/GlobalThreadSuite`: 種別判定・命令の読み取り・キー生成・書き込み可否・一覧の結合。
 - `handler/PostingHandlerSuite` 11b: ★による作成、★以外の拒否、924 / 900 スレへの書き込み、他板URLからの書き込み。
-- `handler/PublicRoutesSuite` 2b: `subject.txt` の結合順、他板URLからの dat 取得。
+- `handler/PublicHandlerSuite` 2b: `subject.txt` の結合順、他板URLからの dat 取得。

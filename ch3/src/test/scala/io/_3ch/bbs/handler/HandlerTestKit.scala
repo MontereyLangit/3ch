@@ -1,7 +1,6 @@
 package io._3ch.bbs.handler
 
 import hx4s.hono.ExecutionContext
-import io._3ch.bbs.Main
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.external.web.{Request, TextEncoder}
 import io._3ch.bbs.handler.monazilla.{ArchiveHandler, BbsMenuHandler, BoardFileHandler, DatHandler, SubjectHandler}
@@ -123,7 +122,7 @@ object HandlerTestKit {
     savedCaches = None
   }
 
-  /** app/server.ts と同じ構成の Hono。各ハンドラーの @route に対応する専ブラ向けルートを先に登録し、残りを PublicRoutes で受ける */
+  /** app/server.ts と同じ構成の Hono。公開画面のハンドラーを @route と同じパスに登録し、残りを NotFoundHandler で受ける */
   private[handler] def publicApp(): RenderApp = new RenderApp()
     .get("/bbsmenu.html", c => BbsMenuHandler.bbsMenu(c))
     .get("/headline/subject.txt", c => SubjectHandler.headline(c))
@@ -133,10 +132,23 @@ object HandlerTestKit {
     .get("/:bbs/kako/:year/subject.txt", c => ArchiveHandler.year(c))
     .get("/:bbs/head.txt", c => BoardFileHandler.head(c))
     .get("/:bbs/SETTING.TXT", c => BoardFileHandler.settings(c))
-    .all("*", c => Main.publicHandler(c))
+    .get("/", c => LegacyFrontendHandler.index(c))
+    .get("/:bbs/kako/", c => LegacyFrontendHandler.archive(c))
+    .get("/:bbs/kako/:year/", c => LegacyFrontendHandler.archive(c))
+    .post("/test/bbs.cgi", c => PostingHandler.bbscgi(c))
+    .post("/test/subbbs.cgi", c => PostingHandler.bbscgi(c))
+    .notFound(c => NotFoundHandler.index(c))
+
+  /** 管理画面のハンドラーを @route と同じパスに登録した Hono で要求を処理する */
+  private[handler] def fetchAdmin(req: Request, env: WorkerEnv): Future[js.Dynamic] = {
+    val app = Seq("/admin", "/admin/", "/admin/:page", "/admin/:page/").foldLeft(new RenderApp()) { (app, path) =>
+      app.get(path, c => AdminHandler.page(c)).post(path, c => AdminHandler.save(c))
+    }.notFound(c => NotFoundHandler.index(c))
+    fut[js.Dynamic](app.fetch(req, env.asInstanceOf[js.Object], ctx))
+  }
 
   /** 本番と同じ順の route で要求を処理する（キャッシュ用の ExecutionContext 付き） */
-  private[handler] def fetchPublic(req: Request, env: WorkerEnv): Future[js.Dynamic] =
+  private[bbs] def fetchPublic(req: Request, env: WorkerEnv): Future[js.Dynamic] =
     fut[js.Dynamic](publicApp().fetch(req, env.asInstanceOf[js.Object], ctx))
 
   def sleep(ms: Int): Future[Unit] = {

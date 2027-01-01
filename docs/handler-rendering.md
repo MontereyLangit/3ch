@@ -5,12 +5,14 @@
 `IslandRender` は廃止し、`app/routes/**/_middleware.ts` は手動管理する。
 専ブラ向けのエンドポイント（`/bbsmenu.html`、`/headline/subject.txt`、`/{bbs}/subject.txt`、`/{bbs}/dat/{key}.dat`、`/{bbs}/kako/subject.txt`、`/{bbs}/kako/{kako}/subject.txt`、`/{bbs}/head.txt`、`/{bbs}/SETTING.TXT`）も、各 handler の `@route`（GET のみ）から生成する。
 処理は `handler/monazilla/` の handler が持ち、`bbs` やファイル名などのパスパラメータは handler が検証して、形式が違えば未定義のパスと同じ404にする（HonoX のパラメータは任意の1セグメントに一致するため）。
-ファイルルートに一致しないリクエスト（GET 以外の上記パス、前方一致だけで届いていた `/board1/subject.txtX` など、管理画面、3chiko.html、`/test/bbs.cgi`、`/auth.js`）は、`app/server.ts` の `app.all("*")` が既存の公開ハンドラ `publicHandler`（`PublicRoutes`）に渡す。
+管理画面、3chiko.html（トップと過去ログ倉庫）、`/test/bbs.cgi`、WebFinger と NodeInfo も、それぞれの handler の `@route` から生成する。
+どのルートにも一致しないリクエスト（GET 以外の専ブラ向けのパス、`/board1/subject.txtX` など）は、`app/server.ts` の `app.notFound` が `NotFoundHandler` に渡し、404 にする。
 
 ## 通常画面
 
-ページ単位の描画は `views/`、複数の画面で使う UI とレイアウトは `components/` と `components/layout/` に置く。
-handler は取得したデータを view に渡し、操作の進行は `service/`、業務ルールは `domain/`、ストレージとの接続は `repository/` が担当する。
+ページ単位の描画と画面の文言は `views/`、複数の画面で使う UI とレイアウトは `views/components/` と `views/components/layout/` に置く。
+handler は取得したデータを view に渡し、操作の進行は `service/`、業務ルールは `model/`、ストレージとの接続は `repository/` が担当する。
+`handler/` には `XxxHandler` だけを置く。エラーの画面、Cookie、エッジキャッシュなど、複数の handler が使う HTTP の処理は `middleware/`、依存の組み立ては `di/` に置く。
 
 データ取得を伴う SSR 画面の新設・改修では、`BoardHandler.index` に倣い、画面専用の `Env → Kleisli → Props → View` の流れで描画する。
 入口のメソッドは画面やエンドポイントに合わせて命名する（板トップなら `index`）。ここで入力を検証し、リクエストごとに `Env` を組み立てて `load(...).run(env)` や `resolve(...).run(env)` を実行する。役割に合わせて命名した `load` や `resolve` は `Kleisli[Future, Env, Props]` を返し、実行時に画面の Props を直接組み立てる。
@@ -46,12 +48,12 @@ Hono の API は [render / setRenderer](https://hono.dev/docs/api/context#render
 ## Shift_JIS の応答
 
 専ブラ向けの画面は `bbs/.../views/monazilla/`（bbs.cgi の結果）と `bbs/.../views/`（Web と共有する BBSMENU）の View（scalajs-react の VDOM DSL）を
-`io._3ch.bbs.rendering.MonazillaRenderer` で応答にする。HTML4 時代のタグと属性は `LegacyHtml` を import すると `<.font` や `^.bgcolor` のように書ける。
+`io._3ch.bbs.MonazillaRenderer` で応答にする。HTML4 時代のタグと属性は `LegacyHtml` を import すると `<.font` や `^.bgcolor` のように書ける。
 `size` と `color` は標準の属性・スタイルと名前が重なるので、`^.sizeAttr` と `^.colorAttr` にした。
 通常画面の `c.render`（`reactRenderer`）は Shift_JIS に対応しないので、専ブラ向けの画面はこれを通さない。
 
 ```scala
-import io._3ch.bbs.rendering.MonazillaRenderer
+import io._3ch.bbs.MonazillaRenderer
 import io._3ch.bbs.views.BbsMenuView
 
 MonazillaRenderer.respond(BbsMenuView(rows, updated), modified = modified, since = ifModifiedSince)

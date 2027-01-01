@@ -193,7 +193,7 @@ trait KVNamespace extends js.Object {
 /**
   * Workers Static Assetsのバインディング（`env.ASSETS`）
   *
-  * 3chiko.html の配信に使う（LegacyFrontend を参照）
+  * 3chiko.html の配信に使う（LegacyFrontendHandler を参照）
   */
 @js.native
 trait Fetcher extends js.Object {

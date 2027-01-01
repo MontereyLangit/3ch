@@ -1,14 +1,15 @@
 package io._3ch.bbs.handler
 
+import io._3ch.bbs.di.ServiceDependencies
 import cats.data.Kleisli
 import cats.instances.future.*
 import cats.syntax.apply.*
 import hx4s.annotation.route
 import io._3ch.bbs.views.{BoardIndexProps, BoardIndexView}
-import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.Response
+import io._3ch.bbs.middleware.ErrorResponses
 import io._3ch.bbs.model.entity.Board
 import io._3ch.bbs.service.{BoardService, MenuService}
 import io._3ch.common.model.{BbsSubjects, BoardId}
@@ -55,7 +56,7 @@ object BoardHandler {
   def index(c: HonoContextFacade): js.Promise[Response] = {
     val raw = c.req.param("bbs").toString
     BoardId.create(raw) match {
-      case Left(_)      => js.Promise.resolve[Response](notFound(s"/$raw/"))
+      case Left(_)      => js.Promise.resolve[Response](ErrorResponses.notFound(s"/$raw/"))
       case Right(board) =>
         val bindings = c.env
         val deps = ServiceDependencies.board(bindings)
@@ -81,20 +82,6 @@ object BoardHandler {
         } yield res).toJSPromise
     }
   }
-
-  /**
-    * 不正な板名に対する404レスポンスを生成します
-    *
-    * 404画面に板名をそのまま出力するため、HTMLエスケープを行う
-    *
-    * @param path リクエストされたパス
-    * @return 404レスポンス
-    */
-  private def notFound(path: String): Response = Responses.response(
-    PublicText.respond404(path.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")),
-    404,
-    js.Dictionary("content-type" -> "text/html;charset=UTF-8")
-  )
 
   /**
     * 板トップの表示に必要なデータを取得し、画面のpropsを生成します

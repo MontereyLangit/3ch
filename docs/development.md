@@ -51,7 +51,7 @@ clone 直後には無いので、先に `npm run v6:generate`（`sbt bbs/hx4sGen
 生成を含まない個別の script は `v6:build:client`・`v6:build:server`・`v6:tsc`・`test:prepare`（CI が使う）。
 
 - 生成物は直接編集しない。`ch3/.../handler/**/*.scala` の `@route`、`ch3-client/.../islands/**/*Island.scala` の `@islands`、DO の宣言を直して生成し直す。
-- `app/` の手書きファイル（`client.ts`・`renderer.d.ts`・`scalajs-server.d.ts`・`server.ts`・`style.css`・`routes/_renderer.tsx`・`routes/index.ts`・`routes/auth.js.ts`・`routes/admin/index.ts`）だけを追跡する。
+- `app/` の手書きファイル（`client.ts`・`renderer.d.ts`・`scalajs-server.d.ts`・`server.ts`・`style.css`・`routes/_renderer.tsx`）だけを追跡する。
   `.gitignore` は `app/*` を除外し、これらを例外にしている。手書きファイルを足すときは `.gitignore` に `!` の例外を足し、`tests/generated-app.test.js` の手書き一覧にも足す（足さないと無視されて追跡されない）。
 - 古い生成物（宣言を消した route・island）が `app/` に残ると失敗する。`git clean -xdf app` で生成物を消してから `npm run v6:generate` で作り直す。
 

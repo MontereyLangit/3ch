@@ -53,7 +53,7 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     const adminRedirect = await fetch(origin + '/admin', {redirect: 'manual'});
     assert.equal(adminRedirect.status, 301);
     assert.equal(adminRedirect.headers.get('location'), origin + '/admin/');
-    for (const path of ['/auth.js', '/missing.dat', '/missing.txt', '/test/bbs.cgi']) {
+    for (const path of ['/missing.dat', '/missing.txt', '/test/bbs.cgi']) {
       assert.notEqual((await fetch(origin + path, {redirect: 'manual'})).status, 301);
     }
     assert.equal((await fetch(origin + '/admin/')).status, 401);

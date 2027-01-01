@@ -1,7 +1,7 @@
 package io._3ch.bbs
 
+import io._3ch.bbs.util.Responses
 import io._3ch.bbs.external.web.Response
-import io._3ch.bbs.handler.Responses
 import japgolly.scalajs.react.facade.React
 import japgolly.scalajs.react.vdom.html_<^.*
 import scala.scalajs.js

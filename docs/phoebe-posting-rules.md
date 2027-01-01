@@ -4,7 +4,7 @@
 
 ## bbs.cgi の認証と確認
 
-- `PostingUserResolver.live` は、Web では同一 Origin と認証済みの Web Session を要求する。既存の Referer 検査も残す。専ブラでは Client Session だけを使う。セッションの不正・停止・失効や認証基盤の障害があれば拒否し、匿名に切り替えない。`AUTH_SECRET` がない場合も拒否する。
+- `PostingUserService` は、Web では同一 Origin と認証済みの Web Session を要求する。既存の Referer 検査も残す。専ブラでは Client Session だけを使う。セッションの不正・停止・失効や認証基盤の障害があれば拒否し、匿名に切り替えない。`AUTH_SECRET` がない場合も拒否する。
 - `PostingService.readForm` はメール欄の最初の `!#` 以降を専ブラトークンとして分離し、画面・投稿・規制ルールには渡さない。未使用のトークンを付けた専ブラと、Lv0 を許す板に Cookie なしで書き込む専ブラには PHP 版（V3）の確認画面（`2ch_X:cookie`）とヘッダ `X-Chx-Error: 0001 Confirmation phase;` を返し、同時にセッションを発行して Cookie `WrtAgreementKey` で渡す。この Cookie を付けた再送を確認済みとして扱い、内容の一致は調べない。確認専用の Cookie や hidden の項目は使わない。トークンは確認画面を出した時点で使用済みになる。Cookie を保存しない専ブラは確認を通れず、トークンも再発行が要る（JaneXeno の外部板は `SimpleCookiePermission.txt` にドメインの登録が要る）。
 - HTTP の要求は、UA が `Monazilla/1.00` で始まる専ブラだけをそのまま受け付け、ほかは同じ URL の HTTPS へ 308 で転送する（`PlainHttp`）。開発用のホスト（`localhost`、`*.localhost`、IPv4 アドレス）は転送しない。Static Assets は Worker を通らないので対象外。
   HTTP の専ブラには `Secure` と `SameSite` を付けずに `WrtAgreementKey` を発行し、確認画面に暗号化されていないことを赤文字で出す。Web の認証 API は HTTP では使えないまま（KB-53）。

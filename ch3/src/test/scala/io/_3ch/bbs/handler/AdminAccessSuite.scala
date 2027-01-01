@@ -1,6 +1,6 @@
 package io._3ch.bbs.handler
 
-import io._3ch.bbs.AuthDependencies
+import io._3ch.bbs.di.AuthDependencies
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.model.auth.{AuthClient, AuthMethod}
 import io._3ch.bbs.model.entity.{AccountRole, AccountStatus, Role, SessionType}
@@ -73,7 +73,7 @@ class AdminAccessSuite extends FunSuite {
       AuditLogRepository.listAdminAudits(env.worker)(Long.MaxValue / 4096, 20).map(_.map(a => (a.operation, a.targetId, a.roles)))
 
     private def send(req: io._3ch.bbs.external.web.Request): Future[(Int, String)] =
-      fut[js.Dynamic](AdminHandler.dispatch(req, env.worker)).flatMap(res => text(res).map(status(res) -> _))
+      fetchAdmin(req, env.worker).flatMap(res => text(res).map(status(res) -> _))
   }
 
   test("削除の権限は対象の板だけに及び、許した操作だけを監査ログに残す") {

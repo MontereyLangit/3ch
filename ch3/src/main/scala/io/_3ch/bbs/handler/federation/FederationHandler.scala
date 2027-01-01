@@ -1,14 +1,14 @@
 package io._3ch.bbs.handler.federation
 
+import io._3ch.bbs.di.FederationDependencies
+import io._3ch.bbs.di.PostingDependencies
+import io._3ch.bbs.util.Responses
 import hx4s.annotation.route
-import io._3ch.bbs.FederationDependencies
 import io._3ch.bbs.external.cloudflare.{QueueBatch, QueueMessage, WorkerEnv}
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.hono.HonoContextFacade.*
 import io._3ch.bbs.external.web.{Request, Response, TextEncoder, URL}
 import io._3ch.common.model.JsonObject
-import io._3ch.bbs.handler.PostingDependencies
-import io._3ch.bbs.handler.Responses
 import io._3ch.bbs.model.federation.{InboundActivity, SignatureRejection, SignedRequest}
 import io._3ch.bbs.repository.impl.DeliveryRepository
 import io._3ch.bbs.service.federation.*
@@ -163,12 +163,13 @@ private[bbs] object FederationHandler {
     * resourceが無い -> 400
     * Actorが無い -> 404
     *
-    * @param request リクエスト
-    * @param env Workersの実行環境
-    * @return 応答
+    * @param c リクエストコンテキスト
+    * @return Promise(成功 -> Actorの場所 | 失敗 -> エラー)
     */
-  def webfinger(request: Request, env: WorkerEnv): Future[Response] = guarded(env) { deps =>
-    Option(new URL(request.url).searchParams.get("resource")).fold(Future.successful(empty(400))) { resource =>
+  @route(".well-known/webfinger")
+  @JSExportTopLevel("webfingerHandler", "server")
+  def webfinger(c: HonoContextFacade): js.Promise[Response] = serve(c) { deps =>
+    c.req.query("resource").toOption.fold(Future.successful(empty(400))) { resource =>
       val prefix = deps.site.actor("").stripSuffix("/")
       val username =
         if (resource.startsWith("acct:")) resource.drop(5).stripPrefix("@").split("@").toList match {
@@ -197,10 +198,12 @@ private[bbs] object FederationHandler {
   /**
     * NodeInfoの場所
     *
-    * @param env Workersの実行環境
-    * @return 応答
+    * @param c リクエストコンテキスト
+    * @return Promise(成功 -> NodeInfoのURL | 失敗 -> エラー)
     */
-  def nodeInfoLinks(env: WorkerEnv): Future[Response] = guarded(env) { deps =>
+  @route(".well-known/nodeinfo")
+  @JSExportTopLevel("nodeInfoLinksHandler", "server")
+  def nodeInfoLinks(c: HonoContextFacade): js.Promise[Response] = serve(c) { deps =>
     val link = js.Dynamic.literal(rel = s"$NodeInfoSchema/2.1", href = s"${deps.site.origin}/nodeinfo/2.1")
     Future.successful(json(js.Dynamic.literal(links = js.Array(link)), "application/json; charset=utf-8"))
   }
@@ -208,10 +211,12 @@ private[bbs] object FederationHandler {
   /**
     * NodeInfo
     *
-    * @param env Workersの実行環境
-    * @return 応答
+    * @param c リクエストコンテキスト
+    * @return Promise(成功 -> NodeInfo | 失敗 -> エラー)
     */
-  def nodeInfo(env: WorkerEnv): Future[Response] = guarded(env) { _ =>
+  @route("nodeinfo/2.1")
+  @JSExportTopLevel("nodeInfoHandler", "server")
+  def nodeInfo(c: HonoContextFacade): js.Promise[Response] = serve(c) { _ =>
     Future.successful(json(
       js.Dynamic.literal(
         version = "2.1",
@@ -294,15 +299,12 @@ private[bbs] object FederationHandler {
 
   private def name(c: HonoContextFacade): String = c.req.param("name").getOrElse("")
 
-  private def serve(c: HonoContextFacade)(f: FederationDependencies => Future[Response]): js.Promise[Response] =
-    guarded(c.env)(f).toJSPromise
-
   /** 例外の内容を応答とログに出さず、503にする */
-  private def guarded(env: WorkerEnv)(f: FederationDependencies => Future[Response]): Future[Response] =
-    Future.unit.flatMap(_ => FederationDependencies.from(env).fold(Future.successful(missing))(f)).recover { case NonFatal(_) =>
+  private def serve(c: HonoContextFacade)(f: FederationDependencies => Future[Response]): js.Promise[Response] =
+    Future.unit.flatMap(_ => FederationDependencies.from(c.env).fold(Future.successful(missing))(f)).recover { case NonFatal(_) =>
       logFailure("request")
       empty(503)
-    }
+    }.toJSPromise
 
   private def logFailure(operation: String): Unit = {
     js.Dynamic.global.console.error(s"""{"event":"federation_failed","operation":"$operation"}""")

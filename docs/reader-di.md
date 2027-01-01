@@ -7,8 +7,8 @@
 | 箇所 | 依存の組み立てと処理 | 方針 |
 | --- | --- | --- |
 | 板トップ | `BoardHandler` がリクエストごとに `BoardIndexEnv` を組み立てる | `BoardHandler.load` が板とスレッド一覧を並行取得し、`BoardIndexView` に渡す `BoardIndexProps` を直接組み立てる |
-| 投稿 | `Posting` が必要な依存を `PostingPorts` にまとめて `PostingService` に渡す | 既存のポートを再利用し、機能を再設計するときに必要なものだけを環境に含める |
-| 永続化 | `repository/impl/` の `object` が D1・DO・R2・KV の Promise を Future に変換し、行とドメインモデルを変換する。Service の `Dependencies` は `io._3ch.bbs` 直下の `ServiceDependencies` で組み立てる | バインディングの解決、RPC 変換、トランザクションは引き続き実装側で扱う |
+| 投稿 | `di/PostingDependencies` が必要な依存を `PostingPorts` にまとめ、`PostingHandler` が `PostingService` に渡す | 既存のポートを再利用し、機能を再設計するときに必要なものだけを環境に含める |
+| 永続化 | `repository/impl/` の `object` が D1・DO・R2・KV の Promise を Future に変換し、行とドメインモデルを変換する。Service の `Dependencies` は `di/` の `ServiceDependencies` などで組み立てる | バインディングの解決、RPC 変換、トランザクションは引き続き実装側で扱う |
 
 ## 型の選択
 
@@ -77,7 +77,7 @@ DO は `model/` を参照しないので、業務ルールを判定しない。�
 BoardIndexEnv → Kleisli[Future, BoardIndexEnv, BoardIndexProps] → BoardIndexProps → BoardIndexView
 ```
 
-画面やエンドポイントの名前を付けた関数を、リクエスト受付から画面描画までの入口にする。板トップなら `index()`、`bbs.cgi` なら `bbscgi()` のように命名する。`bbs.cgi` は `Posting.bbscgi` が受け付ける。その他の命名は [命名規約](naming.md) に従う。
+画面やエンドポイントの名前を付けた関数を、リクエスト受付から画面描画までの入口にする。板トップなら `index()`、`bbs.cgi` なら `bbscgi()` のように命名する。`bbs.cgi` は `PostingHandler.bbscgi` が受け付ける。その他の命名は [命名規約](naming.md) に従う。
 
 Props を組み立てる関数は役割に合わせて命名する。データ取得が中心なら `load`、入力や取得結果から表示内容を決めるなら `resolve` が目安になる。両方を用意する必要はない。
 

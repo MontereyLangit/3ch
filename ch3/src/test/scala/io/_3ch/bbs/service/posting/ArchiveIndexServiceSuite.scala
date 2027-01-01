@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.posting
 
-import io._3ch.bbs.ServiceDependencies
+import io._3ch.bbs.di.ServiceDependencies
 import io._3ch.bbs.`do`.DurableTestKit
 
 import scala.concurrent.Future

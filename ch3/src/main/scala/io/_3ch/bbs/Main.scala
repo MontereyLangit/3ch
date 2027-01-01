@@ -1,9 +1,6 @@
 package io._3ch.bbs
 
-import hx4s.hono.ExecutionContext
-import io._3ch.bbs.external.cloudflare.WorkerEnv
-import io._3ch.bbs.external.hono.HonoContextFacade
-import io._3ch.bbs.external.hono.HonoContextFacade.*
+import io._3ch.bbs.middleware.PlainHttp
 import io._3ch.bbs.external.web.{Request, Response, ResponseInit}
 import io._3ch.bbs.views.components.layout.Layout
 import japgolly.scalajs.react.facade.React
@@ -30,18 +27,9 @@ object Main {
   ): React.Element =
     Layout.render(children, title, clientScriptSrc)
 
-  @JSExportTopLevel("admin", "server")
-  def admin(request: Request, env: WorkerEnv): js.Promise[Response] = handler.AdminHandler.dispatch(request, env)
-
-  private def publicFetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): js.Promise[Response] =
-    handler.PublicRoutes.dispatch(request, env, ctx)
-
-  @JSExportTopLevel("publicHandler", "server")
-  def publicHandler(c: HonoContextFacade): js.Promise[Response] = publicFetch(c.request, c.env, c.executionCtx)
-
   /** HTTPSへ転送する要求なら、その応答を返す */
   @JSExportTopLevel("redirectToHttps", "server")
-  def redirectToHttps(request: Request): js.UndefOr[Response] = handler.PlainHttp.redirect(request).orUndefined
+  def redirectToHttps(request: Request): js.UndefOr[Response] = PlainHttp.redirect(request).orUndefined
 
   /** 本文と状態を保ったまま応答を複製し、変更できるヘッダーに Client Hints を付ける */
   @JSExportTopLevel("acceptClientHints", "server")

@@ -29,8 +29,8 @@ D1 は `PHOEBE_DB` と `LOGGING_DB` を使う。ローカルの secret は Git �
 依存は `AuthDependencies.from(env)` で組み立てる。返るのは `Option[AuthDependencies]` で、投稿には `posting` と `clientTokens`、`sessions` を使う。
 
 ```scala
-import io._3ch.bbs.AuthDependencies
-import io._3ch.bbs.handler.auth.SessionCookie
+import io._3ch.bbs.di.AuthDependencies
+import io._3ch.bbs.middleware.SessionCookie
 import io._3ch.bbs.service.auth.{ClientTokenService, PostingAuthenticationService, SessionService}
 
 AuthDependencies.from(env).map { auth =>
@@ -151,7 +151,7 @@ OAuth は `/auth/oauth/<provider>/callback/` に戻り、`returnPath` へリダ�
 
 管理操作の前に `AdminAuditService.authorize(deps).run(Input(context, role, board, operation, targetType, targetId, details))` を呼ぶ。
 対象の板でその権限を持つときだけ `true` を返し、行使した権限の写しと一緒に `admin_audits` に記録する。`false` か `Future` の失敗なら操作を行わない。
-`deps` は `AuditLogRepository.add(env)`、ID の生成、現在時刻で組み立てる。管理画面は `handler/AdminAccess` から呼ぶ。操作と権限の対応は `AdminOperation`、使い方は [admin.md](admin.md)。
+`deps` は `AuditLogRepository.add(env)`、ID の生成、現在時刻で組み立てる。管理画面は `service/auth/AdminAccess` から呼ぶ。操作と権限の対応は `AdminOperation`、使い方は [admin.md](admin.md)。
 
 ## 記録
 

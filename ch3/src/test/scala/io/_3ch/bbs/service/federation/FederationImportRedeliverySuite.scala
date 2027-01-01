@@ -1,6 +1,6 @@
 package io._3ch.bbs.service.federation
 
-import io._3ch.bbs.ServiceDependencies
+import io._3ch.bbs.di.ServiceDependencies
 import io._3ch.bbs.`do`.{DurableTestKit, SqliteTestKit}
 import io._3ch.bbs.model.entity.{Post, ThreadStatus}
 import io._3ch.bbs.model.federation.*

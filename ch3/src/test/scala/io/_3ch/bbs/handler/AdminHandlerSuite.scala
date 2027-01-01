@@ -15,7 +15,7 @@ class AdminHandlerSuite extends FunSuite {
   import HandlerTestKit.*
 
   private def admin(req: io._3ch.bbs.external.web.Request, env: js.Dynamic): Future[js.Dynamic] =
-    fut[js.Dynamic](AdminHandler.dispatch(req, env.asInstanceOf[WorkerEnv]))
+    fetchAdmin(req, env.asInstanceOf[WorkerEnv])
 
   private def basic(credentials: String): String =
     "Basic " + js.Dynamic.global.Buffer.from(credentials).applyDynamic("toString")("base64").asInstanceOf[String]
@@ -423,7 +423,7 @@ class AdminHandlerSuite extends FunSuite {
       _ = assertEquals(header(ok, "cache-control"), Some("no-store"))
       _ = assert(header(ok, "content-security-policy").exists(_.contains("frame-ancestors 'none'")))
       deleted <- admin(request("https://example.test/admin/", Seq("authorization" -> authorization), method = "DELETE"), env)
-      _ = assertEquals(status(deleted), 405)
+      _ = assertEquals(status(deleted), 404)
     } yield ()
   }
 

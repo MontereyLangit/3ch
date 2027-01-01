@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler
 
+import io._3ch.bbs.views.AdminText
 import munit.FunSuite
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.`do`.DurableTestKit.Env

@@ -1,6 +1,7 @@
 package io._3ch.bbs.service.auth
 
-import io._3ch.bbs.{AuthDependencies, WebAuthDependencies}
+import io._3ch.bbs.di.AuthDependencies
+import io._3ch.bbs.di.WebAuthDependencies
 import io._3ch.bbs.`do`.SqliteTestKit
 import io._3ch.bbs.external.cloudflare.WorkerEnv
 import io._3ch.bbs.handler.HandlerTestKit

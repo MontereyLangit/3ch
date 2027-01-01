@@ -1,15 +1,17 @@
 package io._3ch.bbs.handler.monazilla
 
+import io._3ch.bbs.di.ServiceDependencies
+import io._3ch.bbs.util.Responses
 import hx4s.annotation.route
 import io._3ch.bbs.external.hono.HonoContextFacade
-import io._3ch.bbs.external.web.Response
-import io._3ch.bbs.ServiceDependencies
-import io._3ch.bbs.handler.{PublicRequest, Responses}
-import io._3ch.bbs.handler.PublicSupport.*
+import io._3ch.bbs.external.hono.HonoContextFacade.*
+import io._3ch.bbs.external.web.{Response, URL}
+import io._3ch.bbs.middleware.ErrorResponses
 import io._3ch.bbs.model.entity.Board
 import io._3ch.bbs.service.BoardService
 import io._3ch.common.model.BoardId
 import scala.scalajs.js
+import scala.scalajs.js.JSConverters.*
 import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.concurrent.Future
@@ -32,7 +34,7 @@ private[bbs] object BoardFileHandler {
     */
   @route("[bbs]/head.txt")
   @JSExportTopLevel("boardHeadHandler", "server")
-  def head(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveHead)
+  def head(c: HonoContextFacade): js.Promise[Response] = serve(c)(_.headTxt)
 
   /**
     * SETTING.TXT
@@ -47,18 +49,15 @@ private[bbs] object BoardFileHandler {
     */
   @route("[bbs]/SETTING.TXT")
   @JSExportTopLevel("boardSettingsHandler", "server")
-  def settings(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveSettings)
+  def settings(c: HonoContextFacade): js.Promise[Response] = serve(c)(_.settingTxt.toString)
 
-  private def serveHead(req: PublicRequest, bbs: String): Future[Response] = guard(s"/$bbs/head.txt") {
-    withStored(req, bbs)(board => Responses.revised(board.headTxt, board.updatedAt, req.header("if-modified-since")))
+  private def serve(c: HonoContextFacade)(text: Board => String): js.Promise[Response] = {
+    val path = new URL(c.request.url).pathname
+    c.req.param("bbs").toOption.flatMap(BoardId.create(_).toOption).fold(Future.successful(ErrorResponses.notFound(path))) { bbs =>
+      ErrorResponses.guard(path) {
+        BoardService.board(ServiceDependencies.board(c.env)).run(bbs)
+          .map(board => Responses.revised(text(board), board.updatedAt, c.req.header("If-Modified-Since").getOrElse("")))
+      }
+    }.toJSPromise
   }
-
-  private def serveSettings(req: PublicRequest, bbs: String): Future[Response] = guard(s"/$bbs/SETTING.TXT") {
-    withStored(req, bbs)(board => Responses.revised(board.settingTxt.toString, board.updatedAt, req.header("if-modified-since")))
-  }
-
-  private def withStored(req: PublicRequest, bbs: String)(respond: Board => Response): Future[Response] = BoardId.create(bbs).fold(
-    _ => Future.successful(notFound(req.path)),
-    BoardService.board(ServiceDependencies.board(req.env)).run(_).map(respond)
-  )
 }

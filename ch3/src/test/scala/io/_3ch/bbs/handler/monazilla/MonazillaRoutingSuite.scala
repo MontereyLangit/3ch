@@ -1,8 +1,8 @@
 package io._3ch.bbs.handler.monazilla
 
+import io._3ch.bbs.views.ErrorPageText
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.handler.HandlerTestKit.*
-import io._3ch.bbs.handler.PublicText
 import munit.FunSuite
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -22,7 +22,7 @@ class MonazillaRoutingSuite extends FunSuite {
       text(res).map { body =>
         assertEquals(status(res), 404, path)
         assertEquals(header(res, "content-type"), Some("text/html;charset=UTF-8"), path)
-        assertEquals(body, PublicText.respond404(path), path)
+        assertEquals(body, ErrorPageText.respond404(path), path)
       }
     }
 

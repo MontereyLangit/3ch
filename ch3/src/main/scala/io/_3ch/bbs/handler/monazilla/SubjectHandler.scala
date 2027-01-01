@@ -1,13 +1,14 @@
 package io._3ch.bbs.handler.monazilla
 
-import io._3ch.bbs.model.entity.ThreadStatus
+import io._3ch.bbs.di.ServiceDependencies
+import io._3ch.bbs.model.posting.DomainMigration
+import io._3ch.bbs.util.Responses
 import hx4s.annotation.route
 import io._3ch.bbs.external.hono.HonoContextFacade
-import io._3ch.bbs.external.web.Response
-import io._3ch.bbs.ServiceDependencies
-import io._3ch.bbs.handler.{DomainMigration, PublicRequest, Responses}
-import io._3ch.bbs.handler.PublicSupport.*
-import io._3ch.bbs.service.BoardService
+import io._3ch.bbs.external.hono.HonoContextFacade.*
+import io._3ch.bbs.external.web.{Response, URL}
+import io._3ch.bbs.middleware.ErrorResponses
+import io._3ch.bbs.service.{ArchiveListService, BoardService}
 import io._3ch.common.model.BoardId
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
@@ -33,22 +34,21 @@ private[bbs] object SubjectHandler {
     */
   @route("[bbs]/subject.txt")
   @JSExportTopLevel("boardSubjectHandler", "server")
-  def board(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveBoard)
-
-  private def serveBoard(req: PublicRequest, bbs: String): Future[Response] = guard(s"/$bbs/subject.txt") {
-    BoardId.create(bbs).fold(
-      _ => Future.successful(notFound(req.path)),
-      boardId =>
-        BoardService.mergedSubjects(ServiceDependencies.board(req.env)).run(boardId).map { listing =>
+  def board(c: HonoContextFacade): js.Promise[Response] = {
+    val url = new URL(c.request.url)
+    c.req.param("bbs").toOption.flatMap(BoardId.create(_).toOption).fold(Future.successful(ErrorResponses.notFound(url.pathname))) { bbs =>
+      ErrorResponses.guard(url.pathname) {
+        BoardService.mergedSubjects(ServiceDependencies.board(c.env)).run(bbs).map { listing =>
           val body = if listing.subjects.value.isEmpty then "" else listing.subjects.toString
           Responses.revised(
-            if req.oldDomain then DomainMigration.subject(body) else body,
+            if DomainMigration.isOldHost(url.hostname) then DomainMigration.subject(body) else body,
             listing.changedAt,
-            req.header("if-modified-since"),
+            c.req.header("If-Modified-Since").getOrElse(""),
             Seq("Cache-Control" -> "public, max-age=5, s-maxage=1")
           )
         }
-    )
+      }
+    }.toJSPromise
   }
 
   /**
@@ -64,22 +64,14 @@ private[bbs] object SubjectHandler {
     */
   @route("headline/subject.txt")
   @JSExportTopLevel("headlineSubjectHandler", "server")
-  def headline(c: HonoContextFacade): js.Promise[Response] = serveHeadline(PublicRequest.from(c)).toJSPromise
-
-  private def serveHeadline(req: PublicRequest): Future[Response] = guard("headline.txt") {
-    read(req.env, "headline.txt").flatMap {
-      case None       => Future.successful(notFound("headline.txt"))
-      case Some(text) =>
-        val rows = text.split("\n", -1)
-        val modified = if rows.length > 1 then parseDate(rows(0), true) else new js.Date()
-        val lines = rows.drop(1).map(row => trim(row).split("<>", -1)).filter(validHead)
-        lines.foldLeft(Future.successful("")) { (acc, f) =>
-          acc.flatMap(s =>
-            threadKeys(req.env, f(0), ThreadStatus.Stopped, ThreadStatus.Deleted).map(removed =>
-              s"$s${if removed.contains(f(3)) then "" else s"${f.take(5).mkString("<>")}\n"}"
-            )
-          )
-        }.map(text => Responses.plain(text, "plain", modified = modified, extra = Seq("cache-control" -> "no-store")))
-    }
-  }
+  def headline(c: HonoContextFacade): js.Promise[Response] = ErrorResponses.guard("headline.txt") {
+    ArchiveListService.listHeadline(ServiceDependencies.archiveList(c.env)).map(_.fold(ErrorResponses.notFound("headline.txt")) { listing =>
+      Responses.plain(
+        listing.text,
+        "plain",
+        modified = listing.updatedAt.fold(new js.Date())(seconds => new js.Date(seconds * 1000d)),
+        extra = Seq("cache-control" -> "no-store")
+      )
+    })
+  }.toJSPromise
 }

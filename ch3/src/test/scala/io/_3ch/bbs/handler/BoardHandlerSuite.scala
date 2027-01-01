@@ -1,8 +1,9 @@
 package io._3ch.bbs.handler
 
+import io._3ch.bbs.di.ServiceDependencies
 import cats.data.Kleisli
 import cats.instances.future.*
-import io._3ch.bbs.{BuildInfo, Main, ServiceDependencies}
+import io._3ch.bbs.{BuildInfo, Main}
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.model.entity.{Board, BoardMenuEntry, Thread, ThreadStatus}
 import io._3ch.bbs.service.{BoardService, MenuService}
