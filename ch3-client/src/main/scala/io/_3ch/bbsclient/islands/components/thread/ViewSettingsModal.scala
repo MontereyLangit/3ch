@@ -3,6 +3,7 @@ package io._3ch.bbsclient.islands.components.thread
 import io._3ch.bbsclient.islands.components.layouts.RModal
 import io._3ch.bbsclient.model.thread.PostFilter
 import io._3ch.bbsclient.model.thread.ViewSettings
+import io._3ch.common.components.FormStyles
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
@@ -32,7 +33,7 @@ private[islands] object ViewSettingsModal {
       <.b(label),
       "（1行に1件）",
       <.textarea(
-        ^.className := "block h-24 w-full border border-[#888] bg-white p-1",
+        ^.className := s"block h-24 w-full ${FormStyles.FieldClass}",
         ^.value := value,
         ^.onChange ==> ((event: ReactEventFromTextArea) => onChange(event.target.value))
       )

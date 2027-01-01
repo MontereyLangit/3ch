@@ -41,14 +41,14 @@ object SearchFormComponent {
 
   /** 検索フォーム */
   final val Component = ScalaFnComponent[Props] { props =>
-    val field = s"h-8 min-w-0 border text-[#555] ${props.design.field}"
+    val field = s"h-8 min-w-0 border text-[#555] focus:border-[#9b4dca] focus:outline-none ${props.design.field}"
     <.form(
       ^.className := s"ml-auto flex max-w-full flex-wrap items-center justify-end max-md:basis-full ${props.design.form}",
       ^.method := "get",
       props.tab.whenDefined(tab => <.input(^.`type` := "hidden", ^.name := "tab", ^.value := tab)),
       <.input(
         ^.id := "board-search",
-        ^.className := s"max-w-[504px] flex-1 bg-white text-[15px] max-md:text-[16px] $field",
+        ^.className := s"max-w-[504px] flex-1 rounded-l-[4px] bg-white text-[15px] max-md:text-[16px] $field",
         ^.`type` := "search",
         ^.name := "q",
         ^.defaultValue := props.query,
@@ -57,13 +57,13 @@ object SearchFormComponent {
       ),
       <.button(
         ^.`type` := "submit",
-        ^.className := "-ml-1.5 inline-flex h-8 items-center bg-[#4d9bde] px-3 py-[5px] text-white",
+        ^.className := "-ml-1.5 inline-flex h-8 items-center rounded-r-[4px] bg-[#4d9bde] px-3 py-[5px] text-white",
         <.img(^.src := "/static/magni.png", ^.alt := "", ^.className := "mr-[3px] size-3"),
         "検索"
       ),
       <.select(
         ^.name := "sort",
-        ^.className := s"$field ${props.design.select}",
+        ^.className := s"rounded-[4px] $field ${props.design.select}",
         ^.defaultValue := props.sort,
         ^.aria.label := "並び順",
         <.option(^.value := "new", props.newLabel),

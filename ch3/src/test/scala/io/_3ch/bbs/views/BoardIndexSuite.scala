@@ -52,7 +52,7 @@ class BoardIndexSuite extends munit.FunSuite {
     assert(html.contains("href=\"/sample/subback/?q=A%26B&amp;sort=res\""))
     assert("<a[^>]*aria-current=\"page\"[^>]*>トレンド</a>".r.findFirstIn(html).isDefined, html)
     assert(html.contains("""name="tab" value="trend""""))
-    assert(html.contains("スレッドタイトル："))
+    assert(html.contains("placeholder=\"スレッドタイトル\""))
     assert(html.contains("""rows="3""""))
     assert(!html.contains("""class="side-panel"""))
   }

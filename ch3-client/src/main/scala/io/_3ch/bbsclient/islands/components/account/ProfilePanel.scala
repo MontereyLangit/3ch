@@ -3,6 +3,7 @@ package io._3ch.bbsclient.islands.components.account
 import io._3ch.bbsclient.storage.BrowserStorage
 import io._3ch.common.model.auth.*
 import io._3ch.bbsclient.api.AuthApi
+import io._3ch.common.components.FormStyles
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -224,7 +225,7 @@ private[bbsclient] object ProfilePanel {
           <.input(
             ^.id := "feed-seconds",
             ^.`type` := "number",
-            ^.className := "ml-2 w-20 border border-[#aaa] px-2 py-1",
+            ^.className := s"ml-2 w-20 ${FormStyles.FieldClass}",
             VdomAttr("min") := "1",
             VdomAttr("max") := "3600",
             VdomAttr("aria-invalid") := invalid.toString,

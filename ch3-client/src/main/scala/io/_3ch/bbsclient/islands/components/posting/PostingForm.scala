@@ -4,6 +4,7 @@ import io._3ch.common.model.federation.FederationOptOut
 import io._3ch.common.model.{BoardId, ThreadCommand, ThreadKey}
 import io._3ch.common.islands.PostingFormProps
 import org.scalajs.dom
+import io._3ch.common.components.FormStyles
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.hooks.Hooks
 import japgolly.scalajs.react.vdom.html_<^.*
@@ -74,14 +75,24 @@ private[islands] object PostingForm {
     }
   }
 
-  /** 本文の入力欄にも使う枠のクラス */
-  private val borderClass = "border border-[#d6dce3] bg-white px-2.5 py-1 hover:border-[#b9c4d0]"
+  /**
+    * フィードの入力欄のクラス
+    *
+    * 背景になじむように、枠と背景を付けず、区切りの線だけを引く
+    */
+  private val compactFieldClass =
+    "border-b border-[#0000001f] bg-transparent py-1.5 text-[16px] focus:border-[#1d9bf0] focus:outline-none disabled:opacity-50"
 
-  /** 入力欄とボタンに共通のクラス */
-  private val controlClass = s"max-w-full $borderClass"
+  /** フィードの送信ボタンのクラス */
+  private val compactSubmitClass =
+    "rounded-full bg-[#1d9bf0] px-4 py-1 font-bold text-white hover:bg-[#1a8cd8] disabled:cursor-wait disabled:opacity-50"
 
-  /** フィードの本文の入力欄のクラス */
-  private val compactTextClass = "min-h-8 w-full border border-[#abb4c2] bg-white px-2 py-1 text-[16px]/[22px]"
+  /** フィードのチェックボックスのラベルのクラス */
+  private val optionClass = "inline-flex items-center gap-1 text-[#666]"
+
+  private def fieldClass(compact: Boolean): String = if compact then compactFieldClass else s"${FormStyles.FieldClass} text-[16px]"
+
+  private def submitClass(compact: Boolean): String = if compact then compactSubmitClass else FormStyles.SubmitClass
 
   private def removeFirst(value: String, target: String): String = {
     val index = value.indexOf(target)
@@ -101,17 +112,35 @@ private[islands] object PostingForm {
     }
   }
 
-  private def textInput(name: String, value: String, size: Int, setField: (String, String) => Callback, extra: TagMod = TagMod.empty) = {
+  /**
+    * 1行の入力欄を返します
+    *
+    * @param name 送信する項目名
+    * @param label 入力欄の案内
+    * @param value 入力値
+    * @param css クラス
+    * @param setField 入力値の変更
+    * @param extra 追加の属性
+    * @return 入力欄
+    */
+  private def textInput(
+      name: String,
+      label: String,
+      value: String,
+      css: String,
+      setField: (String, String) => Callback,
+      extra: TagMod = TagMod.empty
+  ): VdomElement =
     <.input(
-      ^.className := controlClass,
+      ^.className := css,
       ^.`type` := "text",
       ^.name := name,
-      ^.size := size,
+      ^.placeholder := label,
+      ^.aria.label := label,
       ^.value := value,
       ^.onChange ==> ((e: ReactEventFromInput) => setField(name, e.target.value)),
       extra
     )
-  }
 
   private def commandHelper(commands: List[ThreadCommand], fields: PostingFields, toggleCommand: ThreadCommand => Callback) = {
     <.div(
@@ -122,7 +151,8 @@ private[islands] object PostingForm {
         val pressed = fields.get(command.field).exists(_.contains(command.text))
         <.button(
           ^.key := command.text,
-          ^.className := "cursor-pointer border border-[#d6dce3] bg-white px-2 py-0.5 aria-pressed:border-[#f66] aria-pressed:font-bold",
+          ^.className :=
+            "cursor-pointer rounded-[4px] border border-[#d1d1d1] px-2 py-0.5 aria-pressed:border-[#f66] aria-pressed:font-bold",
           ^.`type` := "button",
           ^.title := command.description,
           VdomAttr("aria-pressed") := pressed.toString,
@@ -152,9 +182,6 @@ private[islands] object PostingForm {
     )
   }
 
-  /** 送信ボタンのクラス */
-  private val buttonClass = s"$controlClass cursor-pointer disabled:cursor-wait"
-
   /** 送信中の送信ボタンの文言 */
   private val PendingLabel = "書き込み中…"
 
@@ -163,9 +190,10 @@ private[islands] object PostingForm {
     *
     * @param label ボタンの文言
     * @param phase 送信の段階
+    * @param css クラス
     * @param resend クッキー確認後の再送ボタンか
     */
-  private final case class SubmitButtonProps(label: String, phase: SubmitPhase, resend: Boolean = false)
+  private final case class SubmitButtonProps(label: String, phase: SubmitPhase, css: String, resend: Boolean = false)
 
   /**
     * 送信中・移動中の文言を返します
@@ -194,7 +222,7 @@ private[islands] object PostingForm {
     } yield {
       val busy = busyLabel(status.pending, props.phase)
       val button = <.button(
-        ^.className := buttonClass,
+        ^.className := props.css,
         ^.`type` := "submit",
         ^.name := "submit",
         ^.value := "書き込む",
@@ -209,7 +237,7 @@ private[islands] object PostingForm {
     }
   }
 
-  private def resultView(result: SubmitResult, phase: SubmitPhase): VdomNode = result match {
+  private def resultView(result: SubmitResult, phase: SubmitPhase, css: String): VdomNode = result match {
     case SubmitResult.Idle           => EmptyVdom
     case SubmitResult.Error(message) =>
       <.p(
@@ -231,7 +259,7 @@ private[islands] object PostingForm {
         VdomAttr("data-post-result") := "cookie",
         <.p(^.className := "m-0 whitespace-pre-wrap", summary),
         <.p(^.className := "my-2 whitespace-pre-wrap", terms),
-        SubmitButton(SubmitButtonProps("上記を承諾して書き込む", phase, resend = true))
+        SubmitButton(SubmitButtonProps("上記を承諾して書き込む", phase, css, resend = true))
       )
   }
 
@@ -267,87 +295,96 @@ private[islands] object PostingForm {
 
       val isAnonymous = anonymous.value.getOrElse(fields.from.isEmpty)
       val uploadField = if props.imgurClientId.nonEmpty then imgurUpload(upload) else EmptyVdom
+      val inputClass = fieldClass(props.compact)
       val identityFields = if props.compact then {
-        React.Fragment(
-          <.label("名前（省略可）：", textInput("FROM", if isAnonymous then "" else fields.from, 24, fields.setField, ^.disabled := isAnonymous)),
+        <.div(
+          ^.className := "flex flex-wrap items-center gap-x-3 gap-y-1.5",
+          textInput(
+            "FROM",
+            "名前（省略可）",
+            if isAnonymous then "" else fields.from,
+            s"$inputClass min-w-0 flex-1 basis-40",
+            fields.setField,
+            ^.disabled := isAnonymous
+          ),
           <.label(
-            ^.className := "ml-2.5",
-            "774",
-            <.input(^.`type` := "checkbox", ^.checked := isAnonymous, ^.onChange --> anonymous.setState(Some(!isAnonymous)))
+            ^.className := optionClass,
+            <.input(^.`type` := "checkbox", ^.checked := isAnonymous, ^.onChange --> anonymous.setState(Some(!isAnonymous))),
+            "774"
           ),
           if isAnonymous then <.input(^.`type` := "hidden", ^.name := "FROM", ^.value := "") else EmptyVdom,
-          <.br(),
-          <.label("Etc（省略可）：", textInput("mail", fields.mail, 24, fields.setField)),
+          textInput("mail", "Etc（省略可）", fields.mail, s"$inputClass min-w-0 flex-1 basis-40", fields.setField),
           <.label(
-            ^.className := "ml-2.5",
-            "連合なし",
+            ^.className := optionClass,
             <.input(
               ^.`type` := "checkbox",
               ^.checked := FederationOptOut.isRequested(fields.mail),
               ^.onChange --> fields.setField("mail", FederationOptOut.toggle(fields.mail))
-            )
+            ),
+            "連合なし"
           ),
           uploadField
         )
       } else
-        React.Fragment(
-          <.label("名前：", textInput("FROM", fields.from, 24, fields.setField)),
-          <.label(" E-mail：", textInput("mail", fields.mail, 24, fields.setField))
+        <.div(
+          ^.className := "mt-1 flex flex-wrap gap-1.5",
+          textInput("FROM", "名前", fields.from, s"$inputClass min-w-0 flex-1 basis-40", fields.setField),
+          textInput("mail", "E-mail", fields.mail, s"$inputClass min-w-0 flex-1 basis-40", fields.setField)
         )
+      val subject = props.threadKey.fold[VdomNode](
+        textInput("subject", "スレッドタイトル", fields.subject, s"$inputClass block w-full", fields.setField, ^.required := true)
+      )(_ => EmptyVdom)
+      val submitLabel = if props.threadKey.isEmpty then "新規スレッド作成" else "書き込む"
+      // 名前などの欄を開いても、送信ボタンは右端に置く
+      val controls = <.div(
+        ^.className := "flex items-start gap-2",
+        <.details(
+          ^.className := "min-w-0 flex-1 py-1",
+          ^.open := fields.detailsOpen,
+          <.summary(if props.compact then TagMod(^.className := "text-[#666]", "書き込み欄を展開") else "名前・E-mail"),
+          identityFields
+        ),
+        SubmitButton(SubmitButtonProps(submitLabel, submit.phase, submitClass(props.compact)))
+      )
+      val message = <.textarea(
+        ^.className := s"$inputClass block w-full resize-y ${
+            if !props.compact then ""
+            else if props.threadKey.isEmpty then "min-h-[76px] field-sizing-content max-h-[50dvh]"
+            else "min-h-10 field-sizing-content max-h-[50dvh]"
+          }",
+        ^.aria.label := props.messageLabel,
+        ^.name := "MESSAGE",
+        ^.rows := (if !props.compact then 8 else if props.threadKey.isEmpty then 3 else 1),
+        ^.placeholder := "書き込む…（Shift+Enterで送信）",
+        ^.onKeyDown ==> { (event: ReactKeyboardEventFromHtml) =>
+          if event.key == "Enter" && event.shiftKey && !event.repeat && event.keyCode != 229 then {
+            val form = event.currentTarget.closest("form")
+            event.preventDefaultCB >> Callback { form.asInstanceOf[scala.scalajs.js.Dynamic].requestSubmit(); () }
+          } else Callback.empty
+        },
+        ^.cols := 80,
+        ^.required := true,
+        ^.value := fields.message,
+        ^.onChange ==> ((e: ReactEventFromTextArea) => fields.setField("MESSAGE", e.target.value))
+      ).withRef(input)
+      val commands = if showCommands then commandHelper(props.commands, fields, toggleCommand) else EmptyVdom
 
       // 認証のモーダルにもフォームがあるので、モーダルは書き込みフォームの外に置く
       React.Fragment(
         <.form(
           ^.className :=
             (if props.compact then "posting-form feed-form mt-[5px] text-[14px]"
-             else "posting-form mt-2 mb-3 ml-[2em] text-base [&_label]:inline-block [&_label]:max-w-full max-md:ml-0"),
+             else "posting-form mt-2 mb-3 max-w-[42em] text-[14px]"),
           ^.acceptCharset := "UTF-8",
           submit.action,
           VdomAttr("data-draft-key") := props.draftKey,
           imgurAttr,
-          resultView(submit.result, submit.phase),
+          resultView(submit.result, submit.phase, submitClass(props.compact)),
           signIn.button,
           <.fieldset(
-            ^.className := (if props.compact then "min-w-0 [&>button]:float-right" else "min-w-0"),
-            <.details(
-              ^.open := fields.detailsOpen,
-              <.summary(if props.compact then "書き込み欄を展開" else "名前・E-mail"),
-              identityFields
-            ),
-            props.threadKey.fold[VdomNode](
-              <.label(
-                if props.compact then "スレッドタイトル：" else "タイトル：",
-                textInput("subject", fields.subject, if props.compact then 70 else 80, fields.setField, ^.required := true)
-              )
-            )(_ => EmptyVdom),
-            SubmitButton(SubmitButtonProps(if props.threadKey.isEmpty then "新規スレッド作成" else "書き込む", submit.phase)),
-            if showCommands then commandHelper(props.commands, fields, toggleCommand) else EmptyVdom,
-            <.label(
-              ^.className := (if props.compact then "clear-both block text-[0px]" else "block!"),
-              if props.compact then EmptyVdom else <.span("本文"),
-              <.textarea(
-                ^.className := (
-                  if !props.compact then s"$borderClass block w-full max-w-[40em] resize-y text-[16px]"
-                  else if props.threadKey.isEmpty then s"$compactTextClass h-[76px]"
-                  else s"$compactTextClass h-8"
-                ),
-                ^.aria.label := props.messageLabel,
-                ^.name := "MESSAGE",
-                ^.rows := (if !props.compact then 8 else if props.threadKey.isEmpty then 3 else 1),
-                ^.placeholder := "書き込む…（Shift+Enterで送信）",
-                ^.onKeyDown ==> { (event: ReactKeyboardEventFromHtml) =>
-                  if event.key == "Enter" && event.shiftKey && !event.repeat && event.keyCode != 229 then {
-                    val form = event.currentTarget.closest("form")
-                    event.preventDefaultCB >> Callback { form.asInstanceOf[scala.scalajs.js.Dynamic].requestSubmit(); () }
-                  } else Callback.empty
-                },
-                ^.cols := 80,
-                ^.required := true,
-                ^.value := fields.message,
-                ^.onChange ==> ((e: ReactEventFromTextArea) => fields.setField("MESSAGE", e.target.value))
-              ).withRef(input)
-            ),
-            if props.compact then EmptyVdom else uploadField,
+            ^.className := "flex min-w-0 flex-col gap-1.5",
+            if props.compact then React.Fragment(subject, commands, message, controls)
+            else React.Fragment(controls, subject, commands, message, uploadField),
             <.input(^.`type` := "hidden", ^.name := "bbs", ^.value := props.bbs.value),
             <.input(^.`type` := "hidden", ^.name := "time", ^.value := props.time),
             props.threadKey.map(_.value.toString).toVdomArray(key =>

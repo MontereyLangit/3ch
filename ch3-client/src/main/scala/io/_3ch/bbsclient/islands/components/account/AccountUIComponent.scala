@@ -1,6 +1,7 @@
 package io._3ch.bbsclient.islands.components.account
 
 import io._3ch.bbsclient.model.auth.AuthError
+import io._3ch.common.components.FormStyles
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
@@ -163,7 +164,7 @@ private[bbsclient] object AccountUIComponent {
         <.label(^.htmlFor := id, ^.className := "block font-bold", props.label),
         <.input(
           ^.id := id,
-          ^.className := "block w-full max-w-sm border border-[#888] bg-white px-2 py-1 text-base aria-invalid:border-[#f00]",
+          ^.className := s"block w-full max-w-sm text-base aria-invalid:border-[#f00] ${FormStyles.FieldClass}",
           ^.`type` := props.kind,
           ^.autoComplete := props.autoComplete,
           (VdomAttr("inputMode") := "numeric").when(props.isNumeric),

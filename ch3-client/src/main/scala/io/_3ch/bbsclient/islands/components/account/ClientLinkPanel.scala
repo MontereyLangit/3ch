@@ -3,6 +3,7 @@ package io._3ch.bbsclient.islands.components.account
 import io._3ch.common.model.auth.*
 import io._3ch.bbsclient.api.AuthApi
 import io._3ch.bbsclient.model.auth.AuthError
+import io._3ch.common.components.FormStyles
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -60,7 +61,7 @@ private[bbsclient] object ClientLinkPanel {
         <.div(
           ^.className := "my-2 flex flex-wrap gap-2",
           <.input(
-            ^.className := "min-w-0 flex-1 border border-[#888] bg-white px-2 py-1 font-mono",
+            ^.className := s"min-w-0 flex-1 font-mono ${FormStyles.FieldClass}",
             ^.`type` := "text",
             ^.readOnly := true,
             ^.autoComplete := "off",
