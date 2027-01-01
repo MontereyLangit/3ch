@@ -1196,10 +1196,11 @@ test('フィードのおすすめは続きのあるスレ、トレンドは勢�
 });
 
 test('フィードで同一ID・参照元を確認して引用し、連合なしを切り替えられる', async () => {
-  const dat = 'a<><>date ID:abc<>hello&lt;b&gt;<>topic\nb<><>date ID:abc<>&gt;&gt;1 reply<>\n';
+  const dat = 'a<><>date ID:abcdefghAR<>hello&lt;b&gt;<>topic\nb<><>date ID:abcdefghAS<>&gt;&gt;1 reply<>\n';
   globalThis.fetch = async () => subjectResponse(sjis(dat));
   await mount(client.FeedJs, { ...feedProps, subjectText: '1800000001.dat<>topic (2)\n' });
   await flush();
+  assert.deepEqual([...document.querySelectorAll('.post .id')].map(el => el.textContent), ['ID:abcdefghAR[1/2]', 'ID:abcdefghAS[2/2]']);
   await click(query('.post .id'));
   assert.equal(document.querySelectorAll('.treeView .post').length, 2);
   await click(query('.post .id'));

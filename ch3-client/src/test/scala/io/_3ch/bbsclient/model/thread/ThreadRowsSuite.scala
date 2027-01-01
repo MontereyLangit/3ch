@@ -10,9 +10,21 @@ class ThreadRowsSuite extends munit.FunSuite {
                 |""".stripMargin
     val thread = ThreadRows.parse(dat)
     assertEquals(thread.byNumber.keySet, Set(1, 3))
-    assertEquals(thread.byId("ID:abc").map(_.number), Vector(1, 3))
+    assertEquals(thread.byAuthor("ID:abc").map(_.number), Vector(1, 3))
     assertEquals(thread.replies(1).map(_.number), Vector(3))
     assertEquals(thread.byNumber(3).quote, "> >>1\n> >>1 & <x>\n")
+  }
+
+  test("末尾が違っても8桁のIDが同じなら同じ投稿者とし、ほかの形のIDは全体で区別する") {
+    def groups(ids: String*): Set[Vector[Int]] =
+      ThreadRows.parse(ids.map(id => s"n<><>2025/01/01(水) 09:00:00 $id<>a<>\n").mkString).byAuthor.values.map(_.map(_.number)).toSet
+    assertEquals(groups("ID:abcd+/12AR", "ID:abcd+/12", "ID:abcd+/12x", "ID:abcd+/13AR"), Set(Vector(1, 2, 3), Vector(4)))
+    assertEquals(groups("ID:abcd+/12AR BE:1", "ID:abcd+/12AS"), Set(Vector(1, 2)))
+    assertEquals(
+      groups("ID:@username1", "ID:@username2", "ID:username1@a.example", "ID:username1@b.example"),
+      (1 to 4).map(Vector(_)).toSet
+    )
+    assertEquals(groups("AR", "AS", "AR", ""), Set(Vector(1, 3), Vector(2)))
   }
 
   test("日付欄は日本時間として読み、時刻がないときは経過時間を出さない") {

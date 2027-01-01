@@ -14,8 +14,8 @@ private[bbsclient] final class ThreadRows(val rows: Vector[ThreadRows.Row]) {
   /** レス番号ごとのレス */
   lazy val byNumber: Map[Int, ThreadRows.Row] = rows.map(row => row.number -> row).toMap
 
-  /** IDごとのレス一覧 */
-  lazy val byId: Map[String, Vector[ThreadRows.Row]] = rows.filter(_.id.nonEmpty).groupBy(_.id)
+  /** 投稿者ごとのレス一覧 */
+  lazy val byAuthor: Map[String, Vector[ThreadRows.Row]] = rows.filter(_.id.nonEmpty).groupBy(_.author)
 
   /** 返信先ごとのレス一覧 */
   lazy val replies: Map[Int, Vector[ThreadRows.Row]] =
@@ -56,6 +56,9 @@ private[bbsclient] object ThreadRows {
   /** 本文中の返信先のレス番号 */
   private val Reference = """(?:&gt;|>){2}([1-9][0-9]{0,8})""".r
 
+  /** 8桁のIDと、回線や地域で変わる2桁までの末尾（公開アカウントと連合先のIDは含まない） */
+  private val PosterId = """ID:([^\s@]{8})[^\s@]{0,2}(?=\s|$)""".r
+
   /** datの投稿日時 */
   private val Timestamp = """(\d{4})/(\d\d)/(\d\d)(?:\([^)]+\))? (\d\d):(\d\d):(\d\d)(?:\.\d+)?""".r
 
@@ -93,6 +96,9 @@ private[bbsclient] object ThreadRows {
     * @param message 本文のHTML
     */
   final case class Row(number: Int, name: String, mail: String, date: String, id: String, message: String) {
+
+    /** 同じ投稿者のレスをまとめる値（8桁のIDなら末尾を除き、それ以外はIDと識別子の全体） */
+    lazy val author: String = PosterId.findPrefixMatchOf(id).fold(id)(_.group(1))
 
     /** 本文で参照したレス番号（出現順） */
     lazy val references: Vector[Int] = Reference.findAllMatchIn(message).map(_.group(1).toInt).toVector.distinct

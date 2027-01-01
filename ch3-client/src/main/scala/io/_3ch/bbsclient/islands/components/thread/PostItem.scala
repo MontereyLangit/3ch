@@ -172,7 +172,7 @@ private[islands] object PostItem {
       menu <- useState(Option.empty[dom.DOMRect])
     } yield {
       val replies = context.rows.replies.getOrElse(number, Vector.empty).filter(_.number != number)
-      val author = context.rows.byId.getOrElse(row.id, Vector.empty)
+      val author = context.rows.byAuthor.getOrElse(row.author, Vector.empty)
       def toggle(target: Panel): Callback =
         popup.setState(None) >> panel.modState(current => Option.unless(current.contains(target))(target))
       def compose(text: String): Callback = context.compose(s">>$number\n$text")
@@ -270,7 +270,11 @@ private[islands] object PostItem {
             <.span(
               ^.className := "ids",
               " ",
-              button(s"${row.id}(${author.size})", toggle(Panel.Author), "id ml-1 text-[#333] hover:underline max-md:in-[.feed]:py-1")
+              button(
+                s"${row.id}[${author.indexWhere(_.number == number) + 1}/${author.size}]",
+                toggle(Panel.Author),
+                "id ml-1 text-[#333] hover:underline max-md:in-[.feed]:py-1"
+              )
             )
         ),
         menu.value.whenDefined(menuWindow),
