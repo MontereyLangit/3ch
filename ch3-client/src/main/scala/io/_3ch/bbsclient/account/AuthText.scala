@@ -1,14 +1,16 @@
 package io._3ch.bbsclient.account
 
+import io._3ch.common.model.auth.EmailAddress
+
 /**
   * 認証画面の文言
   */
 private[bbsclient] object AuthText {
 
   /**
-    * APIの失敗の文言を求めます
+    * 指定したAPIエラーの文言を返します
     *
-    * @param error 失敗
+    * @param error APIエラー
     * @return 文言
     */
   def message(error: AuthError): String = error.code match {
@@ -27,7 +29,7 @@ private[bbsclient] object AuthText {
     case "code_invalid"                 => "確認コードが違うか、期限が切れています。入力し直すか、コードを送り直してください。"
     case "oauth_failed"                 => "外部アカウントでの認証を完了できませんでした。もう一度やり直してください。"
     case "identity_taken"               => "この外部アカウントは、すでに別のアカウントに連携されています。"
-    case "device_verification_required" => "この外部アカウントで登録するには、先にかんたん認証が必要です。認証した後に、もう一度外部アカウントを選んでください。"
+    case "device_verification_required" => "先に「認証のみ」で認証を済ませてから、もう一度外部アカウントを選んでください。"
     case "not_removable"                => "最後のログイン方法は解除できません。先に別のログイン方法を追加してください。"
     case "icon_invalid"                 => "この画像は使えません。別の画像を選んでください。"
     case "network"                      => "通信できませんでした。接続を確認して、もう一度お試しください。"
@@ -35,20 +37,20 @@ private[bbsclient] object AuthText {
   }
 
   /**
-    * 認証手段の表示名を求めます
+    * 指定した認証方式の表示名を返します
     *
     * @param method APIが返す認証手段
     * @return 表示名
     */
   def method(method: String): String = method match {
-    case "client_id" => "かんたん認証（この端末だけ）"
-    case "email"     => "ID・メールアドレス"
-    case "oauth"     => "外部アカウント"
+    case "client_id" => "認証のみ"
+    case "email"     => "メールアドレスで登録"
+    case "oauth"     => "外部アカウントで登録"
     case _           => "未認証"
   }
 
   /**
-    * 専ブラトークンの状態の表示名を求めます
+    * 指定した専ブラトークン状態の表示名を返します
     *
     * @param state 状態
     * @return 表示名
@@ -79,18 +81,18 @@ private[bbsclient] object AuthText {
     Option.when(!value.toLowerCase.matches(UsernamePattern))(message(AuthError("username_invalid")))
 
   /**
-    * メールアドレスの入力の誤りを調べます
+    * メールアドレスの形式をチェックします（クライアント側）
     *
-    * 最終的な判定はサーバーが行う
+    * サーバー側でも同じ規則で検証する
     *
     * @param value 入力
     * @return 誤りの文言
     */
   def emailProblem(value: String): Option[String] =
-    Option.when(!value.trim.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))(message(AuthError("email_invalid")))
+    Option.when(EmailAddress.parse(value).isEmpty)(message(AuthError("email_invalid")))
 
   /**
-    * 確認コードの入力を半角の数字だけにします
+    * 確認コード入力を半角数字のみにフィルタします
     *
     * 全角数字は半角にし、数字以外は取り除く
     *

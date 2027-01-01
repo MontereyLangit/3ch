@@ -5,12 +5,13 @@ import scala.scalajs.js
 import scala.util.Try
 
 /**
-  * 認証用の端末情報の採取
+  * 端末情報コレクタ
   *
+  * 認証時にフィンガープリントから端末情報を取得する
   * 取得できない項目は既定値にする
   * Client-ID認証とメールでの登録を送信するときだけ呼び、OAuthを選んだ利用者には使わないこと
   */
-private[bbsclient] object BrowserFingerprintCollector {
+private[bbsclient] object DeviceFingerprintCollector {
 
   /** 有無を調べるフォントの候補 */
   private final val FontCandidates = Vector(
@@ -59,7 +60,7 @@ private[bbsclient] object BrowserFingerprintCollector {
   }.getOrElse("")
 
   /**
-    * 候補のフォントの有無を調べます
+    * 候補のフォントを保持しているか返します
     *
     * 候補の順序、計測する文字列、サイズは、端末ハッシュの材料として仕様で決まっている
     * canvasを使えなければ空文字列

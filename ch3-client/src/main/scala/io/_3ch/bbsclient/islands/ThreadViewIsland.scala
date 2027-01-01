@@ -1,5 +1,8 @@
 package io._3ch.bbsclient.islands
 
+import hx4s.annotation.islands
+import hx4s.react.IslandExport
+import scala.scalajs.js.annotation.JSExportTopLevel
 import io._3ch.bbsclient.islands.thread.*
 import io._3ch.common.islands.ThreadViewProps
 import japgolly.scalajs.react.*
@@ -17,6 +20,15 @@ import scala.util.{Failure, Success}
   * サーバーが出した範囲のレスから始め、新着と前のレスは dat から読む
   */
 object ThreadViewIsland {
+
+  /**
+    * スレッド閲覧画面のIslandを返します
+    *
+    * @return 描画関数とpropsの検証情報
+    */
+  @islands[io._3ch.common.islands.ThreadViewProps]("thread-view")
+  @JSExportTopLevel("ThreadViewJs", "island-thread-view")
+  def threadView(): IslandExport[ThreadViewProps] = IslandExport("ThreadViewJs", ThreadViewProps.fields)(render)
 
   /**
     * スレッド画面のProps
@@ -190,7 +202,7 @@ object ThreadViewIsland {
         if !dialog.value then EmptyVdom
         else {
           val change = (next: ViewSettings) => Callback(ViewSettings.save(next)) >> settings.setState(next)
-          ViewSettingsDialog.Component(ViewSettingsDialog.Props(Some((view, change)), filter, setFilter, dialog.setState(false)))
+          ViewSettingsModal.Component(ViewSettingsModal.Props(Some((view, change)), filter, setFilter, dialog.setState(false)))
         }
       )
     }

@@ -22,14 +22,14 @@ private[bbsclient] object AccountNav {
     * @param tab ログインしていないときに出すタブ
     * @param result OAuthから戻ったときの結果
     */
-  private final case class Opened(view: AccountDialog.View, tab: SignInPanel.Tab, result: Option[OAuthReturn])
+  private final case class Opened(view: AccountModal.View, tab: SignInPanel.Tab, result: Option[OAuthReturn])
 
   /**
-    * OAuthから戻ったときの結果を読み、URLから消します
+    * URLからOAuthの認証結果を読み取って削除します
     *
-    * @return OAuthから戻ったときの結果
+    * @return OAuthの認証結果
     */
-  private def takeOAuthReturn(): Option[OAuthReturn] = {
+  private def readAndClearOAuthReturn(): Option[OAuthReturn] = {
     val location = dom.window.location
     val result = OAuthReturn.parse(location.hash, value => Try(js.URIUtils.decodeURIComponent(value)).toOption)
     if (result.nonEmpty) dom.window.history.replaceState(dom.window.history.state, "", location.pathname + location.search)
@@ -39,15 +39,15 @@ private[bbsclient] object AccountNav {
   /** ヘッダーのアカウントメニュー */
   final val Component = ScalaFnComponent[Unit] { _ =>
     for {
-      auth <- AccountDialog.useAuthState
+      auth <- AccountModal.useAuthState
       opened <- useState(Option.empty[Opened])
       _ <- useEffectOnMount(Callback {
-        takeOAuthReturn().foreach { result =>
-          opened.setState(Some(Opened(AccountDialog.View.Profile, SignInPanel.Tab.Register, Some(result)))).runNow()
+        readAndClearOAuthReturn().foreach { result =>
+          opened.setState(Some(Opened(AccountModal.View.Profile, SignInPanel.Tab.Register, Some(result)))).runNow()
         }
       })
     } yield {
-      def button(label: String, view: AccountDialog.View, tab: SignInPanel.Tab) =
+      def button(label: String, view: AccountModal.View, tab: SignInPanel.Tab) =
         <.button(
           ^.`type` := "button",
           ^.className := "cursor-pointer text-[#333] hover:text-[#2464b5]",
@@ -70,13 +70,13 @@ private[bbsclient] object AccountNav {
           ),
           if (signedOut)
             React.Fragment(
-              button("認証・登録", AccountDialog.View.Profile, SignInPanel.Tab.Register),
-              button("ログイン", AccountDialog.View.Profile, SignInPanel.Tab.Login)
+              button("認証・登録", AccountModal.View.Profile, SignInPanel.Tab.Register),
+              button("ログイン", AccountModal.View.Profile, SignInPanel.Tab.Login)
             )
           else
             React.Fragment(
-              button("アカウント設定", AccountDialog.View.Profile, SignInPanel.Tab.Login),
-              button("専ブラ連携管理", AccountDialog.View.ClientLink, SignInPanel.Tab.Login)
+              button("アカウント設定", AccountModal.View.Profile, SignInPanel.Tab.Login),
+              button("専ブラ連携管理", AccountModal.View.ClientLink, SignInPanel.Tab.Login)
             ),
           <.a(^.href := "/admin/", "管理者ログイン")
         )
@@ -86,7 +86,7 @@ private[bbsclient] object AccountNav {
         opened.value.fold[VdomNode](EmptyVdom)(open =>
           // 狭い画面で左メニューが閉じていても見えるように、メニューの外に描画する
           ReactPortal(
-            AccountDialog.Component(AccountDialog.Props(open.view, open.tab, open.result, opened.setState(None))),
+            AccountModal.Component(AccountModal.Props(open.view, open.tab, open.result, opened.setState(None))),
             dom.document.body
           )
         )

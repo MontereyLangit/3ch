@@ -1,5 +1,8 @@
 package io._3ch.bbsclient.islands
 
+import hx4s.annotation.islands
+import hx4s.react.IslandExport
+import scala.scalajs.js.annotation.JSExportTopLevel
 import io._3ch.common.model.{BbsSubject, BbsSubjects, BoardId, SubjectText}
 import io._3ch.common.islands.ThreadListProps
 import japgolly.scalajs.react.*
@@ -13,6 +16,15 @@ import scala.scalajs.js.URIUtils
 
 /** 板topのスレ一覧（subback） */
 object ThreadListIsland {
+
+  /**
+    * スレッド一覧のIslandを返します
+    *
+    * @return 描画関数とpropsの検証情報
+    */
+  @islands[io._3ch.common.islands.ThreadListProps]("thread-list")
+  @JSExportTopLevel("ThreadListJs", "island-thread-list")
+  def threadList(): IslandExport[ThreadListProps] = IslandExport("ThreadListJs", ThreadListProps.fields)(render)
 
   /**
    * ThreadListIslandコンポーネントのprops

@@ -32,7 +32,9 @@ class AuthModelSuite extends FunSuite {
     assertEquals(Seq("ab", "a" * 17, "a-b", "あいう").flatMap(AuthText.usernameProblem).size, 4)
     assertEquals(Seq("Alice_1", "abc").flatMap(AuthText.usernameProblem), Nil)
     assertEquals(AuthText.emailProblem(" a@example.com "), None)
-    assert(AuthText.emailProblem("a@b").nonEmpty)
+    Seq("a@b", "a..b@example.com", "a@-example.com", "a" * 65 + "@example.com", "+tag@gmail.com").foreach { input =>
+      assert(AuthText.emailProblem(input).nonEmpty, input)
+    }
     assertEquals(AuthText.normalizeCode("１２ 34-5"), "12345")
   }
 }

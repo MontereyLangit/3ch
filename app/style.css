@@ -15,7 +15,6 @@ body {
     background: #fafafa;
 }
 
-/* docs/ui/feed.html の配色・メニュー幅を公開画面で共有する。 */
 .public-ui {
     --menu-width: 8.1em;
     min-height: 100dvh;

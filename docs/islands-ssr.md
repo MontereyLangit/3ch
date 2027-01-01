@@ -11,10 +11,10 @@ props の形は `ch3-common/src/main/scala-js/io/_3ch/common/islands/` に非ネ
 （`hx4s.props.JsField` の一覧。キー名・種類・省略可否）と `validate` を置く。`@islands` の型引数には完全修飾名で書く。
 
 ```scala
-// ch3-client/.../Main.scala
+// ch3-client/.../islands/ThreadListIsland.scala
 @islands[io._3ch.common.islands.ThreadListProps]("thread-list")
-@JSExportTopLevel("ThreadListJs", "client")
-final val threadList: IslandExport[ThreadListProps] = IslandExport("ThreadListJs", ThreadListProps.fields)(ThreadListIsland.render)
+@JSExportTopLevel("ThreadListJs", "island-thread-list")
+def threadList(): IslandExport[ThreadListProps] = IslandExport("ThreadListJs", ThreadListProps.fields)(render)
 ```
 
 サーバーの Scala ページでは `io._3ch.bbs.generated.IslandComponents.ThreadListJs(props)` を使う。戻り値は `VdomElement`。

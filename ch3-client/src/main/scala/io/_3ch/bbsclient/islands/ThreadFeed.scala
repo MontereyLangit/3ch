@@ -1,7 +1,7 @@
 package io._3ch.bbsclient.islands
 
-import io._3ch.bbsclient.account.ModalDialog
-import io._3ch.bbsclient.islands.thread.{DatSource, PostFilter, PostItem, ThreadRows, ViewSettingsDialog}
+import io._3ch.bbsclient.layouts.RModal
+import io._3ch.bbsclient.islands.thread.{DatSource, PostFilter, PostItem, ThreadRows, ViewSettingsModal}
 import io._3ch.common.model.{BbsSubject, BoardId, SubjectText}
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
@@ -134,10 +134,10 @@ private[islands] object ThreadFeed {
         ),
         window.value.fold[VdomNode](EmptyVdom) { path =>
           val frame = <.iframe(^.src := path, ^.title := title, ^.className := "thread-window")
-          ModalDialog.Component(ModalDialog.Props(title, window.setState(None), frame))
+          RModal.Component(RModal.Props(title, window.setState(None), frame))
         },
         if !editing.value then EmptyVdom
-        else ViewSettingsDialog.Component(ViewSettingsDialog.Props(None, filter, setFilter, editing.setState(false))),
+        else ViewSettingsModal.Component(ViewSettingsModal.Props(None, filter, setFilter, editing.setState(false))),
         body,
         PostingFormIsland.Component(reply)
       )

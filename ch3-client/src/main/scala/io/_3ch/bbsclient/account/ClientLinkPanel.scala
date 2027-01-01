@@ -13,7 +13,7 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
   * 発行したトークンの平文は、この画面を表示している間だけ保持する
   */
 private[bbsclient] object ClientLinkPanel {
-  import AccountUi.{ButtonClass, ConfirmButton, ConfirmProps, NoteClass, dateTime, errorView, help, row, section}
+  import AccountUIComponent.{ButtonClass, ConfirmButton, ConfirmProps, NoteClass, dateTime, errorView, help, row, section}
 
   /**
     * 画面のProps
@@ -65,7 +65,7 @@ private[bbsclient] object ClientLinkPanel {
             ^.value := text,
             ^.onFocus ==> ((e: ReactFocusEventFromInput) => Callback(e.target.select()))
           ).withRef(input),
-          <.button(^.`type` := "button", ^.className := AccountUi.PrimaryClass, ^.onClick --> copy, "コピー")
+          <.button(^.`type` := "button", ^.className := AccountUIComponent.PrimaryClass, ^.onClick --> copy, "コピー")
         ),
         <.p(^.role := "status", ^.className := "min-h-5 text-xs", message.value),
         <.p(^.className := NoteClass, s"${dateTime(props.token.expiresAt)} までに使わないと無効になります。")
@@ -75,11 +75,11 @@ private[bbsclient] object ClientLinkPanel {
 
   private def badge(state: TokenState): VdomElement = {
     val color = state match {
-      case TokenState.Linked                       => AccountUi.GoodColor
-      case TokenState.Unused                       => AccountUi.CautionColor
-      case TokenState.Expired | TokenState.Revoked => AccountUi.PlainColor
+      case TokenState.Linked                       => AccountUIComponent.GoodColor
+      case TokenState.Unused                       => AccountUIComponent.CautionColor
+      case TokenState.Expired | TokenState.Revoked => AccountUIComponent.PlainColor
     }
-    <.span(^.className := s"${AccountUi.BadgeClass} $color", AuthText.tokenState(state))
+    <.span(^.className := s"${AccountUIComponent.BadgeClass} $color", AuthText.tokenState(state))
   }
 
   /** 専ブラ連携の画面 */
@@ -167,7 +167,7 @@ private[bbsclient] object ClientLinkPanel {
               TurnstileWidget.Component.withKey(attempt.value)(TurnstileWidget.Props(props.siteKey, turnstile.setState(_))),
               <.button(
                 ^.`type` := "button",
-                ^.className := AccountUi.PrimaryClass,
+                ^.className := AccountUIComponent.PrimaryClass,
                 ^.disabled := request.isBusy || turnstile.value.isEmpty,
                 ^.aria.busy := request.isBusy,
                 VdomAttr("data-issue-token") := "",

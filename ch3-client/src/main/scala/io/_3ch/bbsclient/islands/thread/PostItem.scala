@@ -10,7 +10,9 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
-/** スレッド画面とフィードで共通のレス1件 */
+/**
+  * スレッド画面とフィードで共通のレス1件
+  */
 private[islands] object PostItem {
 
   /**
@@ -53,13 +55,21 @@ private[islands] object PostItem {
     */
   final case class Props(context: Context, row: ThreadRows.Row, quoted: Boolean = false)
 
-  /** レスの下に開いている欄 */
+  /**
+    * レスの下に開いている欄
+    */
   private enum Panel {
     case Menu, Author, Replies
     case Reference(number: Int)
   }
 
-  /** レス番号にマウスを載せている間だけ出すレスと、その位置 */
+  /**
+    * マウスを載せたリンクの参照先と表示位置
+    *
+    * @param number レス番号
+    * @param left 左端からの距離（px）
+    * @param top 上端からの距離（px）
+    */
   private final case class Popup(number: Int, left: Double, top: Double)
 
   private def icon(name: String, label: String, action: Callback): VdomElement =
@@ -77,13 +87,24 @@ private[islands] object PostItem {
 
   private def isModified(event: ReactMouseEvent): Boolean = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
 
-  /** 返信の数に応じたレス番号の色 */
+  /**
+    * 返信数に応じたレス番号の色を返します
+    *
+    * @param replies 返信数
+    * @return 文字色の指定
+    */
   private def numberColor(replies: Int): TagMod =
     if replies == 0 then TagMod.empty
     else
       ^.color := (if replies < 3 then "#518dc9" else if replies < 5 then "#a551c9" else if replies < 10 then "darkred" else "darkgoldenrod")
 
-  /** 本文の中の、同じスレのレスへのリンクの番号 */
+  /**
+    * 同じスレ内のリンクの参照先を返します
+    *
+    * @param url スレッドのURL
+    * @param target イベントの対象
+    * @return レス番号とリンク要素
+    */
   private def referenceOf(url: String, target: dom.EventTarget): Option[(Int, dom.html.Element)] =
     Option(target).collect { case element: dom.html.Element => element }.flatMap(element =>
       Option(element.getAttribute("href")).filter(_.startsWith(url + "#")).flatMap(_.drop(url.length + 1).toIntOption).map(_ -> element)
@@ -95,7 +116,7 @@ private[islands] object PostItem {
   }
 
   /**
-    * datの欄のHTML
+    * dat内のHTMLのprops
     *
     * @param css クラス
     * @param value datの欄
@@ -116,7 +137,9 @@ private[islands] object PostItem {
     if props.isInline then <.span(^.className := props.css, content) else <.div(^.className := props.css, content)
   }
 
-  /** レス1件 */
+  /**
+    * レス1件
+    */
   final val Component: ScalaFn.Component[Props, CtorType.Props] = ScalaFnComponent[Props] { props =>
     val context = props.context
     val row = props.row
@@ -166,6 +189,12 @@ private[islands] object PostItem {
         )
       }
 
+      /**
+        * レス番号のクリックで参照先の表示を切り替えます
+        *
+        * @param event 本文上のイベント
+        * @return 参照先の取得と表示のコールバック
+        */
       def onMessageClick(event: ReactMouseEvent): Callback =
         referenceOf(context.url, event.target).filter(_ => !props.quoted && !isModified(event)).fold(Callback.empty) { case (n, _) =>
           if context.rows.byNumber.contains(n) then event.preventDefaultCB >> toggle(Panel.Reference(n))
@@ -173,6 +202,12 @@ private[islands] object PostItem {
         }
 
       // 指で触ったときは、リンクを押すと下に開くので出さない
+      /**
+        * マウスを載せたレス番号の参照先を表示します
+        *
+        * @param event 本文上のイベント
+        * @return ポップアップを更新するコールバック
+        */
       def onMessageHover(event: ReactPointerEvent): Callback =
         if props.quoted || event.pointerType != "mouse" then Callback.empty
         else {

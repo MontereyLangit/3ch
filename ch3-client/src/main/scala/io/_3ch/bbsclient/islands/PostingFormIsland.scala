@@ -1,5 +1,8 @@
 package io._3ch.bbsclient.islands
 
+import hx4s.annotation.islands
+import hx4s.react.IslandExport
+import scala.scalajs.js.annotation.JSExportTopLevel
 import io._3ch.common.model.federation.FederationOptOut
 import io._3ch.common.model.{BoardId, ThreadCommand, ThreadKey}
 import io._3ch.common.islands.PostingFormProps
@@ -15,6 +18,15 @@ import japgolly.scalajs.react.vdom.html_<^.*
   * 入力値・画像アップロード・送信・認証の案内は、それぞれPostingFields、ImgurUpload、PostingSubmit、PostingSignInのHooksが受け持つ
   */
 object PostingFormIsland {
+
+  /**
+    * 書き込みフォームのIslandを返します
+    *
+    * @return 描画関数とpropsの検証情報
+    */
+  @islands[io._3ch.common.islands.PostingFormProps]("posting-form")
+  @JSExportTopLevel("PostingFormJs", "island-posting-form")
+  def postingForm(): IslandExport[PostingFormProps] = IslandExport("PostingFormJs", PostingFormProps.fields)(render)
 
   /**
     * 書き込みフォームのProps

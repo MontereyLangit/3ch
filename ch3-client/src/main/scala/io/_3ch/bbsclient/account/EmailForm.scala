@@ -85,7 +85,7 @@ private[bbsclient] object EmailForm {
         request.send(
           props.purpose match {
             case Purpose.Register =>
-              AuthApi.requestRegister(input.username, input.email.trim, input.turnstile, BrowserFingerprintCollector.collect())
+              AuthApi.requestRegister(input.username, input.email.trim, input.turnstile, DeviceFingerprintCollector.collect())
             case Purpose.Login  => AuthApi.requestLogin(input.username, input.email.trim, input.turnstile)
             case Purpose.Change => AuthApi.requestEmailChange(input.email.trim)
           },
@@ -103,7 +103,7 @@ private[bbsclient] object EmailForm {
             VdomAttr("data-email-code") := "",
             ^.onSubmit ==> ((e: ReactEventFromHtml) => e.preventDefaultCB >> verify(handle)),
             <.p(^.role := "status", ^.className := "mb-2", s"入力した内容が正しければ、${input.email.trim} に確認コードが届きます。10分以内に入力してください。"),
-            AccountUi.Field(AccountUi.FieldProps(
+            AccountUIComponent.Field(AccountUIComponent.FieldProps(
               "確認コード",
               s"メールに書かれた数字${CodeLength}桁。届かないときは、迷惑メールのフォルダと、入力したIDとメールアドレスを確認してください。",
               "text",
@@ -113,19 +113,19 @@ private[bbsclient] object EmailForm {
               value => values.modState(_.copy(code = AuthText.normalizeCode(value).take(CodeLength))),
               isNumeric = true
             )),
-            AccountUi.errorView(request.error),
+            AccountUIComponent.errorView(request.error),
             <.div(
               ^.className := "flex flex-wrap items-center gap-3",
               <.button(
                 ^.`type` := "submit",
-                ^.className := AccountUi.PrimaryClass,
+                ^.className := AccountUIComponent.PrimaryClass,
                 ^.disabled := request.isBusy || input.code.sizeIs != CodeLength,
                 ^.aria.busy := request.isBusy,
                 if (request.isBusy) "確認中…" else "確認する"
               ),
               <.button(
                 ^.`type` := "button",
-                ^.className := AccountUi.LinkClass,
+                ^.className := AccountUIComponent.LinkClass,
                 ^.disabled := request.isBusy,
                 ^.onClick --> (request.fail(None) >> values.modState(_.copy(handle = None, code = ""))),
                 "入力し直す・コードを送り直す"
@@ -138,7 +138,7 @@ private[bbsclient] object EmailForm {
             VdomAttr("data-email-request") := props.purpose.toString.toLowerCase,
             ^.onSubmit ==> ((e: ReactEventFromHtml) => e.preventDefaultCB >> requestCode),
             if (needsUsername)
-              AccountUi.Field(AccountUi.FieldProps(
+              AccountUIComponent.Field(AccountUIComponent.FieldProps(
                 "ユーザーID",
                 "半角の英小文字・数字・_ の3〜16文字",
                 "text",
@@ -148,7 +148,7 @@ private[bbsclient] object EmailForm {
                 value => values.modState(_.copy(username = value))
               ))
             else EmptyVdom,
-            AccountUi.Field(AccountUi.FieldProps(
+            AccountUIComponent.Field(AccountUIComponent.FieldProps(
               if (props.purpose == Purpose.Change) "新しいメールアドレス" else "メールアドレス",
               if (props.purpose == Purpose.Login) "登録したメールアドレス" else "確認コードを送ります。公開されません。",
               "email",
@@ -162,10 +162,10 @@ private[bbsclient] object EmailForm {
                 TurnstileWidget.Props(props.siteKey, token => values.modState(_.copy(turnstile = token)))
               )
             else EmptyVdom,
-            AccountUi.errorView(request.error),
+            AccountUIComponent.errorView(request.error),
             <.button(
               ^.`type` := "submit",
-              ^.className := AccountUi.PrimaryClass,
+              ^.className := AccountUIComponent.PrimaryClass,
               ^.disabled := request.isBusy || !isReady,
               ^.aria.busy := request.isBusy,
               if (request.isBusy) "送信中…" else "確認コードを送る"

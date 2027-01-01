@@ -1,6 +1,6 @@
 package io._3ch.bbsclient.islands
 
-import io._3ch.bbsclient.account.{AccountDialog, AccountUi, AuthApi, AuthState, SignInPanel}
+import io._3ch.bbsclient.account.{AccountModal, AccountUIComponent, AuthApi, AuthState, SignInPanel}
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -59,12 +59,17 @@ private[islands] object PostingSignIn {
         ^.className := "my-1 text-sm",
         VdomAttr("data-post-sign-in") := "",
         "書き込みには認証・登録が必要な場合があります。入力した内容はそのまま残ります。",
-        <.button(^.`type` := "button", ^.className := s"ml-2 ${AccountUi.ButtonClass}", ^.onClick --> opened.setState(true), "認証・登録")
+        <.button(
+          ^.`type` := "button",
+          ^.className := s"ml-2 ${AccountUIComponent.ButtonClass}",
+          ^.onClick --> opened.setState(true),
+          "認証・登録"
+        )
       )
     else EmptyVdom,
     if (opened.value)
-      AccountDialog.Component(AccountDialog.Props(
-        AccountDialog.View.Profile,
+      AccountModal.Component(AccountModal.Props(
+        AccountModal.View.Profile,
         SignInPanel.Tab.Register,
         None,
         opened.setState(false)

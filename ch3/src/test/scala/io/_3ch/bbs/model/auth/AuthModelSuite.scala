@@ -1,6 +1,7 @@
 package io._3ch.bbs.model.auth
 
 import io._3ch.bbs.model.entity.{AccountAuthState, AccountStatus, ClientToken, Session, SessionType}
+import io._3ch.common.model.auth.EmailAddress
 import munit.FunSuite
 
 class AuthModelSuite extends FunSuite {

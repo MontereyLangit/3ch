@@ -1,5 +1,6 @@
 package io._3ch.bbsclient.account
 
+import io._3ch.bbsclient.layouts.RModal
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -11,7 +12,7 @@ import scala.scalajs.js
   *
   * 開いたときに認証の状態を読み込み、ログインしていなければ認証・登録の画面を出す
   */
-private[bbsclient] object AccountDialog {
+private[bbsclient] object AccountModal {
 
   /**
     * モーダルのタブ
@@ -35,9 +36,11 @@ private[bbsclient] object AccountDialog {
   final case class Props(view: View, tab: SignInPanel.Tab, result: Option[OAuthReturn], onClose: Callback)
 
   /**
-    * 認証の状態を読み込み、変わるたびに読み込み直します
+    * 認証状態を取得します
     *
-    * @return HookResult[認証の状態]
+    * 認証状態の変更通知を受けるたびに再取得
+    *
+    * @return 認証状態のHookResult
     */
   def useAuthState: HookResult[Remote[AuthState]] = for {
     state <- Remote.useRemote(() => AuthApi.readSession(), Callback.empty)
@@ -53,11 +56,11 @@ private[bbsclient] object AccountDialog {
     for {
       request <- AuthRequest.useAuthRequest(Callback.empty)
     } yield <.div(
-      <.p(^.role := "alert", ^.className := "mb-3 font-bold", "このアカウントは停止中のため、利用できません。"),
-      AccountUi.errorView(request.error),
+      <.p(^.role := "alert", ^.className := "mb-3 font-bold", "焼かれています。。。"),
+      AccountUIComponent.errorView(request.error),
       <.button(
         ^.`type` := "button",
-        ^.className := AccountUi.ButtonClass,
+        ^.className := AccountUIComponent.ButtonClass,
         ^.disabled := request.isBusy,
         ^.onClick --> request.send(AuthApi.logout(all = false))(_ => Callback.empty),
         "ログアウト"
@@ -114,7 +117,7 @@ private[bbsclient] object AccountDialog {
           }
       }
 
-      ModalDialog.Component(ModalDialog.Props(
+      RModal.Component(RModal.Props(
         if (account.isEmpty) "認証・登録" else "アカウント設定",
         props.onClose,
         <.div(
@@ -139,11 +142,11 @@ private[bbsclient] object AccountDialog {
               }
             )
           ),
-          AccountUi.statusView(notice.value),
-          AccountUi.errorView(problem.value),
-          AccountUi.errorView(auth.error),
+          AccountUIComponent.statusView(notice.value),
+          AccountUIComponent.errorView(problem.value),
+          AccountUIComponent.errorView(auth.error),
           if (auth.error.isEmpty) EmptyVdom
-          else <.button(^.`type` := "button", ^.className := AccountUi.ButtonClass, ^.onClick --> auth.reload, "再読み込み"),
+          else <.button(^.`type` := "button", ^.className := AccountUIComponent.ButtonClass, ^.onClick --> auth.reload, "再読み込み"),
           content
         )
       ))

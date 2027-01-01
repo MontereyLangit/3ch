@@ -1,5 +1,8 @@
 package io._3ch.bbsclient.islands
 
+import hx4s.annotation.islands
+import hx4s.react.IslandExport
+import scala.scalajs.js.annotation.JSExportTopLevel
 import io._3ch.bbsclient.account.AccountNav
 import io._3ch.common.islands.SiteHeaderProps
 import japgolly.scalajs.react.*
@@ -12,6 +15,15 @@ import scala.scalajs.js
   * 共通ヘッダー
   */
 object SiteHeaderIsland {
+
+  /**
+    * 共通ヘッダーのIslandを返します
+    *
+    * @return 描画関数とpropsの検証情報
+    */
+  @islands[io._3ch.common.islands.SiteHeaderProps]("site-header")
+  @JSExportTopLevel("SiteHeaderJs", "island-site-header")
+  def siteHeader(): IslandExport[SiteHeaderProps] = IslandExport("SiteHeaderJs", SiteHeaderProps.fields)(render)
 
   private def focusSearch(e: ReactMouseEvent): Callback = e.preventDefaultCB >> Callback {
     Option(dom.document.getElementById("board-search")).collect { case input: dom.html.Input => input }.foreach { input =>

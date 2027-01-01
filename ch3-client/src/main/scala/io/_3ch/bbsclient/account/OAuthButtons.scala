@@ -51,7 +51,7 @@ private[bbsclient] object OAuthButtons {
             <.button(
               ^.key := provider.key,
               ^.`type` := "button",
-              ^.className := AccountUi.ButtonClass,
+              ^.className := AccountUIComponent.ButtonClass,
               ^.disabled := busy || props.isDisabled,
               ^.aria.busy := busy,
               VdomAttr("data-oauth") := provider.key,
@@ -60,8 +60,8 @@ private[bbsclient] object OAuthButtons {
             )
           )
         ),
-        if (busy) <.p(^.role := "status", ^.className := AccountUi.NoteClass, "移動しています…") else EmptyVdom,
-        AccountUi.errorView(request.error)
+        if (busy) <.p(^.role := "status", ^.className := AccountUIComponent.NoteClass, "移動しています…") else EmptyVdom,
+        AccountUIComponent.errorView(request.error)
       )
     }
   }

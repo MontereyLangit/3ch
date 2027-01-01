@@ -85,7 +85,7 @@ MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encodin
 
 ## Islands
 
-Island は `bbs-client/.../Main.scala` の export に `@islands[P]("x")` を付けて宣言する。hx4s の codegen がブラウザ用の
+Island は `ch3-client/.../islands/*Island.scala` の export に `@islands[P]("x")` を付けて宣言する。hx4s の codegen がブラウザ用の
 `app/islands/x.tsx` と、SSR 用の `io._3ch.bbs.generated.IslandComponents` を生成する。handler は生成 API を呼び、
 戻り値の `VdomElement` をページの子要素にするか `c.renderPage(island.rawElement)` に渡す。
 SSR 側は `app/islands/*.tsx` を import せず、生成 API が `hx4s.react.Island`（HonoX の `HonoXIsland`）で包むので、hydration 用の識別情報と props が付く。

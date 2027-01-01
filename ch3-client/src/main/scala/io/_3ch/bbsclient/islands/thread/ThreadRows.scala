@@ -4,10 +4,20 @@ import io._3ch.common.model.SubjectText
 
 import scala.scalajs.js
 
-/** 取得済みレスの番号、ID、返信先ごとの索引 */
+/**
+  * 取得済みレスの番号、ID、返信先ごとの索引
+  *
+  * @param rows 取得済みのレス
+  */
 private[islands] final class ThreadRows(val rows: Vector[ThreadRows.Row]) {
+
+  /** レス番号ごとのレス */
   lazy val byNumber: Map[Int, ThreadRows.Row] = rows.map(row => row.number -> row).toMap
+
+  /** IDごとのレス一覧 */
   lazy val byId: Map[String, Vector[ThreadRows.Row]] = rows.filter(_.id.nonEmpty).groupBy(_.id)
+
+  /** 返信先ごとのレス一覧 */
   lazy val replies: Map[Int, Vector[ThreadRows.Row]] =
     rows.flatMap(row => row.references.map(_ -> row)).groupMap(_._1)(_._2)
 
@@ -22,7 +32,7 @@ private[islands] final class ThreadRows(val rows: Vector[ThreadRows.Row]) {
       .groupMap(_._1)(_._2)
 
   /**
-    * 条件に合うレスだけにします
+    * レスを指定した条件でフィルタします
     *
     * @param accepts 残すレスの条件
     * @return 残したレス
@@ -30,7 +40,7 @@ private[islands] final class ThreadRows(val rows: Vector[ThreadRows.Row]) {
   def filter(accepts: ThreadRows.Row => Boolean): ThreadRows = new ThreadRows(rows.filter(accepts))
 
   /**
-    * 後ろに続くレスを足します
+    * レスを後ろに追加します
     *
     * @param added 追加するレス
     * @return 追加後のレス
@@ -42,7 +52,16 @@ private[islands] object ThreadRows {
   private val Reference = """(?:&gt;|>){2}([1-9][0-9]{0,8})""".r
   private val Timestamp = """(\d{4})/(\d\d)/(\d\d)(?:\([^)]+\))? (\d\d):(\d\d):(\d\d)(?:\.\d+)?""".r
 
-  /** dat の日付欄を日本時間として読む。削除済みなど日時がなければ非表示 */
+  /**
+    * 投稿からの経過時間を返します
+    *
+    * datの日付欄は日本時間として扱う
+    * 日時を読み取れない場合は非表示
+    *
+    * @param date datの日付欄
+    * @param now 現在のUNIX時刻（ミリ秒）
+    * @return 経過時間の表示文言
+    */
   def elapsed(date: String, now: Double): Option[String] = Timestamp.findFirstMatchIn(date).map { m =>
     def part(i: Int) = m.group(i).toInt
     val posted = js.Date.UTC(part(1), part(2) - 1, part(3), part(4) - 9, part(5), part(6), 0)
@@ -56,14 +75,33 @@ private[islands] object ThreadRows {
   private def plain(html: String): String =
     SubjectText.decode(html.trim.replaceAll("(?i) *<br */?> *", "\n").replaceAll("<[^>]*>", ""))
 
-  /** dat の1行。表示するときは HTML 欄を DatHtml で処理する */
+  /**
+    * datの1行
+    *
+    * @param number レス番号
+    * @param name 名前欄のHTML
+    * @param mail メール欄
+    * @param date 日付欄
+    * @param id IDと識別子
+    * @param message 本文のHTML
+    */
   final case class Row(number: Int, name: String, mail: String, date: String, id: String, message: String) {
+
+    /** 本文で参照したレス番号（出現順） */
     lazy val references: Vector[Int] = Reference.findAllMatchIn(message).map(_.group(1).toInt).toVector.distinct
 
-    /** 各行の先頭に &gt; を付けた本文 */
+    /**
+      * 各行の先頭に &gt; を付けた本文を返します
+      *
+      * @return 引用文
+      */
     def quote: String = plain(message).linesIterator.map(line => s"> $line\n").mkString
 
-    /** コピーするときの、タグを除いたレス */
+    /**
+      * HTMLタグを除いたレスを返します
+      *
+      * @return コピー用のテキスト
+      */
     def text: String = {
       val mailText = if mail.isEmpty then "" else s"[$mail]"
       s"$number ：${plain(name)}$mailText：${s"${plain(date)} $id".trim}\n${plain(message)}"

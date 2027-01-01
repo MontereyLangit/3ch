@@ -8,7 +8,7 @@ import scala.scalajs.js
 /**
   * アカウント画面で共通に使う部品
   */
-private[bbsclient] object AccountUi {
+private[bbsclient] object AccountUIComponent {
 
   /** ボタンのクラス */
   val ButtonClass: String =
@@ -24,7 +24,7 @@ private[bbsclient] object AccountUi {
   /** 補足の文のクラス */
   val NoteClass: String = "text-xs text-[#697785]"
 
-  /** 状態を示すバッジのクラス。色は別に付ける */
+  /** 状態バッジの共通クラス */
   val BadgeClass: String = "inline-block rounded border px-1.5 text-xs"
 
   /** 有効な状態のバッジの色 */
@@ -37,7 +37,7 @@ private[bbsclient] object AccountUi {
   val PlainColor: String = "border-[#d6dce3] bg-[#f4f6f8] text-[#5f6b77]"
 
   /**
-    * 見出しと枠の付いた区画を作ります
+    * 見出しと枠の付いた区画を返します
     *
     * @param title 見出し
     * @param content 中身
@@ -51,7 +51,7 @@ private[bbsclient] object AccountUi {
     )
 
   /**
-    * 中身を罫線で区切って並べる枠を作ります
+    * 中身を罫線で区切って並べる枠を返します
     *
     * @param content 中身
     * @return 枠
@@ -60,10 +60,10 @@ private[bbsclient] object AccountUi {
     <.div(^.className := "divide-y divide-[#e6ebf0] rounded-md border border-[#d6dce3] [&>*:empty]:hidden", content.toTagMod)
 
   /**
-    * 左に項目、右に操作を置く行を作ります
+    * 左に項目、右に操作を置く行を返します
     *
     * @param title 項目の名前
-    * @param note 項目の値か補足
+    * @param note 項目の値・補足
     * @param action 操作のボタン
     * @return 行
     */
@@ -75,7 +75,7 @@ private[bbsclient] object AccountUi {
     )
 
   /**
-    * 折りたたんだヘルプを作ります
+    * 折りたたんだヘルプを返します
     *
     * @param items 説明の項目
     * @return ヘルプ
@@ -88,16 +88,16 @@ private[bbsclient] object AccountUi {
     )
 
   /**
-    * 失敗の表示を作ります
+    * エラーメッセージを返します
     *
-    * @param error 失敗
-    * @return 失敗の文言
+    * @param error APIエラー
+    * @return エラーメッセージ
     */
   def errorView(error: Option[AuthError]): VdomNode =
     error.fold[VdomNode](EmptyVdom)(error => <.p(^.role := "alert", ^.className := "my-2 font-bold text-[#f00]", AuthText.message(error)))
 
   /**
-    * 操作の結果の表示を作ります
+    * 操作結果の表示を返します
     *
     * 支援技術が変化を読み上げられるように、文言が無いときも要素を残す
     *
@@ -112,7 +112,7 @@ private[bbsclient] object AccountUi {
     )
 
   /**
-    * 日時を利用者の時間帯で整形します
+    * 利用者の時間帯で整形した日時を返します
     *
     * @param millis Unixミリ秒
     * @return yyyy/MM/dd HH:mm 形式の日時
@@ -189,9 +189,9 @@ private[bbsclient] object AccountUi {
     *
     * @param label ボタンの文言
     * @param question 確認の文言
-    * @param isDisabled 押せないか
+    * @param isDisabled 無効化フラグ
     * @param onConfirm 確認した後の処理
-    * @param description 支援技術向けの、対象が分かる名前
+    * @param description 読み上げ用のボタン名
     */
   final case class ConfirmProps(label: String, question: String, isDisabled: Boolean, onConfirm: Callback, description: String)
 

@@ -1,4 +1,4 @@
-package io._3ch.bbs.model.auth
+package io._3ch.common.model.auth
 
 /**
   * 正規化したメールアドレス

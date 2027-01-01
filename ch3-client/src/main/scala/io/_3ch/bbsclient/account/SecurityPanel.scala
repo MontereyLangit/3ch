@@ -7,7 +7,7 @@ import japgolly.scalajs.react.vdom.html_<^.*
   * ログイン・セキュリティの画面
   */
 private[bbsclient] object SecurityPanel {
-  import AccountUi.{ButtonClass, ConfirmButton, ConfirmProps, NoteClass, dateTime, errorView, help, row, section}
+  import AccountUIComponent.{ButtonClass, ConfirmButton, ConfirmProps, NoteClass, dateTime, errorView, help, row, section}
 
   /**
     * 画面のProps
@@ -115,8 +115,12 @@ private[bbsclient] object SecurityPanel {
             row(
               React.Fragment(
                 <.b(^.title := session.userAgent, name),
-                if (session.isClient) <.span(^.className := s"ml-2 ${AccountUi.BadgeClass} ${AccountUi.PlainColor}", "専ブラ") else EmptyVdom,
-                if (session.isCurrent) <.span(^.className := s"ml-2 ${AccountUi.BadgeClass} ${AccountUi.GoodColor}", "この端末") else EmptyVdom
+                if (session.isClient)
+                  <.span(^.className := s"ml-2 ${AccountUIComponent.BadgeClass} ${AccountUIComponent.PlainColor}", "専ブラ")
+                else EmptyVdom,
+                if (session.isCurrent)
+                  <.span(^.className := s"ml-2 ${AccountUIComponent.BadgeClass} ${AccountUIComponent.GoodColor}", "この端末")
+                else EmptyVdom
               ),
               s"${dateTime(session.createdAt)} にログイン" + session.lastPosted.fold("")(posted => s"・最終書き込み ${dateTime(posted)}")
             )(

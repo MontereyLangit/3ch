@@ -4,6 +4,7 @@ import cats.data.Kleisli
 import cats.instances.future.*
 import io._3ch.bbs.model.auth.*
 import io._3ch.bbs.model.entity.{AccountSummary, AccountStatus, EmailVerification, EmailVerificationPurpose, LogResult, MailSendLog}
+import io._3ch.common.model.auth.EmailAddress
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

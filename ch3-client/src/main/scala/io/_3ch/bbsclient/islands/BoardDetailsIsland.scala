@@ -1,5 +1,8 @@
 package io._3ch.bbsclient.islands
 
+import hx4s.annotation.islands
+import hx4s.react.IslandExport
+import scala.scalajs.js.annotation.JSExportTopLevel
 import io._3ch.common.model.BoardId
 import io._3ch.common.islands.BoardDetailsProps
 import japgolly.scalajs.react.*
@@ -12,6 +15,15 @@ import scala.scalajs.js.URIUtils
 
 /** 板概要、板設定、新規スレッド作成を開閉するボタンとパネル */
 object BoardDetailsIsland {
+
+  /**
+    * 板情報のIslandを返します
+    *
+    * @return 描画関数とpropsの検証情報
+    */
+  @islands[io._3ch.common.islands.BoardDetailsProps]("board-details")
+  @JSExportTopLevel("BoardDetailsJs", "island-board-details")
+  def boardDetails(): IslandExport[BoardDetailsProps] = IslandExport("BoardDetailsJs", BoardDetailsProps.fields)(render)
 
   final case class Props(bbs: BoardId, headText: String, settingsText: String, posting: PostingFormIsland.Props)
 

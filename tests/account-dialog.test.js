@@ -124,7 +124,7 @@ test('SSR と hydration ではアカウントの表示を出さず、読み込�
   assert.deepEqual(errors, []);
 });
 
-test('かんたん認証: 同意と確認欄が済むまで送れず、二重送信せず、完了すると管理画面に切り替わる', async () => {
+test('認証のみ: 同意と確認欄が済むまで送れず、二重送信せず、完了すると管理画面に切り替わる', async () => {
   let release;
   routes['POST client-id/'] = () => new Promise(resolve => {
     release = () => { routes['GET session/'] = sessionOf(client); resolve({ account: client }); };
@@ -133,6 +133,9 @@ test('かんたん認証: 同意と確認欄が済むまで送れず、二重送
   const header = await mount(SiteHeader, { boards: [] });
   await click(button('認証・登録', header));
   assert.equal(dialog().getAttribute('aria-labelledby'), dialog().querySelector('h2').id);
+  assert.match(text(), /認証のみ/);
+  assert.match(text(), /メールアドレスで登録/);
+  assert.match(text(), /外部アカウントで登録/);
   assert.match(text(), /User-Agentが変わると/);
   assert.equal(button('認証する').disabled, true);
   await submit('[data-client-id]');
@@ -151,7 +154,7 @@ test('かんたん認証: 同意と確認欄が済むまで送れず、二重送
   await act(async () => { release(); });
   await flush();
   assert.match(text(), /認証しました/);
-  assert.match(text(), /仮登録/);
+  assert.match(text(), /認証のみ/);
   assert.match(text(), /忍法帖 Lv\.3/);
   assert.match(text(), /本登録/);
   assert.ok(button('アカウント設定', header));
@@ -221,7 +224,7 @@ test('OAuth から戻ると結果を表示し、URL から消す', async () => {
   window.history.replaceState(null, '', '/sample/#auth_error=device_verification_required');
   const header = await mount(SiteHeader, { boards: [] });
   assert.equal(header.contains(dialog()), false, '閉じている左メニューの中に描画しない');
-  assert.match(text(), /先にかんたん認証が必要です/);
+  assert.match(text(), /先に「認証のみ」で認証/);
   assert.equal(window.location.href, 'https://board.example/sample/');
   await click(dialog().querySelector('button[aria-label=閉じる]'));
   assert.equal(dialog(), null);
@@ -392,7 +395,7 @@ test('ログアウト: 全端末は確認してから行い、終わるとヘッ
 test('停止中のアカウントにはログアウトだけを出す', async () => {
   routes['GET session/'] = sessionOf(member, { status: 'restricted' });
   await click((await mount(SiteHeader, { boards: [] })).querySelector('nav[aria-label=アカウント] button'));
-  assert.match(text(), /停止中のため/);
+  assert.match(text(), /焼かれています。。。/);
   assert.equal(dialog().querySelector('[data-session]'), null);
   assert.ok(button('ログアウト', dialog()));
 });

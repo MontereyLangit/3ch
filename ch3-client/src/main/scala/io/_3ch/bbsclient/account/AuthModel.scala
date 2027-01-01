@@ -31,7 +31,7 @@ private[bbsclient] final case class AuthState(
   def signedIn: Option[AccountView] = account.filter(account => account.isAuthenticated && !isRestricted)
 
   /**
-    * プロバイダの表示名を求めます
+    * プロバイダの表示名を返します
     *
     * 今は使えないプロバイダなら識別名のまま
     *
@@ -42,7 +42,7 @@ private[bbsclient] final case class AuthState(
 }
 
 /**
-  * 本人に見せるアカウント
+  * アカウント
   *
   * @param isAuthenticated 認証手段を持つか
   * @param isRegistered メールかOAuthで正式に登録しているか
@@ -94,7 +94,7 @@ private[bbsclient] final case class SessionView(
 )
 
 /**
-  * セッションの一覧
+  * セッション一覧
   *
   * @param sessions 有効なセッション
   * @param limit 同時セッション数の上限
@@ -102,7 +102,7 @@ private[bbsclient] final case class SessionView(
 private[bbsclient] final case class SessionList(sessions: List[SessionView], limit: Int)
 
 /**
-  * 専ブラトークンの状態
+  * 専ブラ連携トークンの状態
   */
 private[bbsclient] enum TokenState {
   case Unused
@@ -112,7 +112,7 @@ private[bbsclient] enum TokenState {
 }
 
 /**
-  * 発行済みの専ブラトークン
+  * 専ブラ連携トークン
   *
   * @param id トークンID
   * @param state 状態
@@ -131,7 +131,7 @@ private[bbsclient] final case class TokenView(
 ) {
 
   /**
-    * トークンを使えるかを調べます
+    * トークンが利用可能か判定します
     *
     * @return 未使用か連携済みならtrue
     */
@@ -139,7 +139,7 @@ private[bbsclient] final case class TokenView(
 }
 
 /**
-  * 専ブラトークンの一覧
+  * 専ブラ連携トークン一覧
   *
   * @param tokens トークン
   * @param limit 有効なトークンの数の上限
@@ -148,7 +148,7 @@ private[bbsclient] final case class TokenView(
 private[bbsclient] final case class TokenList(tokens: List[TokenView], limit: Int, perUserAgentLimit: Int)
 
 /**
-  * 発行した専ブラトークン
+  * 発行した専ブラ連携トークン
   *
   * 平文は発行の応答でしか受け取れない
   * 平文は保存しないこと
@@ -160,7 +160,7 @@ private[bbsclient] final case class TokenList(tokens: List[TokenView], limit: In
 private[bbsclient] final case class IssuedToken(id: String, token: String, expiresAt: Double) {
 
   /**
-    * 専ブラのメール欄に入れる文字列を作ります
+    * 専ブラ連携時にメール欄に入れる鍵（!#token）を返します
     *
     * @return !# を付けた平文
     */
@@ -178,14 +178,14 @@ private[bbsclient] final case class IssuedToken(id: String, token: String, expir
 private[bbsclient] final case class IdentityView(id: String, provider: String, username: String, createdAt: Double)
 
 /**
-  * APIの失敗
+  * APIエラー
   *
   * @param code サーバーが返したコードか、通信や応答の読み取りの失敗を表す値
   */
 private[bbsclient] final case class AuthError(code: String) {
 
   /**
-    * 認証が切れているかを調べます
+    * 認証期限切れかどうか判定します
     *
     * @return codeが sign_in_required ならtrue
     */

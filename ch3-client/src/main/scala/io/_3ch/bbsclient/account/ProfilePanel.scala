@@ -9,7 +9,7 @@ import org.scalajs.dom
   * プロフィールの画面
   */
 private[bbsclient] object ProfilePanel {
-  import AccountUi.{ButtonClass, ConfirmButton, ConfirmProps, NoteClass, card, errorView, help, section}
+  import AccountUIComponent.{ButtonClass, ConfirmButton, ConfirmProps, NoteClass, card, errorView, help, section}
 
   /**
     * 画面のProps
@@ -50,7 +50,7 @@ private[bbsclient] object ProfilePanel {
           ((e: ReactEventFromHtml) =>
             e.preventDefaultCB >> Callback.when(problem.isEmpty)(request.send(AuthApi.chooseUsername(username.value))(_ => props.onDone))
           ),
-        AccountUi.Field(AccountUi.FieldProps(
+        AccountUIComponent.Field(AccountUIComponent.FieldProps(
           "ユーザーID",
           "半角の英小文字・数字・_ の3〜16文字。後から変更できません。",
           "text",
@@ -62,7 +62,7 @@ private[bbsclient] object ProfilePanel {
         errorView(request.error),
         <.button(
           ^.`type` := "submit",
-          ^.className := AccountUi.PrimaryClass,
+          ^.className := AccountUIComponent.PrimaryClass,
           ^.disabled := request.isBusy || problem.nonEmpty,
           ^.aria.busy := request.isBusy,
           if (request.isBusy) "保存中…" else "このIDにする"
@@ -81,11 +81,14 @@ private[bbsclient] object ProfilePanel {
         ^.className := "p-3",
         <.p("ほかの端末からもログインできるようになります。忍法帖のLvは引き継ぎ、元の認証方法には戻せません。"),
         if (auth.providers.isEmpty) EmptyVdom
-        else OAuthButtons.Component(OAuthButtons.Props(auth.providers, "で登録する", isLink = true, isDisabled = false, props.onExpired)),
+        else <.div(
+          <.b(AuthText.method("oauth")),
+          OAuthButtons.Component(OAuthButtons.Props(auth.providers, "で登録", isLink = true, isDisabled = false, props.onExpired))
+        ),
         if (hasEmail)
           <.details(
             ^.className := "mt-2 rounded-md border border-[#d6dce3] px-3 py-2",
-            <.summary(^.className := "cursor-pointer font-bold", "ID・メールアドレスで登録する"),
+            <.summary(^.className := "cursor-pointer font-bold", AuthText.method("email")),
             <.div(
               ^.className := "mt-2",
               EmailForm.Component(EmailForm.Props(
@@ -129,9 +132,9 @@ private[bbsclient] object ProfilePanel {
         ^.className := "mt-1 flex flex-wrap items-center gap-2",
         <.span(s"忍法帖 Lv.${account.lv}"),
         <.span(
-          ^.className := s"${AccountUi.BadgeClass} " +
-            (if (account.isRegistered) AccountUi.GoodColor else AccountUi.CautionColor),
-          if (account.isRegistered) "本登録済" else "仮登録"
+          ^.className := s"${AccountUIComponent.BadgeClass} " +
+            (if (account.isRegistered) AccountUIComponent.GoodColor else AccountUIComponent.CautionColor),
+          if (account.isRegistered) "本登録済" else AuthText.method("client_id")
         ),
         if (account.isStaff) <.a(^.href := "/admin/", "管理画面") else EmptyVdom
       )
@@ -250,7 +253,7 @@ private[bbsclient] object ProfilePanel {
       help(
         if (account.isRegistered)
           <.li("名前欄に !id を入れると公開書き込みになり、IDの代わりにユーザーIDが出ます。アイコンは、Misskey や Mastodon などに届いたときに表示されます。")
-        else <.li("仮登録のアカウントは、この端末のこのブラウザだけで使えます。"),
+        else <.li("「認証のみ」の場合は、この端末のこのブラウザだけで使えます。"),
         if (account.isRegistered) <.li("アイコンの画像は、中央を正方形に切り抜きます。") else EmptyVdom,
         <.li("忍法帖のLvが上がると、投稿の規制がゆるくなります。")
       )

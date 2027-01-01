@@ -8,7 +8,11 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.scalajs.js.typedarray.ArrayBuffer
 
-/** dat の取得。2回目からは、専ブラと同じく増えた分だけを Range で取る */
+/**
+  * datの取得
+  *
+  * 2回目以降はRangeで差分を取得する
+  */
 private[islands] object DatSource {
 
   /**

@@ -14,12 +14,12 @@ private[bbsclient] object SignInPanel {
     * @param label タブの文言
     */
   enum Tab(val label: String) {
-    case Register extends Tab("新しく登録する")
+    case Register extends Tab("認証・新規登録")
     case Login extends Tab("ログイン")
   }
 
   /**
-    * 登録方法
+    * 認証・登録方法
     */
   private enum Method {
     case ClientId
@@ -54,7 +54,7 @@ private[bbsclient] object SignInPanel {
       val isReady = !props.isDisabled && turnstile.value.nonEmpty
       val submit = Callback.when(isReady)(
         request.send(
-          AuthApi.authenticateClientId(turnstile.value, BrowserFingerprintCollector.collect()),
+          AuthApi.authenticateClientId(turnstile.value, DeviceFingerprintCollector.collect()),
           onFailure = turnstile.setState("") >> attempt.modState(_ + 1)
         )(_ => props.onDone)
       )
@@ -62,14 +62,14 @@ private[bbsclient] object SignInPanel {
         VdomAttr("data-client-id") := "",
         ^.onSubmit ==> ((e: ReactEventFromHtml) => e.preventDefaultCB >> submit),
         <.p(
-          ^.className := AccountUi.NoteClass,
+          ^.className := AccountUIComponent.NoteClass,
           "このブラウザだけで使えます。ブラウザの変更やバージョンアップでUser-Agentが変わると、認証をやり直すまで使えなくなることがあります。後から正式に登録すると、Lvを引き継げます。"
         ),
         TurnstileWidget.Component.withKey(attempt.value)(TurnstileWidget.Props(props.siteKey, turnstile.setState(_))),
-        AccountUi.errorView(request.error),
+        AccountUIComponent.errorView(request.error),
         <.button(
           ^.`type` := "submit",
-          ^.className := AccountUi.PrimaryClass,
+          ^.className := AccountUIComponent.PrimaryClass,
           ^.disabled := request.isBusy || !isReady,
           ^.aria.busy := request.isBusy,
           if (request.isBusy) "認証中…" else "認証する"
@@ -102,11 +102,11 @@ private[bbsclient] object SignInPanel {
       val hasTurnstile = auth.turnstileSiteKey.nonEmpty
       val hasEmail = hasTurnstile && auth.canUseEmail
 
-      def oauth(suffix: String, isDisabled: Boolean): VdomNode =
+      def oauth(title: String, suffix: String, isDisabled: Boolean): VdomNode =
         if (auth.providers.isEmpty) EmptyVdom
-        else AccountUi.section("外部アカウント")(<.div(
+        else AccountUIComponent.section(title)(<.div(
           ^.className := "p-3",
-          <.p(^.className := AccountUi.NoteClass, "端末の情報は取得しません。"),
+          <.p(^.className := AccountUIComponent.NoteClass, "端末の情報は取得しません。"),
           OAuthButtons.Component(OAuthButtons.Props(auth.providers, suffix, isLink = false, isDisabled, Callback.empty))
         ))
 
@@ -123,7 +123,7 @@ private[bbsclient] object SignInPanel {
             ^.onChange --> method.setState(value)
           ),
           <.b(^.className := "ml-1", title),
-          <.span(^.className := s"block ${AccountUi.NoteClass}", note)
+          <.span(^.className := s"block ${AccountUIComponent.NoteClass}", note)
         )
 
       def register = <.div(
@@ -140,17 +140,17 @@ private[bbsclient] object SignInPanel {
             " 上記を読み、投稿内容に責任を持つことに同意します"
           )
         ),
-        oauth("で続ける", !agreed.value),
+        oauth(AuthText.method("oauth"), "で登録", !agreed.value),
         if (!hasTurnstile) EmptyVdom
-        else AccountUi.section("登録方法を選ぶ")(<.div(
+        else AccountUIComponent.section("認証・登録方法を選ぶ")(<.div(
           ^.className := "p-3",
           if (hasEmail) <.div(
             ^.role := "radiogroup",
-            ^.aria.label := "登録方法",
-            option(Method.ClientId, "かんたん認証", "確認欄の操作だけで、この端末から書き込めます。"),
-            option(Method.Email, "ID・メールアドレス", "ほかの端末からもログインできます。パスワードは使いません。")
+            ^.aria.label := "認証・登録方法",
+            option(Method.ClientId, AuthText.method("client_id"), "確認欄の操作だけで、この端末から書き込めます。"),
+            option(Method.Email, AuthText.method("email"), "ほかの端末からもログインできます。パスワードは使いません。")
           )
-          else <.p(<.b("かんたん認証")),
+          else <.p(<.b(AuthText.method("client_id"))),
           if (hasEmail && method.value == Method.Email)
             EmailForm.Component.withKey("register")(
               EmailForm.Props(EmailForm.Purpose.Register, auth.turnstileSiteKey, !agreed.value, props.onDone, Callback.empty)
@@ -165,7 +165,7 @@ private[bbsclient] object SignInPanel {
             EmailForm.Props(EmailForm.Purpose.Login, auth.turnstileSiteKey, isDisabled = false, props.onDone, Callback.empty)
           )
         else EmptyVdom,
-        oauth("でログイン", isDisabled = false),
+        oauth("外部アカウント", "でログイン", isDisabled = false),
         if (!hasEmail && auth.providers.isEmpty) <.p("現在、ログインを受け付けていません。") else EmptyVdom
       )
 

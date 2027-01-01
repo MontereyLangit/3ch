@@ -3,7 +3,7 @@ package io._3ch.bbsclient.account
 import munit.FunSuite
 import scala.scalajs.js
 
-class BrowserFingerprintCollectorSuite extends FunSuite {
+class DeviceFingerprintCollectorSuite extends FunSuite {
   private def withBrowser(contextAvailable: Boolean)(check: js.Dynamic => Unit): Unit = {
     val global = js.Dynamic.global.globalThis
     val previousWindow = global.selectDynamic("window")
@@ -42,7 +42,7 @@ class BrowserFingerprintCollectorSuite extends FunSuite {
       screen = js.Dynamic.literal(width = 393, height = 852)
     ))
     try {
-      check(BrowserFingerprintCollector.collect().asInstanceOf[js.Dynamic])
+      check(DeviceFingerprintCollector.collect().asInstanceOf[js.Dynamic])
     } finally {
       global.updateDynamic("window")(previousWindow)
       global.updateDynamic("document")(previousDocument)

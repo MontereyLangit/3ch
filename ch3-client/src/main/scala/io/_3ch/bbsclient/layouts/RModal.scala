@@ -1,4 +1,4 @@
-package io._3ch.bbsclient.account
+package io._3ch.bbsclient.layouts
 
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.HtmlTagOf
@@ -11,12 +11,11 @@ import scala.util.Try
 /**
   * 共通モーダル
   *
-  * 旧画面のrModal（docs/ui/readcgi_v6.html）の見た目に合わせた、画面の上に重ねるダイアログ
   * 開いている間だけ描画すること
   * 描画すると開き、フォーカスを見出しに移す
   * Escキーと × で閉じ、フォーカスを開く前の要素に戻す
   */
-private[bbsclient] object ModalDialog {
+private[bbsclient] object RModal {
 
   /**
     * 共通モーダルのProps

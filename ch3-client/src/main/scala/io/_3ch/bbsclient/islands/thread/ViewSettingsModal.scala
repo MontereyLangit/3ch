@@ -1,11 +1,13 @@
 package io._3ch.bbsclient.islands.thread
 
-import io._3ch.bbsclient.account.ModalDialog
+import io._3ch.bbsclient.layouts.RModal
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
-/** 閲覧設定と、ミュートしたID・NGワードの編集画面 */
-private[islands] object ViewSettingsDialog {
+/**
+  * 閲覧設定・ミュート対象のID・NGワードの編集モーダル
+  */
+private[islands] object ViewSettingsModal {
 
   /**
     * 編集画面のProps
@@ -68,7 +70,7 @@ private[islands] object ViewSettingsDialog {
           <.button(^.`type` := "button", ^.className := "border border-[#888] bg-white px-3 py-1", ^.onClick --> props.onClose, "キャンセル")
         )
       )
-      ModalDialog.Component(ModalDialog.Props("閲覧設定", props.onClose, content))
+      RModal.Component(RModal.Props("閲覧設定", props.onClose, content))
     }
   }
 }

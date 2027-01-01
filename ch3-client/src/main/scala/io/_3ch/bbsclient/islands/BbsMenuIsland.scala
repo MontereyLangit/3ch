@@ -1,5 +1,8 @@
 package io._3ch.bbsclient.islands
 
+import hx4s.annotation.islands
+import hx4s.react.IslandExport
+import scala.scalajs.js.annotation.JSExportTopLevel
 import io._3ch.common.islands.{BbsMenuFrame, BbsMenuProps}
 import io._3ch.common.util.ElapsedTime
 import japgolly.scalajs.react.*
@@ -16,6 +19,15 @@ import scala.scalajs.js
   * マウント後に、左メニューと、サーバーが空のまま出した枠の中身を描画する
   */
 object BbsMenuIsland {
+
+  /**
+    * 板メニューのIslandを返します
+    *
+    * @return 描画関数とpropsの検証情報
+    */
+  @islands[io._3ch.common.islands.BbsMenuProps]("bbs-menu")
+  @JSExportTopLevel("BbsMenuJs", "island-bbs-menu")
+  def bbsMenu(): IslandExport[BbsMenuProps] = IslandExport("BbsMenuJs", BbsMenuProps.fields)(render)
 
   private def section(title: String, threads: List[MenuApi.Thread])(note: MenuApi.Thread => String): VdomNode =
     if (threads.isEmpty) EmptyVdom

@@ -8,9 +8,8 @@ import scala.scalajs.js
 import scala.util.control.NonFatal
 
 /**
-  * 認証のAPIの呼び出し
+  * 認証用API呼び出し処理
   *
-  * 仕様は docs/auth-backend.md
   * 通信の失敗もFutureの失敗にせず、[[AuthError.Network]] で返す
   */
 private[bbsclient] object AuthApi {
@@ -42,9 +41,9 @@ private[bbsclient] object AuthApi {
   )
 
   /**
-    * Client-ID認証を行います
+    * Client-IDでの認証を行います
     *
-    * @param turnstile Turnstileのトークン
+    * @param turnstile Turnstileトークン
     * @param device 端末情報
     * @return アカウント
     */
@@ -54,9 +53,9 @@ private[bbsclient] object AuthApi {
   /**
     * メールでの登録の確認コードを要求します
     *
-    * @param username ユーザーID
+    * @param username ユーザー名
     * @param email メールアドレス
-    * @param turnstile Turnstileのトークン
+    * @param turnstile Turnstileトークン
     * @param device 端末情報
     * @return 確認に使う値
     */
@@ -66,9 +65,9 @@ private[bbsclient] object AuthApi {
   /**
     * ログインの確認コードを要求します
     *
-    * @param username ユーザーID
+    * @param username ユーザー名
     * @param email メールアドレス
-    * @param turnstile Turnstileのトークン
+    * @param turnstile Turnstileトークン
     * @return 確認に使う値
     */
   def requestLogin(username: String, email: String, turnstile: String): Reply[String] =
@@ -83,7 +82,7 @@ private[bbsclient] object AuthApi {
   def requestEmailChange(email: String): Reply[String] = requestCode("email/change/", js.Dynamic.literal(email = email))
 
   /**
-    * 確認コードを確かめます
+    * メール認証の確認コードを検証します
     *
     * @param handle 確認コードの要求で受け取った値
     * @param code 確認コード
@@ -93,10 +92,10 @@ private[bbsclient] object AuthApi {
     signIn("email/verify/", js.Dynamic.literal(handle = handle, code = code))
 
   /**
-    * ユーザーIDを決めます
+    * usernameを設定します
     *
-    * @param username ユーザーID
-    * @return 決めたユーザーID
+    * @param username ユーザー名
+    * @return 新しいユーザー名
     */
   def chooseUsername(username: String): Reply[String] =
     send("username/", Some(js.Dynamic.literal(username = username)))(json => json.find("username")).map(announce)
@@ -209,7 +208,7 @@ private[bbsclient] object AuthApi {
   /**
     * 専ブラトークンを発行します
     *
-    * @param turnstile Turnstileのトークン
+    * @param turnstile Turnstileトークン
     * @return 発行したトークン
     */
   def issueToken(turnstile: String): Reply[IssuedToken] =
@@ -281,7 +280,7 @@ private[bbsclient] object AuthApi {
   }
 
   /**
-    * 要求を送り、応答を読みます
+    * APIリクエストを送信して応答を返します
     *
     * path の末尾の / が無いと、リダイレクトでPOSTがGETになる
     * body が None ならGET

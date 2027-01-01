@@ -7,7 +7,7 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.util.control.NonFatal
 
 /**
-  * 認証のAPIへの操作の送信
+  * 認証APIリクエスト
   *
   * @param isBusy 送信中か
   * @param error 直前の操作の失敗
@@ -28,10 +28,10 @@ private[bbsclient] final class AuthRequest private (
 ) {
 
   /**
-    * 操作を送ります
+    * 認証APIに操作を送信します
     *
-    * 送信中なら何もしないので、二重に送られることはない
-    * 認証が切れていたら、再認証の処理を呼ぶ
+    * 送信中の場合は二重送信しない
+    * 認証期限切れの場合は再認証の処理を呼ぶ
     *
     * @param call 操作
     * @param onSuccess 成功したときの処理
@@ -69,7 +69,7 @@ private[bbsclient] object AuthRequest {
     * 操作の送信を扱う[[AuthRequest]]を作ります
     *
     * @param onExpired 認証が切れていたときの処理
-    * @return HookResult[AuthRequest]
+    * @return 認証APIリクエストのHookResult
     */
   def useAuthRequest(onExpired: Callback): HookResult[AuthRequest] = for {
     state <- useState(State(isBusy = false, None))
@@ -94,11 +94,12 @@ private[bbsclient] object AuthRequest {
   * APIから読み込んだ値
   *
   * 一度も読み込めていなければ、value は None
-  * 読み込み直している間と、読み込み直しに失敗した後は、前の値を残す
+  * 再読込中は前の値を残す
+  * 再読込失敗後も前の値を残す
   *
   * @param value 読み込んだ値
   * @param error 読み込みの失敗
-  * @param reload 読み込み直す処理
+  * @param reload 再読込処理
   */
 private[bbsclient] final case class Remote[A](value: Option[A], error: Option[AuthError], reload: Callback)
 
@@ -118,11 +119,11 @@ private[bbsclient] object Remote {
   /**
     * マウント時に値を読み込みます
     *
-    * 読み込み直しが重なったら、最後に始めた読み込みの結果だけを使う
+    * 再読込が重なった場合は最後に開始した処理の結果だけを使う
     *
     * @param load 読み込み
     * @param onExpired 認証が切れていたときの処理
-    * @return HookResult[Remote]
+    * @return 読込結果のHookResult
     */
   def useRemote[A](load: () => AuthApi.Reply[A], onExpired: Callback): HookResult[Remote[A]] = for {
     state <- useState(State[A](None, None))
