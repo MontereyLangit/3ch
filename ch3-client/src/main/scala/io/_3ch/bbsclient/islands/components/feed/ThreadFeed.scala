@@ -50,8 +50,7 @@ private[islands] object ThreadFeed {
   private final case class Item(feed: Props, thread: BbsSubject, index: Int, hide: Callback)
 
   /** 板の案内とスレの枠のクラス */
-  val CardClass: String =
-    "feed-content m-[5px] scroll-mt-12 border border-[#333] outline outline-offset-[-8px] outline-[#333]"
+  val CardClass: String = "feed-content m-[5px] scroll-mt-12 rounded-[10px] p-[5px]"
 
   /** フィード全体の操作と案内のクラス */
   val ActionClass: String = "feed-action mx-auto my-[5px] block bg-white p-1 text-center"
@@ -160,9 +159,9 @@ private[islands] object ThreadFeed {
         }
       }
       <.article(
-        ^.className := s"thread $CardClass bg-[#f2f3f7] p-2.5",
+        ^.className := s"thread $CardClass bg-[#f2f3f7]",
         <.div(
-          ^.className := s"mt-2 $lineClass",
+          ^.className := s"head $lineClass rounded-[5px] bg-[#dfe] px-1.5 py-0.5",
           <.h1(
             ^.className := "feed-title text-[18px] font-normal text-[red]",
             open(url, s"${item.index + 1}: $title", "thread-link text-[red] hover:underline"),
@@ -228,7 +227,7 @@ private[islands] object ThreadFeed {
         if news.isEmpty then EmptyVdom
         else {
           <.div(
-            ^.className := s"$CardClass bg-white p-2.5 text-[#f66]",
+            ^.className := s"$CardClass bg-white text-[#f66]",
             <.details(
               ^.open := true,
               <.summary("３ちゃんねるからのお知らせ"),

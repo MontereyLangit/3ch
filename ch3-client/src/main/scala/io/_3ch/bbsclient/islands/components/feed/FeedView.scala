@@ -97,14 +97,13 @@ private[islands] object FeedView {
         | whitespace-nowrap [scrollbar-width:thin]""".stripMargin.replace("\n", ""),
     ^.aria.label := "フィード",
     <.a(^.className := tabClass, ^.href := "/", "総合/トップ"),
-    <.a(^.className := tabClass, ^.href := "?sort=new", "新"),
-    <.a(^.className := tabClass, ^.href := "/bbsmenu.html", "板一覧"),
-    <.a(^.className := tabClass, ^.href := props.subback, "スレ一覧"),
     <.a(^.className := tabClass, ^.href := props.board, VdomAttr("aria-current") := "page", props.title)
   )
 
   /**
     * 板の案内と新規スレッド作成フォームを描画します
+    *
+    * 板タイトルと取得時刻の間には、ヘッダーに板を登録するボタン（☆/★）を置く予定
     *
     * @param props フィード画面のProps
     * @param fetchedAt スレ一覧を最後に取得した時刻（Unixミリ秒）
@@ -112,11 +111,11 @@ private[islands] object FeedView {
     * @return 板の案内
     */
   private def head(props: Props, fetchedAt: Double, onPosted: Callback): VdomElement = <.div(
-    ^.className := s"head ${ThreadFeed.CardClass} bg-[#ffc] p-3 text-black",
+    ^.className := s"head ${ThreadFeed.CardClass} bg-[#ffc] text-black",
     <.details(
       ^.open := true,
       <.summary(
-        ^.className := "text-[18px]",
+        ^.className := "bbs-title rounded-[5px] bg-[#dfd] px-1.5 py-0.5 text-[18px]",
         <.b(props.title),
         " - ",
         <.time(^.className := "text-[14px]", ^.dateTime := new js.Date(fetchedAt).toISOString(), JstTime.ctime(fetchedAt / 1000))

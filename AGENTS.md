@@ -149,7 +149,7 @@ DOs are infrastructure boundaries, not the home of business rules.
 
 - Use HonoX SSR and scalajs-react for interactive islands; avoid turning the public site into a full SPA by default. The admin UI is intended to be a scalajs-react SPA.
 - Prefer ScalaFnComponent/function components, hooks for state and effects, and final val for component definitions. Keep effects and cleanup explicit. Reuse existing layouts and components; avoid duplicate client-side and server-side business logic.
-- Follow current UI conventions and docs/ui/ mockups where applicable. Use square corners rather than border-radius unless a design explicitly changes this. Exceptions: the post menu window (`PostMenu`) and input fields and submit buttons (`FormStyles`) are rounded; the shared modal (`RModal`) stays square. Use natural Japanese UI text, consistent spacing, responsive CSS, and preserve accessibility and basic non-JS functionality where supported.
+- Follow current UI conventions and docs/ui/ mockups where applicable. Use square corners rather than border-radius unless a design explicitly changes this. Exceptions: the post menu window (`PostMenu`), the feed cards (`ThreadFeed.CardClass`) with their title bars, and input fields and submit buttons (`FormStyles`) are rounded; the shared modal (`RModal`) stays square. Use natural Japanese UI text, consistent spacing, responsive CSS, and preserve accessibility and basic non-JS functionality where supported.
 - Do not expose unimplemented features as public placeholders such as empty sections, dummy lists or disabled links (see the unused-code rule in Design principles).
 - Preserve compatibility and avoid duplicate submissions, stale hydration and unnecessary client/server bundle growth.
 
