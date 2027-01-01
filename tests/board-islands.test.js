@@ -1266,8 +1266,12 @@ test('フィードは5秒ごとに一覧を確認し、変更のあったカー�
     await flush();
     await type('.thread textarea', '下書き');
     paths.length = 0;
+    const fetchedAt = () => query('.head time').textContent;
+    assert.equal(fetchedAt(), 'Fri Jan 15 17:01:40 2027');
     await act(async () => intervals.get(5000)());
     assert.deepEqual(paths, ['/sample/subject.txt']);
+    assert.match(fetchedAt(), /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d\d:\d\d:\d\d \d{4}$/);
+    assert.notEqual(fetchedAt(), 'Fri Jan 15 17:01:40 2027', '取得するたびに時刻を更新する');
     localStorage.setItem('3ch:feed:seconds', '12');
     await act(async () => window.dispatchEvent(new Event('3ch:feed:seconds')));
     assert.equal(intervals.has(5000), false);

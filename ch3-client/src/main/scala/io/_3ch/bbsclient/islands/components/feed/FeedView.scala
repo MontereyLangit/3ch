@@ -7,6 +7,7 @@ import io._3ch.bbsclient.storage.{BrowserStorage, SeenThreads}
 import io._3ch.common.components.{BreadcrumbComponent, SearchFormComponent}
 import io._3ch.common.islands.FeedProps
 import io._3ch.common.model.FeedTab
+import io._3ch.common.util.JstTime
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -104,11 +105,24 @@ private[islands] object FeedView {
     )
   )
 
-  private def head(props: Props, onPosted: Callback): VdomElement = <.div(
+  /**
+    * 板の案内と新規スレッド作成フォームを描画します
+    *
+    * @param props フィード画面のProps
+    * @param fetchedAt スレ一覧を最後に取得した時刻（Unixミリ秒）
+    * @param onPosted 書き込み後の処理
+    * @return 板の案内
+    */
+  private def head(props: Props, fetchedAt: Double, onPosted: Callback): VdomElement = <.div(
     ^.className := s"head ${ThreadFeed.CardClass} bg-[#ffc] p-3 text-black",
     <.details(
       ^.open := true,
-      <.summary(^.className := "text-[18px] font-bold", props.title),
+      <.summary(
+        ^.className := "text-[18px]",
+        <.b(props.title),
+        " - ",
+        <.time(^.className := "text-[14px]", ^.dateTime := new js.Date(fetchedAt).toISOString(), JstTime.ctime(fetchedAt / 1000))
+      ),
       BreadcrumbComponent.Component(BreadcrumbComponent.Props(props.board, props.title, "inline")),
       <.div(
         ^.className := "inline",
@@ -196,7 +210,7 @@ private[islands] object FeedView {
                 )
               )
             ),
-            head(props, subjects.reload),
+            head(props, state.now, subjects.reload),
             if state.loading || state.status.isEmpty then EmptyVdom
             else <.p(^.role := "status", ^.className := ThreadFeed.ActionClass, state.status),
             ThreadFeed.Component(feed),

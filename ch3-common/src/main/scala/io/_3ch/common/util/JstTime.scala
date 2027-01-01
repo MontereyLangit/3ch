@@ -4,6 +4,11 @@ package io._3ch.common.util
 object JstTime {
   private val Offset = 9L * 3600
 
+  /** 1970年1月1日（木曜日）から始まる曜日名 */
+  private val Weekdays = Vector("Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed")
+
+  private val Months = Vector("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
   private def two(n: Long): String = if (n < 10) s"0$n" else n.toString
 
   private def civil(seconds: Double): (Long, Long, Long, Long, Long) = {
@@ -26,6 +31,19 @@ object JstTime {
   def dateTime(seconds: Double): String = {
     val (year, month, day, hour, minute) = civil(seconds)
     s"$year/${two(month)}/${two(day)} ${two(hour)}:${two(minute)}"
+  }
+
+  /**
+    * 曜日から始まる英語表記の日時を返します
+    *
+    * @param seconds UNIX 秒
+    * @return Wed Jun 30 12:57:11 2004 の形式の日時
+    */
+  def ctime(seconds: Double): String = {
+    val (year, month, day, hour, minute) = civil(seconds)
+    val local = math.floor(seconds).toLong + Offset
+    val weekday = Weekdays(Math.floorMod(Math.floorDiv(local, 86400L), 7L).toInt)
+    s"$weekday ${Months((month - 1).toInt)} $day ${two(hour)}:${two(minute)}:${two(Math.floorMod(local, 60L))} $year"
   }
 
   /** yyyy/MM/dd */
