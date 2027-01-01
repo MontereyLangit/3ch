@@ -3,7 +3,7 @@ package io._3ch.bbsclient.islands.components.account
 import io._3ch.common.model.auth.*
 import io._3ch.bbsclient.api.AuthApi
 import io._3ch.bbsclient.model.auth.AuthError
-import io._3ch.common.components.FormStyles
+import io._3ch.bbsclient.islands.components.layouts.FormStyles
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom

@@ -4,7 +4,7 @@ import io._3ch.common.model.federation.FederationOptOut
 import io._3ch.common.model.{BoardId, ThreadCommand, ThreadKey}
 import io._3ch.common.islands.PostingFormProps
 import org.scalajs.dom
-import io._3ch.common.components.FormStyles
+import io._3ch.bbsclient.islands.components.layouts.FormStyles
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.hooks.Hooks
 import japgolly.scalajs.react.vdom.html_<^.*
@@ -76,23 +76,18 @@ private[islands] object PostingForm {
   }
 
   /**
-    * フィードの入力欄のクラス
+    * 入力欄のクラス
     *
     * 背景になじむように、枠と背景を付けず、区切りの線だけを引く
     */
-  private val compactFieldClass =
+  private val fieldClass =
     "border-b border-[#0000001f] bg-transparent py-1.5 text-[16px] focus:border-[#1d9bf0] focus:outline-none disabled:opacity-50"
 
-  /** フィードの送信ボタンのクラス */
-  private val compactSubmitClass =
-    "rounded-full bg-[#1d9bf0] px-4 py-1 font-bold text-white hover:bg-[#1a8cd8] disabled:cursor-wait disabled:opacity-50"
+  /** 名前とメールの欄のクラス */
+  private val identityClass = s"$fieldClass min-w-0 flex-1 basis-40"
 
-  /** フィードのチェックボックスのラベルのクラス */
+  /** チェックボックスのラベルのクラス */
   private val optionClass = "inline-flex items-center gap-1 text-[#666]"
-
-  private def fieldClass(compact: Boolean): String = if compact then compactFieldClass else s"${FormStyles.FieldClass} text-[16px]"
-
-  private def submitClass(compact: Boolean): String = if compact then compactSubmitClass else FormStyles.SubmitClass
 
   private def removeFirst(value: String, target: String): String = {
     val index = value.indexOf(target)
@@ -190,10 +185,9 @@ private[islands] object PostingForm {
     *
     * @param label ボタンの文言
     * @param phase 送信の段階
-    * @param css クラス
     * @param resend クッキー確認後の再送ボタンか
     */
-  private final case class SubmitButtonProps(label: String, phase: SubmitPhase, css: String, resend: Boolean = false)
+  private final case class SubmitButtonProps(label: String, phase: SubmitPhase, resend: Boolean = false)
 
   /**
     * 送信中・移動中の文言を返します
@@ -222,7 +216,7 @@ private[islands] object PostingForm {
     } yield {
       val busy = busyLabel(status.pending, props.phase)
       val button = <.button(
-        ^.className := props.css,
+        ^.className := FormStyles.SubmitClass,
         ^.`type` := "submit",
         ^.name := "submit",
         ^.value := "書き込む",
@@ -237,7 +231,7 @@ private[islands] object PostingForm {
     }
   }
 
-  private def resultView(result: SubmitResult, phase: SubmitPhase, css: String): VdomNode = result match {
+  private def resultView(result: SubmitResult, phase: SubmitPhase): VdomNode = result match {
     case SubmitResult.Idle           => EmptyVdom
     case SubmitResult.Error(message) =>
       <.p(
@@ -259,7 +253,7 @@ private[islands] object PostingForm {
         VdomAttr("data-post-result") := "cookie",
         <.p(^.className := "m-0 whitespace-pre-wrap", summary),
         <.p(^.className := "my-2 whitespace-pre-wrap", terms),
-        SubmitButton(SubmitButtonProps("上記を承諾して書き込む", phase, css, resend = true))
+        SubmitButton(SubmitButtonProps("上記を承諾して書き込む", phase, resend = true))
       )
   }
 
@@ -295,7 +289,6 @@ private[islands] object PostingForm {
 
       val isAnonymous = anonymous.value.getOrElse(fields.from.isEmpty)
       val uploadField = if props.imgurClientId.nonEmpty then imgurUpload(upload) else EmptyVdom
-      val inputClass = fieldClass(props.compact)
       val identityFields = if props.compact then {
         <.div(
           ^.className := "flex flex-wrap items-center gap-x-3 gap-y-1.5",
@@ -303,7 +296,7 @@ private[islands] object PostingForm {
             "FROM",
             "名前（省略可）",
             if isAnonymous then "" else fields.from,
-            s"$inputClass min-w-0 flex-1 basis-40",
+            identityClass,
             fields.setField,
             ^.disabled := isAnonymous
           ),
@@ -313,7 +306,7 @@ private[islands] object PostingForm {
             "774"
           ),
           if isAnonymous then <.input(^.`type` := "hidden", ^.name := "FROM", ^.value := "") else EmptyVdom,
-          textInput("mail", "Etc（省略可）", fields.mail, s"$inputClass min-w-0 flex-1 basis-40", fields.setField),
+          textInput("mail", "Etc（省略可）", fields.mail, identityClass, fields.setField),
           <.label(
             ^.className := optionClass,
             <.input(
@@ -327,12 +320,12 @@ private[islands] object PostingForm {
         )
       } else
         <.div(
-          ^.className := "mt-1 flex flex-wrap gap-1.5",
-          textInput("FROM", "名前", fields.from, s"$inputClass min-w-0 flex-1 basis-40", fields.setField),
-          textInput("mail", "E-mail", fields.mail, s"$inputClass min-w-0 flex-1 basis-40", fields.setField)
+          ^.className := "flex flex-wrap gap-x-3 gap-y-1.5",
+          textInput("FROM", "名前", fields.from, identityClass, fields.setField),
+          textInput("mail", "E-mail", fields.mail, identityClass, fields.setField)
         )
       val subject = props.threadKey.fold[VdomNode](
-        textInput("subject", "スレッドタイトル", fields.subject, s"$inputClass block w-full", fields.setField, ^.required := true)
+        textInput("subject", "スレッドタイトル", fields.subject, s"$fieldClass block w-full", fields.setField, ^.required := true)
       )(_ => EmptyVdom)
       val submitLabel = if props.threadKey.isEmpty then "新規スレッド作成" else "書き込む"
       // 名前などの欄を開いても、送信ボタンは右端に置く
@@ -341,17 +334,14 @@ private[islands] object PostingForm {
         <.details(
           ^.className := "min-w-0 flex-1 py-1",
           ^.open := fields.detailsOpen,
-          <.summary(if props.compact then TagMod(^.className := "text-[#666]", "書き込み欄を展開") else "名前・E-mail"),
+          <.summary(^.className := "text-[#666]", if props.compact then "書き込み欄を展開" else "名前・E-mail"),
           identityFields
         ),
-        SubmitButton(SubmitButtonProps(submitLabel, submit.phase, submitClass(props.compact)))
+        SubmitButton(SubmitButtonProps(submitLabel, submit.phase))
       )
+      val messageHeight = if !props.compact then "min-h-[140px]" else if props.threadKey.isEmpty then "min-h-[76px]" else "min-h-10"
       val message = <.textarea(
-        ^.className := s"$inputClass block w-full resize-y ${
-            if !props.compact then ""
-            else if props.threadKey.isEmpty then "min-h-[76px] field-sizing-content max-h-[50dvh]"
-            else "min-h-10 field-sizing-content max-h-[50dvh]"
-          }",
+        ^.className := s"$fieldClass block max-h-[50dvh] w-full resize-y field-sizing-content $messageHeight",
         ^.aria.label := props.messageLabel,
         ^.name := "MESSAGE",
         ^.rows := (if !props.compact then 8 else if props.threadKey.isEmpty then 3 else 1),
@@ -379,12 +369,15 @@ private[islands] object PostingForm {
           submit.action,
           VdomAttr("data-draft-key") := props.draftKey,
           imgurAttr,
-          resultView(submit.result, submit.phase, submitClass(props.compact)),
+          resultView(submit.result, submit.phase),
           signIn.button,
           <.fieldset(
             ^.className := "flex min-w-0 flex-col gap-1.5",
-            if props.compact then React.Fragment(subject, commands, message, controls)
-            else React.Fragment(controls, subject, commands, message, uploadField),
+            subject,
+            commands,
+            message,
+            controls,
+            if props.compact then EmptyVdom else uploadField,
             <.input(^.`type` := "hidden", ^.name := "bbs", ^.value := props.bbs.value),
             <.input(^.`type` := "hidden", ^.name := "time", ^.value := props.time),
             props.threadKey.map(_.value.toString).toVdomArray(key =>

@@ -3,7 +3,7 @@ package io._3ch.bbsclient.islands.components.thread
 import io._3ch.bbsclient.islands.components.layouts.RModal
 import io._3ch.bbsclient.model.thread.PostFilter
 import io._3ch.bbsclient.model.thread.ViewSettings
-import io._3ch.common.components.FormStyles
+import io._3ch.bbsclient.islands.components.layouts.FormStyles
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
