@@ -1,6 +1,7 @@
 package io._3ch.bbs.handler.auth
 
-import io._3ch.bbs.external.web.{JsonObject, URL}
+import io._3ch.bbs.external.web.URL
+import io._3ch.common.model.JsonObject
 import io._3ch.bbs.handler.HandlerTestKit
 import io._3ch.bbs.service.auth.{AuthTestKit, ClientTokenService}
 import io._3ch.bbs.service.auth.SessionService.Resolution

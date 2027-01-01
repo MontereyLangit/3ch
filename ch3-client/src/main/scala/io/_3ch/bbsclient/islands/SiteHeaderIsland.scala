@@ -1,9 +1,10 @@
 package io._3ch.bbsclient.islands
 
+import io._3ch.bbsclient.storage.BrowserStorage
+import io._3ch.bbsclient.islands.components.account.AccountNav
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
 import scala.scalajs.js.annotation.JSExportTopLevel
-import io._3ch.bbsclient.account.AccountNav
 import io._3ch.common.islands.SiteHeaderProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*

@@ -1,5 +1,6 @@
 package io._3ch.bbs.model.auth
 
+import io._3ch.common.model.auth.ClientTokenState
 import io._3ch.bbs.model.entity.{ClientToken, Session, SessionType}
 
 /**
@@ -79,32 +80,6 @@ object SessionPolicy {
     case SessionType.Web    => 30 * Day
     case SessionType.Client => 90 * Day
   }
-}
-
-/**
-  * 本人に見せる専ブラトークンの状態
-  *
-  * @param code APIの応答に使う値
-  */
-enum ClientTokenState(val code: String) {
-
-  /** まだどの専ブラでも使っていない */
-  case Unused extends ClientTokenState("unused")
-
-  /** 専ブラに連携している */
-  case Linked extends ClientTokenState("linked")
-
-  /** 期限切れ */
-  case Expired extends ClientTokenState("expired")
-
-  /** 失効済み */
-  case Revoked extends ClientTokenState("revoked")
-}
-
-/**
-  * 専ブラトークンの状態の判定
-  */
-object ClientTokenState {
 
   /**
     * トークンの状態を求めます
@@ -115,11 +90,11 @@ object ClientTokenState {
     * @param now 現在時刻（Unixミリ秒）
     * @return 状態
     */
-  def of(token: ClientToken, now: Long): ClientTokenState =
-    if (token.revokedAt.nonEmpty) Revoked
-    else if (now >= token.expiresAt) Expired
-    else if (token.boundAt.nonEmpty) Linked
-    else Unused
+  def resolveTokenState(token: ClientToken, now: Long): ClientTokenState =
+    if (token.revokedAt.nonEmpty) ClientTokenState.Revoked
+    else if (now >= token.expiresAt) ClientTokenState.Expired
+    else if (token.boundAt.nonEmpty) ClientTokenState.Linked
+    else ClientTokenState.Unused
 }
 
 /**

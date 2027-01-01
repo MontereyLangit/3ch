@@ -4,26 +4,26 @@
 
 ## 構成
 
-コードは `ch3-client/.../bbsclient/account/` にある。
+画面部品は `ch3-client/.../bbsclient/islands/components/account/` に置く。以下のパスは `bbsclient/` からの相対パス。
 
 | ファイル | 内容 |
 | --- | --- |
 | `AccountNav` | 左メニュー（`SiteHeaderIsland`）のアカウントの欄。OAuth から戻ったときの結果もここで読む |
-| `AccountModal` | モーダル本体。認証の状態に応じて、認証・登録の画面か、3つのタブを出す |
+| `AccountModal` | モーダル本体。認証状態に応じて、認証・登録の画面か、3つのタブを出す |
 | `SignInPanel` | 認証・登録とログイン |
 | `ProfilePanel` | 「プロフィール」タブ。アイコン、ユーザーID、忍法帖のLv、登録状態、本登録、このブラウザのスレッドフィードの設定 |
 | `SecurityPanel` | 「ログイン・セキュリティ」タブ。ログイン方法、ログイン中の端末、ログアウト |
 | `ClientLinkPanel` | 「専ブラ連携」タブ。トークンの発行と失効、連携中の専ブラ |
 | `AccountUIComponent` | 枠（`section` / `card`）、左に項目・右に操作を置く行（`row`）、折りたたむヘルプ（`help`）、確認の必要なボタンなど |
-| `IconFile` | 選んだ画像の中央を正方形に切り抜き、256px の PNG に描き直す。撮影場所などの情報は残らない |
+| `api/IconFile` | 選んだ画像の中央を正方形に切り抜き、256px の PNG に描き直す。撮影場所などの情報は残らない |
 | `EmailForm` / `OAuthButtons` / `TurnstileWidget` | メールの確認コード / 外部アカウント / Turnstile |
-| `layouts/RModal` | 共通モーダル。旧画面の rModal の見た目に合わせ、`<dialog>` の `showModal()` で開く |
-| `AuthApi` / `AuthRequest` | API の呼び出し / 送信中・二重送信・失敗の扱い |
-| `islands/PostingSignIn` | 書き込みを拒否されたときの認証の案内 |
+| `islands/components/layouts/RModal` | 共通モーダル。旧画面の rModal の見た目に合わせ、`<dialog>` の `showModal()` で開く |
+| `api/AuthApi` / `AuthRequest` | API の呼び出し / 送信中・二重送信・失敗の扱い |
+| `islands/components/posting/PostingSignIn` | 書き込みを拒否されたときの認証の案内 |
 
-- 認証の状態はマウント後に `GET /auth/api/session/` で読む。SSR と hydration では何も出さないので、ページをキャッシュしても他人の状態は出ない。
+- 認証状態はマウント後に `GET /auth/api/session/` で読む。SSR と hydration では何も出さないので、ページをキャッシュしても他人の状態は出ない。
 - `AUTH_SECRET` が無い環境（`enabled: false`）では、メニューを出さない。使えない認証手段（メール、プロバイダ、Turnstile）も画面に出さない。
-- 認証の状態が変わると、`window` に `3ch:auth-changed` を送る。ヘッダー、モーダル、書き込みフォームはこれを受けて読み直す。
+- 認証状態が変わると、`window` に `3ch:auth-changed` を送る。ヘッダー、モーダル、書き込みフォームはこれを受けて読み直す。
 - API が `sign_in_required` を返したら、理由を表示してログインのタブを開く。
 - 端末情報（`DeviceFingerprintCollector`）は、「認証のみ」と「メールアドレスで登録」を送信するときだけ採取する。OAuth とログインでは採取しない。
 - モーダルは `body` の直下に描画する。狭い画面では左メニューが閉じているので、メニューの中に描画すると、OAuth から戻ったときに見えない。
@@ -52,7 +52,7 @@
 | --- | --- |
 | モーダルの形 | 1つのモーダルの中で、3つのタブを切り替える。背景を押しても、入力を失わないように閉じない |
 | 書き込みからの認証 | 認証した後に自動では送信しない。本文は残るので、利用者がもう一度押す |
-| 書き込みの認証の案内 | 投稿側のエラーの文言に頼らず、拒否された後に認証の状態を調べ、未認証なら出す |
+| 書き込みの認証の案内 | 投稿側のエラーの文言に頼らず、拒否された後に認証状態を調べ、未認証なら出す |
 | 同意 | 登録のときにチェックを求める。サーバーには記録しない |
 | 停止中のアカウント | 「焼かれています。。。」と表示し、ログアウトだけを出す |
 

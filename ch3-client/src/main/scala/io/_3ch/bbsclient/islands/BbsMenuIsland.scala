@@ -1,9 +1,11 @@
 package io._3ch.bbsclient.islands
 
+import io._3ch.bbsclient.api.MenuApi
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
 import scala.scalajs.js.annotation.JSExportTopLevel
 import io._3ch.common.islands.{BbsMenuFrame, BbsMenuProps}
+import io._3ch.common.model.{MenuThread, MenuThreads}
 import io._3ch.common.util.ElapsedTime
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
@@ -29,7 +31,7 @@ object BbsMenuIsland {
   @JSExportTopLevel("BbsMenuJs", "island-bbs-menu")
   def bbsMenu(): IslandExport[BbsMenuProps] = IslandExport("BbsMenuJs", BbsMenuProps.fields)(render)
 
-  private def section(title: String, threads: List[MenuApi.Thread])(note: MenuApi.Thread => String): VdomNode =
+  private def section(title: String, threads: List[MenuThread])(note: MenuThread => String): VdomNode =
     if (threads.isEmpty) EmptyVdom
     else <.section(
       <.h2(s"■ $title"),
@@ -51,7 +53,7 @@ object BbsMenuIsland {
     */
   private val ThreadSidebar = ScalaFnComponent[Unit] { _ =>
     for {
-      threads <- useState(Option.empty[MenuApi.Threads])
+      threads <- useState(Option.empty[MenuThreads])
       _ <- useEffectOnMount(CallbackTo {
         val request = new dom.AbortController()
         MenuApi.fetchThreads(request.signal).foreach(found => if (!request.signal.aborted) threads.setState(found).runNow())

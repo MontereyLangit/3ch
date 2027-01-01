@@ -1,6 +1,6 @@
 package io._3ch.bbs.util
 
-import io._3ch.bbs.external.web.JsonObject
+import io._3ch.common.model.JsonObject
 import io._3ch.bbs.model.federation.*
 
 class ActivityJsonSuite extends munit.FunSuite {

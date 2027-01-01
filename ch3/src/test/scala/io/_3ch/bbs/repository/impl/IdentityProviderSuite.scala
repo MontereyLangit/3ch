@@ -1,6 +1,7 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.external.web.{JsonObject, TextEncoder}
+import io._3ch.bbs.external.web.TextEncoder
+import io._3ch.common.model.JsonObject
 import io._3ch.bbs.handler.HandlerTestKit
 import io._3ch.bbs.model.auth.{ExternalIdentity, OAuthAttempt, OAuthPurpose}
 import io._3ch.bbs.util.Base64Url

@@ -2,7 +2,9 @@ package io._3ch.bbs.handler.auth
 
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.hono.HonoContextFacade.*
-import io._3ch.bbs.external.web.{JsonObject, Request, Response, URL}
+import io._3ch.bbs.external.web.{Request, Response, URL}
+import io._3ch.common.model.JsonObject
+import io._3ch.common.model.auth.AuthPayload
 import io._3ch.bbs.handler.Responses
 import io._3ch.bbs.model.auth.{AuthClient, AuthContext, AuthRejection}
 import io._3ch.bbs.model.entity.SessionType
@@ -49,15 +51,8 @@ private[auth] final case class AuthRequest(
     case _                                                                    => None
   }
 
-  /**
-    * 本文の文字列の項目を読みます
-    *
-    * 無ければ空文字列
-    *
-    * @param name 項目名
-    * @return 値
-    */
-  def text(name: String): String = body.text(name).getOrElse("")
+  /** 認証APIのリクエスト本文の読み取り */
+  lazy val payload: AuthPayload.Reader = new AuthPayload.Reader(body)
 }
 
 /**

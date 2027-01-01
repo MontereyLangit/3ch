@@ -1,6 +1,7 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.external.web.{HttpClient, HttpReply, JsonObject}
+import io._3ch.bbs.external.web.{HttpClient, HttpReply}
+import io._3ch.common.model.JsonObject
 import io._3ch.bbs.model.federation.{RemoteActor, RemoteObject}
 import io._3ch.bbs.util.{ActivityDecoder, HttpSigner}
 

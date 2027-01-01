@@ -1,6 +1,7 @@
 package io._3ch.bbs.handler.auth
 
-import io._3ch.bbs.external.web.{JsonObject, Request}
+import io._3ch.bbs.external.web.Request
+import io._3ch.common.model.JsonObject
 import io._3ch.bbs.model.auth.DeviceObservation
 import io._3ch.common.model.device.{ClientFingerprint, ClientHints}
 

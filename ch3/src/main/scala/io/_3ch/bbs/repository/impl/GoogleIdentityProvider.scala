@@ -1,6 +1,7 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.external.web.{GlobalCrypto, HttpClient, JsonObject, TextDecoder, TextEncoder}
+import io._3ch.bbs.external.web.{GlobalCrypto, HttpClient, TextDecoder, TextEncoder}
+import io._3ch.common.model.JsonObject
 import io._3ch.bbs.model.auth.{AuthTrust, ExternalIdentity, GoogleIdToken, OAuthAttempt}
 import io._3ch.bbs.repository.ExternalIdentityProvider
 import io._3ch.bbs.util.{AuthCrypto, Base64Url}

@@ -3,6 +3,13 @@
 `service/auth/` の使い方と、実装時の仮決定をまとめる。ストレージの設計は [bd/PHOEBE.md](bd/PHOEBE.md)、依存の渡し方は [reader-di.md](reader-di.md)。
 画面は [account-ui.md](account-ui.md)。[auth-integration.md](auth-integration.md) は削除済みの旧実装の文書で、ここの内容が優先する。
 
+## APIの共通型
+
+`ch3-common` の `io._3ch.common.model.auth` で認証APIの型を共有する。
+`AuthPayload` はブラウザが送る要求を定義し、`AuthPayload.Reader` はJSONの型を確認して各要求を読み取る。
+端末情報の検証や操作の認可はサーバーが行う。
+`AuthResponse.scala` の各型は公開する情報だけを持つ。専ブラトークンの状態は `ClientTokenState` で共有し、サーバーの `SessionPolicy.resolveTokenState` が判定する。
+
 ## 設定
 
 | 名前 | 種類 | 内容 | 無いとき |

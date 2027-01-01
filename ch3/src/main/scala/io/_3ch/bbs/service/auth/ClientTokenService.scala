@@ -1,5 +1,6 @@
 package io._3ch.bbs.service.auth
 
+import io._3ch.common.model.auth.ClientTokenState
 import cats.data.Kleisli
 import cats.instances.future.*
 import cats.syntax.apply.*
@@ -196,7 +197,7 @@ object ClientTokenService {
     */
   def list(deps: Dependencies): Kleisli[Future, String, Vector[(ClientToken, ClientTokenState)]] = Kleisli { accountId =>
     val now = deps.sessions.nowMillis()
-    deps.listTokens(accountId).map(_.map(token => token -> ClientTokenState.of(token, now)))
+    deps.listTokens(accountId).map(_.map(token => token -> SessionPolicy.resolveTokenState(token, now)))
   }
 
   /**

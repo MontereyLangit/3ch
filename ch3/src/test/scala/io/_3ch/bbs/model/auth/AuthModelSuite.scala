@@ -1,5 +1,6 @@
 package io._3ch.bbs.model.auth
 
+import io._3ch.common.model.auth.ClientTokenState
 import io._3ch.bbs.model.entity.{AccountAuthState, AccountStatus, ClientToken, Session, SessionType}
 import io._3ch.common.model.auth.EmailAddress
 import munit.FunSuite
@@ -20,10 +21,10 @@ class AuthModelSuite extends FunSuite {
     val token = ClientToken("t", "a", None, "post", 0, 100, None, None)
     val states = Seq(token, token.copy(boundAt = Some(1)), token.copy(expiresAt = 50), token.copy(boundAt = Some(1), revokedAt = Some(2)))
     assertEquals(
-      states.map(ClientTokenState.of(_, 50)),
+      states.map(SessionPolicy.resolveTokenState(_, 50)),
       Seq(ClientTokenState.Unused, ClientTokenState.Linked, ClientTokenState.Expired, ClientTokenState.Revoked)
     )
-    assertEquals(ClientTokenState.of(token.copy(revokedAt = Some(2)), 200), ClientTokenState.Revoked)
+    assertEquals(SessionPolicy.resolveTokenState(token.copy(revokedAt = Some(2)), 200), ClientTokenState.Revoked)
   }
 
   test("ユーザー名は小文字の英数字とアンダースコアの3～16文字") {

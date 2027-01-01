@@ -5,7 +5,8 @@ import io._3ch.bbs.FederationDependencies
 import io._3ch.bbs.external.cloudflare.{QueueBatch, QueueMessage, WorkerEnv}
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.hono.HonoContextFacade.*
-import io._3ch.bbs.external.web.{JsonObject, Request, Response, TextEncoder, URL}
+import io._3ch.bbs.external.web.{Request, Response, TextEncoder, URL}
+import io._3ch.common.model.JsonObject
 import io._3ch.bbs.handler.PostingDependencies
 import io._3ch.bbs.handler.Responses
 import io._3ch.bbs.model.federation.{InboundActivity, SignatureRejection, SignedRequest}

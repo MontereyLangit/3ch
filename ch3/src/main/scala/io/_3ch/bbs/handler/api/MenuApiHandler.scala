@@ -7,7 +7,7 @@ import io._3ch.bbs.external.web.Response
 import io._3ch.bbs.handler.Responses
 import io._3ch.bbs.model.entity.Thread
 import io._3ch.bbs.service.MenuService
-import io._3ch.common.model.SubjectText
+import io._3ch.common.model.{MenuThread, MenuThreads, SubjectText}
 
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
@@ -33,21 +33,31 @@ object MenuApiHandler {
   @route("api/threads/index")
   @JSExportTopLevel("menuThreadsHandler", "server")
   def threads(c: HonoContextFacade): js.Promise[Response] = MenuService.sidebar(ServiceDependencies.menu(c.env)).map { sidebar =>
-    json(js.Dynamic.literal(
-      trending = sidebar.trending.map(describe).toJSArray,
-      recent = sidebar.recent.map(describe).toJSArray
+    json(MenuThreads(
+      trending = sidebar.trending.iterator.map(describe).toList,
+      recent = sidebar.recent.iterator.map(describe).toList
     ))
   }.toJSPromise
 
-  private def describe(thread: Thread): js.Object = js.Dynamic.literal(
+  private def describe(thread: Thread): MenuThread = MenuThread(
     url = s"/test/read.cgi/${thread.boardId.value}/${thread.threadKey.value}/",
     title = SubjectText.decode(thread.displayTitle.value),
     count = thread.resnum,
     postedAt = thread.lastPostedAt.toDouble
   )
 
-  private def json(body: js.Object): Response = Responses.response(
-    js.JSON.stringify(body),
+  private def encode(thread: MenuThread): js.Object = js.Dynamic.literal(
+    url = thread.url,
+    title = thread.title,
+    count = thread.count,
+    postedAt = thread.postedAt
+  )
+
+  private def json(body: MenuThreads): Response = Responses.response(
+    js.JSON.stringify(js.Dynamic.literal(
+      trending = body.trending.map(encode).toJSArray,
+      recent = body.recent.map(encode).toJSArray
+    )),
     200,
     js.Dictionary("Content-Type" -> "application/json; charset=UTF-8", "Cache-Control" -> "public, max-age=60")
   )

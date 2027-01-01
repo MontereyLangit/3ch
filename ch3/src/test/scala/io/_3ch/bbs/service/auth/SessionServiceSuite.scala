@@ -1,6 +1,7 @@
 package io._3ch.bbs.service.auth
 
-import io._3ch.bbs.model.auth.{AuthClient, ClientTokenState, SessionRejection}
+import io._3ch.common.model.auth.ClientTokenState
+import io._3ch.bbs.model.auth.{AuthClient, SessionRejection}
 import io._3ch.bbs.model.entity.{AccountRole, AccountStatus, Role}
 import io._3ch.bbs.repository.impl.{AccountRepository, RoleRepository}
 import io._3ch.bbs.service.auth.SessionService.{Resolution, RevokeAllInput, RevokeInput}

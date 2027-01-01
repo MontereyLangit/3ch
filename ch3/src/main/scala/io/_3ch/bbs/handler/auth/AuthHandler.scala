@@ -8,6 +8,7 @@ import io._3ch.bbs.handler.Responses
 import io._3ch.bbs.model.auth.{AccountIcon, AuthContext, AuthRejection, AuthTrust, DeviceObservation, OAuthPurpose}
 import io._3ch.bbs.service.auth.*
 import io._3ch.bbs.service.auth.SessionService.Resolution
+import io._3ch.common.model.auth.*
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -17,8 +18,6 @@ import scala.scalajs.js.annotation.JSExportTopLevel
 
 /**
   * 認証とアカウント設定のAPIハンドラ
-  *
-  * 要求と応答の形は docs/auth-backend.md を参照
   */
 object AuthHandler {
   import AuthRequest.{json, rejected, submit, view}
@@ -46,10 +45,10 @@ object AuthHandler {
   @route("auth/api/session/index")
   @JSExportTopLevel("authSessionHandler", "server")
   def session(c: HonoContextFacade): js.Promise[Response] = view(c, json(js.Dynamic.literal(enabled = false))) { request =>
-    val (status, context) = request.resolution match {
-      case Resolution.Anonymous(_)        => ("anonymous", None)
-      case Resolution.Restricted(context) => ("restricted", Some(context))
-      case Resolution.Active(context)     => ("active", Some(context))
+    val (restricted, context) = request.resolution match {
+      case Resolution.Anonymous(_)        => (false, None)
+      case Resolution.Restricted(context) => (true, Some(context))
+      case Resolution.Active(context)     => (false, Some(context))
     }
     request.current.fold(Future.successful(Option.empty[Long]))(SessionService.renew(request.base.sessions).run).map { renewed =>
       val cookie = for {
@@ -58,14 +57,14 @@ object AuthHandler {
         cookie <- SessionCookie.issue(request.request.url, value, expiry, request.base.sessions.nowMillis())
       } yield cookie
       json(
-        js.Dynamic.literal(
-          enabled = true,
-          status = status,
-          account = context.map(describe).orNull,
+        AuthState(
+          isEnabled = true,
+          isRestricted = restricted,
+          account = context.map(describe),
           turnstileSiteKey = c.env.TURNSTILE_SITE_KEY.getOrElse(""),
-          email = request.web.email.sendMail.nonEmpty,
-          providers = request.web.oauth.providers.map(provider => js.Dynamic.literal(key = provider.key, name = provider.name)).toJSArray
-        ),
+          canUseEmail = request.web.email.sendMail.nonEmpty,
+          providers = request.web.oauth.providers.map(provider => OAuthProviderView(provider.key, provider.name)).toList
+        ).toJson,
         cookie.toList
       )
     }
@@ -82,8 +81,9 @@ object AuthHandler {
   @route("auth/api/client-id/index", "POST")
   @JSExportTopLevel("authClientIdHandler", "server")
   def authenticateClientId(c: HonoContextFacade): js.Promise[Response] = submit(c) { request =>
+    val payload = request.payload.readClientId(device(request))
     ClientIdService.authenticate(request.web.clientId).run(
-      ClientIdService.Input(request.text("turnstileToken"), device(request), request.client, request.current)
+      ClientIdService.Input(payload.turnstileToken, payload.device, request.client, request.current)
     ).map(_.fold(rejected, signedIn(request, _)))
   }
 
@@ -99,11 +99,12 @@ object AuthHandler {
   @route("auth/api/email/register/index", "POST")
   @JSExportTopLevel("authEmailRegisterHandler", "server")
   def requestEmailRegister(c: HonoContextFacade): js.Promise[Response] = submit(c) { request =>
+    val payload = request.payload.readRegister(device(request))
     EmailAuthService.requestRegister(request.web.email).run(EmailAuthService.RegisterInput(
-      request.text("username"),
-      request.text("email"),
-      request.text("turnstileToken"),
-      device(request),
+      payload.username,
+      payload.email,
+      payload.turnstileToken,
+      payload.device,
       request.client,
       request.current
     )).map(codeRequested)
@@ -121,8 +122,9 @@ object AuthHandler {
   @route("auth/api/email/login/index", "POST")
   @JSExportTopLevel("authEmailLoginHandler", "server")
   def requestEmailLogin(c: HonoContextFacade): js.Promise[Response] = submit(c) { request =>
+    val payload = request.payload.readLogin()
     EmailAuthService.requestLogin(request.web.email).run(
-      EmailAuthService.LoginInput(request.text("username"), request.text("email"), request.text("turnstileToken"), request.client)
+      EmailAuthService.LoginInput(payload.username, payload.email, payload.turnstileToken, request.client)
     ).map(codeRequested)
   }
 
@@ -137,8 +139,9 @@ object AuthHandler {
   @route("auth/api/email/change/index", "POST")
   @JSExportTopLevel("authEmailChangeHandler", "server")
   def requestEmailChange(c: HonoContextFacade): js.Promise[Response] = submit(c) { request =>
+    val payload = request.payload.readChangeEmail()
     EmailAuthService.requestChange(request.web.email).run(
-      EmailAuthService.ChangeInput(request.text("email"), request.client, request.current)
+      EmailAuthService.ChangeInput(payload.email, request.client, request.current)
     ).map(codeRequested)
   }
 
@@ -153,8 +156,9 @@ object AuthHandler {
   @route("auth/api/email/verify/index", "POST")
   @JSExportTopLevel("authEmailVerifyHandler", "server")
   def verifyEmail(c: HonoContextFacade): js.Promise[Response] = submit(c) { request =>
+    val payload = request.payload.readVerify()
     EmailAuthService.verify(request.web.email).run(
-      EmailAuthService.VerifyInput(request.text("handle"), request.text("code"), request.client, request.current)
+      EmailAuthService.VerifyInput(payload.handle, payload.code, request.client, request.current)
     ).map(_.fold(rejected, signedIn(request, _)))
   }
 
@@ -169,7 +173,8 @@ object AuthHandler {
   @route("auth/api/username/index", "POST")
   @JSExportTopLevel("authUsernameHandler", "server")
   def chooseUsername(c: HonoContextFacade): js.Promise[Response] = signedInOnly(c) { (request, context) =>
-    AccountService.chooseUsername(request.web.account).run(AccountService.UsernameInput(context, request.text("username")))
+    val payload = request.payload.readUsername()
+    AccountService.chooseUsername(request.web.account).run(AccountService.UsernameInput(context, payload.username))
       .map(_.fold(rejected, username => json(js.Dynamic.literal(username = username))))
   }
 
@@ -201,7 +206,8 @@ object AuthHandler {
   @JSExportTopLevel("authIconChangeHandler", "server")
   def changeIcon(c: HonoContextFacade): js.Promise[Response] = submit(c, maxLength = MaxIconBody)(requireAuthenticated {
     (request, context) =>
-      AccountIconService.change(request.web.icons).run(AccountIconService.ChangeInput(context, request.text("image")))
+      val payload = request.payload.readIcon()
+      AccountIconService.change(request.web.icons).run(AccountIconService.ChangeInput(context, payload.image))
         .map(_.fold(rejected, path => json(js.Dynamic.literal(path = path))))
   })
 
@@ -237,7 +243,8 @@ object AuthHandler {
     }
     val sessions = request.base.sessions
     context.fold(Future.unit) { context =>
-      if (request.body.boolean("all").contains(true))
+      val payload = request.payload.readLogout()
+      if (payload.all)
         SessionService.revokeAll(sessions).run(SessionService.RevokeAllInput(context.accountId, None, request.client)).map(_ => ())
       else
         SessionService.revoke(sessions).run(SessionService.RevokeInput(context.accountId, context.session.id, request.client)).map(_ => ())
@@ -256,20 +263,20 @@ object AuthHandler {
   @JSExportTopLevel("authSessionsHandler", "server")
   def listSessions(c: HonoContextFacade): js.Promise[Response] = signedInView(c) { (request, context) =>
     SessionService.list(request.base.sessions).run(context.accountId).map { sessions =>
-      json(js.Dynamic.literal(
+      json(SessionList(
         sessions = sessions.map { session =>
-          js.Dynamic.literal(
+          SessionView(
             id = session.id,
-            kind = session.`type`.code,
+            isClient = session.`type` == io._3ch.bbs.model.entity.SessionType.Client,
             userAgent = session.userAgent.getOrElse(""),
             createdAt = session.createdAt.toDouble,
             expiresAt = session.expiresAt.toDouble,
-            lastPosted = session.lastPosted.map(_.toDouble).orUndefined,
-            current = session.id == context.session.id
+            lastPosted = session.lastPosted.map(_.toDouble),
+            isCurrent = session.id == context.session.id
           )
-        }.toJSArray,
+        }.toList,
         limit = context.profile.account.sessionLimit
-      ))
+      ).toJson)
     }
   }
 
@@ -284,7 +291,7 @@ object AuthHandler {
   @route("auth/api/sessions/revoke/index", "POST")
   @JSExportTopLevel("authSessionRevokeHandler", "server")
   def revokeSession(c: HonoContextFacade): js.Promise[Response] = signedInOnly(c) { (request, context) =>
-    val id = request.text("id")
+    val id = request.payload.readTarget().id
     SessionService.revoke(request.base.sessions).run(SessionService.RevokeInput(context.accountId, id, request.client)).map { revoked =>
       val cookie = Option.when(revoked && id == context.session.id)(SessionCookie.clear(request.request.url)).flatten
       json(js.Dynamic.literal(revoked = revoked), cookie.toList)
@@ -306,20 +313,20 @@ object AuthHandler {
   def listClientTokens(c: HonoContextFacade): js.Promise[Response] = signedInView(c) { (request, context) =>
     ClientTokenService.list(request.base.clientTokens).run(context.accountId).map { tokens =>
       val account = context.profile.account
-      json(js.Dynamic.literal(
+      json(TokenList(
         tokens = tokens.map { (token, state) =>
-          js.Dynamic.literal(
+          TokenView(
             id = token.id,
-            state = state.code,
+            state = state,
             createdAt = token.createdAt.toDouble,
             expiresAt = token.expiresAt.toDouble,
-            usedAt = token.boundAt.map(_.toDouble).orUndefined,
+            usedAt = token.boundAt.map(_.toDouble),
             userAgent = token.userAgent.getOrElse("")
           )
-        }.toJSArray,
+        }.toList,
         limit = account.clientTokenLimit,
         perUserAgentLimit = account.clientTokenPerUaLimit
-      ))
+      ).toJson)
     }
   }
 
@@ -334,12 +341,13 @@ object AuthHandler {
   @route("auth/api/client-tokens/index", "POST")
   @JSExportTopLevel("authClientTokenIssueHandler", "server")
   def issueClientToken(c: HonoContextFacade): js.Promise[Response] = signedInOnly(c) { (request, context) =>
+    val payload = request.payload.readClientToken()
     AccountService.issueClientToken(request.web.account).run(
-      AccountService.ClientTokenInput(context, request.text("turnstileToken"), request.client)
+      AccountService.ClientTokenInput(context, payload.turnstileToken, request.client)
     ).map(_.fold(
       rejected,
       issued =>
-        json(js.Dynamic.literal(id = issued.token.id, token = issued.credential.value, expiresAt = issued.token.expiresAt.toDouble))
+        json(IssuedToken(issued.token.id, issued.credential.value, issued.token.expiresAt.toDouble).toJson)
     ))
   }
 
@@ -354,8 +362,9 @@ object AuthHandler {
   @route("auth/api/client-tokens/revoke/index", "POST")
   @JSExportTopLevel("authClientTokenRevokeHandler", "server")
   def revokeClientToken(c: HonoContextFacade): js.Promise[Response] = signedInOnly(c) { (request, context) =>
+    val payload = request.payload.readTarget()
     ClientTokenService.revoke(request.base.clientTokens).run(
-      ClientTokenService.RevokeInput(context.accountId, request.text("id"), request.client)
+      ClientTokenService.RevokeInput(context.accountId, payload.id, request.client)
     ).map(revoked => json(js.Dynamic.literal(revoked = revoked)))
   }
 
@@ -372,12 +381,12 @@ object AuthHandler {
   def listIdentities(c: HonoContextFacade): js.Promise[Response] = signedInView(c) { (request, context) =>
     OAuthService.list(request.web.oauth).run(context.accountId).map { identities =>
       json(js.Dynamic.literal(identities = identities.map { identity =>
-        js.Dynamic.literal(
+        IdentityView(
           id = identity.id,
           provider = identity.oauthProvidersId,
           username = identity.preferredUsername.getOrElse(""),
           createdAt = identity.createdAt.toDouble
-        )
+        ).toJson
       }.toJSArray))
     }
   }
@@ -393,7 +402,8 @@ object AuthHandler {
   @route("auth/api/identities/unlink/index", "POST")
   @JSExportTopLevel("authIdentityUnlinkHandler", "server")
   def unlinkIdentity(c: HonoContextFacade): js.Promise[Response] = signedInOnly(c) { (request, context) =>
-    OAuthService.unlink(request.web.oauth).run(OAuthService.UnlinkInput(context.accountId, request.text("id")))
+    val payload = request.payload.readTarget()
+    OAuthService.unlink(request.web.oauth).run(OAuthService.UnlinkInput(context.accountId, payload.id))
       .map(_.fold(rejected, _ => json(js.Dynamic.literal())))
   }
 
@@ -409,12 +419,13 @@ object AuthHandler {
   @route("auth/api/oauth/start/index", "POST")
   @JSExportTopLevel("authOAuthStartHandler", "server")
   def startOAuth(c: HonoContextFacade): js.Promise[Response] = submit(c) { request =>
-    val provider = request.text("provider")
-    val purpose = if (request.body.boolean("link").contains(true)) OAuthPurpose.Link else OAuthPurpose.SignIn
+    val payload = request.payload.readOAuth()
+    val provider = payload.provider
+    val purpose = if (payload.link) OAuthPurpose.Link else OAuthPurpose.SignIn
     OAuthService.start(request.web.oauth).run(OAuthService.StartInput(
       provider,
       purpose,
-      safePath(request.text("returnPath")),
+      safePath(payload.returnPath),
       callbackUrl(request.url, provider),
       request.client,
       request.current
@@ -506,7 +517,7 @@ object AuthHandler {
     result.fold(rejected, handle => json(js.Dynamic.literal(handle = handle)))
 
   private def signedIn(request: AuthRequest, issued: SessionService.Issued): Response =
-    json(js.Dynamic.literal(account = describe(issued.context)), sessionCookie(request, issued).toList)
+    json(js.Dynamic.literal(account = describe(issued.context).toJson), sessionCookie(request, issued).toList)
 
   private def sessionCookie(request: AuthRequest, issued: SessionService.Issued): Option[String] =
     SessionCookie.issue(
@@ -547,17 +558,17 @@ object AuthHandler {
     * @param context 認証の結果
     * @return アカウントの状態
     */
-  private def describe(context: AuthContext): js.Object = {
+  private def describe(context: AuthContext): AccountView = {
     val account = context.profile.account
-    js.Dynamic.literal(
-      authenticated = context.isAuthenticated,
-      registered = context.isRegistered,
-      username = account.username.orUndefined,
+    AccountView(
+      isAuthenticated = context.isAuthenticated,
+      isRegistered = context.isRegistered,
+      username = account.username,
       needsUsername = context.isRegistered && account.username.isEmpty,
       hasEmail = context.profile.state.hasEmail,
       method = AuthTrust.strongest(context.profile.state) match { case (method, _) => method.code },
       lv = context.lv,
-      staff = Option.when(context.profile.isActive && context.profile.roles.nonEmpty)(true).orUndefined
+      isStaff = context.profile.isActive && context.profile.roles.nonEmpty
     )
   }
 }

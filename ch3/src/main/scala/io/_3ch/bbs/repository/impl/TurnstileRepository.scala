@@ -1,6 +1,7 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.external.web.{HttpClient, JsonObject}
+import io._3ch.bbs.external.web.HttpClient
+import io._3ch.common.model.JsonObject
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

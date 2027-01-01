@@ -1,5 +1,6 @@
 package io._3ch.bbsclient.islands
 
+import io._3ch.bbsclient.islands.components.posting.PostingForm
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
 import scala.scalajs.js.annotation.JSExportTopLevel
@@ -35,7 +36,7 @@ object BoardDetailsIsland {
     * @param settingsText 板設定
     * @param posting 新規スレッド作成フォームのprops
     */
-  final case class Props(bbs: BoardId, headText: String, settingsText: String, posting: PostingFormIsland.Props)
+  final case class Props(bbs: BoardId, headText: String, settingsText: String, posting: PostingForm.Props)
 
   /**
     * 板情報パネルのpropsの変換
@@ -53,7 +54,7 @@ object BoardDetailsIsland {
     def fromJs(raw: BoardDetailsProps): Option[Props] = {
       for {
         bbs <- BoardId.create(raw.bbs).toOption
-        posting <- PostingFormIsland.Props.fromJs(raw.postingForm)
+        posting <- PostingForm.Props.fromJs(raw.postingForm)
       } yield Props(bbs, raw.headText, raw.settingsText, posting)
     }
   }
@@ -113,7 +114,7 @@ object BoardDetailsIsland {
             <.a(^.href := s"/${URIUtils.encodeURIComponent(props.bbs.value)}/SETTING.TXT", "SETTING.TXT")
           )
         case _ =>
-          PostingFormIsland.Component(props.posting)
+          PostingForm.Component(props.posting)
       }
       <.div(
         ^.className := "contents",
