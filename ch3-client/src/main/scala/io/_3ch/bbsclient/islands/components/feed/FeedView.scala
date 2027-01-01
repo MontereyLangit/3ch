@@ -92,13 +92,31 @@ private[islands] object FeedView {
   /** 板の案内のリンクのクラス */
   private val headLinkClass = "ml-3.5 font-bold text-[blue] underline"
 
-  private def navigation(props: Props): VdomElement = <.nav(
-    ^.className := """feed-header sticky top-0 z-[5] flex overflow-x-auto border-b-[6px] border-[#ff9966] bg-white px-2.5 pt-2
-        | whitespace-nowrap [scrollbar-width:thin]""".stripMargin.replace("\n", ""),
-    ^.aria.label := "フィード",
-    <.a(^.className := tabClass, ^.href := "/", "総合/トップ"),
-    <.a(^.className := tabClass, ^.href := props.board, VdomAttr("aria-current") := "page", props.title)
-  )
+  /**
+    * フィードのヘッダー
+    *
+    * ページの最上部では白、スクロールに追尾している間は半透明の背景にする
+    */
+  private final val Navigation = ScalaFnComponent[Props] { props =>
+    for {
+      following <- useState(false)
+      _ <- useEffectOnMount(CallbackTo {
+        val update: js.Function1[dom.Event, Unit] = _ => following.setState(dom.window.pageYOffset > 0).runNow()
+        // 再読み込みでスクロール位置が戻ったときにも合わせる
+        following.setState(dom.window.pageYOffset > 0).runNow()
+        dom.window.addEventListener("scroll", update)
+        Callback(dom.window.removeEventListener("scroll", update))
+      })
+    } yield <.nav(
+      ^.className := s"""feed-header sticky top-0 z-[5] flex overflow-x-auto border-b-[6px] border-[#ff9966] px-2.5 pt-2 whitespace-nowrap
+          | transition-colors [scrollbar-width:thin] ${
+                         if following.value then "bg-white/70 backdrop-blur-[6px]" else "bg-white"
+                       }""".stripMargin.replace("\n", ""),
+      ^.aria.label := "フィード",
+      <.a(^.className := tabClass, ^.href := "/", "総合/トップ"),
+      <.a(^.className := tabClass, ^.href := props.board, VdomAttr("aria-current") := "page", props.title)
+    )
+  }
 
   /**
     * 板の案内と新規スレッド作成フォームを描画します
@@ -192,7 +210,7 @@ private[islands] object FeedView {
         (key, count) => Callback(SeenThreads.save(key, count))
       )
       React.Fragment(
-        navigation(props),
+        Navigation(props),
         <.div(
           <.main(
             ^.className := "feed flow-root min-h-dvh bg-[url(/static/ba.gif)]",

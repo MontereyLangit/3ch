@@ -8,6 +8,7 @@
 | 板一覧 | [bbsmenu_pc.png](bbsmenu_pc.png) | [bbsmenu_sp.png](bbsmenu_sp.png) |
 | 左メニューを開いた状態（スマートフォンのみ） | — | [left-menu_sp.png](left-menu_sp.png) |
 | 板トップ（フィード） | [feed_pc.png](feed_pc.png) | [feed_sp.png](feed_sp.png) |
+| スクロール中のフィード（半透明のヘッダー） | [feed_scrolled_pc.png](feed_scrolled_pc.png) | [feed_scrolled_sp.png](feed_scrolled_sp.png) |
 | フィードの書き込み欄を展開した状態 | [feed_reply-form_pc.png](feed_reply-form_pc.png) | [feed_reply-form_sp.png](feed_reply-form_sp.png) |
 | フィードのレス操作メニュー | [feed_post-menu_pc.png](feed_post-menu_pc.png) | [feed_post-menu_sp.png](feed_post-menu_sp.png) |
 | フィードからスレッドを開いたウィンドウ | [feed_thread-window_pc.png](feed_thread-window_pc.png) | [feed_thread-window_sp.png](feed_thread-window_sp.png) |

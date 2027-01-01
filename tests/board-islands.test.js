@@ -1249,6 +1249,24 @@ test('フィードの返信成功時にそのスレだけを再取得する', as
   assert.deepEqual([...query('.thread').querySelectorAll('.message')].map(el => el.textContent), ['one', 'two']);
 });
 
+test('フィードのヘッダーは、スクロールに追尾している間だけ半透明にする', async () => {
+  await mount(client.FeedJs, feedProps);
+  const isTranslucent = () => query('.feed-header').className.includes('bg-white/70');
+  const scrollTo = async top => {
+    Object.defineProperty(window, 'pageYOffset', { configurable: true, value: top });
+    await act(async () => window.dispatchEvent(new window.Event('scroll')));
+  };
+  try {
+    assert.equal(isTranslucent(), false);
+    await scrollTo(1);
+    assert.equal(isTranslucent(), true);
+    await scrollTo(0);
+    assert.equal(isTranslucent(), false);
+  } finally {
+    Object.defineProperty(window, 'pageYOffset', { configurable: true, value: 0 });
+  }
+});
+
 test('フィードは5秒ごとに一覧を確認し、変更のあったカードだけを下書きを保って更新する', async () => {
   const intervals = new Map();
   const { setInterval, clearInterval } = window;
