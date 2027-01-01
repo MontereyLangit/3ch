@@ -5,6 +5,7 @@ import io._3ch.common.model.{BoardId, ThreadCommand, ThreadKey}
 import io._3ch.common.islands.PostingFormProps
 import org.scalajs.dom
 import japgolly.scalajs.react.*
+import japgolly.scalajs.react.hooks.Hooks
 import japgolly.scalajs.react.vdom.html_<^.*
 
 /**
@@ -25,7 +26,7 @@ object PostingFormIsland {
     * @param commands スレ立てで選べるコマンド
     * @param compact フィードの簡易書き込み欄かどうか
     * @param onPosted 成功後に画面遷移せず表示を更新する処理
-    * @param insertion レス操作の通し番号と本文へ追記する文字列
+    * @param composer 本文へ追記して入力欄に移る処理の置き場所。返信と引用の操作から呼ぶ
     * @param messageLabel 本文欄の読み上げ用の名称
     */
   final case class Props(
@@ -36,7 +37,7 @@ object PostingFormIsland {
       commands: List[ThreadCommand],
       compact: Boolean = false,
       onPosted: Option[Callback] = None,
-      insertion: (Int, String) = (0, ""),
+      composer: Option[Hooks.UseRef[String => Callback]] = None,
       messageLabel: String = "本文"
   ) {
 
@@ -227,7 +228,7 @@ object PostingFormIsland {
       )
     case SubmitResult.Cookie(summary, terms) =>
       <.div(
-        ^.className := "my-1 text-xs",
+        ^.className := "my-1 text-xs text-black",
         VdomAttr("data-post-result") := "cookie",
         <.p(^.className := "m-0 whitespace-pre-wrap", summary),
         <.p(^.className := "my-2 whitespace-pre-wrap", terms),
@@ -249,10 +250,11 @@ object PostingFormIsland {
       signIn <- PostingSignIn.usePostingSignIn(submit.result)
       anonymous <- useState(Option.empty[Boolean])
       input <- useRefToVdom[dom.html.TextArea]
-      _ <- useEffectWithDeps(props.insertion._1) { sequence =>
-        if sequence == 0 then Callback.empty
-        else fields.modMessage(appendLink(_, props.insertion._2)) >> Callback(input.get.runNow().foreach(_.focus()))
-      }
+      _ <- useLayoutEffect(Callback {
+        props.composer.foreach(_.value =
+          (text: String) => fields.modMessage(appendLink(_, text)) >> Callback(input.get.runNow().foreach(_.focus()))
+        )
+      })
     } yield {
       def toggleCommand(command: ThreadCommand): Callback = {
         fields.get(command.field) match {
@@ -269,11 +271,16 @@ object PostingFormIsland {
       val identityFields = if props.compact then {
         React.Fragment(
           <.label("名前（省略可）：", textInput("FROM", if isAnonymous then "" else fields.from, 24, fields.setField, ^.disabled := isAnonymous)),
-          <.label("774", <.input(^.`type` := "checkbox", ^.checked := isAnonymous, ^.onChange --> anonymous.setState(Some(!isAnonymous)))),
+          <.label(
+            ^.className := "form-option",
+            "774",
+            <.input(^.`type` := "checkbox", ^.checked := isAnonymous, ^.onChange --> anonymous.setState(Some(!isAnonymous)))
+          ),
           if isAnonymous then <.input(^.`type` := "hidden", ^.name := "FROM", ^.value := "") else EmptyVdom,
           <.br(),
           <.label("Etc（省略可）：", textInput("mail", fields.mail, 24, fields.setField)),
           <.label(
+            ^.className := "form-option",
             "連合なし",
             <.input(
               ^.`type` := "checkbox",

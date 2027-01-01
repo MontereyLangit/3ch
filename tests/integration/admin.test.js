@@ -170,10 +170,10 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
       const html = await page.text();
       assert.match(html, /thread title/);
       assert.match(html, /original message/);
-      assert.match(html, /<dt id="1">/);
+      assert.match(html, /<div[^>]* id="1" class="post"/);
+      assert.match(html, /class="name"><b>[^<&]*</);
       assert.match(html, /id="reply"/);
       assert.match(html, /<header[^>]*class="site-header[ "]/);
-      assert.doesNotMatch(html, /<dt[^>]*>.*&lt;\/?b&gt;/);
       assert.doesNotMatch(html, /<!-- 3chiko\.html -->/);
     }
     for (const selection of ['0', '2-1', '2', 'l0']) {
@@ -221,7 +221,7 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.equal(replies.length, 2);
     for (const [selection, expected] of [['', replies], ['2-', replies.slice(1)], ['l1/', replies.slice(1)]]) {
       const document = JSDOM.fragment(await (await fetch(threadPath + selection)).text());
-      const rendered = [...document.querySelectorAll('dl > dt')].map(dt => [dt.id, dt.nextElementSibling.textContent]);
+      const rendered = [...document.querySelectorAll('.thread > .post')].map(post => [post.id, post.querySelector('.message').textContent]);
       assert.deepEqual(rendered, expected, selection);
     }
     assert.equal((await save(path, {action: 'stop'})).status, 303);

@@ -35,7 +35,7 @@ object PostingConfirmationView {
       "<html><!-- 2ch_X:cookie --><head><title>■ 書き込み確認 ■</title>",
       s"""<meta http-equiv="Content-Type" content="text/html; charset=$charset">""",
       """<meta name="viewport" content="width=device-width,initial-scale=1.0,minimum-scale=1.0,maximum-scale=1.6,user-scalable=yes" />""",
-      "</head><body bgcolor=#EEEEEE><font size=+1 color=#FF0000><b>書きこみ＆クッキー確認</b></font>",
+      "</head><body bgcolor=#EEEEEE text=#000000><font size=+1 color=#FF0000><b>書きこみ＆クッキー確認</b></font>",
       if (plainHttp) PlainHttpWarning else "",
       "<ul><br><br>",
       s"<b>${form.subject} </b><br>名前： ${form.name}<br>E-mail： ${CapHandle.withoutPassword(form.mail)}<br>",

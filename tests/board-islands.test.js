@@ -31,6 +31,7 @@ const islandModules = {
   BoardDetailsJs: 'island-board-details.js',
   PostingFormJs: 'island-posting-form.js',
   ThreadListJs: 'island-thread-list.js',
+  ThreadViewJs: 'island-thread-view.js',
 };
 const client = Object.fromEntries(await Promise.all(Object.entries(islandModules).map(async ([name, file]) => {
   const exports = await import(pathToFileURL(path.join(clientOutput, file)).href);
@@ -1118,6 +1119,7 @@ test('SSR の描画と最初のクライアント描画が一致する（保存�
     [client.PostingFormJs, formProps],
     [client.PostingFormJs, { ...formProps, threadKey: '1800000001' }],
     [client.ThreadListJs, listProps],
+    [client.ThreadViewJs, threadProps()],
   ];
   for (const [Component, props] of cases) {
     const container = document.body.appendChild(document.createElement('div'));
@@ -1147,7 +1149,7 @@ test('フォーム送信: 送信後に編集した下書きは成功しても消
 });
 
 test('island は hydrate 前の検証関数を持つ', () => {
-  const typed = ['SiteHeaderJs', 'BoardDetailsJs', 'PostingFormJs', 'ThreadListJs'];
+  const typed = ['SiteHeaderJs', 'BoardDetailsJs', 'PostingFormJs', 'ThreadListJs', 'ThreadViewJs'];
   for (const name of typed) assert.equal(typeof client[name].hx4sValidate, 'function', name);
   assert.equal(client.ThreadListJs.hx4sValidate(listProps), undefined);
   assert.equal(client.ThreadListJs.hx4sValidate({ ...listProps, now: '1' }), 'props.now: expected number, got string');
@@ -1279,5 +1281,136 @@ test('フィードは5秒ごとに一覧を確認し、変更のあったカー�
   } finally {
     Object.assign(window, { setInterval, clearInterval });
     delete document.hidden;
+  }
+});
+
+// ---------------------------------------------------------------- スレッド画面（ThreadViewJs）
+
+const threadUrl = '/test/read.cgi/sample/1800000001/';
+const line = (message, id = 'abc', title = '') => `name<><>2027/01/01 00:00:00.00 ID:${id}<>${message}<>${title}\n`;
+const threadDat = [line('first', 'abc', 'topic'), line('second', 'def'), line('&gt;&gt;2 reply', 'abc'), line('&gt;&gt;1 reply', 'ghi')];
+const threadProps = (overrides = {}) => ({
+  title: 'topic', url: threadUrl, dat: threadDat.join(''), first: 1, follows: true,
+  links: [{ href: '/sample/', label: '掲示板に戻る' }], postingForm: { ...formProps, threadKey: '1800000001' }, ...overrides,
+});
+const topNumbers = () => [...document.querySelectorAll('.thread > .post')].map(post => post.dataset.id);
+const postOf = number => query(`.post[id="${number}"]`);
+
+/** dat を Range の指定どおりに返し、要求を記録する */
+function serveDat(read) {
+  const ranges = [];
+  globalThis.fetch = async (url, init) => {
+    if (!url.endsWith('.dat')) return { ok: true, status: 200, text: async () => '{"enabled":false}' };
+    const range = init.headers?.Range;
+    ranges.push(range);
+    const bytes = sjis(read());
+    const start = range ? Number(range.match(/^bytes=(\d+)-$/)[1]) : 0;
+    return { ...subjectResponse(bytes.subarray(start)), status: range ? 206 : 200 };
+  };
+  return ranges;
+}
+
+test('スレッド画面は返信を返信先の下に並べ、設定で元の順に戻せる', async () => {
+  serveDat(() => threadDat.join(''));
+  await mount(client.ThreadViewJs, threadProps());
+  assert.deepEqual(topNumbers(), ['1', '2', '4'], '>>1 への返信はツリーに入れない');
+  assert.equal(query('.treeView > .post', postOf(2)).id, '3');
+  assert.deepEqual([...document.querySelectorAll('.thread > .post > .post-actions .reply-count')].map(el => el.textContent), ['1', '1', '0']);
+
+  await click([...document.querySelectorAll('.newposts button')].find(button => button.textContent === '閲覧設定'));
+  const label = [...document.querySelectorAll('dialog label')].find(el => el.textContent.trim() === 'ツリー表示');
+  await click(query('input', label));
+  await click([...document.querySelectorAll('dialog button')].find(button => button.textContent === '変更を保存'));
+  assert.deepEqual(topNumbers(), ['1', '2', '3', '4']);
+  assert.equal(window.localStorage.getItem('3ch:view:tree'), '0');
+  assert.equal(query('dialog'), null);
+});
+
+test('スレッド画面は10秒ごとに増えた分だけを読み、画面を隠している間は読まない', async () => {
+  const timers = new Map();
+  const { setInterval, clearInterval } = window;
+  window.setInterval = (fn, ms) => { timers.set(ms, fn); return ms; };
+  window.clearInterval = id => timers.delete(id);
+  Object.defineProperty(document, 'hidden', { configurable: true, value: true, writable: true });
+  let dat = threadDat.join('');
+  const ranges = serveDat(() => dat);
+  const tick = async () => { await act(async () => timers.get(10000)()); await flush(); };
+  try {
+    window.localStorage.setItem('3ch:view:autoScroll', '1');
+    await mount(client.ThreadViewJs, threadProps());
+    await tick();
+    assert.deepEqual(ranges, []);
+    document.hidden = false;
+    await tick();
+    await tick();
+    assert.deepEqual(ranges, [undefined, `bytes=${sjis(dat).length - 1}-`]);
+    assert.deepEqual(topNumbers(), ['1', '2', '4']);
+    dat += line('new post', 'jkl');
+    await tick();
+    assert.deepEqual(topNumbers(), ['1', '2', '4', '5']);
+    assert.match(query('.newposts [role=status]').textContent, /新着1件/);
+    assert.equal(scrollIntoViewCalls.at(-1).element.id, '5');
+    await act(async () => mounted.pop().unmount());
+    assert.equal(timers.has(10000), false);
+  } finally {
+    Object.assign(window, { setInterval, clearInterval });
+    delete document.hidden;
+  }
+});
+
+test('スレッド画面は途中から表示したとき、前のレスと範囲の外のレスを読み込む', async () => {
+  const ranges = serveDat(() => threadDat.join(''));
+  await mount(client.ThreadViewJs, threadProps({ first: 3, dat: threadDat.slice(2, 3).join(''), follows: false }));
+  assert.deepEqual(topNumbers(), ['3']);
+  await click(query('.message a', postOf(3)));
+  await flush();
+  assert.equal(query('.treeView .message', postOf(3)).textContent, 'second');
+  assert.deepEqual(topNumbers(), ['3'], '範囲を指定した画面に、後のレスは出さない');
+  assert.equal(query('.newposts a').getAttribute('href'), `${threadUrl}1-2`);
+  await click(query('.newposts a'));
+  await flush();
+  assert.deepEqual(topNumbers(), ['1', '2']);
+  assert.equal(ranges.length, 1);
+});
+
+test('スレッド画面の返信は書き込み欄を固定して本文へ足し、IDのミュートでレスを隠す', async () => {
+  serveDat(() => threadDat.join(''));
+  await mount(client.ThreadViewJs, threadProps());
+  await click(query('.post-actions [aria-label="返信"]', postOf(4)));
+  assert.equal(field('MESSAGE').value, '>>4\n');
+  assert.equal(document.activeElement, field('MESSAGE'));
+  assert.equal(query('#reply').className, 'form-fixed');
+  await click(query('.number', postOf(1)));
+  await click([...document.querySelectorAll('.menu button')].find(button => button.textContent === 'このIDをミュート'));
+  assert.deepEqual(topNumbers(), ['2', '4']);
+  assert.equal(postOf(3), null);
+  assert.equal(window.localStorage.getItem('3ch:mute'), 'ID:abc');
+});
+
+test('レス番号にマウスを載せるとレスを重ねて出し、メニューからコピーできる', async () => {
+  serveDat(() => threadDat.join(''));
+  await mount(client.ThreadViewJs, threadProps());
+  const hover = (target, pointerType) => act(async () => {
+    target.dispatchEvent(Object.assign(new window.MouseEvent('pointerover', { bubbles: true }), { pointerType }));
+  });
+  const anchor = query('.message a', postOf(4));
+  await hover(anchor, 'touch');
+  assert.equal(query('.post-popup'), null);
+  await hover(query('.message a', postOf(4)), 'mouse');
+  assert.equal(query('.post-popup .message').textContent, 'first');
+  assert.equal(query('.message a', postOf(4)), anchor, 'マウスを載せたリンクを作り直さない');
+  await hover(query('.message', postOf(4)), 'mouse');
+  assert.equal(query('.post-popup'), null);
+
+  const copied = [];
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied.push(text); } } });
+  try {
+    await click(query('.number', postOf(2)));
+    const copy = async label => { await click([...document.querySelectorAll('.menu button')].find(button => button.textContent === label)); await flush(); };
+    await copy('タイトル+URL+レス');
+    assert.equal(copied[0], `topic\n${window.location.origin}${threadUrl}2\n2 ：name：2027/01/01 00:00:00.00 ID:def\nsecond`);
+    assert.equal(query('.menu [role=status]').textContent, 'コピーしました。');
+  } finally {
+    delete window.navigator.clipboard;
   }
 });

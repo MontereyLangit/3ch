@@ -133,13 +133,40 @@ body {
 .public-ui .old-list .common-threads { margin: 8px 0 }
 .public-ui .old-list .common-threads > summary { padding: 8px }
 .public-ui .old-list .common-threads > summary > span { margin-left: 10px; font-size: 12px }
-.public-ui .thread .post, .public-ui .thread dt { margin-top: 10px; padding: 8px 8px 0; scroll-margin-top: 10px }
-.public-ui .thread .post, .public-ui .thread dd { border-bottom: 1px dotted #dcdcdc; padding-bottom: 8px }
-.public-ui .thread .number, .public-ui .thread dt a { color: #333 }
+.public-ui .thread .post { position: relative; margin-top: 10px; padding: 8px; border-bottom: 1px dotted #dcdcdc; scroll-margin-top: 10px }
+.public-ui .thread :is(.name,.date,.mail) { display: inline-block; max-width: 100% }
+.public-ui .thread .number { color: #333 }
+.public-ui .thread .number:hover { color: red; text-decoration: underline }
 .public-ui .thread .name { color: #080; font-size: 15px; margin-left: 6px }
 .public-ui .thread :is(.date,.mail) { margin-left: 5px }
 .public-ui .thread .message { color: black; white-space: pre-wrap; padding: 10px 0; font-size: 17px }
-.public-ui .thread dd.message { padding: 10px 8px 18px }
+.public-ui .link { color: #046abe; margin-left: 10px; text-decoration: underline }
+.public-ui .thread .id { color: #333; text-decoration: none; margin-left: 4px }
+.public-ui .thread .id:hover { text-decoration: underline }
+.public-ui .thread .menu { background: #fefefe; padding: 5px; border: 1px solid #888; width: fit-content; max-width: 100%; margin-left: 20px }
+.public-ui .treeView { margin: 10px 0 0 10px; border-top: 1px dotted #dcdcdc }
+.public-ui .treeView > .post { border-left: 1px solid #aaa; padding: 8px 0 0 5px; margin: 0; border-bottom: 0 }
+/* 深い返信は、スマートフォンで本文が細くならないように字下げを止める */
+.public-ui .treeView .treeView .treeView .treeView .treeView { margin-left: 0 }
+.public-ui .post-popup { position: absolute; z-index: 10; max-width: min(40em, 90%); max-height: 50dvh; overflow: auto; padding: 4px 8px; background: #fefefe; border: 1px solid #888 }
+.public-ui .post-popup .post { margin: 0; padding: 0; border: 0 }
+.public-ui .post-actions { display: flex; align-items: center; justify-content: space-between; max-width: 20em; font-size: 14px }
+.public-ui .post-actions > span { display: inline-flex; align-items: center }
+.public-ui .post-actions button { min-width: 28px; min-height: 28px }
+.public-ui .post-actions .post-icon { display: inline-flex; align-items: center; justify-content: center; color: #4b4b4b }
+.public-ui .post-actions .post-icon img { width: 16px; height: 16px }
+.public-ui .post-actions .reply-count { padding: 0 6px; text-align: left; color: #4b4b4b }
+.public-ui .post-actions button:is(:hover,:focus-visible,[aria-expanded="true"]) { background: #dce4f0 }
+.public-ui .form-fixed { position: fixed; z-index: 15; bottom: 0; left: 18px; width: min(46em, calc(100vw - 18px)); max-height: 60dvh; overflow: auto; padding: 4px 8px; background: honeydew; border: 1px solid #888 }
+.public-ui .form-fixed .posting-form { margin: 0 }
+/* 固定した書き込み欄の下に、ページの末尾が隠れないようにする */
+.public-ui:has(.form-fixed) { padding-bottom: 60dvh }
+@media (min-width: 1280px) {
+    .public-ui:has(.site-header:not(.menu-closed)) .form-fixed { left: var(--menu-width) }
+}
+@media (scripting: none) {
+    .public-ui :is(.post-actions,.script-only) { display: none }
+}
 .public-ui .posting-form textarea { max-width: 40em; font-size: 16px }
 .public-ui .feed-header {
     position: sticky;
@@ -183,30 +210,19 @@ body {
 .feed .search-input select { flex-shrink: 0 }
 .feed .new-topic { margin-top: 12px; border-top: 1px dotted #000 }
 .feed .thread > .head, .feed .skip { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: baseline }
-.feed .thread > .head { margin-top: -5px }
+.feed .thread > .head { margin-top: 8px }
 .feed .stats { color: #000; font-size: small; margin-left: 10px }
 .feed .feed-title a { color: red }
 .feed .ranges { margin-left: auto }
-.feed .link { color: #046abe; margin-left: 10px; text-decoration: underline }
 .feed .thread .post { scroll-margin-top: 48px }
-.feed .thread :is(.name,.date,.mail) { display: inline-block; max-width: 100% }
-.feed .thread .number:hover { color: red; text-decoration: underline }
-.feed .thread .id { color: #333; text-decoration: none; margin-left: 4px }
-.feed .thread :is(.id,.feed-title a):hover { text-decoration: underline }
-.feed .thread .menu { background: #fefefe; padding: 5px; border: 1px solid #888; width: fit-content; margin-left: 20px }
-.feed .treeView { margin: 10px 0 0 10px; border-top: 1px dotted #dcdcdc }
-.feed .treeView > .post { border-left: 1px solid #aaa; padding: 0 0 0 5px; margin: 0; border-bottom: 0 }
+.feed .thread .feed-title a:hover { text-decoration: underline }
 .feed .posting-form { margin: 5px 0 0; font-size: 14px }
 .feed .posting-form input { max-width: 100% }
+.feed .posting-form .form-option { margin-left: 10px }
 .feed .posting-form textarea { width: 100%; max-width: none; height: 76px; min-height: 32px; line-height: 22px; background: white; padding: 4px 8px; border: 1px solid #abb4c2 }
 .feed .thread textarea { height: 32px }
 .feed .posting-form fieldset > button { float: right }
 .feed .posting-form .message-label { display: block; font-size: 0; clear: both }
-.feed .post-actions { display: flex; flex-wrap: wrap; align-items: center; font-size: 14px }
-.feed .post-actions button { min-width: 24px; min-height: 24px }
-.feed .post-actions .post-icon { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 4px; color: #4b4b4b }
-.feed .post-actions .post-icon img { width: 16px; height: 16px }
-.feed .post-actions .post-icon:is(:hover,:focus-visible,[aria-expanded="true"]) { background: #dce4f0 }
 .feed .feed-action, .feed .newposts, .feed .board-admin { background: #fff; margin: 5px; padding: 4px; text-align: center }
 .feed .feed-action { display: block; margin-inline: auto }
 @media (max-width: 767px) {

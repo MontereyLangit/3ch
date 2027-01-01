@@ -1,9 +1,8 @@
 package io._3ch.bbsclient.islands
 
 import io._3ch.bbsclient.account.ModalDialog
-import io._3ch.bbsclient.islands.feed.FeedRows
+import io._3ch.bbsclient.islands.thread.{DatSource, PostFilter, PostItem, ThreadRows, ViewSettingsDialog}
 import io._3ch.common.model.{BbsSubject, BoardId, SubjectText}
-import io._3ch.common.model.posting.DatHtml
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -15,21 +14,6 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 private[islands] object ThreadFeed {
   final case class Props(list: ThreadListIsland.Props, threads: List[BbsSubject], now: Double, seen: (String, Int) => Callback)
   private final case class Item(feed: Props, thread: BbsSubject, index: Int, hide: Callback)
-
-  private enum Panel {
-    case Menu, Author, Replies
-    case Reference(number: Int)
-  }
-
-  private def icon(name: String, label: String, action: Callback): VdomElement =
-    <.button(
-      ^.`type` := "button",
-      ^.className := "post-icon",
-      ^.aria.label := label,
-      ^.title := label,
-      ^.onClick --> action,
-      <.img(^.src := s"/static/$name.svg", ^.alt := "", ^.width := "16", ^.height := "16")
-    )
 
   private def button(label: String, action: Callback, css: String = "link", description: String = "") =
     <.button(
@@ -49,29 +33,27 @@ private[islands] object ThreadFeed {
     val title = SubjectText.decode(thread.title.value)
     val time = math.floor(list.now / 1000).toLong.toString
     for {
-      rows <- useState(Option.empty[FeedRows])
+      rows <- useState(Option.empty[ThreadRows])
       window <- useState(Option.empty[String])
-      panel <- useState(Option.empty[(Int, Panel)])
-      insertion <- useState((0, ""))
+      filtering <- PostFilter.usePostFilter
+      editing <- useState(false)
+      composer <- useRef[String => Callback]((_: String) => Callback.empty)
       count <- useState(list.feedCount.getOrElse(3))
       revision <- useState(0)
       _ <- useEffectWithDeps((revision.value, thread.resNum)) { _ =>
         CallbackTo {
           val request = new dom.AbortController()
-          val init = new dom.RequestInit {}
-          init.signal = request.signal
-          init.cache = dom.RequestCache.`no-store`
-          val path = s"/${bbs.value}/dat/${thread.key.value}.dat"
-          val bytes = dom.fetch(path, init).toFuture.filter(_.ok).flatMap(_.arrayBuffer().toFuture)
-          bytes.map(data => FeedRows.parse(ThreadListIsland.decodeShiftJis(data))).onComplete { result =>
-            if !request.signal.aborted then rows.setState(Some(result.getOrElse(new FeedRows(Vector.empty)))).runNow()
+          DatSource.read(s"/${bbs.value}/dat/${thread.key.value}.dat", None, request.signal).onComplete { result =>
+            // 更新に失敗しても、表示中のレスは残す
+            if !request.signal.aborted then
+              rows.modState(current => result.toOption.map(_.rows).orElse(current).orElse(Some(new ThreadRows(Vector.empty)))).runNow()
           }
           Callback(request.abort())
         }
       }
     } yield {
       val total = rows.value.flatMap(_.rows.lastOption).fold(thread.resNum)(_.number)
-      val updated = rows.value.flatMap(_.rows.lastOption).flatMap(r => FeedRows.elapsed(r.date, item.feed.now))
+      val updated = rows.value.flatMap(_.rows.lastOption).flatMap(r => ThreadRows.elapsed(r.date, item.feed.now))
       val rate = (ThreadListIsland.speed(thread, item.feed.now) * total / thread.resNum).toInt
       val reply = PostingFormIsland.Props(
         bbs,
@@ -81,11 +63,12 @@ private[islands] object ThreadFeed {
         Nil,
         compact = true,
         onPosted = Some(revision.modState(_ + 1)),
-        insertion = insertion.value,
+        composer = Some(composer),
         messageLabel = s"$title への書き込み"
       )
 
-      def open(path: String, label: String, css: String = "link") =
+      val (filter, setFilter) = filtering
+      def open(path: String, label: String, css: String = "link"): VdomElement =
         <.a(
           ^.className := css,
           ^.href := path,
@@ -99,73 +82,25 @@ private[islands] object ThreadFeed {
         )
 
       val body = rows.value.fold[VdomNode](<.p("読み込み中…")) { all =>
-        def post(row: FeedRows.Row, nested: Boolean): VdomElement = {
-          val number = row.number
-          val path = s"$url$number"
-          val replies = all.replies.getOrElse(number, Vector.empty)
-          val author = all.byId.getOrElse(row.id, Vector.empty)
-          def toggle(target: Panel): Callback = panel.modState { current =>
-            if current.contains((number, target)) then None else Some((number, target))
-          }
-          def compose(text: String): Callback =
-            insertion.modState(old => (old._1 + 1, s">>$number\n$text")) >> panel.setState(None)
+        val visible = all.filter(row => !filter.hides(row))
+        val context = PostItem.Context(
+          title,
+          url,
+          visible,
+          filter,
+          setFilter,
+          text => composer.value(text),
+          editing.setState(true),
+          open
+        )
+        def post(row: ThreadRows.Row): VdomElement = PostItem.Component.withKey(row.number.toString)(PostItem.Props(context, row))
 
-          def tree(matches: Vector[FeedRows.Row]) = <.div(^.className := "treeView", matches.toVdomArray(post(_, true)))
-          def html(value: String): TagMod = ^.dangerouslySetInnerHtml := DatHtml.render(value, url)
-          val expanded = if nested then None else panel.value.collect { case (`number`, target) => target }
-          <.div(
-            ^.className := "post",
-            ^.key := number.toString,
-            VdomAttr("data-id") := number.toString,
-            if nested then open(path, s"$number :", "number") else button(s"$number :", toggle(Panel.Menu), "link number"),
-            <.div(^.className := "name", html(s"<b>${row.name}</b>")),
-            if row.mail.isEmpty then EmptyVdom else <.div(^.className := "mail", s"[${row.mail}]"),
-            <.div(
-              ^.className := "date",
-              <.span(html(row.date)),
-              if row.id.isEmpty then EmptyVdom
-              else if nested then <.span(" ", row.id)
-              else <.span(^.className := "ids", " ", button(s"${row.id}(${author.size})", toggle(Panel.Author), "link id"))
-            ),
-            if expanded.contains(Panel.Menu) then
-              <.div(^.className := "menu", open(path, "このレスを開く"), <.a(^.href := path, ^.target := "_blank", ^.rel := "noopener", "別タブで開く"))
-            else EmptyVdom,
-            <.div(
-              ^.className := "message",
-              ^.onClick ==> { (event: ReactMouseEvent) =>
-                val target = Option(event.target).collect { case element: dom.html.Element => element }
-                  .flatMap(el => Option(el.getAttribute("href"))).filter(_.startsWith(url + "#"))
-                  .flatMap(_.drop(url.length + 1).toIntOption).filter(all.byNumber.contains)
-                if nested || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey then Callback.empty
-                else target.fold(Callback.empty)(n => event.preventDefaultCB >> toggle(Panel.Reference(n)))
-              },
-              html(row.message)
-            ),
-            if nested then EmptyVdom
-            else
-              <.div(
-                ^.className := "post-actions",
-                if replies.isEmpty then EmptyVdom else button(s"返信 ${replies.size}", toggle(Panel.Replies)),
-                icon("ares", "返信", compose("")),
-                icon("quote", "引用", compose(row.quote)),
-                icon("more", "レス操作", toggle(Panel.Menu))
-              )
-            ,
-            expanded.fold[VdomNode](EmptyVdom) {
-              case Panel.Menu         => EmptyVdom
-              case Panel.Author       => tree(author)
-              case Panel.Replies      => tree(replies)
-              case Panel.Reference(n) => tree(all.byNumber.get(n).toList.toVector)
-            }
-          )
-        }
-
-        val omitted = all.rows.size - count.value - 1
+        val omitted = visible.rows.size - count.value - 1
         if all.rows.isEmpty then {
           <.p("レスを取得できませんでした。", button("再読み込み", revision.modState(_ + 1)), open(url, "スレッドを開く"))
         } else {
           React.Fragment(
-            all.rows.take(1).toVdomArray(post(_, false)),
+            visible.rows.take(1).toVdomArray(post),
             if omitted <= 0 then EmptyVdom
             else {
               <.div(
@@ -176,7 +111,7 @@ private[islands] object ThreadFeed {
                 open(url, "↩スレッドを開く")
               )
             },
-            all.rows.drop(1).takeRight(count.value).toVdomArray(post(_, false))
+            visible.rows.drop(1).takeRight(count.value).toVdomArray(post)
           )
         }
       }
@@ -201,6 +136,8 @@ private[islands] object ThreadFeed {
           val frame = <.iframe(^.src := path, ^.title := title, ^.className := "thread-window")
           ModalDialog.Component(ModalDialog.Props(title, window.setState(None), frame))
         },
+        if !editing.value then EmptyVdom
+        else ViewSettingsDialog.Component(ViewSettingsDialog.Props(None, filter, setFilter, editing.setState(false))),
         body,
         PostingFormIsland.Component(reply)
       )

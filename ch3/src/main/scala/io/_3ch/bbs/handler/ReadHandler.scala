@@ -105,7 +105,13 @@ object ReadHandler {
           val form = PostingFormProps(board, time, Some(thread), req.env.IMGUR_CLIENT_ID.getOrElse(""))
           val deps = ServiceDependencies.replyThread(req.env)
           val env = Env(deps.findSettings, deps.listPosts, () => MenuService.boards(ServiceDependencies.menu(req.env)), form)
-          load(owner, thread, s"/test/read.cgi/${board.value}/$key/", select).run(env).flatMap {
+          load(
+            owner,
+            thread,
+            s"/test/read.cgi/${board.value}/$key/",
+            select,
+            selection.isEmpty || selection.startsWith("l") || selection.endsWith("-")
+          ).run(env).flatMap {
             case None        => Future.successful(PublicSupport.notFound(req.path))
             case Some(props) =>
               val layout = new RenderProps {}
@@ -120,22 +126,22 @@ object ReadHandler {
       owner: BoardId,
       thread: ThreadKey,
       url: String,
-      select: Int => (Int, Int)
+      select: Int => (Int, Int),
+      follows: Boolean
   ): Kleisli[Future, Env, Option[ThreadPageProps]] = Kleisli { env =>
     env.settings(owner, thread).flatMap {
       case Some(info) if info.status != ThreadStatus.Deleted =>
         env.posts(owner, thread).zip(env.menu()).map { (posts, menu) =>
           val (start, end) = select(posts.size)
-          val replies = posts.slice(start, end).zipWithIndex.flatMap { case (post, index) =>
-            val fields = post.datLine.split("<>", 5)
-            Option.when(fields.length == 5)((start + index + 1, fields.toVector))
-          }
+          val shown = posts.slice(start, end)
           val settings = info.boardSettingTxt.merged(info.threadSettingTxt)
           val visible = List("BBS_NONAME_NAME", "BBS_ID", "BBS_SLIP", "BBS_PHOEBE", "BBS_DISABLE_NUSI", Threadiverse.SettingName)
           val boardTitle = if owner == env.form.bbs then info.boardSettingTxt.orElse("BBS_TITLE", owner.value) else env.form.bbs.value
-          Option.when(replies.nonEmpty)(ThreadPageProps(
+          Option.when(shown.nonEmpty)(ThreadPageProps(
             posts.headOption.flatMap(_.datLine.split("<>", 5).lift(4)).getOrElse(""),
-            replies,
+            shown.map(_.datLine + "\n").mkString,
+            start + 1,
+            follows,
             url,
             env.form,
             boardTitle,

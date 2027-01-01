@@ -1,18 +1,25 @@
 package io._3ch.bbs.views
 
 import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent}
+import io._3ch.bbs.generated.IslandComponents
 import io._3ch.bbs.model.entity.BoardMenuEntry
+import io._3ch.common.islands.{ThreadLinkProps, ThreadViewProps}
 import io._3ch.common.model.SubjectText
 import io._3ch.common.model.posting.DatHtml
 import io._3ch.bbs.views.components.subback.{PostingFormComponent, PostingFormProps}
 import japgolly.scalajs.react.ScalaFnComponent
 import japgolly.scalajs.react.vdom.html_<^.*
 
+import scala.scalajs.js
+import scala.scalajs.js.JSConverters.*
+
 /**
   * スレッド表示用データ
   *
   * @param title スレッドタイトル
-  * @param rows レス番号とdatの各欄
+  * @param dat 表示する範囲のdatの行
+  * @param firstNumber 表示する最初のレス番号
+  * @param follows 末尾までの表示かどうか
   * @param url 全レス表示URL
   * @param form 返信用フォームの設定
   * @param boardTitle パンくずの板名
@@ -22,7 +29,9 @@ import japgolly.scalajs.react.vdom.html_<^.*
   */
 private[bbs] final case class ThreadPageProps(
     title: String,
-    rows: Vector[(Int, Vector[String])],
+    dat: String,
+    firstNumber: Int,
+    follows: Boolean,
     url: String,
     form: PostingFormProps,
     boardTitle: String,
@@ -39,32 +48,33 @@ private[bbs] object ThreadPageView {
   /** datの欄のタグをHTMLとして描画する */
   private def html(value: String, url: String): TagMod = ^.dangerouslySetInnerHtml := DatHtml.render(value, url)
 
+  private def linkProps(links: List[(String, String)]): js.Array[ThreadLinkProps] = links.map { (target, text) =>
+    new ThreadLinkProps {
+      val href = target
+      val label = text
+    }
+  }.toJSArray
+
   /** スレッド本文と返信フォーム */
   final val Component = ScalaFnComponent[ThreadPageProps] { props =>
-    val replies = props.rows.map { case (number, fields) =>
-      TagMod(
-        <.dt(
-          ^.id := number.toString,
-          <.a(^.href := s"${props.url}$number", number.toString),
-          " :",
-          <.span(^.className := "name", html(s"<b>${fields(0)}</b>", props.url)),
-          if fields(1).isEmpty then TagMod.empty else <.span(^.className := "mail", s"[${SubjectText.decode(fields(1))}]"),
-          <.span(^.className := "date", html(fields(2), props.url))
-        ),
-        <.dd(^.className := "message", html(fields(3), props.url))
-      )
-    }
     val board = s"/${props.form.bbs.value}/"
-    val last = props.rows.lastOption.fold(1)(_._1)
-    val ranges = <.nav(
-      ^.className := "bottommenu",
-      <.a(^.href := board, "掲示板に戻る"),
-      <.a(^.href := s"$board?type=feed", "フィード"),
-      <.a(^.href := props.url, "全部"),
-      <.a(^.href := s"${props.url}1-100", "1-100"),
-      <.a(^.href := s"${props.url}l50", "最新50"),
-      <.a(^.href := "#reply", "書き込む")
+    val pageLinks = List(
+      board -> "掲示板に戻る",
+      s"$board?type=feed" -> "フィード",
+      props.url -> "全部",
+      s"${props.url}1-100" -> "1-100",
+      s"${props.url}l50" -> "最新50",
+      "#reply" -> "書き込む"
     )
+    val threadView = new ThreadViewProps {
+      val title = SubjectText.decode(props.title)
+      val url = props.url
+      val dat = props.dat
+      val first = props.firstNumber
+      val follows = props.follows
+      val links = ThreadPageView.linkProps(pageLinks)
+      val postingForm = PostingFormComponent.islandProps(props.form)
+    }
     <.div(
       ^.className := "board-ui public-ui read-page",
       HeaderComponent.Component(props.menu),
@@ -82,10 +92,7 @@ private[bbs] object ThreadPageView {
           ),
           <.hr(^.className := "topmenu-sep"),
           <.h1(^.className := "title", SubjectText.decode(props.title)),
-          <.dl(^.className := "thread", replies.toTagMod),
-          <.div(^.className := "newposts", <.a(^.href := s"${props.url}?from=$last#$last", "リロード")),
-          ranges,
-          <.div(^.id := "reply", PostingFormComponent.Component(props.form)),
+          IslandComponents.ThreadViewJs(threadView),
           FooterComponent.Component()
         ),
         <.aside(
@@ -105,7 +112,10 @@ private[bbs] object ThreadPageView {
                 <.div(^.className := "whitespace-pre-wrap", props.settings.mkString("\n"))
               )
             ),
-            <.section(<.h2("■ スレッド"), ranges),
+            <.section(
+              <.h2("■ スレッド"),
+              <.nav(^.className := "bottommenu", pageLinks.map((href, label) => <.a(^.href := href, label)).toTagMod)
+            ),
             <.section(<.a(^.href := s"${board}SETTING.TXT", "■ 板設定"))
           )
         )

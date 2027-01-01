@@ -3,7 +3,7 @@ package io._3ch.bbsclient
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
 import io._3ch.bbsclient.islands.*
-import io._3ch.common.islands.{BbsMenuProps, BoardDetailsProps, PostingFormProps, SiteHeaderProps, ThreadListProps}
+import io._3ch.common.islands.{BbsMenuProps, BoardDetailsProps, PostingFormProps, SiteHeaderProps, ThreadListProps, ThreadViewProps}
 
 import scala.scalajs.js.annotation.JSExportTopLevel
 
@@ -29,6 +29,12 @@ object ThreadListEntry {
   @islands[io._3ch.common.islands.ThreadListProps]("thread-list")
   @JSExportTopLevel("ThreadListJs", "island-thread-list")
   def threadList(): IslandExport[ThreadListProps] = IslandExport("ThreadListJs", ThreadListProps.fields)(ThreadListIsland.render)
+}
+
+object ThreadViewEntry {
+  @islands[io._3ch.common.islands.ThreadViewProps]("thread-view")
+  @JSExportTopLevel("ThreadViewJs", "island-thread-view")
+  def threadView(): IslandExport[ThreadViewProps] = IslandExport("ThreadViewJs", ThreadViewProps.fields)(ThreadViewIsland.render)
 }
 
 object BbsMenuEntry {

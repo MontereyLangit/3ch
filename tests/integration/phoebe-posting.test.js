@@ -110,7 +110,8 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     const readPage = async () => (await fetch(worker().origin + '/test/read.cgi/owners/' + key + '/')).text();
     const page = await readPage();
     assert.match(page, /first<hr><font color="red">※設定変更 <a [^>]*>&gt;&gt;3<\/a> BBS_PHOEBE=3/);
-    assert.doesNotMatch(page, /&lt;font/);
+    // island の props にはエスケープした dat が入るので、表示するHTMLだけを見る
+    assert.doesNotMatch(page.replace(/data-serialized-props="[^"]*"/g, ''), /&lt;font/);
     const { origin } = worker();
     const authorization = 'Basic ' + Buffer.from('admin:local-integration-password').toString('base64');
     const edited = await fetch(`${origin}/admin/thread?bbs=owners&key=${key}`, {

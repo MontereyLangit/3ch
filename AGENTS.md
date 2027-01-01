@@ -215,6 +215,7 @@ Read only the task-relevant documents, then verify against source, tests and new
 | docs/bbs-cgi-ddd-refactoring-plan.md, docs/bbs-cgi-fp-refactoring-plan.md | Posting pipeline refactoring and domain/service boundaries. |
 | docs/thread-creation-regulation.md, docs/global-thread.md, docs/post-rate-limit.md | Thread creation, global threads and rate limits. |
 | docs/development.md, docs/codegen.md, docs/islands-ssr.md | Setup, generation, shared props and rendering conventions. |
+| docs/thread-view.md | Post display and operations shared by the thread page and the feed, auto update and browser-side settings. |
 | docs/naming.md | Method naming conventions by layer and exceptions. |
 | docs/scaladoc.md | Scaladoc conventions, examples and review points. |
 | docs/durable-object-stubs.md, docs/hx4s-foundation-review.md | DO RPC generation and framework extraction background. |
