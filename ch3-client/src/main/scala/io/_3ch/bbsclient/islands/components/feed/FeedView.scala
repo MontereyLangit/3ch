@@ -93,16 +93,14 @@ private[islands] object FeedView {
   private val headLinkClass = "ml-3.5 font-bold text-[blue] underline"
 
   private def navigation(props: Props): VdomElement = <.nav(
-    ^.className := "feed-header sticky top-0 z-[5] border-b-[5px] border-[#ddd] bg-white",
+    ^.className := """feed-header sticky top-0 z-[5] flex overflow-x-auto border-b-[6px] border-[#ff9966] bg-white px-2.5 pt-2
+        | whitespace-nowrap [scrollbar-width:thin]""".stripMargin.replace("\n", ""),
     ^.aria.label := "フィード",
-    <.div(
-      ^.className := "flex overflow-x-auto border-b-[6px] border-[#ff9966] px-2.5 pt-2 whitespace-nowrap [scrollbar-width:thin]",
-      <.a(^.className := tabClass, ^.href := "/", "総合/トップ"),
-      <.a(^.className := tabClass, ^.href := "?sort=new", "新"),
-      <.a(^.className := tabClass, ^.href := "/bbsmenu.html", "板一覧"),
-      <.a(^.className := tabClass, ^.href := props.subback, "スレ一覧"),
-      <.a(^.className := tabClass, ^.href := props.board, VdomAttr("aria-current") := "page", props.title)
-    )
+    <.a(^.className := tabClass, ^.href := "/", "総合/トップ"),
+    <.a(^.className := tabClass, ^.href := "?sort=new", "新"),
+    <.a(^.className := tabClass, ^.href := "/bbsmenu.html", "板一覧"),
+    <.a(^.className := tabClass, ^.href := props.subback, "スレ一覧"),
+    <.a(^.className := tabClass, ^.href := props.board, VdomAttr("aria-current") := "page", props.title)
   )
 
   /**
