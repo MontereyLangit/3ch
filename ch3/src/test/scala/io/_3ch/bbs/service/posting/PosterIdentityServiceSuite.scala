@@ -57,8 +57,13 @@ class PosterIdentityServiceSuite extends FunSuite {
       registered <- derive("", poster.copy(registered = true))
       desktop <- derive("", poster.copy(registered = true, monazilla = true))
       mobile <- derive("", poster.copy(registered = true, monazilla = true, userAgent = "Monazilla/1.00 2chMate (Android 14)"))
-      named <- derive("", poster.copy(registered = true, monazilla = true, userAgent = "Monazilla/1.00 Twinkle/1.0"))
-    } yield assertEquals(Seq(registered, desktop, mobile, named).map(_.slip), Seq("ﾜｯﾁｮｲ", "ﾜｯﾁｮｲW", "ﾜｯﾁｮｲWW", "ﾜｯﾁｮｲWW"))
+      named <- Future.traverse(Seq("Twinkle/1.0", "ThreadMaster/1.0", "threadmaster"))(name =>
+        derive("", poster.copy(registered = true, monazilla = true, userAgent = s"Monazilla/1.00 $name"))
+      )
+    } yield {
+      assertEquals(Seq(registered, desktop, mobile).map(_.slip), Seq("ﾜｯﾁｮｲ", "ﾜｯﾁｮｲW", "ﾜｯﾁｮｲWW"))
+      assertEquals(named.map(_.slip).distinct, Seq("ﾜｯﾁｮｲWW"), "OS名を送らない専ブラ")
+    }
   }
 
   test("ID はセッションごとに変わり、アカウントとは区別する") {

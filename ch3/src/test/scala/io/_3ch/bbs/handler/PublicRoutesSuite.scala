@@ -6,7 +6,7 @@ import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.`do`.DurableTestKit.Env
 import io._3ch.bbs.handler.HandlerTestKit.*
-import io._3ch.bbs.model.entity.ThreadStatus
+import io._3ch.bbs.model.entity.{PosterLog, ThreadState, ThreadStatus}
 import io._3ch.bbs.model.posting.moderation.ThreadModeration
 import io._3ch.bbs.service.ThreadAdminService
 import scala.concurrent.Future
@@ -298,6 +298,30 @@ class PublicRoutesSuite extends FunSuite {
         assert(body.contains("変更後"), body)
       }
     }.map(_ => ())
+  }
+
+  test("KB-50: dat: 編集の後に付いたレスも、編集前の位置からの差分取得で全文を返す") {
+    val env = DurableTestKit.newEnv()
+    val (board, key) = (DurableTestKit.boardId("board1"), DurableTestKit.threadKey("1800000009"))
+    val reply = DurableTestKit.posts("name<><>date<>新しいレス<>\n", 0).head.copy(subject = None)
+    val log = PosterLog(0, None, None, None, None, None, None, None, None, None, None, None, None, 0, Long.MaxValue / 2048)
+    def append(number: Int): Future[Any] =
+      PostRepository.append(env.worker)(board, key, reply.copy(resNo = number), log.copy(resNo = number), ThreadState.writable(number - 1))
+    def readAfter(size: Int): Future[js.Dynamic] = get(env, "/board1/dat/1800000009.dat", "range" -> s"bytes=${size - 1}-")
+    for {
+      _ <- createThread(env, "board1", "1800000009")
+      size <- get(env, "/board1/dat/1800000009.dat").flatMap(bytes).map(_.length)
+      _ <- append(2)
+      appended <- readAfter(size)
+      _ <- moderate(env, "board1", "1800000009", ThreadModeration.EditPost(1, "name", "", "長さの変わる編集"))
+      _ <- append(3)
+      revised <- readAfter(size)
+      body <- sjisText(revised)
+    } yield {
+      assertEquals((status(appended), status(revised)), (206, 200))
+      assertEquals(body.linesIterator.size, 3)
+      assert(body.contains("長さの変わる編集"), body)
+    }
   }
 
   // ---------- 2. /{bbs}/subject.txt ----------

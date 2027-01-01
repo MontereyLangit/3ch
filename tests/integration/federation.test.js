@@ -181,6 +181,14 @@ describe('Wrangler: ActivityPubの連合', () => {
     assert.equal(await send({ id: 'x', type: 'Undo', actor: alice, object: follow }), 202);
     assert.equal((await json('/ap/actors/bbs_sandbox/followers/')).totalItems, 0);
   });
+
+  test('受信箱は Content-Length が無くても、本文の大きさを UTF-8 のバイト数で判定する', async () => {
+    // ストリームで送ると Content-Length が付かない
+    const post = body => fetch(`${worker().origin}/ap/inbox/`, { method: 'POST', body: new Blob([body]).stream(), duplex: 'half' });
+    const limit = 1048576;
+    assert.equal((await post('あ'.repeat(Math.ceil((limit + 1) / 3)))).status, 413);
+    assert.equal((await post('あ'.repeat(Math.floor(limit / 3)))).status, 400, '上限以下なら本文の形式を調べる');
+  });
 });
 
 describe('Wrangler: 連合の設定が無い環境', () => {
