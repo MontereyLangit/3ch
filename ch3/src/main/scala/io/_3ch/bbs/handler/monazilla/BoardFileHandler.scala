@@ -50,11 +50,11 @@ private[bbs] object BoardFileHandler {
   def settings(c: HonoContextFacade): js.Promise[Response] = PublicRequest.withBoard(c)(serveSettings)
 
   private def serveHead(req: PublicRequest, bbs: String): Future[Response] = guard(s"/$bbs/head.txt") {
-    withStored(req, bbs)(board => Responses.plain(board.headTxt, "plain", "Shift_JIS"))
+    withStored(req, bbs)(board => Responses.revised(board.headTxt, board.updatedAt, req.header("if-modified-since")))
   }
 
   private def serveSettings(req: PublicRequest, bbs: String): Future[Response] = guard(s"/$bbs/SETTING.TXT") {
-    withStored(req, bbs)(board => Responses.plain(board.settingTxt.toString, "plain", "Shift_JIS"))
+    withStored(req, bbs)(board => Responses.revised(board.settingTxt.toString, board.updatedAt, req.header("if-modified-since")))
   }
 
   private def withStored(req: PublicRequest, bbs: String)(respond: Board => Response): Future[Response] = BoardId.create(bbs).fold(

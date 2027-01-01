@@ -109,7 +109,7 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
   /**
     * レスの表示内容を差し替えます
     *
-    * スレッドタイトルと書き込み時刻は変えない
+    * スレッドタイトルと書き込み時刻は変えず、変更したことを is_revised に残す
     *
     * @param post 差し替え後のレス
     * @return Promise(差し替えたか)
@@ -117,7 +117,7 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
   def replacePost(post: js.Dictionary[js.Any]): js.Promise[Boolean] = {
     val decoded = SqlRow[PostRow].decode(post)
     js.Promise.resolve[Boolean](sql.values[Int](
-      "UPDATE posts SET name = ?2, mail = ?3, date = ?4, id = ?5, message = ?6 WHERE res_no = ?1 RETURNING res_no",
+      "UPDATE posts SET name = ?2, mail = ?3, date = ?4, id = ?5, message = ?6, is_revised = 1 WHERE res_no = ?1 RETURNING res_no",
       decoded.resNo,
       decoded.name,
       decoded.mail,
@@ -128,13 +128,13 @@ class ThreadV2DurableObject(state: DurableObjectState, env: js.Any) extends Dura
   }
 
   /**
-    * >>1の本文の末尾に文字列を足します
+    * >>1の本文の末尾に文字列を足し、変更したことを is_revised に残します
     *
     * @param text 足す文字列（整形済み）
     * @return Promise(足したか)
     */
   def appendToFirstPost(text: String): js.Promise[Boolean] = js.Promise.resolve[Boolean](
-    sql.values[Int]("UPDATE posts SET message = message || ?1 WHERE res_no = 1 RETURNING res_no", text).nonEmpty
+    sql.values[Int]("UPDATE posts SET message = message || ?1, is_revised = 1 WHERE res_no = 1 RETURNING res_no", text).nonEmpty
   )
 
   /**

@@ -42,15 +42,15 @@ class RangeSuite extends FunSuite {
     }
   }
 
-  test("KB-21: dat Range: サフィックス形式(bytes=-N)は「末尾Nバイト」ではなくstart=0として解釈される（HTTP仕様との相違）") {
+  test("KB-21: dat Range: サフィックス形式(bytes=-N)は末尾Nバイトを返す") {
     for {
       d <- datWith("hello")
       res <- d.fetchDat("range" -> "bytes=-5")
       body <- bytes(res)
     } yield {
       assertEquals(status(res), 206)
-      assertEquals(header(res, "content-range"), Some(s"bytes 0-5/${d.total}"))
-      assertEquals(body, d.full.take(6))
+      assertEquals(header(res, "content-range"), Some(s"bytes ${d.total - 5}-${d.total - 1}/${d.total}"))
+      assertEquals(body, d.full.takeRight(5))
     }
   }
 

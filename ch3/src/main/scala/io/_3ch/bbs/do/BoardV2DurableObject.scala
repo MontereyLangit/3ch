@@ -49,6 +49,13 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
     */
   private var threadsRevision = 0
 
+  /**
+    * スレッド一覧が最後に変わった時刻（Unixミリ秒）
+    *
+    * DOの起動後にまだ変更がなければ、起動した時刻
+    */
+  private var threadsChangedAt = js.Date.now()
+
   /** 投稿枠を解放しなかったときに、自動で捨てるまでの時間（ミリ秒） */
   private val reservationLifetime = 60000
 
@@ -87,11 +94,12 @@ class BoardV2DurableObject(state: DurableObjectState, env: js.Any) extends Durab
     *
     * まだ受け取っていなければ threads は undefined
     *
-    * @return Promise(スレッド一覧と版)
+    * @return Promise(スレッド一覧と、その版・変更時刻)
     */
   def getThreads(): js.Promise[CachedThreads] = js.Promise.resolve[CachedThreads](new CachedThreads {
     val threads: js.UndefOr[js.Array[js.Dictionary[js.Any]]] = BoardV2DurableObject.this.threads.map(encodeAll).orUndefined
     val revision: Int = threadsRevision
+    val changedAt: Double = threadsChangedAt
   })
 
   /**
@@ -309,6 +317,7 @@ ORDER BY p.created_at DESC LIMIT ?1""",
   private def changeThreads(change: Option[Vector[ThreadRow]] => Option[Vector[ThreadRow]]): Unit = {
     threads = change(threads)
     threadsRevision += 1
+    threadsChangedAt = js.Date.now()
   }
 
   /**

@@ -213,7 +213,7 @@ VALUES (?1, ?2, ?3, '', 0, 0, 0) ON CONFLICT(board_id) DO NOTHING"""
         ThreadRepository.list(worker),
         ThreadRepository.listKeys(worker),
         () => js.Date.now()
-      )).run(_).map(_.value.map(line => s"$line\n").mkString)
+      )).run(_).map(_.subjects.value.map(line => s"$line\n").mkString)
     )
 
     /** beforeSql・failSql・failThread の差し替えを元に戻す */

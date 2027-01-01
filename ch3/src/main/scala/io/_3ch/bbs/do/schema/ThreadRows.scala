@@ -14,6 +14,7 @@ import io._3ch.bbs.external.sql.SqlRow
   * @param subject スレッドタイトル（>>1のみ）
   * @param createdAt 書き込み時刻（Unixミリ秒）
   * @param objectId 連合から届いた投稿のActivityPubのObject ID
+  * @param isRevised 保存した後に表示内容を変えたか
   */
 final case class PostRow(
     resNo: Int,
@@ -24,7 +25,8 @@ final case class PostRow(
     message: String,
     subject: Option[String],
     createdAt: Long,
-    objectId: Option[String]
+    objectId: Option[String],
+    isRevised: Boolean
 ) derives SqlRow
 
 /**

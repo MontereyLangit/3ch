@@ -29,6 +29,14 @@ enum ThreadStatus(val code: String) {
 }
 
 /**
+  * 板のスレッド一覧
+  *
+  * @param threads 更新の新しい順のスレッド（停止中と削除済みを除く）
+  * @param changedAt 最後に変わった時刻（Unixミリ秒）
+  */
+final case class ThreadList(threads: Vector[Thread], changedAt: Long)
+
+/**
   * スレッド一覧の1行
   *
   * 本文の正本はThread DOにあり、一覧・検索・スレ立て規制用の写しを表す

@@ -217,11 +217,6 @@ async function mountHeader() {
   return { board, search, header: query('header', board) };
 }
 
-const scrollTo = y => act(async () => {
-  Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
-  window.dispatchEvent(new window.Event('scroll'));
-});
-
 test('左メニューは狭い画面で外側のクリックと Escape で閉じる', async () => {
   const { board, header } = await mountHeader();
   const tab = query('.left-menu-tab', header);
@@ -232,33 +227,6 @@ test('左メニューは狭い画面で外側のクリックと Escape で閉じ
   await click(tab);
   await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' })); });
   assert.ok(!header.classList.contains('menu-open'));
-});
-
-test('ヘッダーは下スクロールで隠れ、上スクロールで現れ、--header-height を更新する', async () => {
-  const { board, header } = await mountHeader();
-  assert.equal(board.style.getPropertyValue('--header-height'), '64px');
-  await scrollTo(100);
-  assert.equal(header.classList.contains('header-hidden'), true);
-  assert.equal(board.style.getPropertyValue('--header-height'), '0px');
-  await scrollTo(102);
-  assert.equal(header.classList.contains('header-hidden'), true, '5px 未満の動きは無視');
-  await scrollTo(50);
-  assert.equal(header.classList.contains('header-hidden'), false);
-  assert.equal(board.style.getPropertyValue('--header-height'), '64px');
-});
-
-test('隠れたヘッダーはフォーカスで現れ、フォーカス中はスクロールしても隠れない', async () => {
-  const { board, search, header } = await mountHeader();
-  await scrollTo(100);
-  assert.equal(header.classList.contains('header-hidden'), true);
-  await act(async () => { query('header a', board).focus(); });
-  assert.equal(header.classList.contains('header-hidden'), false);
-  assert.equal(board.style.getPropertyValue('--header-height'), '64px');
-  await scrollTo(200);
-  assert.equal(header.classList.contains('header-hidden'), false);
-  await act(async () => { search.focus(); });
-  await scrollTo(300);
-  assert.equal(header.classList.contains('header-hidden'), true);
 });
 
 test('左メニューの板一覧はサーバーが描画し、検索は検索欄のある画面だけに出す', async () => {

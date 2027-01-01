@@ -45,17 +45,20 @@ class BoardDoRepositorySuite extends FunSuite {
       _ <- BoardRepository.insert(env.worker)(Board(news, "ニュース", settings(""), "", None, 0, T, T))
       _ <- ThreadRepository.insert(env.worker)(thread(1, 1, T), settings(""))
       _ <- ThreadRepository.insert(env.worker)(thread(2, 1, T + 1), settings(""))
-      loaded <- ThreadRepository.list(env.worker)(news)
+      loaded <- listThreads(env)(news)
       _ <- ThreadRepository.updateList(env.worker)(thread(1, 2, T + 2))
-      bumped <- ThreadRepository.list(env.worker)(news)
+      bumped <- listThreads(env)(news)
       _ <- ThreadRepository.reloadList(env.worker)(news)
-      reloaded <- ThreadRepository.list(env.worker)(news)
+      reloaded <- listThreads(env)(news)
     } yield {
       assertEquals(loaded.map(_.threadKey), Vector(key(2), key(1)))
       assertEquals(bumped, Vector(thread(1, 2, T + 2), thread(2, 1, T + 1)))
       assertEquals(reloaded, loaded)
     }
   }
+
+  private def listThreads(env: SqliteTestKit.Env)(board: BoardId): Future[Vector[Thread]] =
+    ThreadRepository.list(env.worker)(board).map(_.threads)
 
   /** 板と、レス数1のスレッド1・2をBBS D1に入れる */
   private def withThreads(env: SqliteTestKit.Env): Future[Unit] = for {
@@ -67,7 +70,7 @@ class BoardDoRepositorySuite extends FunSuite {
   test("一覧は最終書き込みの新しい順に並べ替え、遅れて届いた古い内容を無視する") {
     val env = new SqliteTestKit.Env()
     val update = ThreadRepository.updateList(env.worker)
-    val list = ThreadRepository.list(env.worker)
+    val list = listThreads(env)
     for {
       _ <- withThreads(env)
       _ <- list(news)
@@ -84,7 +87,7 @@ class BoardDoRepositorySuite extends FunSuite {
   test("スレッドの削除後に遅れて届いた更新は、一覧を読み直した後でも削除したスレッドを戻さない") {
     val env = new SqliteTestKit.Env()
     val update = ThreadRepository.updateList(env.worker)
-    val list = ThreadRepository.list(env.worker)
+    val list = listThreads(env)
     for {
       _ <- withThreads(env)
       _ <- list(news)
@@ -104,10 +107,10 @@ class BoardDoRepositorySuite extends FunSuite {
     val env = new SqliteTestKit.Env()
     for {
       _ <- withThreads(env)
-      _ <- ThreadRepository.list(env.worker)(news)
+      _ <- listThreads(env)(news)
       _ <- ThreadRepository.insert(env.worker)(thread(3, 1, T + 2), settings(""))
       _ <- ThreadRepository.updateList(env.worker)(thread(3, 1, T + 2))
-      threads <- ThreadRepository.list(env.worker)(news)
+      threads <- listThreads(env)(news)
     } yield assertEquals(threads.map(_.threadKey), Vector(key(3), key(2), key(1)))
   }
 
@@ -121,7 +124,7 @@ class BoardDoRepositorySuite extends FunSuite {
       _ <- ThreadRepository.updateList(env.worker)(thread(1, 1, T))
       _ <- stub.cacheThreads(js.Array(), before.revision).toFuture
       cached <- stub.getThreads().toFuture
-      threads <- ThreadRepository.list(env.worker)(news)
+      threads <- listThreads(env)(news)
       reused <- stub.getThreads().toFuture
     } yield {
       assert(before.threads.isEmpty)
@@ -135,9 +138,9 @@ class BoardDoRepositorySuite extends FunSuite {
     val env = new SqliteTestKit.Env()
     env.bbs.exec("ALTER TABLE threads RENAME TO hidden")
     for {
-      _ <- ThreadRepository.list(env.worker)(news).failed
+      _ <- listThreads(env)(news).failed
       _ = env.bbs.exec("ALTER TABLE hidden RENAME TO threads")
-      threads <- ThreadRepository.list(env.worker)(news)
+      threads <- listThreads(env)(news)
     } yield assertEquals(threads, Vector.empty)
   }
 

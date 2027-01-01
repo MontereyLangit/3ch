@@ -135,9 +135,9 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
   private def readForm(context: PostingContext, request: PostingRequest): Future[(PostingContext, Option[String])] =
     request.body().map { bytes =>
       PostingFormDecoder.decode(bytes, request.isMonazilla).flatMap(PostRouting.route(_, context.unixtime)) match {
-        // 拒否画面にメール欄が出るので、キャップのパスワードを除く
+        // 拒否画面にメール欄が出るので、専ブラトークンを除く
         case Left((error, form)) =>
-          reject(error, context.copy(form = form.copy(mail = CapHandle.withoutPassword(form.mail.split("!#", 2).headOption.getOrElse("")))))
+          reject(error, context.copy(form = form.copy(mail = form.mail.split("!#", 2).headOption.getOrElse(""))))
         case Right(form) =>
           val marker = form.mail.indexOf("!#")
           val token = Option.when(marker >= 0)(form.mail.drop(marker + 2).trim)

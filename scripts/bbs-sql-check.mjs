@@ -219,7 +219,7 @@ q("T-01", "thread", "スレッドの初期化", `INSERT INTO meta(id) VALUES (1)
 q("T-02", "thread", "次のレス番号", `SELECT coalesce(max(res_no), 0) + 1 AS next_res_no FROM posts`, [], first({ next_res_no: 1 }));
 const note = "https://social.example.com/notes/1";
 q("T-03", "thread", "レスの保存",
-  `INSERT INTO posts(res_no, name, mail, date, id, message, subject, created_at, object_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+  `INSERT INTO posts(res_no, name, mail, date, id, message, subject, created_at, object_id, is_revised) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0)`,
   [1, "774", "", "2026/12/20(日) 09:00:00.00", "ID:a", "本文", "テストスレ", T, null], changes(1));
 for (let i = 2; i <= 6; i++) again("T-03", [i, "774", "", "", "ID:a", `本文${i}`, null, T + i * S, i === 6 ? note : null], changes(1));
 again("T-03", [7, "774", "", "", "ID:a", "x", "2レス目以降の題名", T, null], fails(/CHECK/));
@@ -233,13 +233,13 @@ for (let i = 2; i <= 6; i++) {
 }
 again("T-04", [9, null, null, null, null, null, null, null, null, null, null, null, null, T, T + 1], fails(/FOREIGN KEY/));
 q("T-05", "thread", "全レス（dat・read.cgi 全件）",
-  `SELECT res_no, name, mail, date, id, message, subject, created_at, object_id FROM posts ORDER BY res_no`, [], rows(6));
+  `SELECT res_no, name, mail, date, id, message, subject, created_at, object_id, is_revised FROM posts ORDER BY res_no`, [], rows(6));
 q("T-06", "thread", "範囲のレス（>>a-b、前10件・前100件）",
-  `SELECT res_no, name, mail, date, id, message, subject, created_at, object_id FROM posts WHERE res_no BETWEEN ?1 AND ?2 ORDER BY res_no`, [2, 4], rows(3));
+  `SELECT res_no, name, mail, date, id, message, subject, created_at, object_id, is_revised FROM posts WHERE res_no BETWEEN ?1 AND ?2 ORDER BY res_no`, [2, 4], rows(3));
 q("T-07", "thread", "最新N件（l50・フィード）",
-  `SELECT res_no, name, mail, date, id, message, subject, created_at, object_id FROM posts ORDER BY res_no DESC LIMIT ?1`, [3], all(rows(3), first({ res_no: 6 })));
+  `SELECT res_no, name, mail, date, id, message, subject, created_at, object_id, is_revised FROM posts ORDER BY res_no DESC LIMIT ?1`, [3], all(rows(3), first({ res_no: 6 })));
 q("T-08", "thread", "レスの差し替え（あぼーん）",
-  `UPDATE posts SET name = ?2, mail = ?3, date = ?4, id = ?5, message = ?6 WHERE res_no = ?1`, [3, "あぼーん", "あぼーん", "あぼーん", "", "あぼーん"], changes(1));
+  `UPDATE posts SET name = ?2, mail = ?3, date = ?4, id = ?5, message = ?6, is_revised = 1 WHERE res_no = ?1`, [3, "あぼーん", "あぼーん", "あぼーん", "", "あぼーん"], changes(1));
 q("T-09", "thread", "レス番号から投稿者情報", `SELECT * FROM logs WHERE res_no = ?1`, [1], first({ account_id: "acc_a", sessions_id: "ses_1" }));
 q("T-10", "thread", "スレ内の連投判定（直近 timecount 件に占める自分・同IPの件数）",
   `SELECT count(*) AS total, coalesce(sum(account_id = ?3), 0) AS by_account, coalesce(sum(ip = ?4), 0) AS by_ip

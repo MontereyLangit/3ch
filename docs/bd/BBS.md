@@ -346,6 +346,7 @@ ERROR: 別の人が同時刻にスレッドを立てようとしています。�
     - message
     - subject (>>1のみ)
     - object_id: 連合から届いた投稿のObject ID（このサイトの投稿はNULL）
+    - is_revised: レスの編集・追記・削除で内容が変わったか（datの差分取得に全文を返すため）
 - logs
     - res_no PRIMARY KEY FOREIGIN_KEY
     - account_id: 内部アカウントID
@@ -387,6 +388,7 @@ D1 には `migrations/<DB>/`、DO には `do/schema/` の同じ内容を適用�
 | thread_tatesugi_count | `isp_range` を持たず `asn` と `region` の組で判定する。`id`・`created_at` を追加 | 同じ値の重複保存をやめる。`id` は「直近N件」の順序 |
 | logs（Thread DO） | PHOEBE 側の `poster_logs` を置き換える。PHOEBE 側にあった `sessions_id` は残す | 板・スレ系は BBS の設計を優先 |
 | posts（Thread DO） | `object_id` を追加（一意） | 連合の配送は再送される。ACTIVITYPUB D1 への記録に失敗した投稿が届き直しても、レスと同じトランザクションで保存済みか調べ、二重に書き込まない |
+| posts（Thread DO） | `is_revised` を追加 | 既存の行の長さが変わると専ブラの差分取得がずれる。変更のあったスレでは Range と If-Modified-Since を無視して dat の全文を返す |
 | meta（Thread DO） | `id = 1` の1行だけの表。`status` を追加 | 停止・削除の判定を DO 内で完結させる |
 | monazilla_hash | 作らない | 「今回は実装しない」のため |
 
@@ -1072,7 +1074,7 @@ SEARCH posts
 ##### T-03 レスの保存
 
 ```sql
-INSERT INTO posts(res_no, name, mail, date, id, message, subject, created_at, object_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9);
+INSERT INTO posts(res_no, name, mail, date, id, message, subject, created_at, object_id, is_revised) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0);
 ```
 
 ```text
@@ -1093,7 +1095,7 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15);
 ##### T-05 全レス（dat・read.cgi 全件）
 
 ```sql
-SELECT res_no, name, mail, date, id, message, subject, created_at, object_id FROM posts ORDER BY res_no;
+SELECT res_no, name, mail, date, id, message, subject, created_at, object_id, is_revised FROM posts ORDER BY res_no;
 ```
 
 ```text
@@ -1103,7 +1105,7 @@ SCAN posts
 ##### T-06 範囲のレス（>>a-b、前10件・前100件）
 
 ```sql
-SELECT res_no, name, mail, date, id, message, subject, created_at, object_id FROM posts WHERE res_no BETWEEN ?1 AND ?2 ORDER BY res_no;
+SELECT res_no, name, mail, date, id, message, subject, created_at, object_id, is_revised FROM posts WHERE res_no BETWEEN ?1 AND ?2 ORDER BY res_no;
 ```
 
 ```text
@@ -1113,7 +1115,7 @@ SEARCH posts USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
 ##### T-07 最新N件（l50・フィード）
 
 ```sql
-SELECT res_no, name, mail, date, id, message, subject, created_at, object_id FROM posts ORDER BY res_no DESC LIMIT ?1;
+SELECT res_no, name, mail, date, id, message, subject, created_at, object_id, is_revised FROM posts ORDER BY res_no DESC LIMIT ?1;
 ```
 
 ```text
@@ -1123,7 +1125,7 @@ SCAN posts
 ##### T-08 レスの差し替え（あぼーん）
 
 ```sql
-UPDATE posts SET name = ?2, mail = ?3, date = ?4, id = ?5, message = ?6 WHERE res_no = ?1;
+UPDATE posts SET name = ?2, mail = ?3, date = ?4, id = ?5, message = ?6, is_revised = 1 WHERE res_no = ?1;
 ```
 
 ```text

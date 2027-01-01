@@ -450,13 +450,11 @@ class PostingSuite extends FunSuite {
     }
   }
 
-  test("KB-24: checkRequest: Refererが不正な場合のエラー（メッセージ自体にERROR:が含まれ二重表示になる既知の癖）") {
+  test("KB-24: checkRequest: Refererが不正な場合のエラー") {
     val env = DurableTestKit.newEnv()
     post(env, headers = Seq("referer" -> "https://evil.example.com/")).map { p =>
       assertEquals(status(p.res), 200)
-      // エラー文言そのものが "ERROR: " から始まるため、エラー画面が付ける "ERROR: " と重複して "ERROR: ERROR: ..." になる
-      // 仕様書に明記されていない実装上の癖
-      assertEquals(errorMessage(p.text), Some("ERROR: あなた騙されてますよ？->https://evil.example.com/<br>\nReferer is invalid."))
+      assertEquals(errorMessage(p.text), Some("あなた騙されてますよ？->https://evil.example.com/<br>\nReferer is invalid."))
     }
   }
 
@@ -465,15 +463,15 @@ class PostingSuite extends FunSuite {
     Future.traverse(accepted)(referer => post(DurableTestKit.newEnv(), headers = Seq("referer" -> referer))).flatMap { results =>
       results.foreach(p => assertEquals(header(p.res, "x-resnum"), Some("1")))
       post(DurableTestKit.newEnv(), headers = Seq("referer" -> "http://127.0.0.1:8789/")).map { p =>
-        assertEquals(errorMessage(p.text), Some("ERROR: あなた騙されてますよ？->http://127.0.0.1:8789/<br>\nReferer is invalid."))
+        assertEquals(errorMessage(p.text), Some("あなた騙されてますよ？->http://127.0.0.1:8789/<br>\nReferer is invalid."))
       }
     }
   }
 
-  test("KB-24: checkRequest: UserAgentが7バイト未満の場合のエラー（同様に二重ERROR:）") {
+  test("KB-24: checkRequest: UserAgentが7バイト未満の場合のエラー") {
     val env = DurableTestKit.newEnv()
     post(env, headers = Seq("user-agent" -> "abc")).map { p =>
-      assertEquals(errorMessage(p.text), Some("ERROR: ブラウザ変ですよん。(ua)<br>UserAgent: abc<br>\nUserAgent is invalid."))
+      assertEquals(errorMessage(p.text), Some("ブラウザ変ですよん。(ua)<br>UserAgent: abc<br>\nUserAgent is invalid."))
     }
   }
 
@@ -481,7 +479,7 @@ class PostingSuite extends FunSuite {
     val env = DurableTestKit.newEnv()
     val ua = "a" * 385
     post(env, headers = Seq("user-agent" -> ua)).map { p =>
-      assertEquals(errorMessage(p.text), Some(s"ERROR: ブラウザ変ですよん。(ua)<br>UserAgent: $ua<br>\nUserAgent is invalid."))
+      assertEquals(errorMessage(p.text), Some(s"ブラウザ変ですよん。(ua)<br>UserAgent: $ua<br>\nUserAgent is invalid."))
     }
   }
 
@@ -489,7 +487,7 @@ class PostingSuite extends FunSuite {
     val env = DurableTestKit.newEnv()
     val ua = "Mozilla/5.0 日本語UA"
     post(env, headers = Seq("user-agent" -> ua)).map { p =>
-      assertEquals(errorMessage(p.text), Some(s"ERROR: ブラウザ変ですよん。(ua)<br>UserAgent: $ua<br>\nUserAgent is invalid."))
+      assertEquals(errorMessage(p.text), Some(s"ブラウザ変ですよん。(ua)<br>UserAgent: $ua<br>\nUserAgent is invalid."))
     }
   }
 
@@ -1224,6 +1222,14 @@ class PostingSuite extends FunSuite {
         assert(!p.text.contains("weakpass"), mail)
       }
     }.map(_ => ())
+  }
+
+  test("KB-49: 規制の拒否画面にも、メール欄のキャップのパスワードを出さない") {
+    post(DurableTestKit.newEnv(), Seq("mail" -> "sage#!weakpass", "key" -> "1700000001", "subject" -> "")).map { p =>
+      assert(errorMessage(p.text).exists(_.contains("該当するスレッドがありません")), p.text)
+      assert(p.text.contains("E-mail： sage<"), p.text)
+      assert(!p.text.contains("weakpass"), p.text)
+    }
   }
 
   test("特殊ルーティング: !newthread の題名直後が改行 1 つだけなら「本文がありません！」で、スレは立たない") {

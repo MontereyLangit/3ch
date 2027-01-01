@@ -79,8 +79,8 @@ object PostingText {
     case PostingError.MinimumLevel(n)         => s"書き込みにはLv$n 以上が必要です。"
     case PostingError.MethodNotPost           => "POST メソッドを使ってください。<br>\nRecieve GET METHOD"
     case PostingError.BrokenBody(contentType) => "送信された内容が破損しています。->" + FormSanitizer.sanitize(contentType) + "<br>\nBroken request body. "
-    case PostingError.InvalidReferer(referer) => "ERROR: あなた騙されてますよ？->" + FormSanitizer.sanitize(referer) + "<br>\nReferer is invalid."
-    case PostingError.InvalidUserAgent(ua)    => "ERROR: ブラウザ変ですよん。(ua)<br>UserAgent: " + FormSanitizer.sanitize(ua) +
+    case PostingError.InvalidReferer(referer) => "あなた騙されてますよ？->" + FormSanitizer.sanitize(referer) + "<br>\nReferer is invalid."
+    case PostingError.InvalidUserAgent(ua)    => "ブラウザ変ですよん。(ua)<br>UserAgent: " + FormSanitizer.sanitize(ua) +
         "<br>\nUserAgent is invalid."
     case PostingError.ProxyHeader(clientIp) => "変な情報が送られて来ました。<br>Client_IP: " + FormSanitizer.sanitize(clientIp)
     case PostingError.NoSubmit              => "書き込みボタンを押忍べし<br>\nNo submit"

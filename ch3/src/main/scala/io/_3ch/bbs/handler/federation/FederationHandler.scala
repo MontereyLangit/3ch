@@ -5,7 +5,7 @@ import io._3ch.bbs.FederationDependencies
 import io._3ch.bbs.external.cloudflare.{QueueBatch, QueueMessage, WorkerEnv}
 import io._3ch.bbs.external.hono.HonoContextFacade
 import io._3ch.bbs.external.hono.HonoContextFacade.*
-import io._3ch.bbs.external.web.{JsonObject, Request, Response, URL}
+import io._3ch.bbs.external.web.{JsonObject, Request, Response, TextEncoder, URL}
 import io._3ch.bbs.handler.PostingDependencies
 import io._3ch.bbs.handler.Responses
 import io._3ch.bbs.model.federation.{InboundActivity, SignatureRejection, SignedRequest}
@@ -258,7 +258,7 @@ private[bbs] object FederationHandler {
     val declared = Option(request.headers.get("content-length")).flatMap(_.toLongOption).getOrElse(0L)
     if (declared > MaxBodyLength) Future.successful(empty(413))
     else request.text().toFuture.flatMap { body =>
-      if (body.length > MaxBodyLength) Future.successful(empty(413))
+      if (new TextEncoder().encode(body).length > MaxBodyLength) Future.successful(empty(413))
       else JsonObject.parse(body).flatMap(ActivityDecoder.decodeActivity).fold(Future.successful(empty(400))) { activity =>
         val url = request.url
         val path = url.drop(new URL(url).origin.length)

@@ -65,6 +65,9 @@ ALTER TABLE posts ADD COLUMN object_id TEXT;
 
 -- object_id は連合から届いた投稿の Object ID。同じ投稿が届き直しても、1度だけ書き込む。
 CREATE UNIQUE INDEX posts_object_id ON posts(object_id) WHERE object_id IS NOT NULL;
+""",
+    """
+ALTER TABLE posts ADD COLUMN is_revised INTEGER NOT NULL DEFAULT 0 CHECK (is_revised IN (0, 1));
 """
   )
 }

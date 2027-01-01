@@ -36,7 +36,6 @@ object SiteHeaderIsland {
   /** 共通サイドメニュー。サーバーと初回描画は同じ内容にし、開閉状態と検索欄の有無はマウント後に反映 */
   final val Component = ScalaFnComponent[SiteHeaderProps] { props =>
     for {
-      header <- AutoHideHeader.useAutoHideHeader
       mode <- useState("")
       searchable <- useState(false)
       popular <- useState(Vector.empty[(String, String)])
@@ -83,11 +82,8 @@ object SiteHeaderIsland {
             entries.toVdomArray { case (url, label) => <.a(^.key := url, ^.href := url, label) }
           )
 
-      val hiddenClass = if header.hidden then " header-hidden" else ""
       <.header(
-        ^.className := s"site-header menu-${mode.value}$hiddenClass",
-        ^.onFocus --> header.onFocus,
-        ^.onBlur ==> header.onBlur,
+        ^.className := s"site-header menu-${mode.value}",
         <.button(^.`type` := "button", ^.className := "left-menu-tab", ^.onClick --> toggle("open"), "▶ メニュー"),
         <.nav(
           ^.className := "left-menu",
@@ -118,7 +114,7 @@ object SiteHeaderIsland {
           ),
           AccountNav.Component()
         )
-      ).withRef(header.ref)
+      )
     }
   }
 

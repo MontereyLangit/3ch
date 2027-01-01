@@ -18,7 +18,6 @@ body {
 /* docs/ui/feed.html の配色・メニュー幅を公開画面で共有する。 */
 .public-ui {
     --menu-width: 8.1em;
-    --header-height: 0px;
     min-height: 100dvh;
     padding-left: 18px;
     background: #f2f3f7;

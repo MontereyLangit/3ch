@@ -111,6 +111,9 @@ trait CachedThreads extends js.Object {
     * 変更のたびに変わる
     */
   val revision: Int
+
+  /** 一覧が最後に変わった時刻（Unixミリ秒） */
+  val changedAt: Double
 }
 
 /**

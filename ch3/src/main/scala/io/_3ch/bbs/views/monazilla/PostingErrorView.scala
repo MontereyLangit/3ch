@@ -1,6 +1,6 @@
 package io._3ch.bbs.views.monazilla
 
-import io._3ch.common.model.posting.PostForm
+import io._3ch.common.model.posting.{CapHandle, PostForm}
 import japgolly.scalajs.react.vdom.html_<^.*
 
 /** 書き込みエラー画面。専ブラはプロトコルコメントとエラー文を読み取るので、その位置と文言を変えない */
@@ -14,7 +14,7 @@ object PostingErrorView {
 
   /**
    * message はエラー文の HTML 断片（改行は br）、form はサニタイズ済みの投稿フォームで、どちらもエスケープ済みなのでそのまま差し込む。
-   * host は未加工の接続元表示なので、描画時にエスケープする。charset は応答の文字コード名（Shift_JIS か UTF-8）
+   * メール欄のキャップのパスワードは出さない。host は未加工の接続元表示なので、描画時にエスケープする。charset は応答の文字コード名（Shift_JIS か UTF-8）
    */
   def apply(form: PostForm, host: String, message: String, charset: String): VdomElement = {
     <.html(
@@ -40,7 +40,7 @@ object PostingErrorView {
           "\n名前： ",
           raw(<.b, form.name),
           <.br,
-          raw(<.span, "E-mail： " + form.mail),
+          raw(<.span, "E-mail： " + CapHandle.withoutPassword(form.mail)),
           <.br,
           "\n内容：",
           <.br,

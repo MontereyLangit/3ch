@@ -1,5 +1,6 @@
 package io._3ch.bbs.handler
 
+import io._3ch.bbs.repository.impl.PostRepository
 import munit.FunSuite
 import io._3ch.bbs.ServiceDependencies
 import io._3ch.bbs.`do`.DurableTestKit
@@ -124,7 +125,7 @@ class PublicRoutesSuite extends FunSuite {
 
   // ---------- 1. /{bbs}/dat/{key}.dat ----------
 
-  test("dat: 通常取得は200・Shift_JISバイト列・cache-control/s-maxageヘッダ") {
+  test("dat: 通常取得は200・Shift_JISバイト列・cache-controlヘッダ") {
     val env = DurableTestKit.newEnv()
     for {
       _ <- createThread(env, "board1", "1800000000")
@@ -134,7 +135,6 @@ class PublicRoutesSuite extends FunSuite {
       assertEquals(status(res), 200)
       assertEquals(header(res, "content-type"), Option("text/plain;charset=Shift_JIS"))
       assertEquals(header(res, "cache-control"), Option("no-store"))
-      assertEquals(header(res, "s-maxage"), Option("1"))
       assertEquals(header(res, "accept-ranges"), Option("bytes"))
       assertEquals(body, DatBoard1SjisBytes)
       assertEquals(header(res, "content-length"), Option(DatBoard1SjisBytes.length.toString))
@@ -279,9 +279,30 @@ class PublicRoutesSuite extends FunSuite {
     }
   }
 
+  test("KB-50: dat: レスの編集と>>1への追記の後は、Range/If-Modified-Sinceを無視して全文200を返す") {
+    val revisions: Seq[(DurableTestKit.Env, String) => Future[Unit]] = Seq(
+      (env, key) => moderate(env, "board1", key, ThreadModeration.EditPost(1, "name", "", "変更後")),
+      (env, key) =>
+        PostRepository.appendToFirstPost(env.worker)(DurableTestKit.boardId("board1"), DurableTestKit.threadKey(key), "変更後").map(_ => ())
+    )
+    Future.traverse(revisions) { revise =>
+      val env = DurableTestKit.newEnv()
+      for {
+        _ <- createThread(env, "board1", "1800000009")
+        before <- get(env, "/board1/dat/1800000009.dat", "range" -> "bytes=0-3")
+        _ <- revise(env, "1800000009")
+        after <- get(env, "/board1/dat/1800000009.dat", "range" -> "bytes=0-3", "if-modified-since" -> header(before, "last-modified").get)
+        body <- sjisText(after)
+      } yield {
+        assertEquals((status(before), status(after)), (206, 200))
+        assert(body.contains("変更後"), body)
+      }
+    }.map(_ => ())
+  }
+
   // ---------- 2. /{bbs}/subject.txt ----------
 
-  test("KB-05: subject.txt: 200・Shift_JISバイト列・bareなmax-age/s-maxageヘッダ（Cache-Controlではない既知の不具合）") {
+  test("KB-05: subject.txt: 200・Shift_JISバイト列・Cache-Control") {
     val env = DurableTestKit.newEnv()
     for {
       _ <- listThread(env, "board1", "1800000010", "AAA", 3)
@@ -290,11 +311,7 @@ class PublicRoutesSuite extends FunSuite {
     } yield {
       assertEquals(status(res), 200)
       assertEquals(header(res, "content-type"), Option("text/plain;charset=Shift_JIS"))
-      // 仕様書は "max-age=5, s-maxage=1" と記載しているが、実際にはCache-Controlヘッダではなく
-      // 生の "max-age" / "s-maxage" という独自ヘッダ名で出力される（11章記載の既知の不具合）。
-      assertEquals(header(res, "max-age"), Option("5"))
-      assertEquals(header(res, "s-maxage"), Option("1"))
-      assertEquals(header(res, "cache-control"), None)
+      assertEquals(header(res, "cache-control"), Option("public, max-age=5, s-maxage=1"))
       assertEquals(body, sjisBytes("1800000010.dat<>AAA (3)\n"))
     }
   }
@@ -310,47 +327,39 @@ class PublicRoutesSuite extends FunSuite {
     }
   }
 
-  test(
-    """KB-06: subject.txt: 既知の不具合: lastModifiedが常にnew Date()のため、
-      |前回のLast-ModifiedをIf-Modified-Sinceに送っても304にならず200が返る（専ブラの定期巡回が軽減されない）""".stripMargin
-  ) {
-    // グローバルDateをミリ秒≠0に固定して決定論的にする（ミリ秒が偶然0だと304になりフレーキーになるため）。
-    withFixedTime(js.Date.UTC(2024, 0, 1, 0, 0, 30, 500)) {
-      val env = DurableTestKit.newEnv()
-      for {
-        _ <- listThread(env, "board1", "1800000011", "BBB", 1)
-        res1 <- get(env, "/board1/subject.txt")
-        lm = header(res1, "last-modified").get
-        _ = assertEquals(lm, "Mon, 01 Jan 2024 00:00:30 GMT")
-        res2 <- get(env, "/board1/subject.txt", "if-modified-since" -> lm)
-      } yield assertEquals(status(res2), 200, "実際の巡回シナリオ（前回のLast-Modifiedをそのまま送る）では常に200")
-    }
-  }
-
-  test("KB-06: subject.txt: new Date()のミリ秒がちょうど0の瞬間にリクエストが来た場合は、切り捨て誤差が無いため304になる") {
-    // 時刻を固定しているので、ミリ秒がちょうど0なら toUTCString() の秒未満の切り捨てで値が変わらず304になる
-    // 実際は時刻が進むため、前回の Last-Modified を送っても304にならない
-    withFixedTime(js.Date.UTC(2024, 0, 1, 0, 0, 30, 0)) {
-      val env = DurableTestKit.newEnv()
-      for {
-        _ <- listThread(env, "board1", "1800000111", "BBB", 1)
-        res1 <- get(env, "/board1/subject.txt")
-        lm = header(res1, "last-modified").get
-        _ = assertEquals(lm, "Mon, 01 Jan 2024 00:00:30 GMT")
-        res2 <- get(env, "/board1/subject.txt", "if-modified-since" -> lm)
-      } yield assertEquals(status(res2), 304, "ミリ秒がちょうど0の場合は誤差が無いため304になる")
-    }
-  }
-
-  test("subject.txt: 現在時刻より先のIf-Modified-Sinceを送ると304になる") {
-    // Responses.plain は lastModified が If-Modified-Since 以前なら304を返すので、現在時刻より先の日付なら304になる
-    // lastModified が常に現在時刻のため、前回の値を送る通常の巡回では304にならない（上のテストで固定）
+  test("KB-06: subject.txt: 一覧が変わるまでは、前回のLast-Modifiedを送ると304を返す") {
     val env = DurableTestKit.newEnv()
-    val farFuture = new js.Date(js.Date.now() + 365d * 24 * 3600 * 1000).toUTCString()
+    val start = js.Date.UTC(2024, 0, 1, 0, 0, 30, 500)
+    def at[A](seconds: Int)(request: => Future[A]): Future[A] = withFixedTime(start + seconds * 1000)(request)
+    def poll(since: String) = get(env, "/board1/subject.txt", "if-modified-since" -> since)
     for {
-      _ <- listThread(env, "board1", "1800000012", "CCC", 1)
-      res <- get(env, "/board1/subject.txt", "if-modified-since" -> farFuture)
-    } yield assertEquals(status(res), 304)
+      _ <- at(0)(listThread(env, "board1", "1800000011", "BBB", 1))
+      first <- at(0)(get(env, "/board1/subject.txt"))
+      early = header(first, "last-modified").get
+      // 変更と同じ秒の応答では、後の変更を取りこぼさないように1秒前を出す
+      again <- at(0)(poll(early))
+      settled <- at(1)(poll(early))
+      modified = header(settled, "last-modified").get
+      unchanged <- at(60)(poll(modified))
+      _ <- at(61)(listThread(env, "board1", "1800000012", "CCC", 1))
+      changed <- at(62)(poll(modified))
+      body <- text(changed)
+    } yield {
+      assertEquals((early, modified), ("Mon, 01 Jan 2024 00:00:29 GMT", "Mon, 01 Jan 2024 00:00:30 GMT"))
+      assertEquals(List(first, again, settled, unchanged, changed).map(status), List(200, 200, 200, 304, 200))
+      assert(body.contains("1800000012.dat"), body)
+    }
+  }
+
+  test("head.txt・SETTING.TXT: 板の設定が変わるまでは、前回のLast-Modifiedを送ると304を返す") {
+    val env = DurableTestKit.newEnv()
+    env.putSettings("board1", "BBS_TITLE=t\n")
+    Future.traverse(Seq("head.txt", "SETTING.TXT")) { file =>
+      for {
+        first <- get(env, s"/board1/$file")
+        second <- get(env, s"/board1/$file", "if-modified-since" -> header(first, "last-modified").get)
+      } yield assertEquals((status(first), status(second)), (200, 304), file)
+    }.map(_ => ())
   }
 
   // ---------- 2b. 全板共通スレ (docs/global-thread.md) ----------
@@ -559,7 +568,7 @@ class PublicRoutesSuite extends FunSuite {
     get(DurableTestKit.newEnv(), "/board1/kako/1800/subject.txt").map(res => assertEquals(status(res), 404))
   }
 
-  test("kako/subject.txt: 年一覧はbareなmax-age=86400,s-maxage=86400（Cache-Controlではない）") {
+  test("kako/subject.txt: 年一覧は1日キャッシュする") {
     val env = DurableTestKit.newEnv()
     env.putR2("board1/thread/subject.txt", "1700000000\n1700<>1700000000\n")
     for {
@@ -568,9 +577,7 @@ class PublicRoutesSuite extends FunSuite {
     } yield {
       assertEquals(status(res), 200)
       assertEquals(header(res, "content-type"), Option("text/plain;charset=UTF-8"))
-      assertEquals(header(res, "max-age"), Option("86400"))
-      assertEquals(header(res, "s-maxage"), Option("86400"))
-      assertEquals(header(res, "cache-control"), None)
+      assertEquals(header(res, "cache-control"), Option("public, max-age=86400, s-maxage=86400"))
       assertEquals(body, "1700<>1700000000\n")
     }
   }

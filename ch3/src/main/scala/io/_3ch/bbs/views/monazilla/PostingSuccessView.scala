@@ -17,6 +17,7 @@ object PostingSuccessView {
         <.meta(^.contentAttr := ("5;URL=/test/read.cgi/" + form.bbs + "/" + form.key + "/"), ^.httpEquiv := "refresh")
       ),
       <.body(
+        raw(<.span, "<!-- 2ch_X:true -->"),
         "書きこみが終わりました。",
         <.br,
         <.br,

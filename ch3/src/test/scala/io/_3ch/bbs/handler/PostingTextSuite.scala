@@ -12,8 +12,8 @@ class PostingTextSuite extends FunSuite {
   private val expected: Seq[(PostingError, String)] = Seq(
     PostingError.MethodNotPost -> "POST メソッドを使ってください。<br>\nRecieve GET METHOD",
     PostingError.BrokenBody("text/plain") -> "送信された内容が破損しています。->text/plain<br>\nBroken request body. ",
-    PostingError.InvalidReferer("https://evil.example/") -> "ERROR: あなた騙されてますよ？->https://evil.example/<br>\nReferer is invalid.",
-    PostingError.InvalidUserAgent("short") -> "ERROR: ブラウザ変ですよん。(ua)<br>UserAgent: short<br>\nUserAgent is invalid.",
+    PostingError.InvalidReferer("https://evil.example/") -> "あなた騙されてますよ？->https://evil.example/<br>\nReferer is invalid.",
+    PostingError.InvalidUserAgent("short") -> "ブラウザ変ですよん。(ua)<br>UserAgent: short<br>\nUserAgent is invalid.",
     PostingError.ProxyHeader("1.2.3.4") -> "変な情報が送られて来ました。<br>Client_IP: 1.2.3.4",
     PostingError.NoSubmit -> "書き込みボタンを押忍べし<br>\nNo submit",
     PostingError.SjisFromWeb ->
@@ -109,11 +109,11 @@ class PostingTextSuite extends FunSuite {
   test("リクエストヘッダー由来の値はエラー文のHTMLに入る前にエスケープされる") {
     assertEquals(
       PostingText.message(PostingError.InvalidReferer("https://x.example/?a=1&b=<script>")),
-      "ERROR: あなた騙されてますよ？->https://x.example/?a=1&amp;b=&lt;script&gt;<br>\nReferer is invalid."
+      "あなた騙されてますよ？->https://x.example/?a=1&amp;b=&lt;script&gt;<br>\nReferer is invalid."
     )
     assertEquals(
       PostingText.message(PostingError.InvalidUserAgent("<b>ua</b>")),
-      "ERROR: ブラウザ変ですよん。(ua)<br>UserAgent: &lt;b&gt;ua&lt;/b&gt;<br>\nUserAgent is invalid."
+      "ブラウザ変ですよん。(ua)<br>UserAgent: &lt;b&gt;ua&lt;/b&gt;<br>\nUserAgent is invalid."
     )
     assertEquals(PostingText.message(PostingError.BrokenBody("a\"b")), "送信された内容が破損しています。->a&quot;b<br>\nBroken request body. ")
     assertEquals(PostingText.message(PostingError.ProxyHeader("<1.2.3.4>")), "変な情報が送られて来ました。<br>Client_IP: &lt;1.2.3.4&gt;")

@@ -72,8 +72,8 @@ object PosterIdentityService {
     */
   final case class PublicIdentity(id: String, slip: String, creator: Option[String] = None)
 
-  /** スマートフォンのUser-Agent */
-  private val Mobile = "(?i).*(?:android|iphone|ipad|ipod).*"
+  /** スマートフォンのUser-Agent。OS名を送らない専ブラがあるので、スマートフォン専用の専ブラの名前も見る */
+  private val Mobile = "(?i).*(?:android|iphone|ipad|ipod|2chmate|mae2c|twinkle|bb2c|threadmaster).*"
 
   /**
     * 日本時間の年月を返します

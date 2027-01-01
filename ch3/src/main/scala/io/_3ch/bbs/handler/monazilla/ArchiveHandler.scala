@@ -86,7 +86,7 @@ private[bbs] object ArchiveHandler {
               "plain",
               modified = modified,
               since = req.header("if-modified-since"),
-              extra = Seq("max-age" -> "86400", "s-maxage" -> "86400")
+              extra = Seq("Cache-Control" -> "public, max-age=86400, s-maxage=86400")
             )
         }
       }

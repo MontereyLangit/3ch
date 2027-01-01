@@ -133,7 +133,7 @@ class PostRepositorySuite extends FunSuite {
       posts <- PostRepository.listPosts(env.worker)(board, key)
     } yield {
       assertEquals((replaced, absent), (true, false))
-      assertEquals(posts, Vector(hidden.copy(subject = Some(title("題名")), createdAt = T + 1)))
+      assertEquals(posts, Vector(hidden.copy(subject = Some(title("題名")), createdAt = T + 1, isRevised = true)))
     }
   }
 
@@ -145,7 +145,7 @@ class PostRepositorySuite extends FunSuite {
       after <- PostRepository.listPosts(env.worker)(board, key)
     } yield {
       assert(appended)
-      assertEquals(after, before.map(row => if (row.resNo == 1) row.copy(message = row.message + "追記") else row))
+      assertEquals(after, before.map(row => if (row.resNo == 1) row.copy(message = row.message + "追記", isRevised = true) else row))
     }
   }
 

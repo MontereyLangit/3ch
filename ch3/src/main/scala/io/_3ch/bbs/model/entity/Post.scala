@@ -15,6 +15,7 @@ import io._3ch.common.model.posting.DatLineFormatter
   * @param subject スレッドタイトル（>>1のみ）
   * @param createdAt 書き込み時刻（Unixミリ秒）
   * @param objectId 連合から届いた投稿のActivityPubのObject ID（このサイトの投稿はNone）
+  * @param isRevised 保存した後に表示内容を変えたか
   */
 final case class Post(
     resNo: Int,
@@ -25,7 +26,8 @@ final case class Post(
     message: String,
     subject: Option[ThreadTitle],
     createdAt: Long,
-    objectId: Option[String] = None
+    objectId: Option[String] = None,
+    isRevised: Boolean = false
 ) {
 
   /**

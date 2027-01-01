@@ -28,7 +28,7 @@ object DatService {
     *
     * @param text datの本文
     * @param postedAt 最後のレスの書き込み時刻（Unixミリ秒）
-    * @param rewritten レスの削除で既存の行が変わっているかどうか
+    * @param rewritten レスの削除や編集で既存の行が変わっているかどうか
     */
   final case class Dat(text: String, postedAt: Long, rewritten: Boolean)
 
@@ -45,7 +45,9 @@ object DatService {
     deps.findThread(board, key).flatMap {
       case Some(thread) if !thread.isDeleted =>
         deps.listPosts(board, key).map(posts =>
-          posts.lastOption.map(last => Dat(posts.map(_.datLine + "\n").mkString, last.createdAt, posts.exists(_.isAboned)))
+          posts.lastOption.map(last =>
+            Dat(posts.map(_.datLine + "\n").mkString, last.createdAt, posts.exists(post => post.isAboned || post.isRevised))
+          )
         )
       case _ => Future.successful(None)
     }

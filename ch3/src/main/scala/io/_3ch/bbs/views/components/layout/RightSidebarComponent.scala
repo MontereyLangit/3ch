@@ -29,8 +29,8 @@ object RightSidebarComponent {
       ^.aria.label := "板の情報",
       <.div(
         ^.className :=
-          """side-inner sticky top-[var(--header-height)] max-h-[calc(100dvh-var(--header-height))] overflow-y-auto 
-          | [scrollbar-width:thin] transition-[top] duration-200 max-[767px]:static max-[767px]:max-h-none""".stripMargin,
+          """side-inner sticky top-0 max-h-dvh overflow-y-auto 
+          | [scrollbar-width:thin] max-[767px]:static max-[767px]:max-h-none""".stripMargin,
         <.section(
           <.h2("■ 板概要・ローカルルール"),
           <.div(^.dangerouslySetInnerHtml := props.headText)

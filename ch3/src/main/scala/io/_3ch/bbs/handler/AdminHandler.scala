@@ -329,7 +329,7 @@ object AdminHandler {
         require(access.covers(bbs))
         val deps = ServiceDependencies.board(e)
         for {
-          subjects <- BoardService.subjects(deps).run(bbs)
+          subjects <- BoardService.subjects(deps).map(_.subjects).run(bbs)
           stopped <- BoardService.threadKeys(deps).run((bbs, ThreadStatus.Stopped))
           removed <- BoardService.threadKeys(deps).run((bbs, ThreadStatus.Deleted))
         } yield {

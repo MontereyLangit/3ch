@@ -6,6 +6,25 @@ import scala.scalajs.js
 import scala.scalajs.js.typedarray.Uint8Array
 
 object Responses {
+
+  /**
+    * 内容が変わるまで 304 で済むテキストを、Shift_JISで返します
+    *
+    * Last-Modified は秒の精度なので、変更と同じ秒の応答では1秒前を出し、その後の変更を次の取得で返す
+    *
+    * @param text 本文
+    * @param changedAt 最後に内容が変わった時刻（Unixミリ秒）
+    * @param since If-Modified-Since の値
+    * @param extra 追加のヘッダ
+    * @return 応答
+    */
+  def revised(text: String, changedAt: Long, since: String, extra: Seq[(String, String)] = Nil): Response = {
+    val changed = changedAt / 1000
+    val isSettled = changed < (js.Date.now() / 1000).toLong
+    val modified = new js.Date((if isSettled then changed else changed - 1) * 1000d)
+    plain(text, "plain", "Shift_JIS", modified = modified, since = if isSettled then since else "", extra = extra)
+  }
+
   def response(body: js.Any, status: Int = 200, headers: js.Dictionary[String] = js.Dictionary.empty[String]): Response = {
     val init = new ResponseInit {}
     init.status = status
@@ -38,8 +57,11 @@ object Responses {
       val result = if range.nonEmpty then {
         for {
           matched <- Option(new js.RegExp("^bytes=(\\d*)-(\\d*)$").exec(range)).toRight(response("Bad Range Header", 400))
-          start = if matched(1).get.isEmpty then 0d else js.Dynamic.global.parseInt(matched(1), 10).asInstanceOf[Double]
-          end = if matched(2).get.isEmpty then size - 1d else js.Dynamic.global.parseInt(matched(2), 10).asInstanceOf[Double]
+          first = matched(1).get.toDoubleOption
+          length = matched(2).get.toDoubleOption
+          // 開始位置が無ければ、末尾からのバイト数とみなす
+          start = first.getOrElse(length.fold(0d)(n => math.max(0d, size - n)))
+          end = first.flatMap(_ => length).getOrElse(size - 1d)
           _ <- Either.cond(
             start < size && start <= end,
             (),

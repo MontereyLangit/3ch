@@ -5,7 +5,7 @@
     "headers": [
       [
         "content-length",
-        "396"
+        "428"
       ],
       [
         "content-type",
@@ -24,14 +24,14 @@
         "1700000000"
       ]
     ],
-    "bodyBase64": "PGh0bWwgbGFuZz0iamEiPjxoZWFkPjx0aXRsZT7mm7jjgY3jgZPjgb/jgb7jgZfjgZ/jgII8L3RpdGxlPjxtZXRhIGh0dHAtZXF1aXY9IkNvbnRlbnQtVHlwZSIgY29udGVudD0idGV4dC9odG1sOyBjaGFyc2V0PVVURi04Ii8+PG1ldGEgY29udGVudD0iNTtVUkw9L3Rlc3QvcmVhZC5jZ2kvc2FtcGxlLzE3MDAwMDAwMDAvIiBodHRwLWVxdWl2PSJyZWZyZXNoIi8+PC9oZWFkPjxib2R5PuabuOOBjeOBk+OBv+OBjOe1guOCj+OCiuOBvuOBl+OBn+OAgjxici8+PGJyLz4K55S76Z2i44KS5YiH44KK5pu/44GI44KL44G+44Gn44GX44Gw44KJ44GP44GK5b6F44Gh5LiL44GV44GE44CCPGJyLz48YnIvPjxici8+PGJyLz48YnIvPjxici8+PGJyLz48Y2VudGVyPjwvY2VudGVyPjwvYm9keT48L2h0bWw+",
-    "bodyText": "<html lang=\"ja\"><head><title>書きこみました。</title><meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\"/><meta content=\"5;URL=/test/read.cgi/sample/1700000000/\" http-equiv=\"refresh\"/></head><body>書きこみが終わりました。<br/><br/>\n画面を切り替えるまでしばらくお待ち下さい。<br/><br/><br/><br/><br/><br/><br/><center></center></body></html>"
+    "bodyBase64": "PGh0bWwgbGFuZz0iamEiPjxoZWFkPjx0aXRsZT7mm7jjgY3jgZPjgb/jgb7jgZfjgZ/jgII8L3RpdGxlPjxtZXRhIGh0dHAtZXF1aXY9IkNvbnRlbnQtVHlwZSIgY29udGVudD0idGV4dC9odG1sOyBjaGFyc2V0PVVURi04Ii8+PG1ldGEgY29udGVudD0iNTtVUkw9L3Rlc3QvcmVhZC5jZ2kvc2FtcGxlLzE3MDAwMDAwMDAvIiBodHRwLWVxdWl2PSJyZWZyZXNoIi8+PC9oZWFkPjxib2R5PjxzcGFuPjwhLS0gMmNoX1g6dHJ1ZSAtLT48L3NwYW4+5pu444GN44GT44G/44GM57WC44KP44KK44G+44GX44Gf44CCPGJyLz48YnIvPgrnlLvpnaLjgpLliIfjgormm7/jgYjjgovjgb7jgafjgZfjgbDjgonjgY/jgYrlvoXjgaHkuIvjgZXjgYTjgII8YnIvPjxici8+PGJyLz48YnIvPjxici8+PGJyLz48YnIvPjxjZW50ZXI+PC9jZW50ZXI+PC9ib2R5PjwvaHRtbD4=",
+    "bodyText": "<html lang=\"ja\"><head><title>書きこみました。</title><meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\"/><meta content=\"5;URL=/test/read.cgi/sample/1700000000/\" http-equiv=\"refresh\"/></head><body><span><!-- 2ch_X:true --></span>書きこみが終わりました。<br/><br/>\n画面を切り替えるまでしばらくお待ち下さい。<br/><br/><br/><br/><br/><br/><br/><center></center></body></html>"
   },
   "threads": {
     "sample/1700000000": {
       "dat": "名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ b6-8822f1da46eaf47e)<b><><>2023/11/15(水) 07:13:20 Na<> テスト本文 <>テストスレ [636035537]\n",
       "log": "1<>UID: IP:192.0.2.1 AS15169-US,California,Device: UA:Mozilla/5.0 (TestBrowser)\n",
-      "settings": "BBS_TITLE=sample＠3ch掲示板\nBBS_NONAME_NAME=名無しさん＠３ちゃんねる\nBBS_MAX_MENU_THREAD=300\nBBS_FORCE_SAGE=\nBBS_ADD_THREAD=on\nBBS_SHIKIBETSU=off\nBBS_ID=7\nBBS_SLIP=vvv\nBBS_SUBJECT_COUNT=64\nBBS_NAME_COUNT=64\nBBS_MAIL_COUNT=64\nBBS_MESSAGE_COUNT=4096\nBBS_LINE_NUMBER=30\nBBS_THREAD_TATESUGI=1\nBBS_THREAD_TATESUGI_RESET=3600\nBBS_THREAD_JUNBAN_AS_ONLY=\nBBS_CREATETHREAD_INTERVAL=5\nBBS_COPIPE=3/86400\ntimecount=200\ntimeclose=40\ntimecover=3600\nBBS_COOK82=10\nBBS_COOK82_POST_LIMIT=60\nBBS_LIVE=\nBBS_KISEIOFF=\nBBS_NO_MADAKANA=\nBBS_THREAD_SETTINGS=on\nBBS_DISABLE_NUSI=\nBBS_FORCE_NONAME=\nBBS_ARR=\nBBS_HEISA=\n"
+      "settings": "BBS_TITLE=sample＠3ch掲示板\nBBS_NONAME_NAME=名無しさん＠３ちゃんねる\nBBS_MAX_MENU_THREAD=300\nBBS_FORCE_SAGE=\nBBS_ADD_THREAD=on\nBBS_SHIKIBETSU=off\nBBS_ID=7\nBBS_SLIP=vvv\nBBS_SUBJECT_COUNT=64\nBBS_NAME_COUNT=64\nBBS_MAIL_COUNT=64\nBBS_MESSAGE_COUNT=4096\nBBS_LINE_NUMBER=30\nBBS_THREAD_TATESUGI=1\nBBS_THREAD_TATESUGI_RESET=3600\nBBS_THREAD_JUNBAN_AS_ONLY=\nBBS_COPIPE=3/86400\ntimecount=200\ntimeclose=40\nBBS_COOK82=10\nBBS_COOK82_POST_LIMIT=60\nBBS_LIVE=\nBBS_KISEIOFF=\nBBS_NO_MADAKANA=\nBBS_THREAD_SETTINGS=on\nBBS_DISABLE_NUSI=\nBBS_FORCE_NONAME=\nBBS_ARR=\nBBS_HEISA=\n"
     },
     "sample/1699990000": {
       "dat": "",

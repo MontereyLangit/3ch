@@ -1,6 +1,6 @@
 package io._3ch.bbs.repository.impl
 
-import io._3ch.bbs.model.entity.{RegulationRecord, Thread, ThreadCreationCount, ThreadCursor, ThreadSettings, ThreadStatus}
+import io._3ch.bbs.model.entity.{RegulationRecord, Thread, ThreadCreationCount, ThreadCursor, ThreadList, ThreadSettings, ThreadStatus}
 import io._3ch.bbs.external.cloudflare.{BoardV2DoStub, WorkerEnv}
 import io._3ch.bbs.external.sql.{SqlParam, SqlRow, SqlText}
 import EntityRows.given
@@ -299,9 +299,9 @@ ORDER BY +last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?5""",
     *
     * @param env Workersの実行環境
     * @param board 板ID
-    * @return 停止中と削除済みを除くスレッド
+    * @return スレッド一覧
     */
-  def list(env: WorkerEnv)(board: BoardId): Future[Vector[Thread]] = {
+  def list(env: WorkerEnv)(board: BoardId): Future[ThreadList] = {
     val stub = boardStub(env, board)
     stub.getThreads().toFuture.flatMap { cached =>
       cached.threads.fold {
@@ -309,7 +309,7 @@ ORDER BY +last_posted_at DESC, board_id DESC, thread_key DESC LIMIT ?5""",
           loaded <- listByBoard(env)(board, listLimit)
           _ <- stub.cacheThreads(loaded.map(SqlRow[Thread].encode).toJSArray, cached.revision).toFuture
         } yield loaded
-      }(rows => Future.successful(rows.toVector.map(SqlRow[Thread].decode)))
+      }(rows => Future.successful(rows.toVector.map(SqlRow[Thread].decode))).map(ThreadList(_, cached.changedAt.toLong))
     }
   }
 

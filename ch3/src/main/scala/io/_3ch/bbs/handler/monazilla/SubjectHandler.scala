@@ -39,14 +39,13 @@ private[bbs] object SubjectHandler {
     BoardId.create(bbs).fold(
       _ => Future.successful(notFound(req.path)),
       boardId =>
-        BoardService.mergedSubjects(ServiceDependencies.board(req.env)).run(boardId).map { subjects =>
-          val body = if subjects.value.isEmpty then "" else subjects.toString
-          Responses.plain(
+        BoardService.mergedSubjects(ServiceDependencies.board(req.env)).run(boardId).map { listing =>
+          val body = if listing.subjects.value.isEmpty then "" else listing.subjects.toString
+          Responses.revised(
             if req.oldDomain then DomainMigration.subject(body) else body,
-            "plain",
-            "Shift_JIS",
-            since = req.header("if-modified-since"),
-            extra = Seq("max-age" -> "5", "s-maxage" -> "1")
+            listing.changedAt,
+            req.header("if-modified-since"),
+            Seq("Cache-Control" -> "public, max-age=5, s-maxage=1")
           )
         }
     )

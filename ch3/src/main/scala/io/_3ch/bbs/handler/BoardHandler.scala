@@ -61,7 +61,7 @@ object BoardHandler {
         val deps = ServiceDependencies.board(bindings)
         val env = BoardIndexEnv(
           getBoard = BoardService.board(deps).run,
-          getMergedSubjects = BoardService.mergedSubjects(deps).run,
+          getMergedSubjects = BoardService.mergedSubjects(deps).map(_.subjects).run,
           getNavigation = () => MenuService.navigation(ServiceDependencies.menu(bindings)),
           imgurClientId = bindings.IMGUR_CLIENT_ID.getOrElse(""),
           getNowMillis = () => js.Date.now()

@@ -24,7 +24,7 @@ describe('Wrangler: SQLite 形式の DO', () => {
   test('Thread DO は採番してレスと投稿者情報を保存し、期限切れの投稿者情報をアラームで消す', async () => {
     const thread = (method, ...args) => ok('THREAD_DO', 'news/1800000001', method, ...args);
     const now = Date.now();
-    const post = { res_no: 0, name: '774', mail: '', date: '', id: 'ID:a', message: '本文', subject: null, created_at: now, object_id: null };
+    const post = { res_no: 0, name: '774', mail: '', date: '', id: 'ID:a', message: '本文', subject: null, created_at: now, object_id: null, is_revised: 0 };
     const state = lastResNo => ({ status: 'active', last_res_no: lastResNo });
     assert.deepEqual(await thread('append', post, posterLog({ created_at: now, expires_at: now + 1e9 }), state(1)), { stored: false, state: state(0) });
     const first = await thread(
@@ -80,14 +80,19 @@ describe('Wrangler: SQLite 形式の DO', () => {
     const thread = {
       board_id: 'news', thread_key: 1800000001, subject: '題名', creater_id: null, resnum: 1, pv: 0, ccu: 0, status: 'active', last_posted_at: 1800000000000,
     };
-    assert.deepEqual(await board('getThreads'), { revision: 0 });
+    const cached = async () => {
+      const { changedAt, ...rest } = await board('getThreads');
+      assert.ok(changedAt > 0 && changedAt <= Date.now());
+      return rest;
+    };
+    assert.deepEqual(await cached(), { revision: 0 });
     await board('putThread', thread);
     await board('cacheThreads', [], 0);
-    assert.deepEqual(await board('getThreads'), { revision: 1 });
+    assert.deepEqual(await cached(), { revision: 1 });
     await board('cacheThreads', [thread], 1);
-    assert.deepEqual(await board('getThreads'), { threads: [thread], revision: 1 });
+    assert.deepEqual(await cached(), { threads: [thread], revision: 1 });
     await board('putThread', { ...thread, thread_key: 1800000002 });
-    assert.deepEqual(await board('getThreads'), { revision: 2 });
+    assert.deepEqual(await cached(), { revision: 2 });
   });
 
   test('Account DO は専ブラトークンを一度だけ紐づけ、セッションと一緒に失効させる', async () => {

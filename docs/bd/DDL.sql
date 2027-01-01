@@ -491,6 +491,7 @@ CREATE TABLE posts (
     subject TEXT, -- >>1 のみ
     created_at INTEGER NOT NULL,
     object_id TEXT,
+    is_revised INTEGER NOT NULL DEFAULT 0 CHECK (is_revised IN (0, 1)),
     CHECK ((res_no = 1) = (subject IS NOT NULL))
 );
 

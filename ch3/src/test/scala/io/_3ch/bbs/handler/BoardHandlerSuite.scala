@@ -172,7 +172,7 @@ class BoardHandlerSuite extends munit.FunSuite {
 
   test("mergedSubjects: 全板共通スレを 924 -> 900 -> 板固有 の順で先頭に載せ、板924自身は並べ替えだけ行う") {
     val env = DurableTestKit.newEnv()
-    def merged(bbs: String) = BoardService.mergedSubjects(ServiceDependencies.board(env.worker)).run(board(bbs))
+    def merged(bbs: String) = BoardService.mergedSubjects(ServiceDependencies.board(env.worker)).map(_.subjects).run(board(bbs))
     for {
       _ <- putThread(env, "924", "9000000001", "open", 2)
       _ <- putThread(env, "924", "9240000002", "cap-only", 5)

@@ -3,7 +3,7 @@ package io._3ch.bbs.service
 import cats.data.Kleisli
 import cats.instances.future.*
 import cats.syntax.apply.*
-import io._3ch.bbs.model.entity.{Board, Thread, ThreadStatus}
+import io._3ch.bbs.model.entity.{Board, Thread, ThreadList, ThreadStatus}
 import io._3ch.bbs.model.posting.GlobalThread
 import io._3ch.common.model.{BbsSettings, BbsSubject, BbsSubjects, BoardId, ThreadKey}
 
@@ -19,16 +19,24 @@ object BoardService {
     * 依存関係
     *
     * @param findBoard 板の取得
-    * @param listThreads スレッドの取得（停止中と削除済みを除き、更新の新しい順）
+    * @param listThreads スレッド一覧の取得
     * @param listKeys 指定した状態のスレッドキーの取得
     * @param nowMillis 現在時刻（Unixミリ秒）の取得
     */
   final case class Dependencies(
       findBoard: BoardId => Future[Option[Board]],
-      listThreads: BoardId => Future[Vector[Thread]],
+      listThreads: BoardId => Future[ThreadList],
       listKeys: (BoardId, ThreadStatus) => Future[Vector[ThreadKey]],
       nowMillis: () => Double
   )
+
+  /**
+    * 板のスレッド一覧
+    *
+    * @param subjects スレッド一覧
+    * @param changedAt 最後に変わった時刻（Unixミリ秒）
+    */
+  final case class Listing(subjects: BbsSubjects, changedAt: Long)
 
   /**
     * 板を取得します
@@ -47,11 +55,14 @@ object BoardService {
     * @param deps 依存関係
     * @return 板IDからスレッド一覧へのKleisli射
     */
-  def subjects(deps: Dependencies): Kleisli[Future, BoardId, BbsSubjects] = Kleisli { id =>
-    (deps.listThreads(id), board(deps).run(id)).mapN { (threads, found) =>
-      BbsSubjects(listed(threads, found.settingTxt).toList.flatMap(thread =>
+  def subjects(deps: Dependencies): Kleisli[Future, BoardId, Listing] = Kleisli { id =>
+    (deps.listThreads(id), deps.findBoard(id)).mapN { (list, found) =>
+      val settings = found.fold(Board.initial(id, 0).settingTxt)(_.settingTxt)
+      val subjects = listed(list.threads, settings).toList.flatMap(thread =>
         BbsSubject.create(thread.threadKey, thread.displayTitle, thread.resnum).toOption
-      ))
+      )
+      // 板設定の件数の上限でも一覧が変わる
+      Listing(BbsSubjects(subjects), math.max(list.changedAt, found.fold(0L)(_.updatedAt)))
     }
   }
 
@@ -61,14 +72,15 @@ object BoardService {
     * @param deps 依存関係
     * @return 板IDからスレッド一覧へのKleisli射
     */
-  def mergedSubjects(deps: Dependencies): Kleisli[Future, BoardId, BbsSubjects] = Kleisli { id =>
+  def mergedSubjects(deps: Dependencies): Kleisli[Future, BoardId, Listing] = Kleisli { id =>
     val own = subjects(deps).run(id)
     val global = BoardId.create(GlobalThread.board).fold(
       message => Future.failed(new IllegalStateException(message)),
       globalBoard => if (id == globalBoard) own else subjects(deps).run(globalBoard)
     )
-    (own, global).mapN { (ownSubjects, globalSubjects) =>
-      GlobalThread.mergeSubject(globalSubjects, if (id.value == GlobalThread.board) BbsSubjects(Nil) else ownSubjects)
+    (own, global).mapN { (ownList, globalList) =>
+      val ownSubjects = if (id.value == GlobalThread.board) BbsSubjects(Nil) else ownList.subjects
+      Listing(GlobalThread.mergeSubject(globalList.subjects, ownSubjects), math.max(ownList.changedAt, globalList.changedAt))
     }
   }
 

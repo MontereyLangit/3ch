@@ -26,7 +26,7 @@ private[bbs] object DatHandler {
     * スレッドのdat（/板ID/dat/スレッドキー.dat）をShift_JISで返します
     * 全板共通スレは、どの板のURLでも共通スレ用の板から取得
     * 旧ドメイン宛てのリクエストには、datに移行案内を付加
-    * 削除済レスのあるdatと移行案内を付加したdatでは、RangeとIf-Modified-Sinceを無視
+    * 削除か編集をしたレスのあるdatと移行案内を付加したdatでは、RangeとIf-Modified-Sinceを無視
     * 板ID or ファイル名が不正 -> 404
     * datが存在しない -> 404
     * 取得失敗 -> 500
@@ -72,7 +72,7 @@ private[bbs] object DatHandler {
             // Last-Modified は秒精度なので、If-Modified-Since との比較も秒に切り捨てた値で行う。
             new js.Date((dat.postedAt / 1000 * 1000).toDouble),
             if full then "" else req.header("if-modified-since"),
-            Seq("cache-control" -> "no-store", "s-maxage" -> "1", "Accept-Ranges" -> (if req.oldDomain then "none" else "bytes"))
+            Seq("cache-control" -> "no-store", "Accept-Ranges" -> (if req.oldDomain then "none" else "bytes"))
           )
       }
     }

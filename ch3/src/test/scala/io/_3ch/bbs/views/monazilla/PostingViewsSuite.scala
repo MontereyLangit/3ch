@@ -24,7 +24,7 @@ class PostingViewsSuite extends munit.FunSuite {
       "<html lang=\"ja\"><head><title>書きこみました。</title>" +
         "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=Shift_JIS\"/>" +
         "<meta content=\"5;URL=/test/read.cgi/sample/1700000000/\" http-equiv=\"refresh\"/></head>" +
-        "<body>書きこみが終わりました。<br/><br/>\n画面を切り替えるまでしばらくお待ち下さい。<br/><br/><br/><br/><br/><br/><br/><center></center></body></html>"
+        "<body><span><!-- 2ch_X:true --></span>書きこみが終わりました。<br/><br/>\n画面を切り替えるまでしばらくお待ち下さい。<br/><br/><br/><br/><br/><br/><br/><center></center></body></html>"
     )
   }
 
