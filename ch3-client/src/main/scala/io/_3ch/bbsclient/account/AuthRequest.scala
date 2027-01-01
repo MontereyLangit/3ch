@@ -9,7 +9,7 @@ import scala.util.control.NonFatal
 /**
   * 認証APIリクエスト
   *
-  * @param isBusy 送信中か
+  * @param isBusy 送信中フラグ
   * @param error 直前の操作の失敗
   * @param fail 失敗を表示する処理
   * @param running 送信中かを同期で調べるためのref
@@ -60,13 +60,13 @@ private[bbsclient] object AuthRequest {
   /**
     * 送信の状態
     *
-    * @param isBusy 送信中か
+    * @param isBusy 送信中フラグ
     * @param error 直前の操作の失敗
     */
   private final case class State(isBusy: Boolean, error: Option[AuthError])
 
   /**
-    * 操作の送信を扱う[[AuthRequest]]を作ります
+    * 認証APIリクエストの送信状態と送信処理を返します
     *
     * @param onExpired 認証が切れていたときの処理
     * @return 認証APIリクエストのHookResult

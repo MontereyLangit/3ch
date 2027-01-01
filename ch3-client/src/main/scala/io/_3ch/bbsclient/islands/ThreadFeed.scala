@@ -10,9 +10,29 @@ import scala.scalajs.js
 
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
-/** スレ一覧と検索・並べ替え・既読情報を共有する板フィード */
+/**
+  * スレ一覧と検索・並べ替え・既読情報を共有する板フィード
+  */
 private[islands] object ThreadFeed {
+
+  /**
+    * 板フィードのProps
+    *
+    * @param list 板のスレ一覧の設定
+    * @param threads 表示順のスレ一覧
+    * @param now 現在時刻（Unixミリ秒）
+    * @param seen 既読レス数を保存する処理
+    */
   final case class Props(list: ThreadListIsland.Props, threads: List[BbsSubject], now: Double, seen: (String, Int) => Callback)
+
+  /**
+    * フィードのスレ1件
+    *
+    * @param feed 板フィードの設定
+    * @param thread スレ情報
+    * @param index 0から始まる表示位置
+    * @param hide スレを非表示にする処理
+    */
   private final case class Item(feed: Props, thread: BbsSubject, index: Int, hide: Callback)
 
   private def button(label: String, action: Callback, css: String = "link", description: String = "") =
@@ -24,6 +44,7 @@ private[islands] object ThreadFeed {
       label
     )
 
+  /** スレの見出しと最新レス */
   private final val Card = ScalaFnComponent[Item] { item =>
     val list = item.feed.list
     val thread = item.thread
@@ -149,6 +170,7 @@ private[islands] object ThreadFeed {
     *
     * IntersectionObserverに未対応のブラウザではボタンで進める
     */
+  /** 続きの読み込み用コンポーネント */
   private val More = ScalaFnComponent[Callback] { next =>
     for {
       _ <- useEffectOnMount(CallbackTo {
@@ -168,6 +190,7 @@ private[islands] object ThreadFeed {
     } yield <.button(^.id := "feed-more", ^.className := "feed-action", ^.onClick --> next, "次の10スレッドを表示")
   }
 
+  /** 板フィード */
   final val Component = ScalaFnComponent[Props] { props =>
     for {
       limit <- useState(10)

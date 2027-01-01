@@ -31,7 +31,7 @@ private[islands] object PostingSignIn {
     * 入力した内容は書き込みフォームに残るので、認証した後にもう一度送信できる
     *
     * @param result 直近の送信結果
-    * @return HookResult[PostingSignIn]
+    * @return 認証案内のHookResult
     */
   def usePostingSignIn(result: SubmitResult): HookResult[PostingSignIn] = for {
     needed <- useState(false)
@@ -40,7 +40,7 @@ private[islands] object PostingSignIn {
       case SubmitResult.Error(_) =>
         CallbackTo {
           var active = true
-          def check(): Unit = AuthApi.readSession().foreach { reply =>
+          def check(): Unit = AuthApi.fetchSession().foreach { reply =>
             if (active) needed.setState(reply.exists(isSignInNeeded)).runNow()
           }
           val listener: js.Function1[dom.Event, Unit] = _ => check()

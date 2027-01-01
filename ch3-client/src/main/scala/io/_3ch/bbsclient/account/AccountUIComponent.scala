@@ -40,7 +40,7 @@ private[bbsclient] object AccountUIComponent {
     * 見出しと枠の付いた区画を返します
     *
     * @param title 見出し
-    * @param content 中身
+    * @param content モーダルの内容
     * @return 区画
     */
   def section(title: String)(content: TagMod*): VdomElement =
@@ -53,7 +53,7 @@ private[bbsclient] object AccountUIComponent {
   /**
     * 中身を罫線で区切って並べる枠を返します
     *
-    * @param content 中身
+    * @param content モーダルの内容
     * @return 枠
     */
   def card(content: TagMod*): VdomElement =
@@ -133,7 +133,7 @@ private[bbsclient] object AccountUIComponent {
     * @param value 値
     * @param problem 入力の誤り
     * @param onChange 値が変わったときの処理
-    * @param isNumeric 数字のキーボードを出すか
+    * @param isNumeric 数字キーボードの表示フラグ
     */
   final case class FieldProps(
       label: String,

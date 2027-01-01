@@ -18,8 +18,8 @@ private[bbsclient] object OAuthButtons {
     *
     * @param providers 選べるプロバイダ
     * @param suffix プロバイダ名の後に付ける文言
-    * @param isLink 今のアカウントに連携を追加するか
-    * @param isDisabled 押せないか
+    * @param isLink 現在のアカウントへの連携フラグ
+    * @param isDisabled 連携ボタンの無効化フラグ
     * @param onExpired 認証が切れていたときの処理
     */
   final case class Props(providers: List[OAuthProviderView], suffix: String, isLink: Boolean, isDisabled: Boolean, onExpired: Callback)

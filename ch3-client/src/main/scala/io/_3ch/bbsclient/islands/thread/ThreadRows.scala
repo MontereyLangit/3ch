@@ -48,8 +48,15 @@ private[islands] final class ThreadRows(val rows: Vector[ThreadRows.Row]) {
   def ++(added: ThreadRows): ThreadRows = new ThreadRows(rows ++ added.rows)
 }
 
+/**
+  * datの解析とレスの表示形式
+  */
 private[islands] object ThreadRows {
+
+  /** 本文中の返信先のレス番号 */
   private val Reference = """(?:&gt;|>){2}([1-9][0-9]{0,8})""".r
+
+  /** datの投稿日時 */
   private val Timestamp = """(\d{4})/(\d\d)/(\d\d)(?:\([^)]+\))? (\d\d):(\d\d):(\d\d)(?:\.\d+)?""".r
 
   /**

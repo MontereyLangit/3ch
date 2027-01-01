@@ -39,7 +39,7 @@ private[bbsclient] object SignInPanel {
     * Client-ID認証のProps
     *
     * @param siteKey Turnstileのサイトキー
-    * @param isDisabled 送信できないか
+    * @param isDisabled 送信ボタンの無効化フラグ
     * @param onDone 認証を終えたときの処理
     */
   private final case class ClientIdProps(siteKey: String, isDisabled: Boolean, onDone: Callback)

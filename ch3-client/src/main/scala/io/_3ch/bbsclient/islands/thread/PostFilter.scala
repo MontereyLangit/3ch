@@ -15,7 +15,7 @@ import scala.scalajs.js
 private[islands] final case class PostFilter(muted: Vector[String] = Vector.empty, words: Vector[String] = Vector.empty) {
 
   /**
-    * レスを隠すかどうか
+    * レスを非表示にするか判定します
     *
     * @param row レス
     * @return IDをミュートしているか、名前・メール・ID・本文のどれかがNGワードを含むとき true
@@ -28,15 +28,22 @@ private[islands] final case class PostFilter(muted: Vector[String] = Vector.empt
       })
 }
 
+/**
+  * レスの非表示条件の保存と同期
+  */
 private[islands] object PostFilter {
+
+  /** ミュート対象のIDの保存キー */
   private val MutedKey = "3ch:mute"
+
+  /** NGワードの保存キー */
   private val WordsKey = "3ch:ngWords"
 
   /** 保存した条件が変わったことを、同じ画面の他のスレに知らせるイベント */
   private val Changed = "3ch:filter"
 
   /**
-    * 1行に1件の文字列を、空行と重複を除いて読みます
+    * 空行と重複を除いた行を返します
     *
     * @param text 1行に1件の文字列
     * @return 各行
@@ -56,9 +63,9 @@ private[islands] object PostFilter {
   }
 
   /**
-    * ブラウザに保存した条件と、その保存を扱うHooks
+    * ブラウザに保存した非表示条件を読み込みます
     *
-    * @return 条件と、条件を保存する処理
+    * @return 非表示条件と保存処理のHookResult
     */
   def usePostFilter: HookResult[(PostFilter, PostFilter => Callback)] =
     for {

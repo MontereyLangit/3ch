@@ -15,14 +15,15 @@ private[bbsclient] object IconFile {
   private val Size = 256
 
   /**
-    * 画像の中央を正方形に切り抜き、縮めてbase64のPNGにします
+    * 画像の中央を正方形に切り抜いてPNGに変換します
     *
-    * 描き直すので、撮影場所などの情報は残らない
+    * 256×256ピクセルに描き直し、撮影場所などの情報は除去
+    * 画像の読み込みや描画に失敗した場合はNone
     *
     * @param file 画像ファイル
-    * @return base64のPNG（画像として読めなければNone）
+    * @return Base64でエンコードしたPNG画像
     */
-  def read(file: dom.File): Future[Option[String]] = {
+  def encodePng(file: dom.File): Future[Option[String]] = {
     val url = dom.URL.createObjectURL(file)
     val image = dom.document.createElement("img").asInstanceOf[dom.HTMLImageElement]
     val result = Promise[Option[String]]()

@@ -43,7 +43,7 @@ private[bbsclient] object AccountModal {
     * @return 認証状態のHookResult
     */
   def useAuthState: HookResult[Remote[AuthState]] = for {
-    state <- Remote.useRemote(() => AuthApi.readSession(), Callback.empty)
+    state <- Remote.useRemote(() => AuthApi.fetchSession(), Callback.empty)
     _ <- useEffectOnMount(CallbackTo {
       val listener: js.Function1[dom.Event, Unit] = _ => state.reload.runNow()
       dom.window.addEventListener(AuthApi.ChangedEvent, listener)

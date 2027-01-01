@@ -21,8 +21,8 @@ private[bbsclient] object RModal {
     * 共通モーダルのProps
     *
     * @param title 見出し
-    * @param onClose 閉じる操作をしたときの処理
-    * @param content 中身
+    * @param onClose モーダルを閉じる処理
+    * @param content モーダルの内容
     */
   final case class Props(title: String, onClose: Callback, content: VdomNode)
 

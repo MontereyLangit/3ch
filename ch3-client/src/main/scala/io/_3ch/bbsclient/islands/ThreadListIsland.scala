@@ -14,7 +14,9 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.scalajs.js.URIUtils
 
-/** 板topのスレ一覧（subback） */
+/**
+  * 板topのスレ一覧（subback）
+  */
 object ThreadListIsland {
 
   /**
@@ -27,9 +29,17 @@ object ThreadListIsland {
   def threadList(): IslandExport[ThreadListProps] = IslandExport("ThreadListJs", ThreadListProps.fields)(render)
 
   /**
-   * ThreadListIslandコンポーネントのprops
-   * subjectText は Board DO の subject、now はサーバー描画時のミリ秒UNIXTIME
-   */
+    * スレ一覧のProps
+    *
+    * @param bbs 板ID
+    * @param subjectText subject.txtの内容
+    * @param query 検索語
+    * @param sort 並べ替え条件
+    * @param now サーバー描画時刻（Unixミリ秒）
+    * @param feedCount フィードで表示するレス数
+    * @param imgurClientId ImgurのクライアントID
+    * @param feedTab フィードの選択中のタブ
+    */
   final case class Props(
       bbs: BoardId,
       subjectText: String,
@@ -41,9 +51,17 @@ object ThreadListIsland {
       feedTab: String
   )
 
+  /**
+    * スレ一覧のPropsの変換
+    */
   object Props {
 
-    /** 板名が不正なら None を返す */
+    /**
+      * 板IDを検証してスレ一覧のPropsを返します
+      *
+      * @param raw Islandに渡された値
+      * @return 変換後のProps
+      */
     def fromJs(raw: ThreadListProps): Option[Props] =
       BoardId.create(raw.bbs).toOption.map { bbs =>
         Props(
@@ -59,12 +77,24 @@ object ThreadListIsland {
       }
   }
 
-  /** seen は板/スレキーごとに localStorage から読んだ既読レス数 */
+  /**
+    * スレ一覧の表示状態
+    *
+    * @param subjects スレ一覧
+    * @param now 現在時刻（Unixミリ秒）
+    * @param loading 読込中かどうか
+    * @param status 更新状況の表示文言
+    * @param seen 板IDとスレキーごとの既読レス数
+    */
   final case class State(subjects: BbsSubjects, now: Double, loading: Boolean, status: String, seen: Map[String, String])
 
+  /** スレ作成をフィードに通知するイベント */
   private[islands] val FeedCreated = "3ch:feed:created"
+
+  /** 既読レス数の保存キーの接頭辞 */
   private val SeenPrefix = "3ch:threadSeen:"
 
+  /** スレ一覧の行のレイアウト */
   private val rowGrid =
     """grid grid-cols-[minmax(0,1fr)_110px_60px_50px_60px] items-center gap-2.5 border-b border-[#dce1e6]
       | max-[660px]:grid-cols-[minmax(0,1fr)_40px_50px] max-[660px]:gap-2 max-[660px]:px-[9px]""".stripMargin.replace("\n", "")
@@ -74,19 +104,35 @@ object ThreadListIsland {
     key.startsWith("900") || key.startsWith("924")
   }
 
+  /**
+    * スレの勢いを返します
+    *
+    * @param thread スレ情報
+    * @param now 現在時刻（Unixミリ秒）
+    * @return 1日あたりのレス数（全板共通スレは0）
+    */
   private[islands] def speed(thread: BbsSubject, now: Double): Double = {
     if isCommon(thread) then 0.0
     else thread.resNum / math.max(1.0 / 24, (now / 1000 - thread.key.value) / 86400)
   }
 
+  /**
+    * 板IDとスレキーをスラッシュでつないだ文字列を返します
+    *
+    * @param bbs 表示中の板ID
+    * @param thread スレ情報
+    * @return 全板共通スレの板IDを924に統一したキー
+    */
   private[islands] def rowKey(bbs: BoardId, thread: BbsSubject): String =
     s"${if isCommon(thread) then "924" else bbs.value}/${thread.key.value}"
 
   /**
-   * スレ立て時刻を JST の yyyy/MM/dd HH:mm にする
-   * 実行環境の Intl に依存させず SSR と一致させること
-   */
-  private def created(thread: BbsSubject): String = {
+    * スレ立て時刻を日本時間で返します
+    *
+    * @param thread スレ情報
+    * @return yyyy/MM/dd HH:mm形式の日時
+    */
+  private def formatCreatedAt(thread: BbsSubject): String = {
     val d = new js.Date(thread.key.value.toDouble * 1000 + 9 * 3600 * 1000)
     def two(n: Int): String = if n < 10 then s"0$n" else n.toString
     s"${d.getUTCFullYear().toInt}/${two(d.getUTCMonth().toInt + 1)}/${two(d.getUTCDate().toInt)} ${two(d.getUTCHours().toInt)}:${two(d.getUTCMinutes().toInt)}"
@@ -104,6 +150,7 @@ object ThreadListIsland {
       .fold("")(n => s"+${count - n}")
   }
 
+  /** スレッド一覧の列見出し */
   private val heading: VdomElement = {
     <.div(
       ^.className := s"list-head $rowGrid px-4 py-3 text-xs",
@@ -115,7 +162,7 @@ object ThreadListIsland {
     )
   }
 
-  /** 他タブでの localStorage の変更を seen へ反映する */
+  // 他のタブで変更した既読レス数を反映する
   private def withStorageChange(state: State, storageKey: String, newValue: String): State = {
     if storageKey == null then state.copy(seen = Map.empty)
     else if !storageKey.startsWith(SeenPrefix) then state
@@ -148,7 +195,7 @@ object ThreadListIsland {
         ),
         <.div(^.className := "sub hidden text-xs text-[#697785] max-[660px]:block", s"勢い $rate")
       ),
-      <.span(^.className := "created tabular-nums text-[#aaa] max-[660px]:hidden", if common then "—" else created(thread)),
+      <.span(^.className := "created tabular-nums text-[#aaa] max-[660px]:hidden", if common then "—" else formatCreatedAt(thread)),
       <.span(^.className := "speed numeric text-right tabular-nums text-[#cc3d3d] max-[660px]:hidden", s"$rate/日"),
       <.span(^.className := newClass, badge(state.seen.get(key), thread.resNum)),
       <.span(^.className := "numeric text-right tabular-nums", thread.resNum)
@@ -206,18 +253,25 @@ object ThreadListIsland {
     )
   }
 
+  /**
+    * Shift_JISのバイト列をデコードします
+    *
+    * @param buffer 受信したバイト列
+    * @return デコードした文字列
+    */
   private[islands] def decodeShiftJis(buffer: js.Any): String = {
     val decoder = js.Dynamic.newInstance(js.Dynamic.global.TextDecoder)("shift_jis")
     decoder.decode(buffer).asInstanceOf[String]
   }
 
+  /** スレ一覧と板フィードの切り替え */
   final val Component = ScalaFnComponent[Props] { props =>
     for {
       state <- useState(State(BbsSubjects.create(props.subjectText), props.now, loading = false, status = "", seen = Map.empty))
       mounted <- useRef(false)
       request <- useRef(Option.empty[dom.AbortController])
 
-      /** リロードで /<板>/subject.txt を SJIS で取得する */
+      // subject.txtを再取得する
       reload = {
         state.modState(_.copy(loading = true, status = "更新中…")) >> Callback {
           request.value.foreach(_.abort())
@@ -291,7 +345,7 @@ object ThreadListIsland {
       })
     } yield {
 
-      /** 表示中の既読数を更新し、localStorageへ保存する */
+      // 既読レス数を更新してlocalStorageに保存する
       def markSeen(key: String, count: Int): Callback = {
         // 閲覧中におすすめ順を変えると、開いたカードが表示範囲外に移動してしまう。
         val update =
@@ -336,6 +390,13 @@ object ThreadListIsland {
     }
   }
 
-  /** 検証済みの props を [[Props]] へ変換して描画する。変換できない値なら何も描画しない */
+  /**
+    * スレ一覧を描画します
+    *
+    * 板IDが不正な場合は何も描画しない
+    *
+    * @param raw Islandに渡された値
+    * @return スレ一覧の表示要素
+    */
   def render(raw: ThreadListProps): VdomNode = Props.fromJs(raw).fold[VdomNode](EmptyVdom)(Component(_))
 }

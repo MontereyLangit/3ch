@@ -65,7 +65,7 @@ private[bbsclient] object DeviceFingerprintCollector {
     * 候補の順序、計測する文字列、サイズは、端末ハッシュの材料として仕様で決まっている
     * canvasを使えなければ空文字列
     *
-    * @return 候補の順に、有れば1、無ければ0を並べた文字列
+    * @return 候補順の有無を示す文字列（1はあり、0はなし）
     */
   private def fonts(): String = Try {
     val canvas = dom.document.createElement("canvas").asInstanceOf[dom.HTMLCanvasElement]
@@ -90,7 +90,7 @@ private[bbsclient] object DeviceFingerprintCollector {
     *
     * osはnavigator.userAgent、archはnavigator.platformをそのまま送る
     *
-    * @return 認証のAPIに送る端末情報
+    * @return 認証APIに送る端末情報
     */
   def collect(): js.Object = js.Dynamic.literal(
     os = Try(dom.window.navigator.userAgent).getOrElse(""),

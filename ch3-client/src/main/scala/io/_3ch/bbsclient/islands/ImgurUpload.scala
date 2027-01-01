@@ -10,11 +10,15 @@ import scala.scalajs.js
 import scala.util.Try
 
 /**
- * Imgurアップロードの状態
- * fileKey -> file入力のキー．変えると選択が元に戻る
- * isUploading -> 非同期のactionから読むときに使う最新の値
- * setStatus -> 表示用の文言を設定する
- */
+  * Imgurへの画像アップロードの状態と操作
+  *
+  * @param uploading アップロード中の画像数
+  * @param fileKey ファイル選択をリセットするためのキー
+  * @param status 状態メッセージ
+  * @param isUploading 送信時にアップロード中か判定する処理
+  * @param chooseFile 選択した画像のアップロード処理
+  * @param setStatus 状態メッセージの更新処理
+  */
 final case class ImgurUpload(
     uploading: Int,
     fileKey: Int,
@@ -24,16 +28,30 @@ final case class ImgurUpload(
     setStatus: String => Callback
 )
 
+/**
+  * Imgurへの画像アップロード
+  */
 object ImgurUpload {
 
+  /**
+    * 画像アップロードの表示状態
+    *
+    * @param uploading アップロード中の画像数
+    * @param fileKey ファイル選択をリセットするためのキー
+    * @param status 状態メッセージ
+    */
   private final case class State(uploading: Int, fileKey: Int, status: String)
 
+  /** 画像の送信先URL */
   private val Endpoint = "https://api.imgur.com/3/image"
 
   /**
-   * Imgurへのアップロードを扱うHooks
-   * onLink は、URLの発行に成功したときに非同期で呼ばれる
-   */
+    * Imgurへの画像アップロードを管理します
+    *
+    * @param clientId ImgurのクライアントID
+    * @param onLink アップロード成功時に画像URLを受け取る処理
+    * @return 画像アップロードの状態と操作のHookResult
+    */
   def useImgurUpload(clientId: String, onLink: String => Callback): HookResult[ImgurUpload] = {
     for {
       state <- useState(State(uploading = 0, fileKey = 0, status = ""))

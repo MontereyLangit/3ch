@@ -30,6 +30,8 @@ trait SiteHeaderProps extends js.Object {
   * SiteHeaderJsのpropsの検証
   */
 object SiteHeaderProps {
+
+  /** 板1件の検証規則 */
   private val board = JsKind.Obj(List("url", "title").map(required(_, JsKind.Str)))
 
   /** propsの項目 */

@@ -33,9 +33,10 @@ object SiteHeaderIsland {
     }
   }
 
-  private val storageKey = "3ch:left-menu"
+  /** デスクトップ表示での左メニューの開閉状態の保存キー */
+  private val MenuStateKey = "3ch:left-menu"
 
-  private def wide: Boolean = dom.window.innerWidth >= 1280
+  private def isDesktopWidth: Boolean = dom.window.innerWidth >= 1280
 
   private def links(selector: String): Vector[(String, String)] = {
     val nodes = dom.document.querySelectorAll(selector)
@@ -45,7 +46,11 @@ object SiteHeaderIsland {
     }.distinct.take(12)
   }
 
-  /** 共通サイドメニュー。サーバーと初回描画は同じ内容にし、開閉状態と検索欄の有無はマウント後に反映 */
+  /**
+    * 共通サイドメニュー
+    *
+    * 初回描画はサーバーと同じ内容にし、開閉状態と検索欄の有無はマウント後に反映する
+    */
   final val Component = ScalaFnComponent[SiteHeaderProps] { props =>
     for {
       mode <- useState("")
@@ -53,22 +58,23 @@ object SiteHeaderIsland {
       popular <- useState(Vector.empty[(String, String)])
       _ <- useEffectOnMount(CallbackTo {
         def restore(): Unit = {
-          val saved = if wide then BrowserStorage.read(storageKey).filter(Set("open", "closed")) else None
+          val saved = if isDesktopWidth then BrowserStorage.read(MenuStateKey).filter(Set("open", "closed")) else None
           mode.setState(saved.getOrElse("")).runNow()
         }
         restore()
-        var desktop = wide
+        var desktop = isDesktopWidth
         val resize: js.Function1[dom.Event, Unit] = _ => {
-          if desktop != wide then {
-            desktop = wide
+          if desktop != isDesktopWidth then {
+            desktop = isDesktopWidth
             restore()
           }
         }
         val outside: js.Function1[dom.Event, Unit] = event => {
-          if !wide && event.target.asInstanceOf[dom.Element].closest(".site-header, dialog") == null then mode.setState("").runNow()
+          if !isDesktopWidth && event.target.asInstanceOf[dom.Element].closest(".site-header, dialog") == null then
+            mode.setState("").runNow()
         }
         val escape: js.Function1[dom.KeyboardEvent, Unit] = event => {
-          if !wide && event.key == "Escape" && dom.document.querySelector("dialog[open]") == null then mode.setState("").runNow()
+          if !isDesktopWidth && event.key == "Escape" && dom.document.querySelector("dialog[open]") == null then mode.setState("").runNow()
         }
         dom.window.addEventListener("resize", resize)
         dom.document.addEventListener("click", outside)
@@ -83,7 +89,7 @@ object SiteHeaderIsland {
       })
     } yield {
       def toggle(value: String) = mode.setState(value) >> Callback {
-        if wide then BrowserStorage.write(storageKey, value)
+        if isDesktopWidth then BrowserStorage.write(MenuStateKey, value)
       }
       def group(title: String, entries: Vector[(String, String)]): VdomNode =
         if entries.isEmpty then EmptyVdom
@@ -117,7 +123,7 @@ object SiteHeaderIsland {
             if searchable.value then
               <.a(
                 ^.href := "#board-search",
-                ^.onClick ==> ((e: ReactMouseEvent) => focusSearch(e) >> Callback.when(!wide)(mode.setState(""))),
+                ^.onClick ==> ((e: ReactMouseEvent) => focusSearch(e) >> Callback.when(!isDesktopWidth)(mode.setState(""))),
                 "検索"
               )
             else EmptyVdom,
@@ -130,6 +136,11 @@ object SiteHeaderIsland {
     }
   }
 
-  /** 検証済みのpropsで描画します */
+  /**
+    * 共通ヘッダーを描画します
+    *
+    * @param raw 検証済みのprops
+    * @return 共通ヘッダー
+    */
   def render(raw: SiteHeaderProps): VdomNode = Component(raw)
 }

@@ -4,7 +4,7 @@ import scala.scalajs.js
 import scala.util.Try
 
 /**
-  * APIの応答のJSONオブジェクト
+  * API応答のJSONオブジェクト
   *
   * 型が違う項目は、無いものとして読む
   *
@@ -13,7 +13,7 @@ import scala.util.Try
 private[bbsclient] final class ResponseJson private (values: js.Dictionary[js.Any]) {
 
   /**
-    * 文字列の項目を読みます
+    * 文字列の項目を返します
     *
     * @param name 項目名
     * @return 項目の値
@@ -22,7 +22,7 @@ private[bbsclient] final class ResponseJson private (values: js.Dictionary[js.An
     values.get(name).filter(value => js.typeOf(value) == "string").map(_.asInstanceOf[String])
 
   /**
-    * 文字列の項目を読みます
+    * 文字列の項目を返します
     *
     * 無ければ空文字列
     *
@@ -32,7 +32,7 @@ private[bbsclient] final class ResponseJson private (values: js.Dictionary[js.An
   def text(name: String): String = find(name).getOrElse("")
 
   /**
-    * 数値の項目を読みます
+    * 数値の項目を返します
     *
     * @param name 項目名
     * @return 項目の値
@@ -41,7 +41,7 @@ private[bbsclient] final class ResponseJson private (values: js.Dictionary[js.An
     values.get(name).filter(value => js.typeOf(value) == "number").map(_.asInstanceOf[Double])
 
   /**
-    * 数値の項目を読みます
+    * 数値の項目を返します
     *
     * 無ければ0
     *
@@ -51,7 +51,7 @@ private[bbsclient] final class ResponseJson private (values: js.Dictionary[js.An
   def number(name: String): Double = findNumber(name).getOrElse(0)
 
   /**
-    * 真偽値の項目を読みます
+    * 真偽値の項目を返します
     *
     * 無ければfalse
     *
@@ -61,7 +61,7 @@ private[bbsclient] final class ResponseJson private (values: js.Dictionary[js.An
   def boolean(name: String): Boolean = values.get(name).contains(true)
 
   /**
-    * オブジェクトの項目を読みます
+    * オブジェクトの項目を返します
     *
     * @param name 項目名
     * @return 項目の値
@@ -69,7 +69,7 @@ private[bbsclient] final class ResponseJson private (values: js.Dictionary[js.An
   def child(name: String): Option[ResponseJson] = values.get(name).flatMap(ResponseJson.of)
 
   /**
-    * オブジェクトの配列の項目を読みます
+    * 指定した配列のオブジェクトを返します
     *
     * 無ければ空
     *
@@ -86,7 +86,7 @@ private[bbsclient] final class ResponseJson private (values: js.Dictionary[js.An
 private[bbsclient] object ResponseJson {
 
   /**
-    * JSONのオブジェクトを読みます
+    * API応答をJSONオブジェクトとして解析します
     *
     * @param raw 応答の本文
     * @return オブジェクト

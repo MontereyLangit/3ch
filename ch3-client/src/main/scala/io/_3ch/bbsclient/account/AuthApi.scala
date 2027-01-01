@@ -25,11 +25,11 @@ private[bbsclient] object AuthApi {
   val ChangedEvent = "3ch:auth-changed"
 
   /**
-    * 今のセッションの状態を取得します
+    * 現在のセッションの認証状態を取得します
     *
-    * @return 認証の状態
+    * @return 認証状態
     */
-  def readSession(): Reply[AuthState] = send("session/", None)(json =>
+  def fetchSession(): Reply[AuthState] = send("session/", None)(json =>
     Some(AuthState(
       isEnabled = json.boolean("enabled"),
       isRestricted = json.text("status") == "restricted",
@@ -51,24 +51,24 @@ private[bbsclient] object AuthApi {
     signIn("client-id/", js.Dynamic.literal(turnstileToken = turnstile, device = device))
 
   /**
-    * メールでの登録の確認コードを要求します
+    * メールアドレス登録用の確認コードを要求します
     *
     * @param username ユーザー名
     * @param email メールアドレス
     * @param turnstile Turnstileトークン
     * @param device 端末情報
-    * @return 確認に使う値
+    * @return 確認コード検証用のハンドル
     */
   def requestRegister(username: String, email: String, turnstile: String, device: js.Object): Reply[String] =
     requestCode("email/register/", js.Dynamic.literal(username = username, email = email, turnstileToken = turnstile, device = device))
 
   /**
-    * ログインの確認コードを要求します
+    * ログイン用の確認コードを要求します
     *
     * @param username ユーザー名
     * @param email メールアドレス
     * @param turnstile Turnstileトークン
-    * @return 確認に使う値
+    * @return 確認コード検証用のハンドル
     */
   def requestLogin(username: String, email: String, turnstile: String): Reply[String] =
     requestCode("email/login/", js.Dynamic.literal(username = username, email = email, turnstileToken = turnstile))
@@ -77,7 +77,7 @@ private[bbsclient] object AuthApi {
     * メールアドレスの追加か変更の確認コードを要求します
     *
     * @param email 新しいメールアドレス
-    * @return 確認に使う値
+    * @return 確認コード検証用のハンドル
     */
   def requestEmailChange(email: String): Reply[String] = requestCode("email/change/", js.Dynamic.literal(email = email))
 
@@ -101,39 +101,39 @@ private[bbsclient] object AuthApi {
     send("username/", Some(js.Dynamic.literal(username = username)))(json => json.find("username")).map(announce)
 
   /**
-    * アイコンを取得します
+    * アイコンのパスを取得します
     *
-    * @return アイコンのパス（設定していなければNone）
+    * @return アイコンのパス
     */
-  def readIcon(): Reply[Option[String]] = send("icon/", None)(json => Some(json.find("path")))
+  def fetchIcon(): Reply[Option[String]] = send("icon/", None)(json => Some(json.find("path")))
 
   /**
-    * アイコンを変えます
+    * アイコンを変更します
     *
     * @param file 画像ファイル
     * @return アイコンのパス
     */
-  def changeIcon(file: dom.File): Reply[String] = IconFile.read(file).flatMap(
+  def changeIcon(file: dom.File): Reply[String] = IconFile.encodePng(file).flatMap(
     _.fold(Future.successful(Left(AuthError("icon_invalid"))))(image =>
       send("icon/", Some(js.Dynamic.literal(image = image)))(_.find("path"))
     )
   )
 
   /**
-    * アイコンを消します
+    * アイコンを削除します
     *
     * @return 完了
     */
   def removeIcon(): Reply[Unit] = send("icon/remove/", Some(js.Dynamic.literal()))(_ => Some(()))
 
   /**
-    * OAuthを始めます
+    * OAuth認証を開始します
     *
     * 端末情報は送らない
     *
     * @param provider プロバイダの識別名
     * @param returnPath 戻るパス
-    * @param isLink 今のアカウントに連携を追加するか
+    * @param isLink 現在のアカウントへの連携フラグ
     * @return 移動先のURL
     */
   def startOAuth(provider: String, returnPath: String, isLink: Boolean): Reply[String] =
@@ -152,7 +152,7 @@ private[bbsclient] object AuthApi {
   /**
     * ログイン中のセッションを取得します
     *
-    * @return セッションの一覧
+    * @return セッション一覧
     */
   def listSessions(): Reply[SessionList] = send("sessions/", None)(json =>
     Some(SessionList(
@@ -184,7 +184,7 @@ private[bbsclient] object AuthApi {
   /**
     * 発行済みの専ブラトークンを取得します
     *
-    * @return トークンの一覧
+    * @return 専ブラ連携トークン一覧
     */
   def listTokens(): Reply[TokenList] = send("client-tokens/", None)(json =>
     Some(TokenList(
@@ -227,7 +227,7 @@ private[bbsclient] object AuthApi {
   /**
     * 連携中の外部アカウントを取得します
     *
-    * @return 外部アカウント
+    * @return 外部アカウント一覧
     */
   def listIdentities(): Reply[List[IdentityView]] = send("identities/", None)(json =>
     Some(json.list("identities").map(item =>
@@ -269,7 +269,7 @@ private[bbsclient] object AuthApi {
   private def requestCode(path: String, body: js.Object): Reply[String] = send(path, Some(body))(_.find("handle"))
 
   /**
-    * 成功したら、セッションが変わったことを画面全体に伝えます
+    * APIの成功時にセッション変更を通知します
     *
     * @param reply 応答
     * @return 受け取った応答

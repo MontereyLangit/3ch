@@ -44,13 +44,17 @@ object BbsMenuIsland {
       }
     )
 
-  /** 右サイドバーの中身。取得できるまでと、取得できないときは何も出さない */
-  private val Side = ScalaFnComponent[Unit] { _ =>
+  /**
+    * 右サイドバーのスレッド一覧
+    *
+    * 取得中と取得失敗時は非表示
+    */
+  private val ThreadSidebar = ScalaFnComponent[Unit] { _ =>
     for {
       threads <- useState(Option.empty[MenuApi.Threads])
       _ <- useEffectOnMount(CallbackTo {
         val request = new dom.AbortController()
-        MenuApi.threads(request.signal).foreach(found => if (!request.signal.aborted) threads.setState(found).runNow())
+        MenuApi.fetchThreads(request.signal).foreach(found => if (!request.signal.aborted) threads.setState(found).runNow())
         Callback(request.abort())
       })
     } yield threads.value.fold[VdomNode](EmptyVdom) { found =>
@@ -62,7 +66,8 @@ object BbsMenuIsland {
     }
   }
 
-  private val path = VdomArray(
+  /** 板一覧のパンくずリスト */
+  private val breadcrumbs = VdomArray(
     <.a(^.key := "top", ^.href := "/", "３ちゃんねる"),
     "＞",
     <.a(^.key := "menu", ^.href := "/bbsmenu.html", "BBS")
@@ -71,6 +76,7 @@ object BbsMenuIsland {
   private def frame(id: String)(content: VdomNode): VdomNode =
     Option(dom.document.getElementById(id)).fold[VdomNode](EmptyVdom)(ReactPortal(content, _))
 
+  /** マウント後に表示する共通メニューと板一覧の周辺要素 */
   final val Component = ScalaFnComponent[BbsMenuProps] { props =>
     for {
       mounted <- useState(false)
@@ -79,12 +85,17 @@ object BbsMenuIsland {
       if (!mounted.value) EmptyVdom
       else React.Fragment(
         SiteHeaderIsland.Component(props.header),
-        frame(BbsMenuFrame.Path)(path),
-        frame(BbsMenuFrame.Side)(Side()),
+        frame(BbsMenuFrame.Path)(breadcrumbs),
+        frame(BbsMenuFrame.Side)(ThreadSidebar()),
         frame(BbsMenuFrame.Footer)(<.div(^.dangerouslySetInnerHtml := props.footerHtml))
       )
   }
 
-  /** 検証済みのpropsで描画します */
+  /**
+    * 板一覧の周辺要素を描画します
+    *
+    * @param raw 検証済みのprops
+    * @return 板一覧の周辺要素
+    */
   def render(raw: BbsMenuProps): VdomNode = Component(raw)
 }

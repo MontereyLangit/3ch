@@ -19,6 +19,9 @@ private[islands] final case class ViewSettings(
     fixForm: Boolean = true
 )
 
+/**
+  * 閲覧設定の項目と保存処理
+  */
 private[islands] object ViewSettings {
 
   /**

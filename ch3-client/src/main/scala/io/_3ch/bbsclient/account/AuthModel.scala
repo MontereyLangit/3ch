@@ -230,7 +230,7 @@ private[bbsclient] enum OAuthReturn {
 private[bbsclient] object OAuthReturn {
 
   /**
-    * URLの # の後の文字列から結果を読みます
+    * URLのフラグメントからOAuthの認証結果を解析します
     *
     * @param hash URLの # を含む文字列
     * @param decode パーセントエンコーディングの復号

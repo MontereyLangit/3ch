@@ -106,7 +106,7 @@ private[bbsclient] object ProfilePanel {
   }
 
   /**
-    * アイコンの表示を作ります
+    * アイコンの表示を返します
     *
     * 画像が無いときは、ユーザーIDの頭文字を出す
     *
@@ -123,7 +123,12 @@ private[bbsclient] object ProfilePanel {
       )
     )(src => <.img(^.className := "size-16 flex-none rounded-md object-cover", ^.src := src, ^.alt := "今のアイコン"))
 
-  /** ユーザーID・忍法帖・登録状態 */
+  /**
+    * ユーザーID・忍法帖・登録状態の表示を返します
+    *
+    * @param account アカウント
+    * @return プロフィールの概要
+    */
   private def summary(account: AccountView): VdomElement =
     <.div(
       ^.className := "min-w-0 flex-1",
@@ -143,7 +148,7 @@ private[bbsclient] object ProfilePanel {
   /** 登録済みのアカウントのアイコンと概要 */
   private final val Icon = ScalaFnComponent[Props] { props =>
     for {
-      icon <- Remote.useRemote(() => AuthApi.readIcon(), props.onExpired)
+      icon <- Remote.useRemote(() => AuthApi.fetchIcon(), props.onExpired)
       request <- AuthRequest.useAuthRequest(props.onExpired)
       picker <- useRefToVdom[dom.html.Input]
     } yield {

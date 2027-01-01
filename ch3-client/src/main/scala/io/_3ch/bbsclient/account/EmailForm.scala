@@ -38,7 +38,7 @@ private[bbsclient] object EmailForm {
     *
     * @param purpose 手続きの種類
     * @param siteKey Turnstileのサイトキー
-    * @param isDisabled 送信できないか
+    * @param isDisabled 送信ボタンの無効化フラグ
     * @param onDone 手続きを終えたときの処理
     * @param onExpired 認証が切れていたときの処理
     */

@@ -70,23 +70,23 @@ private[bbsclient] object AuthText {
   private val UsernamePattern = "[a-z0-9_]{3,16}"
 
   /**
-    * ユーザーIDの入力の誤りを調べます
+    * ユーザーIDの形式をチェックします
     *
     * 最終的な判定はサーバーが行う
     *
     * @param value 入力
-    * @return 誤りの文言
+    * @return 入力エラーの文言
     */
   def usernameProblem(value: String): Option[String] =
     Option.when(!value.toLowerCase.matches(UsernamePattern))(message(AuthError("username_invalid")))
 
   /**
-    * メールアドレスの形式をチェックします（クライアント側）
+    * クライアント側でメールアドレスの形式をチェックします
     *
     * サーバー側でも同じ規則で検証する
     *
     * @param value 入力
-    * @return 誤りの文言
+    * @return 入力エラーの文言
     */
   def emailProblem(value: String): Option[String] =
     Option.when(EmailAddress.parse(value).isEmpty)(message(AuthError("email_invalid")))

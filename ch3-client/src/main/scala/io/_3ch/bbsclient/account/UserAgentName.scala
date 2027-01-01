@@ -32,7 +32,7 @@ private[bbsclient] object UserAgentName {
     List("iPhone" -> "iPhone", "iPad" -> "iPad", "Android" -> "Android", "Windows" -> "Windows", "Mac OS X" -> "Mac", "Linux" -> "Linux")
 
   /**
-    * User-Agentから、利用者が見分けられる名前を作ります
+    * User-Agentに対応する端末の表示名を返します
     *
     * 専ブラは Monazilla/x.xx の後の名前を使う
     * 見分けられなければ先頭だけを返す

@@ -13,7 +13,9 @@ import org.scalajs.dom
 import scala.scalajs.js
 import scala.scalajs.js.URIUtils
 
-/** 板概要、板設定、新規スレッド作成を開閉するボタンとパネル */
+/**
+  * 板概要・板設定・新規スレッド作成のボタンとパネル
+  */
 object BoardDetailsIsland {
 
   /**
@@ -25,11 +27,29 @@ object BoardDetailsIsland {
   @JSExportTopLevel("BoardDetailsJs", "island-board-details")
   def boardDetails(): IslandExport[BoardDetailsProps] = IslandExport("BoardDetailsJs", BoardDetailsProps.fields)(render)
 
+  /**
+    * 板情報パネルのprops
+    *
+    * @param bbs 板ID
+    * @param headText 板概要とローカルルール
+    * @param settingsText 板設定
+    * @param posting 新規スレッド作成フォームのprops
+    */
   final case class Props(bbs: BoardId, headText: String, settingsText: String, posting: PostingFormIsland.Props)
 
+  /**
+    * 板情報パネルのpropsの変換
+    */
   object Props {
 
-    /** 板名が不正なら None を返す */
+    /**
+      * JavaScriptの値を板情報パネルのpropsに変換します
+      *
+      * 板IDまたは投稿フォームが不正な場合はNone
+      *
+      * @param raw 検証済みのprops
+      * @return 板情報パネルのprops
+      */
     def fromJs(raw: BoardDetailsProps): Option[Props] = {
       for {
         bbs <- BoardId.create(raw.bbs).toOption
@@ -38,26 +58,28 @@ object BoardDetailsIsland {
     }
   }
 
+  /** 各パネルのIDとボタンの表示名 */
   private val buttons = List(
     "board-rules" -> "板概要・ローカルルール",
     "board-settings" -> "板設定",
     "board-new-thread" -> "新規スレッド作成"
   )
 
-  private def button(id: String, label: String, expanded: Boolean, toggle: Callback) = {
+  private def button(id: String, label: String, isExpanded: Boolean, toggle: Callback) = {
     <.button(
       ^.key := id,
       ^.`type` := "button",
       ^.className := "cursor-pointer border-0 bg-transparent px-1 py-[3px] text-xs hover:text-[#2464b5]",
       VdomAttr("data-board-panel") := id,
-      VdomAttr("aria-expanded") := expanded.toString,
+      VdomAttr("aria-expanded") := isExpanded.toString,
       VdomAttr("aria-controls") := id,
       ^.onClick --> toggle,
-      <.span(^.aria.hidden := true, if expanded then "▾ " else "▸ "),
+      <.span(^.aria.hidden := true, if isExpanded then "▾ " else "▸ "),
       label
     )
   }
 
+  /** 板情報の開閉ボタンと選択中のパネル */
   final val Component = ScalaFnComponent[Props] { props =>
     for {
       current <- useState(Option.empty[String])
@@ -124,6 +146,13 @@ object BoardDetailsIsland {
     }
   }
 
-  /** 検証済みの props を [[Props]] へ変換して描画する。変換できない値なら何も描画しない */
+  /**
+    * 板情報パネルを描画します
+    *
+    * propsを変換できない場合は何も表示しない
+    *
+    * @param raw 検証済みのprops
+    * @return 板情報パネル
+    */
   def render(raw: BoardDetailsProps): VdomNode = Props.fromJs(raw).fold[VdomNode](EmptyVdom)(Component(_))
 }

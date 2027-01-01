@@ -71,6 +71,13 @@ object ThreadViewIsland {
       fresh: Option[(Int, Int)] = None,
       failed: Boolean = false
   ) {
+
+    /**
+      * 新着レスを反映した状態を返します
+      *
+      * @param next 再取得したdat
+      * @return 更新後の表示状態
+      */
     def updated(next: DatSource.Dat): State = {
       val last = rows.rows.lastOption.fold(0)(_.number)
       val added = next.rows.rows.dropWhile(_.number <= last)

@@ -7,11 +7,17 @@ import scala.scalajs.js
 import scala.util.Try
 
 /**
- * 書き込みフォームの入力値と、localStorageへの保存・復元の状態
- * setField -> 入力欄の onChange
- * modMessage -> 本文を関数で書き換える
- * clearPosted -> 書き込みに成功したときに下書きを消し、題名と本文を空にする
- */
+  * 書き込みフォームの入力値と操作
+  *
+  * @param from 名前
+  * @param mail メール欄の値
+  * @param subject スレタイ
+  * @param message 本文
+  * @param detailsOpen 名前・メール欄の展開状態
+  * @param setField 指定した入力欄の更新処理
+  * @param modMessage 本文の変換処理
+  * @param clearPosted 送信後に変更がない場合に下書きとスレタイ・本文を消す処理
+  */
 final case class PostingFields(
     from: String,
     mail: String,
@@ -23,6 +29,14 @@ final case class PostingFields(
     clearPosted: Callback
 ) {
 
+  /**
+    * 指定した入力欄の値を返します
+    *
+    * 未対応の欄名の場合はNone
+    *
+    * @param name 入力欄のname属性
+    * @return 入力値
+    */
   def get(name: String): Option[String] = name match {
     case "FROM"    => Option(from)
     case "mail"    => Option(mail)
@@ -32,16 +46,41 @@ final case class PostingFields(
   }
 }
 
+/**
+  * 書き込みフォームの入力値の保存と復元
+  */
 object PostingFields {
 
+  /**
+    * 入力欄の状態
+    *
+    * @param from 名前
+    * @param mail メール欄の値
+    * @param subject スレタイ
+    * @param message 本文
+    * @param detailsOpen 名前・メール欄の展開状態
+    */
   private final case class Values(from: String, mail: String, subject: String, message: String, detailsOpen: Boolean)
 
+  /**
+    * 保存済みの下書き
+    *
+    * @param subject スレタイ
+    * @param message 本文
+    * @param sent 送信時刻
+    */
   private final case class Draft(subject: String, message: String, sent: Option[Double])
 
+  /** 入力欄の初期値 */
   private val initialValues = Values(from = "", mail = "", subject = "", message = "", detailsOpen = false)
 
+  /** 名前の保存キー */
   private val NameKey = "3ch:postName"
+
+  /** メール欄の保存キー */
   private val MailKey = "3ch:postMail"
+
+  /** 下書きの保存キーの接頭辞 */
   private val DraftPrefix = "3ch:draft:"
 
   private def withField(values: Values, name: String, value: String): Values = name match {
@@ -74,7 +113,11 @@ object PostingFields {
 
   private def draftStorageKey(props: PostingFormIsland.Props): String = s"$DraftPrefix${props.draftKey}"
 
-  /** 両方空なら下書きを消し、そうでなければ保存する */
+  /**
+    * 下書きを保存します
+    *
+    * スレタイと本文がともに空なら削除する
+    */
   private def saveDraft(props: PostingFormIsland.Props, values: Values): Unit = {
     val key = draftStorageKey(props)
     if values.subject == "" && values.message == "" then BrowserStorage.remove(key)
@@ -84,7 +127,9 @@ object PostingFields {
     }
   }
 
-  /** 保存済みの名前・メールのうち空でないものを、空欄の入力欄へ反映する */
+  /**
+    * 空欄の名前・メールを保存値で補った入力値を返します
+    */
   private def withIdentity(values: Values, name: Option[String], mail: Option[String]): Values = {
     val restoredName = name.filter(_ => values.from.isEmpty)
     val restoredMail = mail.filter(_ => values.mail.isEmpty)
@@ -95,7 +140,9 @@ object PostingFields {
     )
   }
 
-  /** 下書きの本文（スレ立ての場合はタイトルも）を空欄へ反映する */
+  /**
+    * 空欄の本文とスレ立て時のスレタイを下書きで補った入力値を返します
+    */
   private def withDraft(props: PostingFormIsland.Props, values: Values, draft: Draft): Values = {
     values.copy(
       subject = if props.threadKey.isEmpty && values.subject.isEmpty then draft.subject else values.subject,
@@ -103,13 +150,16 @@ object PostingFields {
     )
   }
 
-  /** 送信済みの下書きは、履歴移動（back_forward）以外の読み込みでは破棄する */
+  /**
+    * 送信済みの下書きを破棄するか判定します
+    *
+    * 履歴移動時は破棄しない
+    */
   private def discardsDraft(draft: Draft, backForward: Boolean): Boolean = draft.sent.isDefined && !backForward
 
   /**
-   * 変更した欄に応じて、名前・メールを記憶するか下書きを保存する
-   * （状態の反映後に呼ぶ）
-   */
+    * 変更した入力欄に応じて名前・メールまたは下書きを保存します
+    */
   private def persist(props: PostingFormIsland.Props, values: Values, field: String): Unit = {
     field match {
       case "FROM"                => BrowserStorage.write(NameKey, values.from)
@@ -120,10 +170,11 @@ object PostingFields {
   }
 
   /**
-   * 書き込みフォームの入力値の操作と、localStorageへの保存・復元を扱うHooks
-   * @param props 書き込みフォームコンポーネントのProps
-   * @return HookResult[PostingFields]
-   */
+    * 入力値を復元し、変更をlocalStorageに保存します
+    *
+    * @param props 書き込みフォームのProps
+    * @return 入力値と操作のHookResult
+    */
   def usePostingFields(props: PostingFormIsland.Props): HookResult[PostingFields] = {
     for {
       state <- useState(initialValues)
@@ -161,7 +212,9 @@ object PostingFields {
       })
     } yield {
 
-      /** 状態の更新を依頼し、反映されたときにフィールドを保存するよう記録する */
+      /**
+        * 入力値を更新し、反映後の保存を予約します
+        */
       def modAndPersist(field: String)(f: Values => Values): Callback = Callback { pending.value += field } >> state.modState(f)
 
       val values = state.value

@@ -7,7 +7,7 @@ import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
 /**
-  * 板一覧の画面のAPI
+  * 板一覧画面のAPI
   */
 private[islands] object MenuApi {
 
@@ -32,17 +32,19 @@ private[islands] object MenuApi {
   /**
     * 右サイドバーのスレッドを取得します
     *
-    * @param signal 中断の合図
-    * @return スレッド（取得できなければNone）
+    * 通信の失敗や中断、JSONの解析失敗時はNone
+    *
+    * @param signal 中断用のシグナル
+    * @return 勢い順と更新順のスレッド一覧
     */
-  def threads(signal: dom.AbortSignal): Future[Option[Threads]] = get("/api/threads/", signal).map(_.map { body =>
+  def fetchThreads(signal: dom.AbortSignal): Future[Option[Threads]] = fetchJson("/api/threads/", signal).map(_.map { body =>
     def read(name: String): List[Thread] = body.list(name).map(thread =>
       Thread(thread.text("url"), thread.text("title"), thread.number("count").toInt, thread.number("postedAt"))
     )
     Threads(read("trending"), read("recent"))
   })
 
-  private def get(path: String, abort: dom.AbortSignal): Future[Option[ResponseJson]] = {
+  private def fetchJson(path: String, abort: dom.AbortSignal): Future[Option[ResponseJson]] = {
     val init = new dom.RequestInit {}
     init.signal = abort
     dom.fetch(path, init).toFuture.flatMap { response =>
