@@ -23,12 +23,13 @@ private[bbsclient] object RModal {
     * @param title 見出し
     * @param onClose モーダルを閉じる処理
     * @param content モーダルの内容
+    * @param isWide 内容を余白なしで画面の幅に広げるフラグ
     */
-  final case class Props(title: String, onClose: Callback, content: VdomNode)
+  final case class Props(title: String, onClose: Callback, content: VdomNode, isWide: Boolean = false)
 
   /** dialog要素のクラス */
   private val dialogClass =
-    """fixed inset-0 m-auto max-h-[calc(100dvh-24px)] w-[600px] max-w-[94vw] overflow-y-auto overscroll-contain border border-[#888]
+    """fixed inset-0 m-auto max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain border border-[#888]
       | bg-[#fefefe] p-0 text-left text-sm text-[#333] backdrop:bg-black/40""".stripMargin.replace("\n", "")
 
   /** 共通モーダル */
@@ -62,7 +63,7 @@ private[bbsclient] object RModal {
       })
     } yield {
       HtmlTagOf[dom.html.Element]("dialog")(
-        ^.className := dialogClass,
+        ^.className := s"$dialogClass ${if props.isWide then "w-[94vw] max-w-[1180px]" else "w-[600px] max-w-[94vw]"}",
         ^.aria.labelledBy := titleId,
         <.div(
           ^.className := "sticky top-0 z-10 flex items-center justify-between border-b border-[#f66] bg-[#fefefe] px-4 py-2",
@@ -75,7 +76,7 @@ private[bbsclient] object RModal {
             "×"
           )
         ),
-        <.div(^.className := "p-4 [&_a]:text-[#06f] [&_a:hover]:underline", props.content)
+        <.div(^.className := s"${if props.isWide then "" else "p-4 "}[&_a]:text-[#06f] [&_a:hover]:underline", props.content)
       ).withRef(dialog)
     }
   }

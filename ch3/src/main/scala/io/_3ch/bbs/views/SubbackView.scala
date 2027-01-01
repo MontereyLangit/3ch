@@ -2,7 +2,7 @@ package io._3ch.bbs.views
 
 import io._3ch.bbs.generated.IslandComponents
 import io._3ch.bbs.model.entity.{BoardMenuEntry, Thread}
-import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent, RightSidebarComponent, RightSidebarProps}
+import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent, Layout, RightSidebarComponent, RightSidebarProps}
 import io._3ch.bbs.views.components.subback.{PostingFormComponent, PostingFormProps}
 import io._3ch.common.components.{BreadcrumbComponent, SearchFormComponent}
 import io._3ch.common.islands
@@ -67,24 +67,26 @@ object SubbackView {
       val now = props.now
     }
     <.div(
-      ^.className := "board-ui public-ui board-page",
+      ^.className := s"board-page ${Layout.PageClass} leading-[normal] text-[#606d90] [font-family:initial]",
       HeaderComponent.Component(props.menu),
       <.div(
-        ^.className := "board-layout",
+        ^.className := Layout.ColumnsClass,
         <.main(
-          ^.className := "board-main",
-          BreadcrumbComponent.Component(BreadcrumbComponent.Props(s"/${props.bbs.value}/", props.title)),
-          <.hr(^.className := "topmenu-sep"),
-          <.h1(^.className := "board-title", props.title),
+          ^.className := Layout.MainClass,
+          BreadcrumbComponent.Component(BreadcrumbComponent.Props(s"/${props.bbs.value}/", props.title, "text-[16px] [&_a]:underline")),
+          <.hr(^.className := Layout.SeparatorClass),
+          <.h1(^.className := "text-[18px] text-black", props.title),
           IslandComponents.BoardDetailsJs(details),
           // モーダルを開けない環境では、新規スレッド作成のフォームをそのまま出す
           <.noscript(<.h2("■ 新規スレッド作成"), PostingFormComponent.Component(form)),
           <.div(
-            ^.className := "toolbar",
-            SearchFormComponent.Component(SearchFormComponent.Props(props.query, props.sort, "キーワードを入力", "新着順"))
+            ^.className := "mt-3 mb-[22px] flex flex-wrap items-center gap-1.5",
+            SearchFormComponent.Component(
+              SearchFormComponent.Props(props.query, props.sort, "キーワードを入力", "新着順", SearchFormComponent.Design.Subback)
+            )
           ),
           IslandComponents.ThreadListJs(list),
-          <.div(^.className := "board-admin", <.a(^.href := s"/admin/board?bbs=${props.bbs.value}", "管理画面へ"))
+          <.div(^.className := "px-2 py-3 text-right text-[12px]", <.a(^.href := s"/admin/board?bbs=${props.bbs.value}", "管理画面へ"))
         ),
         RightSidebarComponent.Component(RightSidebarProps(props.bbs.value, props.headText, props.settings, props.recent, props.now))
       ),

@@ -1,5 +1,6 @@
 package io._3ch.bbsclient.islands.components.feed
 
+import io._3ch.bbsclient.islands.components.layouts.LinkStyles
 import io._3ch.bbsclient.islands.components.posting.PostingForm
 import io._3ch.bbsclient.storage.BrowserStorage
 import io._3ch.bbsclient.islands.components.layouts.RModal
@@ -48,7 +49,20 @@ private[islands] object ThreadFeed {
     */
   private final case class Item(feed: Props, thread: BbsSubject, index: Int, hide: Callback)
 
-  private def button(label: String, action: Callback, css: String = "link", description: String = "") =
+  /** 板の案内とスレの枠のクラス */
+  val CardClass: String =
+    "feed-content m-[5px] scroll-mt-12 border border-[#333] outline outline-offset-[-8px] outline-[#333]"
+
+  /** フィード全体の操作と案内のクラス */
+  val ActionClass: String = "feed-action mx-auto my-[5px] block bg-white p-1 text-center"
+
+  /** お知らせのリンクのクラス */
+  private val noticeClass = "block text-[#f66] hover:underline"
+
+  /** スレの見出しと省略の案内の並びのクラス */
+  private val lineClass = "flex flex-wrap items-baseline gap-x-2 gap-y-[3px]"
+
+  private def button(label: String, action: Callback, css: String = LinkStyles.LinkClass, description: String = "") =
     <.button(
       ^.`type` := "button",
       ^.className := css,
@@ -98,7 +112,7 @@ private[islands] object ThreadFeed {
       )
 
       val (filter, setFilter) = filtering
-      def open(path: String, label: String, css: String = "link"): VdomElement =
+      def open(path: String, label: String, css: String = LinkStyles.LinkClass): VdomElement =
         <.a(
           ^.className := css,
           ^.href := path,
@@ -134,9 +148,9 @@ private[islands] object ThreadFeed {
             if omitted <= 0 then EmptyVdom
             else {
               <.div(
-                ^.className := "skip",
+                ^.className := s"skip $lineClass",
                 <.span(s"… ${omitted}レス省略 …"),
-                button("▲ 前10レス分表示", count.modState(_ + 10), "link prev"),
+                button("▲ 前10レス分表示", count.modState(_ + 10), LinkStyles.LinkClass),
                 open(s"$url${math.max(1, omitted - 98)}-${omitted + 1}", "↩前100レス表示"),
                 open(url, "↩スレッドを開く")
               )
@@ -146,25 +160,28 @@ private[islands] object ThreadFeed {
         }
       }
       <.article(
-        ^.className := "thread feed-content",
+        ^.className := s"thread $CardClass bg-[#f2f3f7] p-2.5",
         <.div(
-          ^.className := "head",
+          ^.className := s"mt-2 $lineClass",
           <.h1(
-            ^.className := "title feed-title",
-            open(url, s"${item.index + 1}: $title", "thread-link"),
-            button("×", item.hide, "link hide", "このスレを非表示")
+            ^.className := "feed-title text-[18px] font-normal text-[red]",
+            open(url, s"${item.index + 1}: $title", "thread-link text-[red] hover:underline"),
+            button("×", item.hide, LinkStyles.LinkClass, "このスレを非表示")
           ),
-          <.span(^.className := "stats", s"(Res:$total${updated.fold("")(v => s" 最終更新:$v")} 勢い:$rate/日)"),
+          <.span(
+            ^.className := "ml-2.5 text-[13px] text-black max-md:ml-0",
+            s"(Res:$total${updated.fold("")(v => s" 最終更新:$v")} 勢い:$rate/日)"
+          ),
           <.div(
-            ^.className := "ranges",
+            ^.className := "ml-auto max-md:basis-full max-md:text-right",
             open(url, "All"),
             open(s"${url}l50", "Last50"),
             open(s"${url}1-50", "First50")
           )
         ),
         window.value.fold[VdomNode](EmptyVdom) { path =>
-          val frame = <.iframe(^.src := path, ^.title := title, ^.className := "thread-window")
-          RModal.Component(RModal.Props(title, window.setState(None), frame))
+          val frame = <.iframe(^.src := path, ^.title := title, ^.className := "block h-[76dvh] w-full")
+          RModal.Component(RModal.Props(title, window.setState(None), frame, isWide = true))
         },
         if !editing.value then EmptyVdom
         else ViewSettingsModal.Component(ViewSettingsModal.Props(None, filter, setFilter, editing.setState(false))),
@@ -196,7 +213,7 @@ private[islands] object ThreadFeed {
           Callback(observer.disconnect())
         }
       })
-    } yield <.button(^.id := "feed-more", ^.className := "feed-action", ^.onClick --> next, "次の10スレッドを表示")
+    } yield <.button(^.id := "feed-more", ^.className := ActionClass, ^.onClick --> next, "次の10スレッドを表示")
   }
 
   /** フィードのスレの並び */
@@ -211,22 +228,22 @@ private[islands] object ThreadFeed {
         if news.isEmpty then EmptyVdom
         else {
           <.div(
-            ^.className := "headed feed-content",
+            ^.className := s"$CardClass bg-white p-2.5 text-[#f66]",
             <.details(
               ^.open := true,
               <.summary("３ちゃんねるからのお知らせ"),
               news.toVdomArray { notice =>
                 val id = notice.key.value.toString
-                <.a(^.key := id, ^.href := s"/test/read.cgi/924/$id/", SubjectText.decode(notice.title.value))
+                <.a(^.key := id, ^.className := noticeClass, ^.href := s"/test/read.cgi/924/$id/", SubjectText.decode(notice.title.value))
               },
-              <.a(^.href := "/924/", "お知らせ一覧")
+              <.a(^.className := noticeClass, ^.href := "/924/", "お知らせ一覧")
             )
           )
         },
         if hidden.value.isEmpty then EmptyVdom
         else {
           <.button(
-            ^.className := "feed-action",
+            ^.className := ActionClass,
             ^.onClick --> hidden.setState(Set.empty[String]),
             "非表示を解除"
           )
@@ -235,7 +252,7 @@ private[islands] object ThreadFeed {
           val key = thread.key.value.toString
           Card.withKey(key)(Item(props, thread, index, hidden.modState(_ + key)))
         },
-        if visible.isEmpty then <.p(^.className := "feed-action", "該当するスレッドはありません。") else EmptyVdom,
+        if visible.isEmpty then <.p(^.className := ActionClass, "該当するスレッドはありません。") else EmptyVdom,
         if visible.sizeIs <= limit.value then EmptyVdom
         else More.withKey(limit.value.toString)(limit.setState(limit.value + 10))
       )

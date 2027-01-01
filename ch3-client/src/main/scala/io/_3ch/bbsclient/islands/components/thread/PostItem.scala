@@ -1,5 +1,6 @@
 package io._3ch.bbsclient.islands.components.thread
 
+import io._3ch.bbsclient.islands.components.layouts.LinkStyles
 import io._3ch.bbsclient.model.thread.ThreadRows
 import io._3ch.bbsclient.model.thread.PostFilter
 import io._3ch.common.model.posting.DatHtml
@@ -54,8 +55,35 @@ private[islands] object PostItem {
     * @param context スレッドごとに共通の情報と操作
     * @param row レス
     * @param quoted 他のレスの下に引いて見せるだけで、操作を付けないかどうか
+    * @param place 置く場所
     */
-  final case class Props(context: Context, row: ThreadRows.Row, quoted: Boolean = false)
+  final case class Props(context: Context, row: ThreadRows.Row, quoted: Boolean = false, place: Place = Place.Thread)
+
+  /**
+    * レスを置く場所
+    *
+    * @param css 枠と余白のクラス
+    */
+  enum Place(val css: String) {
+    case Thread extends Place("mt-2.5 border-b border-dotted border-[#dcdcdc] p-2")
+    case Tree extends Place("border-l border-[#aaa] pt-2 pl-[5px]")
+    case Popup extends Place("")
+  }
+
+  /**
+    * 他のレスの下に並べる欄のクラス
+    *
+    * 深い返信は、スマートフォンで本文が細くならないように字下げを止める
+    */
+  private val treeClass =
+    "treeView mt-2.5 ml-2.5 border-t border-dotted border-[#dcdcdc] [.treeView_.treeView_.treeView_.treeView_&]:ml-0"
+
+  /** レス番号のクラス */
+  private val numberClass = "number text-[#333] hover:text-[red] hover:underline"
+
+  /** レスの下の操作のボタンのクラス */
+  private val actionClass =
+    "min-h-7 min-w-7 text-[#4b4b4b] hover:bg-[#dce4f0] focus-visible:bg-[#dce4f0] aria-expanded:bg-[#dce4f0]"
 
   /**
     * レスの下に開いている欄
@@ -77,14 +105,14 @@ private[islands] object PostItem {
   private def icon(name: String, label: String, action: Callback): VdomElement =
     <.button(
       ^.`type` := "button",
-      ^.className := "post-icon",
+      ^.className := s"post-icon inline-flex items-center justify-center $actionClass",
       ^.aria.label := label,
       ^.title := label,
       ^.onClick --> action,
-      <.img(^.src := s"/static/$name.svg", ^.alt := "", ^.width := "16", ^.height := "16")
+      <.img(^.className := "size-4", ^.src := s"/static/$name.svg", ^.alt := "", ^.width := "16", ^.height := "16")
     )
 
-  private def button(label: String, action: Callback, css: String = "link"): VdomElement =
+  private def button(label: String, action: Callback, css: String = LinkStyles.LinkClass): VdomElement =
     <.button(^.`type` := "button", ^.className := css, ^.onClick --> action, label)
 
   private def isModified(event: ReactMouseEvent): Boolean = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
@@ -159,19 +187,19 @@ private[islands] object PostItem {
       def compose(text: String): Callback = context.compose(s">>$number\n$text") >> panel.setState(None)
       def quotes(rows: Vector[ThreadRows.Row]): VdomElement =
         <.div(
-          ^.className := "treeView",
-          rows.toVdomArray(quoted => Component.withKey(quoted.number.toString)(Props(context, quoted, quoted = true)))
+          ^.className := treeClass,
+          rows.toVdomArray(quoted => Component.withKey(quoted.number.toString)(Props(context, quoted, quoted = true, Place.Tree)))
         )
 
       def menu: VdomElement = {
         def absolute(target: String): String = s"${dom.window.location.origin}$target"
         def copy(label: String, text: => String): VdomElement = button(label, Callback.lazily(copyText(text, notice.setState(_))))
         <.div(
-          ^.className := "menu",
+          ^.className := "menu ml-5 w-fit max-w-full border border-[#888] bg-[#fefefe] p-[5px]",
           <.div(
             button(s">>$number へ返信", compose("")),
-            context.link(path, "このレスを開く", "link"),
-            <.a(^.className := "link", ^.href := path, ^.target := "_blank", ^.rel := "noopener", "別タブで開く")
+            context.link(path, "このレスを開く", LinkStyles.LinkClass),
+            <.a(^.className := LinkStyles.LinkClass, ^.href := path, ^.target := "_blank", ^.rel := "noopener", "別タブで開く")
           ),
           <.div(
             <.b("コピー"),
@@ -223,14 +251,14 @@ private[islands] object PostItem {
 
       val nested = if props.quoted then Vector.empty else context.children.getOrElse(number, Vector.empty)
       <.div(
-        ^.className := "post",
+        ^.className := s"post relative scroll-mt-2.5 in-[.feed]:scroll-mt-12 ${props.place.css}",
         VdomAttr("data-id") := number.toString,
         (^.id := number.toString).when(context.anchored && !props.quoted),
         ^.onPointerLeave --> (if popup.value.isEmpty then Callback.empty else popup.setState(None)),
-        if props.quoted then context.link(path, s"$number :", "number")
+        if props.quoted then context.link(path, s"$number :", numberClass)
         else
           <.a(
-            ^.className := "number",
+            ^.className := numberClass,
             ^.href := path,
             numberColor(replies.size),
             ^.aria.expanded := panel.value.contains(Panel.Menu),
@@ -241,36 +269,47 @@ private[islands] object PostItem {
             s"$number :"
           )
         ,
-        Html(HtmlProps("name", s"<b>${row.name}</b>", context.url)),
-        if row.mail.isEmpty then EmptyVdom else <.div(^.className := "mail", s"[${row.mail}]"),
+        Html(HtmlProps("name ml-1.5 inline-block max-w-full text-[15px] text-[#080]", s"<b>${row.name}</b>", context.url)),
+        if row.mail.isEmpty then EmptyVdom else <.div(^.className := "mail ml-[5px] inline-block max-w-full", s"[${row.mail}]"),
         <.div(
-          ^.className := "date",
+          ^.className := "date ml-[5px] inline-block max-w-full",
           Html(HtmlProps("time", row.date, context.url, isInline = true)),
           if row.id.isEmpty then EmptyVdom
           else if props.quoted then <.span(" ", row.id)
-          else <.span(^.className := "ids", " ", button(s"${row.id}(${author.size})", toggle(Panel.Author), "link id"))
+          else
+            <.span(
+              ^.className := "ids",
+              " ",
+              button(s"${row.id}(${author.size})", toggle(Panel.Author), "id ml-1 text-[#333] hover:underline max-md:in-[.feed]:py-1")
+            )
         ),
         if panel.value.contains(Panel.Menu) then menu else EmptyVdom,
-        <.div(^.onClick ==> onMessageClick, ^.onPointerOver ==> onMessageHover, Html(HtmlProps("message", row.message, context.url))),
+        <.div(
+          ^.onClick ==> onMessageClick,
+          ^.onPointerOver ==> onMessageHover,
+          Html(HtmlProps("message py-2.5 text-[17px] whitespace-pre-wrap text-black max-md:text-[16px]", row.message, context.url))
+        ),
         popup.value.flatMap(shown => context.rows.byNumber.get(shown.number).map(shown -> _)).fold[VdomNode](EmptyVdom) { (shown, target) =>
           <.div(
-            ^.className := "post-popup",
+            ^.className :=
+              "post-popup absolute z-10 max-h-[50dvh] max-w-[min(40em,90%)] overflow-auto border border-[#888] bg-[#fefefe] px-2 py-1",
             ^.left := s"${shown.left}px",
             ^.top := s"${shown.top}px",
-            Component(Props(context, target, quoted = true))
+            Component(Props(context, target, quoted = true, Place.Popup))
           )
         },
         if props.quoted then EmptyVdom
         else
           <.div(
-            ^.className := "post-actions",
+            ^.className := "post-actions flex max-w-[20em] items-center justify-between text-[14px] noscript:hidden",
             <.span(
+              ^.className := "inline-flex items-center",
               icon("ares", "返信", compose("")),
-              if replies.isEmpty then <.span(^.className := "reply-count", "0")
+              if replies.isEmpty then <.span(^.className := "reply-count px-1.5 text-[#4b4b4b]", "0")
               else
                 <.button(
                   ^.`type` := "button",
-                  ^.className := "reply-count",
+                  ^.className := s"reply-count px-1.5 text-left $actionClass",
                   ^.aria.label := s"返信${replies.size}件を表示",
                   ^.aria.expanded := panel.value.contains(Panel.Replies),
                   ^.onClick --> toggle(Panel.Replies),
@@ -289,7 +328,10 @@ private[islands] object PostItem {
         },
         if nested.isEmpty then EmptyVdom
         else if context.nests then
-          <.div(^.className := "treeView", nested.toVdomArray(child => Component.withKey(child.number.toString)(Props(context, child))))
+          <.div(
+            ^.className := treeClass,
+            nested.toVdomArray(child => Component.withKey(child.number.toString)(Props(context, child, place = Place.Tree)))
+          )
         else quotes(nested)
       )
     }

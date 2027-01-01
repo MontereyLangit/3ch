@@ -22,17 +22,17 @@ object FooterComponent {
 
   final val Component = ScalaFnComponent[Unit] { _ =>
     <.footer(
-      ^.className := "site-footer",
-      <.a(^.href := "https://github.com/MontereyLangit/3ch", "３ちゃんねる"),
+      ^.className := "mx-2 mt-3 mb-2",
+      <.a(^.className := "group-[.board-page]/page:underline", ^.href := "https://github.com/MontereyLangit/3ch", "３ちゃんねる"),
       " - ",
       <.a(
-        ^.className := "version",
+        ^.className := "version font-bold text-[#333]",
         ^.href := sourceUrl(BuildInfo.sourceRepositoryUrl, BuildInfo.sourceVersion, BuildInfo.sourceModified),
         ^.title := "ソースコード",
         s"ver ${BuildInfo.version} ${BuildInfo.updatedDate.replace('-', '/')}"
       ),
       " ",
-      <.a(^.className := "author", ^.href := "https://misskey.io/@MontereyLangit", "Monterey Langit ★")
+      <.a(^.className := "font-bold text-[#fe642e]", ^.href := "https://misskey.io/@MontereyLangit", "Monterey Langit ★")
     )
   }
 }

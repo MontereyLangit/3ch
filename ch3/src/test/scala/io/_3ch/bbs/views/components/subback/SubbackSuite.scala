@@ -85,7 +85,7 @@ class SubbackSuite extends munit.FunSuite {
     assert(html.contains("https://github.com/MontereyLangit/3ch"))
     assert(html.contains(s">ver ${BuildInfo.version} ${BuildInfo.updatedDate.replace('-', '/')}</a>"))
     assert(html.contains("Monterey Langit ★"))
-    assert(html.contains("class=\"version\""))
+    assert(html.contains("class=\"version "))
     assert(html.contains(BuildInfo.sourceRepositoryUrl))
     assert(html.contains("aria-haspopup=\"dialog\""))
   }
@@ -171,7 +171,7 @@ class SubbackSuite extends munit.FunSuite {
       props.now.toLong - 120000
     )
     val html = render(props.copy(recent = Vector(thread)))
-    assert(html.contains("<a href=\"/test/read.cgi/news/1800000001/\">題名 (12)</a><small> 2分</small>"), html)
+    assert("<a href=\"/test/read.cgi/news/1800000001/\">題名 \\(12\\)</a><small[^>]*> 2分</small>".r.findFirstIn(html).isDefined, html)
     assert(html.contains("■ 最新スレッドたれ流し中。。。"))
     assert(!render(props).contains("たれ流し"))
   }

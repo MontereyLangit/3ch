@@ -236,7 +236,7 @@ test('左メニューは狭い画面で外側のクリックと Escape で閉じ
 
 test('左メニューの板一覧はサーバーが描画し、検索は検索欄のある画面だけに出す', async () => {
   const html = renderToString(createElement(client.SiteHeaderJs, headerProps));
-  assert.match(html, /<a href="\/news\/">ニュース速報<\/a>/);
+  assert.match(html, /<a href="\/news\/"[^>]*>ニュース速報<\/a>/);
   assert.doesNotMatch(html, /#board-search/);
   const requests = [];
   globalThis.fetch = async url => { requests.push(url); return { ok: false }; };
@@ -1380,7 +1380,7 @@ test('スレッド画面の返信は書き込み欄を固定して本文へ足�
   await click(query('.post-actions [aria-label="返信"]', postOf(4)));
   assert.equal(field('MESSAGE').value, '>>4\n');
   assert.equal(document.activeElement, field('MESSAGE'));
-  assert.equal(query('#reply').className, 'form-fixed');
+  assert.ok(query('#reply').classList.contains('form-fixed'));
   await click(query('.number', postOf(1)));
   await click([...document.querySelectorAll('.menu button')].find(button => button.textContent === 'このIDをミュート'));
   assert.deepEqual(topNumbers(), ['2', '4']);

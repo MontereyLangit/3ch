@@ -170,8 +170,8 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
       const html = await page.text();
       assert.match(html, /thread title/);
       assert.match(html, /original message/);
-      assert.match(html, /<div[^>]* id="1" class="post"/);
-      assert.match(html, /class="name"><b>[^<&]*</);
+      assert.match(html, /<div[^>]* id="1" class="post /);
+      assert.match(html, /class="name [^"]*"><b>[^<&]*</);
       assert.match(html, /id="reply"/);
       assert.match(html, /<header[^>]*class="site-header[ "]/);
       assert.doesNotMatch(html, /<!-- 3chiko\.html -->/);

@@ -74,8 +74,14 @@ private[islands] object PostingForm {
     }
   }
 
+  /** 本文の入力欄にも使う枠のクラス */
+  private val borderClass = "border border-[#d6dce3] bg-white px-2.5 py-1 hover:border-[#b9c4d0]"
+
   /** 入力欄とボタンに共通のクラス */
-  private val controlClass = "max-w-full border border-[#d6dce3] bg-white px-2.5 py-1 hover:border-[#b9c4d0]"
+  private val controlClass = s"max-w-full $borderClass"
+
+  /** フィードの本文の入力欄のクラス */
+  private val compactTextClass = "min-h-8 w-full border border-[#abb4c2] bg-white px-2 py-1 text-[16px]/[22px]"
 
   private def removeFirst(value: String, target: String): String = {
     val index = value.indexOf(target)
@@ -265,7 +271,7 @@ private[islands] object PostingForm {
         React.Fragment(
           <.label("名前（省略可）：", textInput("FROM", if isAnonymous then "" else fields.from, 24, fields.setField, ^.disabled := isAnonymous)),
           <.label(
-            ^.className := "form-option",
+            ^.className := "ml-2.5",
             "774",
             <.input(^.`type` := "checkbox", ^.checked := isAnonymous, ^.onChange --> anonymous.setState(Some(!isAnonymous)))
           ),
@@ -273,7 +279,7 @@ private[islands] object PostingForm {
           <.br(),
           <.label("Etc（省略可）：", textInput("mail", fields.mail, 24, fields.setField)),
           <.label(
-            ^.className := "form-option",
+            ^.className := "ml-2.5",
             "連合なし",
             <.input(
               ^.`type` := "checkbox",
@@ -293,8 +299,8 @@ private[islands] object PostingForm {
       React.Fragment(
         <.form(
           ^.className :=
-            (if props.compact then "posting-form feed-form"
-             else "posting-form mt-2 mb-3 ml-[2em] text-base [&_label]:inline-block [&_label]:max-w-full max-[660px]:ml-3"),
+            (if props.compact then "posting-form feed-form mt-[5px] text-[14px]"
+             else "posting-form mt-2 mb-3 ml-[2em] text-base [&_label]:inline-block [&_label]:max-w-full max-md:ml-0"),
           ^.acceptCharset := "UTF-8",
           submit.action,
           VdomAttr("data-draft-key") := props.draftKey,
@@ -302,7 +308,7 @@ private[islands] object PostingForm {
           resultView(submit.result, submit.phase),
           signIn.button,
           <.fieldset(
-            ^.className := "m-0 min-w-0 border-0 p-0",
+            ^.className := (if props.compact then "min-w-0 [&>button]:float-right" else "min-w-0"),
             <.details(
               ^.open := fields.detailsOpen,
               <.summary(if props.compact then "書き込み欄を展開" else "名前・E-mail"),
@@ -317,10 +323,14 @@ private[islands] object PostingForm {
             SubmitButton(SubmitButtonProps(if props.threadKey.isEmpty then "新規スレッド作成" else "書き込む", submit.phase)),
             if showCommands then commandHelper(props.commands, fields, toggleCommand) else EmptyVdom,
             <.label(
-              ^.className := (if props.compact then "message-label end" else "message-label block!"),
+              ^.className := (if props.compact then "clear-both block text-[0px]" else "block!"),
               if props.compact then EmptyVdom else <.span("本文"),
               <.textarea(
-                ^.className := (if props.compact then "postform" else s"$controlClass block w-full resize-y"),
+                ^.className := (
+                  if !props.compact then s"$borderClass block w-full max-w-[40em] resize-y text-[16px]"
+                  else if props.threadKey.isEmpty then s"$compactTextClass h-[76px]"
+                  else s"$compactTextClass h-8"
+                ),
                 ^.aria.label := props.messageLabel,
                 ^.name := "MESSAGE",
                 ^.rows := (if !props.compact then 8 else if props.threadKey.isEmpty then 3 else 1),

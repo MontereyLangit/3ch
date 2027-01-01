@@ -1,5 +1,6 @@
 package io._3ch.bbsclient.islands.components.account
 
+import io._3ch.bbsclient.islands.components.layouts.LinkStyles
 import io._3ch.bbsclient.model.auth.OAuthReturn
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
@@ -51,7 +52,7 @@ private[bbsclient] object AccountNav {
       def button(label: String, view: AccountModal.View, tab: SignInPanel.Tab) =
         <.button(
           ^.`type` := "button",
-          ^.className := "cursor-pointer text-[#333] hover:text-[#2464b5]",
+          ^.className := LinkStyles.MenuItemClass,
           ^.aria.haspopup := "dialog",
           ^.onClick --> opened.setState(Some(Opened(view, tab, None))),
           label
@@ -60,13 +61,13 @@ private[bbsclient] object AccountNav {
       val menu: VdomNode = auth.value.filter(_.isEnabled).fold[VdomNode](EmptyVdom) { state =>
         val signedOut = !state.account.exists(_.isAuthenticated)
         <.nav(
-          ^.className := "left-menu-account",
+          ^.className := "border-t border-[#bdbdbd] pb-2",
           ^.aria.label := "アカウント",
           <.div(
-            ^.className := "left-menu-label",
+            ^.className := "px-2.5 pt-2.5",
             "■ アカウント：",
             state.account.filter(_.isAuthenticated).flatMap(_.username).fold[VdomNode](EmptyVdom)(name =>
-              <.div(^.className := "account-name", s"@$name")
+              <.div(^.className := "pl-2 text-[#333]", s"@$name")
             )
           ),
           if (signedOut)
@@ -79,7 +80,7 @@ private[bbsclient] object AccountNav {
               button("アカウント設定", AccountModal.View.Profile, SignInPanel.Tab.Login),
               button("専ブラ連携管理", AccountModal.View.ClientLink, SignInPanel.Tab.Login)
             ),
-          <.a(^.href := "/admin/", "管理者ログイン")
+          <.a(^.className := LinkStyles.MenuItemClass, ^.href := "/admin/", "管理者ログイン")
         )
       }
       React.Fragment(

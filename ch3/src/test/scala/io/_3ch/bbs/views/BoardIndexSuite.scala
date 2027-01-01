@@ -26,8 +26,8 @@ class BoardIndexSuite extends munit.FunSuite {
 
   test("フィードは、スレごとの範囲リンクと返信フォームを1つのislandの中に描画する") {
     val feed = render(props)
-    assert("component-name=\"/app/islands/feed.tsx\"[^>]*><nav[^>]*class=\"feed-header\"".r.findFirstIn(feed).isDefined, feed)
-    assert(feed.contains("class=\"thread feed-content\""))
+    assert("component-name=\"/app/islands/feed.tsx\"[^>]*><nav[^>]*class=\"feed-header ".r.findFirstIn(feed).isDefined, feed)
+    assert(feed.contains("class=\"thread feed-content "))
     assert(feed.contains("data-draft-key=\"sample/1800000001\""))
     assert(feed.contains("href=\"/test/read.cgi/sample/1800000001/l50\""))
     assert(feed.contains("実スレ &amp; &lt;script&gt;"))
@@ -38,8 +38,8 @@ class BoardIndexSuite extends munit.FunSuite {
   }
 
   test("看板画像は指定した板にだけ出す") {
-    assert(render(props.copy(titlePicture = Some("/static/a.png")))
-      .contains("<div class=\"bbs-img\"><img src=\"/static/a.png\" alt=\"\" referrerPolicy=\"no-referrer\"/></div>"))
+    val picture = "<div class=\"bbs-img [^>]*><img src=\"/static/a\\.png\"[^>]*referrerPolicy=\"no-referrer\"".r
+    assert(picture.findFirstIn(render(props.copy(titlePicture = Some("/static/a.png")))).isDefined)
     assert(!render(props).contains("bbs-img"))
   }
 
@@ -50,7 +50,7 @@ class BoardIndexSuite extends munit.FunSuite {
       assert(html.contains(title))
     }
     assert(html.contains("href=\"/sample/subback/?q=A%26B&amp;sort=res\""))
-    assert(html.contains("""aria-current="page">トレンド</a>"""))
+    assert("<a[^>]*aria-current=\"page\"[^>]*>トレンド</a>".r.findFirstIn(html).isDefined, html)
     assert(html.contains("""name="tab" value="trend""""))
     assert(html.contains("スレッドタイトル："))
     assert(html.contains("""rows="3""""))

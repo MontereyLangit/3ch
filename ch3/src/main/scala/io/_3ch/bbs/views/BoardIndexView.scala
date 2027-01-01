@@ -2,7 +2,7 @@ package io._3ch.bbs.views
 
 import io._3ch.bbs.generated.IslandComponents
 import io._3ch.bbs.model.entity.BoardMenuEntry
-import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent}
+import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent, Layout}
 import io._3ch.bbs.views.components.subback.{PostingFormComponent, PostingFormProps}
 import io._3ch.common.islands
 import io._3ch.common.model.{BbsSubjects, BoardId, FeedTab}
@@ -69,7 +69,7 @@ object BoardIndexView {
       val postingForm = PostingFormComponent.islandProps(PostingFormProps(props.bbs, props.time, imgurClientId = props.imgurClientId))
     }
     <.div(
-      ^.className := "board-ui public-ui feed-page",
+      ^.className := s"${Layout.PageClass} ${Layout.TextClass}",
       HeaderComponent.Component(props.menu),
       IslandComponents.FeedJs(feed),
       FooterComponent.Component()

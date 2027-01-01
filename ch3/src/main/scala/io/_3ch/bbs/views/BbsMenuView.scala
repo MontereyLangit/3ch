@@ -3,8 +3,9 @@ package io._3ch.bbs.views
 import io._3ch.bbs.model.entity.BoardMenuEntry
 import io._3ch.bbs.generated.IslandComponents
 import io._3ch.bbs.MonazillaRenderer
-import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent}
+import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent, Layout}
 import io._3ch.bbs.views.monazilla.LegacyHtml
+import io._3ch.common.components.BreadcrumbComponent
 import io._3ch.common.islands.{BbsMenuFrame, BbsMenuProps}
 import japgolly.scalajs.react.vdom.html_<^.*
 
@@ -57,21 +58,22 @@ object BbsMenuView {
         <.script(^.`type` := "module", ^.src := ScriptSrc)
       ),
       <.body(
+        ^.className := Layout.BodyClass,
         ^.text := "#CC3300",
         ^.bgcolor := "#FFFFFF",
         ^.link := "#0000FF",
         ^.alink := "#ff0000",
         ^.vlink := "#660099",
         <.div(
-          ^.className := "board-ui public-ui menu-page",
+          ^.className := s"${Layout.PageClass} ${Layout.TextClass}",
           VdomElement(IslandComponents.BbsMenuJs(props).rawElement),
           <.div(
-            ^.className := "board-layout",
+            ^.className := Layout.ColumnsClass,
             <.main(
-              ^.className := "board-main",
-              <.div(^.id := BbsMenuFrame.Path, ^.className := "topmenu"),
-              <.hr(^.className := "topmenu-sep"),
-              <.h1(^.className := "title", "BBS MENU for 3ch"),
+              ^.className := Layout.MainClass,
+              <.div(^.id := BbsMenuFrame.Path, ^.className := s"${BreadcrumbComponent.Class} text-[16px]"),
+              <.hr(^.className := s"mt-0.5 ${Layout.SeparatorClass}"),
+              <.h1(^.className := Layout.TitleClass, "BBS MENU for 3ch"),
               <.div(
                 ^.className := "bbsmenu",
                 <.font(
@@ -96,9 +98,9 @@ object BbsMenuView {
               <.div(^.id := BbsMenuFrame.Footer)
             ),
             <.aside(
-              ^.className := "side-panel",
+              ^.className := Layout.SidePanelClass,
               ^.aria.label := "右サイドバー",
-              <.div(^.id := BbsMenuFrame.Side, ^.className := "side-inner")
+              <.div(^.id := BbsMenuFrame.Side, ^.className := Layout.SideInnerClass)
             )
           )
         )

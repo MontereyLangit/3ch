@@ -43,11 +43,6 @@ private[islands] object ThreadList {
       BoardId.create(raw.bbs).toOption.map(bbs => Props(bbs, raw.subjectText, raw.query, raw.sort, raw.now))
   }
 
-  /** スレ一覧の行のレイアウト */
-  private val rowGrid =
-    """grid grid-cols-[minmax(0,1fr)_110px_60px_50px_60px] items-center gap-2.5 border-b border-[#dce1e6]
-      | max-[660px]:grid-cols-[minmax(0,1fr)_40px_50px] max-[660px]:gap-2 max-[660px]:px-[9px]""".stripMargin.replace("\n", "")
-
   /**
     * スレ立て時刻を日本時間で返します
     *
@@ -65,17 +60,8 @@ private[islands] object ThreadList {
       .fold("")(n => s"+${count - n}")
   }
 
-  /** スレッド一覧の列見出し */
-  private val heading: VdomElement = {
-    <.div(
-      ^.className := s"list-head $rowGrid px-4 py-3 text-xs",
-      <.span("スレッド名"),
-      <.span(^.className := "max-[660px]:hidden", "スレ立て"),
-      <.span(^.className := "speed numeric text-right max-[660px]:hidden", "勢い"),
-      <.span(^.className := "numeric text-right", "新着"),
-      <.span(^.className := "numeric text-right", "レス")
-    )
-  }
+  /** スレの行の間に置く案内のクラス */
+  private val noteClass = "border-b-[.5px] border-[#dcdcdc] pb-[5px] text-[14px]"
 
   private def row(
       thread: BbsSubject,
@@ -87,29 +73,35 @@ private[islands] object ThreadList {
     val rate = if common then "—" else f"${SubjectList.speed(thread, state.now)}%.1f"
     val threadBoard = if common then "924" else props.bbs.value
     val key = SubjectList.rowKey(props.bbs, thread)
-    val newClass = if thread.key.value.toString.startsWith("924") then "new numeric cap-update text-right font-bold text-[#d00]"
-    else "new numeric text-right font-bold text-black"
     <.div(
       ^.key := thread.key.value.toString,
-      ^.className := s"list-row relative cursor-pointer $rowGrid px-4 py-[11px] text-[13px] hover:bg-[#fafdff]",
+      ^.className := """relative mt-[5px] grid cursor-pointer grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-x-1 border-b-[.5px]
+          | border-[#dcdcdc] pr-2.5 pb-[5px] pl-2 text-[14px] text-black hover:bg-[#fafdff]""".stripMargin.replace("\n", ""),
       VdomAttr("data-thread-key") := key,
       VdomAttr("data-res") := thread.resNum.toString,
       VdomAttr("data-common") := common.toString,
       <.div(
         <.a(
           ^.href := s"/test/read.cgi/${URIUtils.encodeURIComponent(threadBoard)}/${thread.key.value}/",
-          ^.className := "thread-link text-black no-underline after:absolute after:inset-0 after:content-[''] hover:text-[#2464b5]",
+          ^.className := "thread-link text-black no-underline after:absolute after:inset-0 after:content-['']",
           ^.onClick --> markSeen(key, thread.resNum),
           VdomAttr.Event.mouse("onAuxClick") ==>
             ((e: ReactMouseEventFromHtml) => if e.button == 1 then markSeen(key, thread.resNum) else Callback.empty),
           SubjectText.decode(thread.title.value)
-        ),
-        <.div(^.className := "sub hidden text-xs text-[#697785] max-[660px]:block", s"勢い $rate")
+        )
       ),
-      <.span(^.className := "created tabular-nums text-[#aaa] max-[660px]:hidden", if common then "—" else formatCreatedAt(thread)),
-      <.span(^.className := "speed numeric text-right tabular-nums text-[#cc3d3d] max-[660px]:hidden", s"$rate/日"),
-      <.span(^.className := newClass, badge(state.seen.get(key), thread.resNum)),
-      <.span(^.className := "numeric text-right tabular-nums", thread.resNum)
+      <.span(
+        ^.className := "created row-start-2 mt-px -ml-[3px] text-[13px] text-[#ccc] tabular-nums",
+        if common then "—" else formatCreatedAt(thread)
+      ),
+      <.span(^.className := "col-[2/4] row-start-2 self-center text-right text-[10px] text-[#cc3d3d] tabular-nums", s"$rate/日"),
+      <.span(
+        ^.className :=
+          """new col-start-2 row-start-1 h-[15px] min-w-[15px] rounded-full bg-[#1d9bf0] px-[3px] text-center text-[10px]/[15px]
+            | font-bold text-white empty:hidden""".stripMargin.replace("\n", ""),
+        badge(state.seen.get(key), thread.resNum)
+      ),
+      <.span(^.className := "col-start-3 row-start-1 text-right text-[10px]/[15px] text-[#757a80] tabular-nums", thread.resNum)
     )
   }
 
@@ -117,27 +109,25 @@ private[islands] object ThreadList {
     val sorted = SubjectList.sort(SubjectList.search(state.subjects.value, props.query), props.sort, state.now)
     val (commonThreads, threads) = sorted.partition(SubjectList.isCommon)
     <.div(
-      ^.className := "subback old-list",
+      ^.className := "subback",
       if commonThreads.isEmpty then EmptyVdom
       else
         <.details(
-          ^.className := "common-threads",
-          <.summary(<.b("全板共通スレ"), <.span(s"${commonThreads.size}件")),
-          heading,
+          ^.className := "common-threads my-2",
+          <.summary(^.className := "p-2", <.b("全板共通スレ"), <.span(^.className := "ml-2.5 text-[12px]", s"${commonThreads.size}件")),
           commonThreads.toVdomArray(row(_, props, state, true, markSeen))
         )
       ,
       <.div(
         ^.className := "thread-list",
-        heading,
         <.div(
-          ^.className := "list-row archive",
+          ^.className := s"$noteClass mt-[.5em] text-center font-bold",
           <.a(
             ^.href := s"/${URIUtils.encodeURIComponent(props.bbs.value)}/kako/",
             "過去ログ倉庫はこちら"
           )
         ),
-        <.div(^.className := "list-row", <.b("最新スレッド")),
+        <.div(^.className := s"$noteClass mt-[5px]", <.b("最新スレッド")),
         threads.toVdomArray(row(_, props, state, false, markSeen)),
         if threads.isEmpty then <.p(^.className := "empty-state m-2 text-xs text-[#697785]", "該当するスレッドはありません。") else EmptyVdom
       )
@@ -164,7 +154,7 @@ private[islands] object ThreadList {
       <.div(
         ^.id := "thread-list",
         <.div(
-          ^.className := "newposts border-b-2 border-[#e0e0e0] py-0.5 text-center",
+          ^.className := "border-y border-[#999] py-[3px] text-center text-[16px]",
           <.button(
             ^.className :=
               """inline-flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-1 text-base text-[#0187e8]

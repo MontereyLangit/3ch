@@ -83,43 +83,55 @@ private[islands] object FeedView {
     }
   }
 
+  /** 上端のリンクのクラス */
+  private val tabClass =
+    """border-[#999] px-3 text-[#333] underline-offset-4 not-first:border-l hover:text-[#075c97] hover:underline
+      | aria-[current=page]:text-[#075c97] aria-[current=page]:underline""".stripMargin.replace("\n", "")
+
+  /** 板の案内のリンクのクラス */
+  private val headLinkClass = "ml-3.5 font-bold text-[blue] underline"
+
   private def navigation(props: Props): VdomElement = <.nav(
-    ^.className := "feed-header",
+    ^.className := """feed-header sticky top-0 z-[5] overflow-x-auto border-b border-[#dcdcdc] bg-[#ffffffe6] px-[5px] py-2.5 text-center
+        | whitespace-nowrap backdrop-blur-[6px] [scrollbar-width:thin]""".stripMargin.replace("\n", ""),
     ^.aria.label := "フィード",
-    <.a(^.href := "/", "総合/トップ"),
-    <.a(^.href := "?sort=new", "新"),
-    <.a(^.href := "/bbsmenu.html", "板一覧"),
-    <.a(^.href := props.subback, "スレ一覧"),
-    <.a(^.href := props.board, VdomAttr("aria-current") := "page", props.title)
+    <.a(^.className := tabClass, ^.href := "/", "総合/トップ"),
+    <.a(^.className := tabClass, ^.href := "?sort=new", "新"),
+    <.a(^.className := tabClass, ^.href := "/bbsmenu.html", "板一覧"),
+    <.a(^.className := tabClass, ^.href := props.subback, "スレ一覧"),
+    <.a(^.className := tabClass, ^.href := props.board, VdomAttr("aria-current") := "page", props.title)
   )
 
   private def head(props: Props, onPosted: Callback): VdomElement = <.div(
-    ^.className := "head feed-content",
+    ^.className := s"head ${ThreadFeed.CardClass} bg-[#ffc] p-3 text-black",
     <.details(
       ^.open := true,
-      <.summary(^.className := "bbs-title", props.title),
-      BreadcrumbComponent.Component(BreadcrumbComponent.Props(props.board, props.title)),
+      <.summary(^.className := "text-[18px] font-bold", props.title),
+      BreadcrumbComponent.Component(BreadcrumbComponent.Props(props.board, props.title, "inline")),
       <.div(
-        ^.className := "head-link",
-        <.a(^.href := s"${props.board}kako/", "↩過去ログ"),
-        <.a(^.href := props.subback, "↩スレ一覧")
+        ^.className := "inline",
+        <.a(^.className := headLinkClass, ^.href := s"${props.board}kako/", "↩過去ログ"),
+        <.a(^.className := headLinkClass, ^.href := props.subback, "↩スレ一覧")
       ),
-      <.div(^.className := "description", ^.dangerouslySetInnerHtml := props.headText),
+      <.div(^.className := "my-[1.4em]", ^.dangerouslySetInnerHtml := props.headText),
       <.div(
-        ^.className := "tools",
+        ^.className := "flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-[#95b795] pt-2.5",
         FeedTab.values.toVdomArray { tab =>
           <.a(
             ^.key := tab.value,
+            ^.className :=
+              """py-1 text-[#075c97] aria-[current=page]:border-b-2 aria-[current=page]:border-[#2d6840]
+                | aria-[current=page]:font-bold aria-[current=page]:text-[#222]""".stripMargin.replace("\n", ""),
             ^.href := s"${props.board}?tab=${tab.value}&${props.terms}",
             (VdomAttr("aria-current") := "page").when(tab == props.tab),
             tab.label
           )
         },
         SearchFormComponent.Component(
-          SearchFormComponent.Props(props.query, props.sort, "スレッド検索", "掲載順", Some(props.tab.value))
+          SearchFormComponent.Props(props.query, props.sort, "スレッド検索", "掲載順", SearchFormComponent.Design.Feed, Some(props.tab.value))
         )
       ),
-      <.div(^.className := "new-topic", "■ 新規スレッド作成"),
+      <.div(^.className := "mt-3 border-t border-dotted border-black", "■ 新規スレッド作成"),
       PostingForm.Component(props.posting.copy(onPosted = Some(onPosted)))
     )
   )
@@ -169,17 +181,24 @@ private[islands] object FeedView {
       React.Fragment(
         navigation(props),
         <.div(
-          ^.className := "board-layout",
           <.main(
-            ^.className := "board-main feed",
+            ^.className := "feed flow-root min-h-dvh bg-[url(/static/ba.gif)]",
             props.titlePicture.whenDefined(src =>
-              <.div(^.className := "bbs-img", <.img(^.src := src, ^.alt := "", VdomAttr("referrerPolicy") := "no-referrer"))
+              <.div(
+                ^.className := "bbs-img p-[5px] text-center",
+                <.img(
+                  ^.className := "inline-block max-h-24 max-w-full",
+                  ^.src := src,
+                  ^.alt := "",
+                  VdomAttr("referrerPolicy") := "no-referrer"
+                )
+              )
             ),
             head(props, subjects.reload),
             if state.loading || state.status.isEmpty then EmptyVdom
-            else <.p(^.role := "status", ^.className := "feed-action", state.status),
+            else <.p(^.role := "status", ^.className := ThreadFeed.ActionClass, state.status),
             ThreadFeed.Component(feed),
-            <.div(^.className := "board-admin", <.a(^.href := s"/admin/board?bbs=${bbs.value}", "管理画面へ"))
+            <.div(^.className := "m-[5px] bg-white p-1 text-center", <.a(^.href := s"/admin/board?bbs=${bbs.value}", "管理画面へ"))
           )
         )
       )

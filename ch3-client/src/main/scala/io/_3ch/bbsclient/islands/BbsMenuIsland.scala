@@ -4,6 +4,7 @@ import io._3ch.bbsclient.api.MenuApi
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
 import scala.scalajs.js.annotation.JSExportTopLevel
+import io._3ch.common.components.SidebarStyles
 import io._3ch.common.islands.{BbsMenuFrame, BbsMenuProps}
 import io._3ch.common.model.{MenuThread, MenuThreads}
 import io._3ch.common.util.ElapsedTime
@@ -34,14 +35,15 @@ object BbsMenuIsland {
   private def section(title: String, threads: List[MenuThread])(note: MenuThread => String): VdomNode =
     if (threads.isEmpty) EmptyVdom
     else <.section(
-      <.h2(s"■ $title"),
+      ^.className := SidebarStyles.SectionClass,
+      <.h2(^.className := SidebarStyles.HeadingClass, s"■ $title"),
       threads.toVdomArray { thread =>
         <.a(
           ^.key := thread.url,
-          ^.className := "menu-thread",
+          ^.className := "my-[5px] block",
           ^.href := thread.url,
           s"${thread.title} (${thread.count})",
-          <.small(note(thread))
+          <.small(^.className := "text-[#666]", note(thread))
         )
       }
     )

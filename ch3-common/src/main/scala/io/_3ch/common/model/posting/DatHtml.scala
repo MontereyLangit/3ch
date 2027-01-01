@@ -108,7 +108,7 @@ object DatHtml {
   private def text(value: String, url: String, open: List[String]): String = {
     val pieces = if (open.contains("a")) Vector.empty else Reference.findAllMatchIn(value).toVector
     val (html, at) = pieces.foldLeft((Vector.empty[String], 0)) { case ((acc, from), found) =>
-      val link = s"""<a href="${escape(url)}#${found.group(1)}" class="text-blue-700 underline">&gt;&gt;${found.group(1)}</a>"""
+      val link = s"""<a href="${escape(url)}#${found.group(1)}" class="underline">&gt;&gt;${found.group(1)}</a>"""
       (acc :+ escape(value.substring(from, found.start)) :+ link, found.end)
     }
     (html :+ escape(value.substring(at))).mkString

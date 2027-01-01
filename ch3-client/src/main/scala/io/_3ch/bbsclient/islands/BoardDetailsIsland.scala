@@ -86,7 +86,7 @@ object BoardDetailsIsland {
           <.button(
             ^.key := panel.label,
             ^.`type` := "button",
-            ^.className := "cursor-pointer border-0 bg-transparent px-1 py-[3px] text-xs hover:text-[#2464b5] noscript:hidden",
+            ^.className := "cursor-pointer border-0 bg-transparent px-1 py-[3px] text-[12px] hover:text-[#2464b5] noscript:hidden",
             VdomAttr("aria-haspopup") := "dialog",
             ^.onClick --> current.setState(Some(panel)),
             <.span(^.aria.hidden := true, "▸ "),
@@ -94,7 +94,7 @@ object BoardDetailsIsland {
           )
         },
         <.a(
-          ^.className := "px-1 py-[3px] text-xs",
+          ^.className := "px-1 py-[3px] text-[12px] text-inherit hover:text-[#2464b5]",
           ^.href := s"/${props.bbs.value}/",
           <.span(^.aria.hidden := true, "▸ "),
           "スレッドフィード"

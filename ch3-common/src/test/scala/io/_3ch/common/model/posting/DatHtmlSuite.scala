@@ -5,7 +5,7 @@ import munit.FunSuite
 class DatHtmlSuite extends FunSuite {
   private val url = "/test/read.cgi/b/1/"
   private def check(value: String, expected: String): Unit = assertEquals(DatHtml.render(value, url), expected, value)
-  private def link(number: Int): String = s"""<a href="$url#$number" class="text-blue-700 underline">&gt;&gt;$number</a>"""
+  private def link(number: Int): String = s"""<a href="$url#$number" class="underline">&gt;&gt;$number</a>"""
 
   test("過去ログの装飾、リンク、画像のタグを残す") {
     check("a <br> b<BR/>c", "a<br>b<br>c")

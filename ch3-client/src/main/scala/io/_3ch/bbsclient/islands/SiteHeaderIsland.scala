@@ -1,5 +1,6 @@
 package io._3ch.bbsclient.islands
 
+import io._3ch.bbsclient.islands.components.layouts.LinkStyles
 import io._3ch.bbsclient.storage.BrowserStorage
 import io._3ch.bbsclient.islands.components.account.AccountNav
 import hx4s.annotation.islands
@@ -38,6 +39,9 @@ object SiteHeaderIsland {
   private val MenuStateKey = "3ch:left-menu"
 
   private def isDesktopWidth: Boolean = dom.window.innerWidth >= 1280
+
+  /** 左メニューと、閉じているときのつまみに共通のクラス */
+  private val barClass = "fixed top-0 bottom-0 left-0 z-20 border-r border-[#bdbdbd] bg-white leading-[1.4] text-[#f33]"
 
   private def links(selector: String): Vector[(String, String)] = {
     val nodes = dom.document.querySelectorAll(selector)
@@ -97,32 +101,51 @@ object SiteHeaderIsland {
         else
           <.details(
             ^.open := true,
-            <.summary(title),
-            entries.toVdomArray { case (url, label) => <.a(^.key := url, ^.href := url, label) }
+            <.summary(^.className := "px-2.5 pt-2.5", title),
+            entries.toVdomArray { case (url, label) => <.a(^.key := url, ^.className := LinkStyles.MenuItemClass, ^.href := url, label) }
           )
 
+      // 狭い画面では開いたときだけ、広い画面では閉じるまで左メニューを出す
+      val (tabClass, menuClass) = mode.value match {
+        case "open"   => ("hidden", "flex shadow-[2px_0_8px_#0003] xl:shadow-none")
+        case "closed" => ("", "hidden")
+        case _        => ("xl:hidden", "hidden xl:flex")
+      }
       <.header(
-        ^.className := s"site-header menu-${mode.value}",
-        <.button(^.`type` := "button", ^.className := "left-menu-tab", ^.onClick --> toggle("open"), "▶ メニュー"),
+        ^.className := s"site-header menu-${mode.value} contents",
+        <.button(
+          ^.`type` := "button",
+          ^.className :=
+            s"left-menu-tab w-[18px] pt-2.5 text-start text-[12px] tracking-[.1em] [writing-mode:vertical-rl] $barClass $tabClass",
+          ^.onClick --> toggle("open"),
+          "▶ メニュー"
+        ),
         <.nav(
-          ^.className := "left-menu",
+          ^.className := s"left-menu w-[10em] flex-col text-[.81em] $barClass $menuClass",
           ^.aria.label := "サイドメニュー",
           <.div(
-            ^.className := "left-menu-scroll",
+            ^.className := "min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]",
             <.a(
               ^.href := "/",
-              ^.className := "left-menu-logo",
-              <.img(^.src := "/static/3ch_logo.png", ^.alt := "３ちゃんねる")
+              ^.className := "block w-full px-2.5 pt-2.5 hover:bg-[#f5f5f5]",
+              <.img(^.className := "h-auto w-[95%]", ^.src := "/static/3ch_logo.png", ^.alt := "３ちゃんねる")
             ),
             <.div(
-              ^.className := "left-menu-head",
+              ^.className := "flex items-center justify-between pt-2.5 pr-1 pl-2.5",
               "■ ３ちゃんねる",
-              <.button(^.`type` := "button", ^.aria.label := "メニューを閉じる", ^.onClick --> toggle("closed"), "◀")
+              <.button(
+                ^.`type` := "button",
+                ^.className := "text-[#888]",
+                ^.aria.label := "メニューを閉じる",
+                ^.onClick --> toggle("closed"),
+                "◀"
+              )
             ),
-            <.a(^.href := "/", "ホーム"),
-            <.a(^.href := "/bbsmenu.html", "板一覧"),
+            <.a(^.className := LinkStyles.MenuItemClass, ^.href := "/", "ホーム"),
+            <.a(^.className := LinkStyles.MenuItemClass, ^.href := "/bbsmenu.html", "板一覧"),
             if searchable.value then
               <.a(
+                ^.className := LinkStyles.MenuItemClass,
                 ^.href := "#board-search",
                 ^.onClick ==> ((e: ReactMouseEvent) => focusSearch(e) >> Callback.when(!isDesktopWidth)(mode.setState(""))),
                 "検索"

@@ -8,18 +8,22 @@ import japgolly.scalajs.react.vdom.html_<^.*
   */
 object BreadcrumbComponent {
 
+  /** パンくずリストのクラス */
+  val Class: String = "topmenu [&_a]:[font-family:Hiragino_Sans,sans-serif]"
+
   /**
     * パンくずリストのprops
     *
     * @param href 板のURL
     * @param title 板の表示名
+    * @param css 画面ごとに加えるクラス
     */
-  final case class Props(href: String, title: String)
+  final case class Props(href: String, title: String, css: String)
 
   /** パンくずリスト */
   final val Component = ScalaFnComponent[Props] { props =>
     <.nav(
-      ^.className := "topmenu",
+      ^.className := s"$Class ${props.css}",
       <.a(^.href := "/", "３ちゃんねる"),
       "＞",
       <.a(^.href := "/bbsmenu.html", "BBS"),

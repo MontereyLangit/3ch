@@ -77,9 +77,18 @@ MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encodin
 
 他の公開画面の左メニューの板一覧は、`HeaderComponent` がサーバーで描画する。
 
-## 板トップ
+## 画面の見た目
 
-`docs/ui/board-top.html` に合わせる。見た目は `app/style.css` の `.board-page` にまとめ、書体はモックと同じくブラウザの既定にする。
+見た目は Tailwind のクラスで、部品の Scala コードに書く。
+
+- 全画面で共通の枠・書体・見出しは `Layout` の定数に置く
+- サーバーの画面と island の両方で使うものは `ch3-common` の `components/` に、island だけで使うものは `ch3-client` の `LinkStyles` などの定数に置く
+- `app/style.css` には、Tailwind の読み込みと、専ブラが読むためクラスを付けられない `.bbsmenu` の中の指定だけを置く
+- `post`・`thread-link` のような役割を表すクラスは、スクリプトとテストが要素を探すために使う。見た目は持たせない
+
+## スレッド一覧
+
+`docs/ui/board-top.html` に合わせ、書体はモックと同じくブラウザの既定にする。
 
 - 右サイドバーの「最新スレッドたれ流し中。。。」は、BBSMENU に載せた板のスレを更新の新しい順に10件、サーバーで描画する。本文は出さない（`recent_posts` には削除したレスも残るため）
 - 全板共通スレの欄は、共通スレがあるときだけ出す

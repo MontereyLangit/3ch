@@ -2,6 +2,7 @@ package io._3ch.bbs.views.components.layout
 
 import io._3ch.bbs.views.components.subback.BoardSettingsComponent
 import io._3ch.bbs.model.entity.Thread
+import io._3ch.common.components.SidebarStyles
 import io._3ch.common.model.SubjectText
 import io._3ch.common.util.ElapsedTime
 import japgolly.scalajs.react.ScalaFnComponent
@@ -22,31 +23,34 @@ final case class RightSidebarProps(bbs: String, headText: String, settings: Map[
 object RightSidebarComponent {
   final val Component = ScalaFnComponent[RightSidebarProps] { props =>
     <.aside(
-      ^.className :=
-        """side-panel min-w-0 self-stretch border-l border-[#bdbdbd] text-[.85em] [&_section]:min-h-[50px] [&_section]:border-b 
-        | [&_section]:border-[#c8c8c8] [&_section]:px-2.5 [&_section]:py-2 [&_h2]:mb-1 [&_h2]:text-[1em] [&_h2]:font-bold max-[767px]:mt-[15px] 
-        | max-[767px]:border-t max-[767px]:border-l-0""".stripMargin,
+      ^.className := s"${Layout.SidePanelClass} text-[#333] [&_a]:underline",
       ^.aria.label := "板の情報",
       <.div(
-        ^.className :=
-          """side-inner sticky top-0 max-h-dvh overflow-y-auto 
-          | [scrollbar-width:thin] max-[767px]:static max-[767px]:max-h-none""".stripMargin,
+        ^.className := Layout.SideInnerClass,
         <.section(
-          <.h2("■ 板概要・ローカルルール"),
+          ^.className := SidebarStyles.SectionClass,
+          <.h2(^.className := SidebarStyles.HeadingClass, "■ 板概要・ローカルルール"),
           <.div(^.dangerouslySetInnerHtml := props.headText)
         ),
-        <.section(<.h2("■ 板設定"), BoardSettingsComponent.content(props.bbs, props.settings)),
+        <.section(
+          ^.className := SidebarStyles.SectionClass,
+          <.h2(^.className := SidebarStyles.HeadingClass, "■ 板設定"),
+          BoardSettingsComponent.content(props.bbs, props.settings)
+        ),
         if props.recent.isEmpty then EmptyVdom
         else
           <.section(
-            ^.className := "headline",
-            <.h2("■ 最新スレッドたれ流し中。。。"),
+            ^.className := s"${SidebarStyles.SectionClass} text-[10pt]",
+            <.h2(^.className := "mb-1 text-[12px] text-[tomato]", "■ 最新スレッドたれ流し中。。。"),
             props.recent.toVdomArray { thread =>
               val url = s"/test/read.cgi/${thread.boardId.value}/${thread.threadKey.value}/"
               <.div(
                 ^.key := url,
                 <.a(^.href := url, s"${SubjectText.decode(thread.displayTitle.value)} (${thread.resnum})"),
-                <.small(s" ${ElapsedTime.format(thread.lastPostedAt.toDouble, props.now)}")
+                <.small(
+                  ^.className := "text-[#666] [font-size:inherit]",
+                  s" ${ElapsedTime.format(thread.lastPostedAt.toDouble, props.now)}"
+                )
               )
             }
           )

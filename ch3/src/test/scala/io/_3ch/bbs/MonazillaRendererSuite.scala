@@ -66,8 +66,8 @@ class MonazillaRendererSuite extends munit.FunSuite {
       val outside = html.replace(html.substring(html.indexOf("<div class=\"bbsmenu\">"), html.indexOf("</font></div>")), "")
       assert(!outside.contains("<a ") && !outside.contains("<b>"), outside)
       assert(outside.contains("&quot;url&quot;:&quot;/sample/&quot;"), outside)
-      List("topmenu\"></div>", "side-inner\"></div>", "id=\"bbsmenu-footer\"></div>").foreach(frame =>
-        assert(outside.contains(frame), frame)
+      List("path", "side", "footer").foreach(frame =>
+        assert(s"<div id=\"bbsmenu-$frame\"[^>]*></div>".r.findFirstIn(outside).isDefined, frame)
       )
       assert(!html.toLowerCase.contains("<!doctype"))
     }

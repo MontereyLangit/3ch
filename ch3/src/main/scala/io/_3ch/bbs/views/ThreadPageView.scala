@@ -1,9 +1,9 @@
 package io._3ch.bbs.views
 
-import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent}
+import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent, Layout}
 import io._3ch.bbs.generated.IslandComponents
 import io._3ch.bbs.model.entity.BoardMenuEntry
-import io._3ch.common.components.BreadcrumbComponent
+import io._3ch.common.components.{BreadcrumbComponent, SidebarStyles}
 import io._3ch.common.islands.{ThreadLinkProps, ThreadViewProps}
 import io._3ch.common.model.SubjectText
 import io._3ch.common.model.posting.DatHtml
@@ -77,29 +77,31 @@ private[bbs] object ThreadPageView {
       val postingForm = PostingFormComponent.islandProps(props.form)
     }
     <.div(
-      ^.className := "board-ui public-ui read-page",
+      ^.className := s"${Layout.PageClass} ${Layout.TextClass}",
       HeaderComponent.Component(props.menu),
       <.div(
-        ^.className := "board-layout",
+        ^.className := Layout.ColumnsClass,
         <.main(
-          ^.className := "board-main",
-          BreadcrumbComponent.Component(BreadcrumbComponent.Props(board, props.boardTitle)),
-          <.hr(^.className := "topmenu-sep"),
-          <.h1(^.className := "title", SubjectText.decode(props.title)),
+          ^.className := Layout.MainClass,
+          BreadcrumbComponent.Component(BreadcrumbComponent.Props(board, props.boardTitle, "text-[16px]")),
+          <.hr(^.className := s"mt-0.5 ${Layout.SeparatorClass}"),
+          <.h1(^.className := s"title ${Layout.TitleClass}", SubjectText.decode(props.title)),
           IslandComponents.ThreadViewJs(threadView),
           FooterComponent.Component()
         ),
         <.aside(
-          ^.className := "side-panel",
+          ^.className := Layout.SidePanelClass,
           <.div(
-            ^.className := "side-inner",
+            ^.className := Layout.SideInnerClass,
             <.section(
+              ^.className := SidebarStyles.SectionClass,
               <.details(
                 <.summary("■ >>1"),
                 <.div(^.className := "whitespace-pre-wrap", html(props.first, props.url))
               )
             ),
             <.section(
+              ^.className := SidebarStyles.SectionClass,
               <.details(
                 ^.open := true,
                 <.summary("■ スレ設定"),
@@ -107,10 +109,11 @@ private[bbs] object ThreadPageView {
               )
             ),
             <.section(
-              <.h2("■ スレッド"),
-              <.nav(^.className := "bottommenu", pageLinks.map((href, label) => <.a(^.href := href, label)).toTagMod)
+              ^.className := SidebarStyles.SectionClass,
+              <.h2(^.className := SidebarStyles.HeadingClass, "■ スレッド"),
+              <.nav(^.className := "flex flex-wrap gap-x-3.5 gap-y-1", pageLinks.map((href, label) => <.a(^.href := href, label)).toTagMod)
             ),
-            <.section(<.a(^.href := s"${board}SETTING.TXT", "■ 板設定"))
+            <.section(^.className := SidebarStyles.SectionClass, <.a(^.href := s"${board}SETTING.TXT", "■ 板設定"))
           )
         )
       )

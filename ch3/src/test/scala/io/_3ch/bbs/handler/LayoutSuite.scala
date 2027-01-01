@@ -21,13 +21,13 @@ class LayoutSuite extends munit.FunSuite {
     assert(html.contains("content=\"width=device-width, initial-scale=1.0\""))
     assert(html.contains("<title>題名 &lt;&amp;&gt;</title>"))
     assert(html.contains("<script type=\"module\" src=\"/static/client.js\"></script>"))
-    assert(html.contains("<body><main>本文 &lt;test&gt;</main></body>"))
+    assert("<body class=\"[^\"]+\"><main>本文 &lt;test&gt;</main></body>".r.findFirstIn(html).isDefined, html)
   }
 
   test("renderLayoutはタイトル省略と開発用スクリプトを受け付ける") {
     val html = RenderLayoutMarkup(Main.renderLayout("本文", js.undefined, "/app/client.ts"))
     assert(!html.contains("<title>"))
     assert(html.contains("src=\"/app/client.ts\""))
-    assert(html.contains("<body>本文</body>"))
+    assert("<body class=\"[^\"]+\">本文</body>".r.findFirstIn(html).isDefined, html)
   }
 }

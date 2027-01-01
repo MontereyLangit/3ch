@@ -1,5 +1,6 @@
 package io._3ch.bbsclient.islands.components.thread
 
+import io._3ch.bbsclient.islands.components.layouts.LinkStyles
 import io._3ch.bbsclient.islands.components.posting.PostingForm
 import io._3ch.bbsclient.model.thread.ThreadRows
 import io._3ch.bbsclient.model.thread.ViewSettings
@@ -75,6 +76,17 @@ private[islands] object ThreadView {
       copy(next.rows, Some(next), first, added.headOption.map(row => (added.size, row.number)).orElse(fresh), failed = false)
     }
   }
+
+  /** 前のレスと新着レスの欄のクラス */
+  private val newPostsClass = "newposts my-1 border-y border-[#aaa] p-[3px] text-center text-[16px]"
+
+  /** 画面の下に固定した書き込み欄のクラス */
+  private val fixedFormClass =
+    """form-fixed fixed bottom-0 left-[18px] z-[15] max-h-[60dvh] w-[min(46em,calc(100vw-18px))] overflow-auto border border-[#888]
+      | bg-[honeydew] px-2 py-1 xl:group-has-[.site-header:not(.menu-closed)]/page:left-[8.1em] [&_.posting-form]:m-0""".stripMargin.replace(
+      "\n",
+      ""
+    )
 
   /** スレッド画面の描画コンポーネント */
   private[islands] final val Component = ScalaFnComponent[Props] { props =>
@@ -155,7 +167,7 @@ private[islands] object ThreadView {
         if current.first <= 1 then EmptyVdom
         else
           <.div(
-            ^.className := "newposts",
+            ^.className := newPostsClass,
             <.a(
               ^.href := s"${props.url}$previous-${current.first - 1}",
               ^.onClick ==> { (event: ReactMouseEvent) =>
@@ -172,7 +184,7 @@ private[islands] object ThreadView {
             .toVdomArray(row => PostItem.Component.withKey(row.number.toString)(PostItem.Props(context, row)))
         ),
         <.div(
-          ^.className := "newposts",
+          ^.className := newPostsClass,
           <.a(
             ^.href := s"${props.url}?from=$last#$last",
             ^.onClick ==> ((event: ReactMouseEvent) => if props.follows then event.preventDefaultCB >> update else Callback.empty),
@@ -184,14 +196,22 @@ private[islands] object ThreadView {
             else current.fresh.fold[VdomNode](EmptyVdom)((count, n) => React.Fragment(" ", <.a(^.href := s"#$n", s"新着${count}件 ▼")))
           ),
           " ",
-          <.button(^.`type` := "button", ^.className := "link script-only", ^.onClick --> dialog.setState(true), "閲覧設定")
+          <.button(
+            ^.`type` := "button",
+            ^.className := s"${LinkStyles.LinkClass} noscript:hidden",
+            ^.onClick --> dialog.setState(true),
+            "閲覧設定"
+          )
         ),
-        <.nav(^.className := "bottommenu", props.links.toVdomArray((href, label) => <.a(^.key := label, ^.href := href, label))),
+        <.nav(
+          ^.className := "flex flex-wrap gap-x-3.5 gap-y-1 text-[16px]",
+          props.links.toVdomArray((href, label) => <.a(^.key := label, ^.href := href, label))
+        ),
         <.div(
           ^.id := "reply",
-          (^.className := "form-fixed").when(fixed.value),
+          (^.className := fixedFormClass).when(fixed.value),
           <.label(
-            ^.className := "script-only",
+            ^.className := "noscript:hidden",
             <.input(^.`type` := "checkbox", ^.checked := fixed.value, ^.onChange --> fixed.modState(!_)),
             " 書き込み欄の位置固定"
           ),

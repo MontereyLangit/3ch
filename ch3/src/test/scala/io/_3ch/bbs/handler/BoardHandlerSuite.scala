@@ -215,7 +215,7 @@ class BoardHandlerSuite extends munit.FunSuite {
       subback <- render(env, "/news/subback/")
     } yield {
       for (html <- List(index, old)) {
-        assert(html.contains("class=\"feed-header\""), html)
+        assert(html.contains("class=\"feed-header "), html)
         assert(!html.contains("id=\"thread-list\""), html)
       }
       assert(subback.contains("id=\"thread-list\""), subback)
