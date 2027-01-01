@@ -42,9 +42,6 @@ trait PostingFormProps extends js.Object {
 
   /** 投稿先のスレッドキー（新規作成時は未指定） */
   val threadKey: js.UndefOr[String]
-
-  /** 簡易表示フラグ */
-  val compact: js.UndefOr[Boolean]
 }
 
 /**
@@ -61,8 +58,7 @@ object PostingFormProps {
     required("time", JsKind.Str),
     required("imgurClientId", JsKind.Str),
     required("commands", JsKind.Arr(command)),
-    optional("threadKey", JsKind.Str),
-    optional("compact", JsKind.Bool)
+    optional("threadKey", JsKind.Str)
   )
 
   /**
@@ -133,15 +129,6 @@ trait ThreadListProps extends js.Object {
 
   /** サーバーで描画した時刻（Unixミリ秒） */
   val now: Double
-
-  /** フィードの選択中のタブ */
-  val feedTab: js.UndefOr[String]
-
-  /** フィードで表示するレス数（一覧表示時は未指定） */
-  val feedCount: js.UndefOr[Double]
-
-  /** 画像アップロード用のImgurクライアントID */
-  val imgurClientId: js.UndefOr[String]
 }
 
 /**
@@ -151,12 +138,7 @@ object ThreadListProps {
 
   /** propsの項目 */
   val fields: List[JsField] =
-    List("bbs", "subjectText", "query", "sort").map(required(_, JsKind.Str)) ++ List(
-      required("now", JsKind.Num),
-      optional("feedTab", JsKind.Str),
-      optional("feedCount", JsKind.Num),
-      optional("imgurClientId", JsKind.Str)
-    )
+    required("now", JsKind.Num) :: List("bbs", "subjectText", "query", "sort").map(required(_, JsKind.Str))
 
   /**
     * propsを検証します

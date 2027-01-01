@@ -12,7 +12,7 @@ props のシリアライズ、`IslandExport[P]` と hydrate 前の検証）は h
 | パッケージ | 内容 |
 | --- | --- |
 | `islands/` | `@islands` を宣言する入口。小さな画面は同じファイルで描画する |
-| `islands/components/` | Island 内の画面部品と Hooks。`account`、`feed`、`posting`、`thread` に分け、共通モーダルは `layouts` に置く |
+| `islands/components/` | Island 内の画面部品と Hooks。`account`、`feed`、`posting`、`subback`、`thread` に分け、共通モーダルは `layouts` に置く |
 | `model/` | OAuth の戻り値、レスの索引、非表示条件などクライアント固有の型 |
 | `api/` | 認証・板メニューの通信と dat の取得、Shift_JIS のデコード |
 | `storage/` | ブラウザの表示設定の保存と読み込み |

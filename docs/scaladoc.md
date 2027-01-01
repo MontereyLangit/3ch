@@ -112,14 +112,14 @@ Scalafmt は Scaladoc を整形しない（`docstrings.style = keep`）ので、
 
 ```scala
 /**
-  * 板top画面
+  * 板トップ画面
   */
 object BoardIndexView {
 
   /**
-    * 板top画面の描画コンポーネント
+    * 板トップ画面の描画コンポーネント
     *
-    * 板の案内、スレッド一覧、投稿フォームを表示
+    * 共通ヘッダーとフッターの間に、板のフィードを表示
     */
   final val Component = ScalaFnComponent[BoardIndexProps] { props =>
     // ...

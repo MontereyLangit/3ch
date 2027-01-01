@@ -1,6 +1,6 @@
 # スレッド画面とフィードのレス表示
 
-read.cgi のスレッド画面（island `ThreadViewJs`）とフィードのカードは、レスの表示と操作に同じ部品（`ch3-client` の `islands/thread/`）を使う。
+read.cgi のスレッド画面（island `ThreadViewJs`）とフィードのカードは、レスの表示と操作に同じ部品（`ch3-client` の `islands/components/thread/`）を使う。
 元にしたモックは `docs/ui/thread.js`・`docs/ui/readcgi_v6.html`。
 
 ## レスの操作（共通）

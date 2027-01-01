@@ -46,9 +46,9 @@ describe('Wrangler: 主要な専ブラの通信の再現', () => {
     });
     assert.match(sjis.decode(confirm.body), /2ch_X:cookie.*<font color="#FF0000">この接続はHTTP接続で行われており、TLS暗号化されていません。<br>/s);
     assert.match(confirm.headers['set-cookie'][0], /^WrtAgreementKey=[^;]+; Max-Age=\d+; Path=\/; HttpOnly$/);
-    const web = await open(findProfile('siki-default'), 93, host).request(`/${bbs}/?type=feed`);
+    const web = await open(findProfile('siki-default'), 93, host).request(`/${bbs}/?sort=new`);
     // Wrangler の開発用プロキシが Location の https を http に書き換えるので、https であることは PlainHttpSuite で確かめる
-    assert.deepEqual([web.status, web.headers.location?.replace(/^https?:/, '')], [308, `//www.3ch.io/${bbs}/?type=feed`]);
+    assert.deepEqual([web.status, web.headers.location?.replace(/^https?:/, '')], [308, `//www.3ch.io/${bbs}/?sort=new`]);
   });
 
   test('KB-04: IBM 拡張文字をすべて、送ったとおりに dat で返す', async () => {

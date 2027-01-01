@@ -6,7 +6,7 @@
 
 | 箇所 | 依存の組み立てと処理 | 方針 |
 | --- | --- | --- |
-| 板トップ | `BoardHandler` がリクエストごとに `BoardIndexEnv` を組み立てる | `BoardHandler.load` が板とスレッド一覧を並行取得し、`BoardIndexView` に渡す `BoardIndexProps` を直接組み立てる |
+| 板トップとスレッド一覧 | `BoardHandler` がリクエストごとに `BoardIndexEnv`・`SubbackEnv` を組み立てる | `BoardHandler.load`・`loadSubback` が板とスレッド一覧などを並行取得し、`BoardIndexView`・`SubbackView` に渡す props を直接組み立てる |
 | 投稿 | `di/PostingDependencies` が必要な依存を `PostingPorts` にまとめ、`PostingHandler` が `PostingService` に渡す | 既存のポートを再利用し、機能を再設計するときに必要なものだけを環境に含める |
 | 永続化 | `repository/impl/` の `object` が D1・DO・R2・KV の Promise を Future に変換し、行とドメインモデルを変換する。Service の `Dependencies` は `di/` の `ServiceDependencies` などで組み立てる | バインディングの解決、RPC 変換、トランザクションは引き続き実装側で扱う |
 
@@ -90,7 +90,7 @@ Props を組み立てる関数は役割に合わせて命名する。データ�
 
 ```scala
 (for {
-  props <- load(board, query, sort).run(env)
+  props <- load(board, query, sort, tab).run(env)
   res <- {
     val layout = new RenderProps {}
     layout.title = props.title

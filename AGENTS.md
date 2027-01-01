@@ -30,7 +30,7 @@ Scala packages use `io._3ch.*`. Package names match the directory path below the
 
 | Path | Responsibility |
 | --- | --- |
-| ch3-common/ | Shared JVM/JS cross-project: pure domain logic, value objects, route compatibility rules; JS-specific shared island props under src/main/scala-js/. No production I/O in the pure shared code. |
+| ch3-common/ | Shared JVM/JS cross-project: pure domain logic, value objects, route compatibility rules; JS-specific shared island props and React components used by both the server views and the islands under src/main/scala-js/. No production I/O in the pure shared code. |
 | ch3/ | Scala.js server, Workers handlers, services, domain, persistence adapters, SSR components and DOs. |
 | ch3-client/ | Scala.js browser islands and client-side behavior. |
 | codegen/ | JVM-only 3ch-specific generation of DO TypeScript declarations and Scala RPC stubs. |

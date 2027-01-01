@@ -31,6 +31,7 @@ const islandModules = {
   BoardDetailsJs: 'island-board-details.js',
   PostingFormJs: 'island-posting-form.js',
   ThreadListJs: 'island-thread-list.js',
+  FeedJs: 'island-feed.js',
   ThreadViewJs: 'island-thread-view.js',
 };
 const client = Object.fromEntries(await Promise.all(Object.entries(islandModules).map(async ([name, file]) => {
@@ -88,6 +89,9 @@ const click = (element, init = {}) => act(async () => {
 const subjectText = '1800000001.dat<>実スレ &amp; <b> (3)\n1800000002.dat<>次の話題 (7)\n9240000001.dat<>共通のお知らせ (12)\n';
 const listProps = { bbs: 'sample', subjectText, query: '', sort: 'new', now: 1800000100000 };
 
+const feedProps = { ...listProps, title: 'テスト板', headText: '', tab: 'latest', postCount: 3,
+  postingForm: { bbs: 'sample', time: '1800000100', imgurClientId: '', commands: [] } };
+
 function sjis(...parts) {
   return Buffer.concat(parts.map(part => (typeof part === 'string' ? Buffer.from(part, 'latin1') : Buffer.from(part))));
 }
@@ -104,7 +108,7 @@ test('フィードは先頭と最新レスを表示し、途中のレスを展�
     assert.equal(url, '/sample/dat/1800000001.dat');
     return subjectResponse(sjis(dat));
   };
-  await mount(client.ThreadListJs, { ...listProps, subjectText: '1800000001.dat<>topic (14)\n', feedCount: 3 });
+  await mount(client.FeedJs, { ...feedProps, subjectText: '1800000001.dat<>topic (14)\n' });
   await flush();
   const messages = () => [...document.querySelectorAll('.thread .message')].map(m => m.textContent);
   assert.deepEqual(messages(), ['msg1<b>', 'msg12<b>', 'msg13<b>', 'msg14<b>']);
@@ -924,6 +928,7 @@ test('不正な板名・スレキーの props では何も描画しない（例�
     [client.BoardDetailsJs, { ...detailsProps, bbs: '' }],
     [client.BoardDetailsJs, { ...detailsProps, postingForm: { ...detailsProps.postingForm, bbs: 'bad-name' } }],
     [client.ThreadListJs, { ...listProps, bbs: 'a'.repeat(17) }],
+    [client.FeedJs, { ...feedProps, bbs: 'other' }],
   ];
   for (const [Component, props] of cases) {
     const container = await mount(Component, props);
@@ -1119,6 +1124,7 @@ test('SSR の描画と最初のクライアント描画が一致する（保存�
     [client.PostingFormJs, formProps],
     [client.PostingFormJs, { ...formProps, threadKey: '1800000001' }],
     [client.ThreadListJs, listProps],
+    [client.FeedJs, feedProps],
     [client.ThreadViewJs, threadProps()],
   ];
   for (const [Component, props] of cases) {
@@ -1149,7 +1155,7 @@ test('フォーム送信: 送信後に編集した下書きは成功しても消
 });
 
 test('island は hydrate 前の検証関数を持つ', () => {
-  const typed = ['SiteHeaderJs', 'BoardDetailsJs', 'PostingFormJs', 'ThreadListJs', 'ThreadViewJs'];
+  const typed = ['SiteHeaderJs', 'BoardDetailsJs', 'PostingFormJs', 'ThreadListJs', 'FeedJs', 'ThreadViewJs'];
   for (const name of typed) assert.equal(typeof client[name].hx4sValidate, 'function', name);
   assert.equal(client.ThreadListJs.hx4sValidate(listProps), undefined);
   assert.equal(client.ThreadListJs.hx4sValidate({ ...listProps, now: '1' }), 'props.now: expected number, got string');
@@ -1164,7 +1170,7 @@ test('フィードは末尾の表示で10件ずつ追加し、設定ボタンを
     disconnect() { this.target = null; }
   };
   try {
-    await mount(client.ThreadListJs, { ...listProps, subjectText, feedCount: 3 });
+    await mount(client.FeedJs, { ...feedProps, subjectText });
     assert.equal(document.querySelectorAll('.thread').length, 10);
     assert.equal(observer.target, query('#feed-more'));
     await act(async () => observer.callback([{ isIntersecting: true }], observer));
@@ -1186,8 +1192,8 @@ test('フィードは末尾の表示で10件ずつ追加し、設定ボタンを
 test('フィードのおすすめは続きのあるスレ、トレンドは勢いが高いスレを優先する', async () => {
   globalThis.fetch = async () => subjectResponse(sjis('name<><>date<>message<>topic\n'));
   localStorage.setItem('3ch:threadSeen:sample/1800000001', '1');
-  const first = async feedTab => {
-    const container = await mount(client.ThreadListJs, { ...listProps, feedCount: 3, feedTab });
+  const first = async tab => {
+    const container = await mount(client.FeedJs, { ...feedProps, tab });
     return query('.feed-title', container).textContent;
   };
   assert.match(await first('recommended'), /実スレ/);
@@ -1197,7 +1203,7 @@ test('フィードのおすすめは続きのあるスレ、トレンドは勢�
 test('フィードで同一ID・参照元を確認して引用し、連合なしを切り替えられる', async () => {
   const dat = 'a<><>date ID:abc<>hello&lt;b&gt;<>topic\nb<><>date ID:abc<>&gt;&gt;1 reply<>\n';
   globalThis.fetch = async () => subjectResponse(sjis(dat));
-  await mount(client.ThreadListJs, { ...listProps, subjectText: '1800000001.dat<>topic (2)\n', feedCount: 3 });
+  await mount(client.FeedJs, { ...feedProps, subjectText: '1800000001.dat<>topic (2)\n' });
   await flush();
   await click(query('.post .id'));
   assert.equal(document.querySelectorAll('.treeView .post').length, 2);
@@ -1236,7 +1242,7 @@ test('フィードの返信成功時にそのスレだけを再取得する', as
     }
     return { ok: true, status: 200, text: async () => '{"enabled":false}' };
   };
-  await mount(client.ThreadListJs, { ...listProps, feedCount: 3 });
+  await mount(client.FeedJs, feedProps);
   await flush();
   paths.length = 0;
   await type('.thread textarea', 'two');
@@ -1261,7 +1267,7 @@ test('フィードは5秒ごとに一覧を確認し、変更のあったカー�
     return subjectResponse(sjis(url.endsWith('subject.txt') ? subjects() : 'a<><>date<>one<>topic\n'.repeat(count)));
   };
   try {
-    await mount(client.ThreadListJs, { ...listProps, feedCount: 3, subjectText: subjects() });
+    await mount(client.FeedJs, { ...feedProps, subjectText: subjects() });
     await flush();
     await type('.thread textarea', '下書き');
     paths.length = 0;

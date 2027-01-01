@@ -2,7 +2,7 @@ package io._3ch.bbs.views.components.subback
 
 import io._3ch.bbs.BuildInfo
 import io._3ch.bbs.model.entity.{Thread, ThreadStatus}
-import io._3ch.bbs.views.{BoardIndexProps, BoardIndexView}
+import io._3ch.bbs.views.{SubbackProps, SubbackView}
 import io._3ch.common.model.{BbsSubjects, BoardId, ThreadCommand, ThreadKey, ThreadTitle}
 import japgolly.scalajs.react.facade.React
 
@@ -11,28 +11,41 @@ import scala.scalajs.js.annotation.JSImport
 
 @js.native
 @JSImport("react-dom/server", "renderToStaticMarkup")
-private object BoardMarkup extends js.Function1[React.Element, String] {
+private[views] object BoardMarkup extends js.Function1[React.Element, String] {
   def apply(element: React.Element): String = js.native
 }
 
-class BoardIndexSuite extends munit.FunSuite {
+class SubbackSuite extends munit.FunSuite {
   private val subjects =
     BbsSubjects.create("1800000001.dat<>実スレ &amp; &lt;script&gt; (3)\n1800000002.dat<>次の話題 (7)\n9240000001.dat<>共通のお知らせ (12)\n")
   private val sample = BoardId.create("sample").toOption.get
 
   private def threadKey(value: Long) = Option(ThreadKey.create(value).toOption.get)
 
-  private val props = BoardIndexProps("テスト板", "<b>ローカルルール</b>", sample, subjects = subjects, time = "1800000100")
+  private val props = SubbackProps(
+    title = "テスト板",
+    headText = "<b>ローカルルール</b>",
+    bbs = sample,
+    subjects = subjects,
+    settings = Map.empty,
+    query = "",
+    sort = "new",
+    time = "1800000100",
+    imgurClientId = "",
+    now = 1800000100000d,
+    menu = Vector.empty,
+    recent = Vector.empty
+  )
 
   /** island の data-serialized-props は見える描画ではないので除く */
   private def visible(html: String): String = html.replaceAll("data-serialized-props=\"[^\"]*\"", "")
 
   private def renderForm(props: PostingFormProps): String = visible(BoardMarkup(PostingFormComponent.Component(props).rawElement))
 
-  private def render(props: BoardIndexProps): String = visible(BoardMarkup(BoardIndexView.Component(props).rawElement))
+  private def render(props: SubbackProps): String = visible(BoardMarkup(SubbackView.Component(props).rawElement))
 
   test("BoardDetailsJs の data-serialized-props は書き込みフォームの props を postingForm に入れ子で持つ") {
-    val html = BoardMarkup(BoardIndexView.Component(props).rawElement)
+    val html = BoardMarkup(SubbackView.Component(props).rawElement)
     val attribute = "component-name=\"/app/islands/board-details.tsx\"[^>]*data-serialized-props=\"([^\"]*)\"".r
       .findFirstMatchIn(html).map(_.group(1)).getOrElse(fail(html))
     val json = js.JSON.parse(attribute.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
@@ -55,44 +68,13 @@ class BoardIndexSuite extends munit.FunSuite {
     assert(subback.contains("href=\"/test/read.cgi/924/9240000001/\""))
   }
 
-  test("フィードは一覧の代わりにスレごとの範囲リンクと返信フォームを描画する") {
-    val feed = render(props.copy(feed = true))
-    assert(feed.contains("class=\"feed-header\""))
-    assert(feed.contains("class=\"thread feed-content\""))
-    assert(feed.contains("data-draft-key=\"sample/1800000001\""))
-    assert(feed.contains("href=\"/test/read.cgi/sample/1800000001/l50\""))
-    assert(!feed.contains("class=\"subback"))
-  }
-
-  test("看板画像は指定した板のフィードにだけ出す") {
-    val picture = props.copy(titlePicture = Some("/static/a.png"))
-    assert(render(picture.copy(feed =
-      true
-    )).contains("<div class=\"bbs-img\"><img src=\"/static/a.png\" alt=\"\" referrerPolicy=\"no-referrer\"/></div>"))
-    assert(!render(picture).contains("bbs-img"))
-    assert(!render(props.copy(feed = true)).contains("bbs-img"))
-  }
-
-  test("フィードのタブと検索フォームは検索語・並び順・選択中のタブを引き継ぐ") {
-    val html = render(props.copy(feed = true, tab = "trend", query = "A&B", sort = "res"))
-    for ((tab, title) <- List("latest" -> "最新スレッド", "recommended" -> "おすすめ", "trend" -> "トレンド")) {
-      assert(html.contains(s"/sample/?type=feed&amp;tab=$tab&amp;q=A%26B&amp;sort=res"))
-      assert(html.contains(title))
-    }
-    assert(html.contains("""aria-current="page">トレンド</a>"""))
-    assert(html.contains("""name="tab" value="trend""""))
-    assert(html.contains("スレッドタイトル："))
-    assert(html.contains("""rows="3""""))
-    assert(!html.contains("""class="side-panel"""))
-  }
-
   test("検索とレス数順を適用する") {
     val sorted = render(props.copy(sort = "res"))
     assert(sorted.indexOf("次の話題") < sorted.indexOf("実スレ"))
     val filtered = render(props.copy(query = "実スレ &", sort = "res"))
     assert(filtered.contains("実スレ &amp; &lt;script&gt;"))
     assert(!filtered.contains("次の話題"))
-    assert(filtered.contains("href=\"/sample/?type=feed\""))
+    assert(filtered.contains("href=\"/sample/\""))
   }
 
   test("共通レイアウトと指定フッターを表示する") {

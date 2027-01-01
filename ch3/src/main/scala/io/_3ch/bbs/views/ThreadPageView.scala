@@ -3,6 +3,7 @@ package io._3ch.bbs.views
 import io._3ch.bbs.views.components.layout.{FooterComponent, HeaderComponent}
 import io._3ch.bbs.generated.IslandComponents
 import io._3ch.bbs.model.entity.BoardMenuEntry
+import io._3ch.common.components.BreadcrumbComponent
 import io._3ch.common.islands.{ThreadLinkProps, ThreadViewProps}
 import io._3ch.common.model.SubjectText
 import io._3ch.common.model.posting.DatHtml
@@ -59,8 +60,8 @@ private[bbs] object ThreadPageView {
   final val Component = ScalaFnComponent[ThreadPageProps] { props =>
     val board = s"/${props.form.bbs.value}/"
     val pageLinks = List(
-      board -> "掲示板に戻る",
-      s"$board?type=feed" -> "フィード",
+      s"${board}subback/" -> "掲示板に戻る",
+      board -> "フィード",
       props.url -> "全部",
       s"${props.url}1-100" -> "1-100",
       s"${props.url}l50" -> "最新50",
@@ -82,14 +83,7 @@ private[bbs] object ThreadPageView {
         ^.className := "board-layout",
         <.main(
           ^.className := "board-main",
-          <.nav(
-            ^.className := "topmenu",
-            <.a(^.href := "/", "３ちゃんねる"),
-            "＞",
-            <.a(^.href := "/bbsmenu.html", "BBS"),
-            "＞",
-            <.a(^.href := board, props.boardTitle)
-          ),
+          BreadcrumbComponent.Component(BreadcrumbComponent.Props(board, props.boardTitle)),
           <.hr(^.className := "topmenu-sep"),
           <.h1(^.className := "title", SubjectText.decode(props.title)),
           IslandComponents.ThreadViewJs(threadView),

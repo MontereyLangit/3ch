@@ -2,7 +2,7 @@ package io._3ch.bbsclient.islands
 
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
-import io._3ch.bbsclient.islands.components.feed.ThreadList
+import io._3ch.bbsclient.islands.components.subback.ThreadList
 import io._3ch.common.islands.ThreadListProps
 
 import scala.scalajs.js.annotation.JSExportTopLevel

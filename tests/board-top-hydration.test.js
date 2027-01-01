@@ -8,7 +8,7 @@ import { islandComponents } from 'honox/vite';
 import { JSDOM } from 'jsdom';
 import { act } from 'react';
 
-// 板topの実 SSR HTML（bbs のテスト用 export）を、HonoX の createClient で hydrate する。
+// スレッド一覧と板トップの実 SSR HTML（bbs のテスト用 export）を、HonoX の createClient で hydrate する。
 // 3 つの island がすべて hydrate され、サーバーの DOM を再利用し、操作が効くことを確かめる。
 const root = fileURLToPath(new URL('../', import.meta.url));
 const bridge = path.join(root, 'ch3/target/scala-3.3.8/bbs-test-fastopt/island-test.js');
@@ -20,10 +20,11 @@ const sample = {
   time: '1800000100', imgurClientId: 'cid', now: 1800000100000, settings: { BBS_TITLE: 'テスト' },
 };
 
-test('板topの実 SSR HTML を HonoX の createClient で hydrate できる', async () => {
+test('スレッド一覧と板トップの実 SSR HTML を HonoX の createClient で hydrate できる', async () => {
   await access(bridge);
   await access(clientOutput);
   const previousNodeEnv = process.env.NODE_ENV;
+  const previousFetch = globalThis.fetch;
   process.env.NODE_ENV = 'development';
   const fixture = await mkdtemp(path.join(root, 'tests/.board-top-hydration-'));
   let dom;
@@ -34,8 +35,7 @@ test('板topの実 SSR HTML を HonoX の createClient で hydrate できる', a
     await mkdir(path.join(fixture, 'app'), { recursive: true });
     await cp(path.join(root, 'app/islands'), path.join(fixture, 'app/islands'), { recursive: true });
     await writeFile(path.join(fixture, 'server.js'), `
-import { renderBoardTopTest } from 'scala-island-test';
-export const render = raw => renderBoardTopTest(raw);
+export { renderSubbackTest as renderSubback, renderBoardIndexTest as renderIndex } from 'scala-island-test';
 `);
     await writeFile(path.join(fixture, 'client.js'), `
 import { createClient } from 'honox/client';
@@ -98,7 +98,7 @@ export function hydrate() {
     }
     const server = await import(pathToFileURL(path.join(fixture, 'server-out/entry.mjs')).href);
     hydrator = await import(pathToFileURL(path.join(fixture, 'client-out/entry.mjs')).href);
-    window.document.body.innerHTML = server.render(sample);
+    window.document.body.innerHTML = server.renderSubback(sample);
 
     const { document } = window;
     assert.equal(document.querySelectorAll('honox-island').length, 3, 'island 境界は 3 つ（新規スレッド作成欄は board-details 内の通常コンポーネント）');
@@ -153,7 +153,7 @@ export function hydrate() {
 
     // 古い HTML（props の形が今の client と合わない）では、その island だけ hydrate せず SSR の markup を残す
     await act(async () => { for (const reactRoot of hydrator.roots.splice(0)) reactRoot.unmount(); });
-    window.document.body.innerHTML = server.render(sample);
+    window.document.body.innerHTML = server.renderSubback(sample);
     const stale = document.querySelector('honox-island[component-name="/app/islands/thread-list.tsx"]');
     const { now: _now, ...withoutNow } = JSON.parse(stale.getAttribute('data-serialized-props'));
     stale.setAttribute('data-serialized-props', JSON.stringify(withoutNow));
@@ -163,9 +163,23 @@ export function hydrate() {
     assert.equal(hydrator.roots.length, 2, '残りの 2 つは hydrate される');
     assert.equal(document.querySelector('#thread-list'), staleList, 'スレ一覧は SSR の DOM のまま残る');
     assert.ok(staleList.querySelector('[data-thread-key="924/9240000001"]'));
+
+    // 板トップは、ヘッダーとフィードの 2 つの island
+    await act(async () => { for (const reactRoot of hydrator.roots.splice(0)) reactRoot.unmount(); });
+    hydrator.skipped.length = 0;
+    globalThis.fetch = async () => ({ ok: false, status: 404 });
+    window.document.body.innerHTML = server.renderIndex(sample);
+    const feed = document.querySelector('main.feed');
+    await act(async () => { await hydrator.hydrate(); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.deepEqual(hydrator.errors, []);
+    assert.deepEqual(hydrator.skipped, []);
+    assert.equal(hydrator.roots.length, 2);
+    assert.equal(document.querySelector('main.feed'), feed);
   } finally {
     await act(async () => { for (const reactRoot of (hydrator?.roots ?? []).splice(0)) reactRoot.unmount(); });
     dom?.window.close();
+    globalThis.fetch = previousFetch;
     for (const [key, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else delete globalThis[key];

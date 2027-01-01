@@ -3,7 +3,7 @@ package io._3ch.bbsclient.islands.components.feed
 import io._3ch.bbsclient.islands.components.posting.PostingForm
 import io._3ch.bbsclient.storage.BrowserStorage
 import io._3ch.bbsclient.islands.components.layouts.RModal
-import io._3ch.bbsclient.model.thread.ThreadRows
+import io._3ch.bbsclient.model.thread.{SubjectList, ThreadRows}
 import io._3ch.bbsclient.islands.components.thread.PostFilterHook
 import io._3ch.bbsclient.islands.components.thread.PostItem
 import io._3ch.bbsclient.islands.components.thread.ViewSettingsModal
@@ -17,19 +17,26 @@ import scala.scalajs.js
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
 /**
-  * スレ一覧と検索・並べ替え・既読情報を共有する板フィード
+  * フィードのスレの並び
   */
 private[islands] object ThreadFeed {
 
   /**
-    * 板フィードのProps
+    * フィードのスレの並びのProps
     *
-    * @param list 板のスレ一覧の設定
+    * @param posting 返信フォームに引き継ぐ新規スレッド作成フォームのProps
+    * @param postCount 1スレに表示する最新レスの件数
     * @param threads 表示順のスレ一覧
     * @param now 現在時刻（Unixミリ秒）
     * @param seen 既読レス数を保存する処理
     */
-  final case class Props(list: ThreadList.Props, threads: List[BbsSubject], now: Double, seen: (String, Int) => Callback)
+  final case class Props(
+      posting: PostingForm.Props,
+      postCount: Int,
+      threads: List[BbsSubject],
+      now: Double,
+      seen: (String, Int) => Callback
+  )
 
   /**
     * フィードのスレ1件
@@ -52,20 +59,19 @@ private[islands] object ThreadFeed {
 
   /** スレの見出しと最新レス */
   private final val Card = ScalaFnComponent[Item] { item =>
-    val list = item.feed.list
+    val posting = item.feed.posting
     val thread = item.thread
-    val key = ThreadList.rowKey(list.bbs, thread)
-    val bbs = BoardId.create(key.takeWhile(_ != '/')).getOrElse(list.bbs)
+    val key = SubjectList.rowKey(posting.bbs, thread)
+    val bbs = BoardId.create(key.takeWhile(_ != '/')).getOrElse(posting.bbs)
     val url = s"/test/read.cgi/$key/"
     val title = SubjectText.decode(thread.title.value)
-    val time = math.floor(list.now / 1000).toLong.toString
     for {
       rows <- useState(Option.empty[ThreadRows])
       window <- useState(Option.empty[String])
       filtering <- PostFilterHook.usePostFilter
       editing <- useState(false)
       composer <- useRef[String => Callback]((_: String) => Callback.empty)
-      count <- useState(list.feedCount.getOrElse(3))
+      count <- useState(item.feed.postCount)
       revision <- useState(0)
       _ <- useEffectWithDeps((revision.value, thread.resNum)) { _ =>
         CallbackTo {
@@ -81,14 +87,11 @@ private[islands] object ThreadFeed {
     } yield {
       val total = rows.value.flatMap(_.rows.lastOption).fold(thread.resNum)(_.number)
       val updated = rows.value.flatMap(_.rows.lastOption).flatMap(r => ThreadRows.elapsed(r.date, item.feed.now))
-      val rate = (ThreadList.speed(thread, item.feed.now) * total / thread.resNum).toInt
-      val reply = PostingForm.Props(
-        bbs,
-        time,
-        Some(thread.key),
-        list.imgurClientId,
-        Nil,
-        compact = true,
+      val rate = (SubjectList.speed(thread, item.feed.now) * total / thread.resNum).toInt
+      val reply = posting.copy(
+        bbs = bbs,
+        threadKey = Some(thread.key),
+        commands = Nil,
         onPosted = Some(revision.modState(_ + 1)),
         composer = Some(composer),
         messageLabel = s"$title への書き込み"
@@ -196,7 +199,7 @@ private[islands] object ThreadFeed {
     } yield <.button(^.id := "feed-more", ^.className := "feed-action", ^.onClick --> next, "次の10スレッドを表示")
   }
 
-  /** 板フィード */
+  /** フィードのスレの並び */
   final val Component = ScalaFnComponent[Props] { props =>
     for {
       limit <- useState(10)

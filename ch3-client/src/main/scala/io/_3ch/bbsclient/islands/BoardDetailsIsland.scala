@@ -123,7 +123,7 @@ object BoardDetailsIsland {
           buttons.toVdomArray { case (id, label) => button(id, label, current.value.contains(id), toggle(id)) },
           <.a(
             ^.className := "px-1 py-[3px] text-xs",
-            ^.href := s"/${props.bbs.value}/?type=feed",
+            ^.href := s"/${props.bbs.value}/",
             <.span(^.aria.hidden := true, "▸ "),
             "スレッドフィード"
           )

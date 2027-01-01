@@ -104,7 +104,6 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     const boardHtml = await boardResponse.text();
     assert.match(boardHtml, /^<!DOCTYPE html>/);
     assert.match(boardHtml, /<title>sandbox<\/title>/);
-    assert.match(boardHtml, /<h1[^>]*>sandbox<\/h1>/);
     assert.ok(boardHtml.includes('<b>rules</b>'), 'head.txt は無エスケープで埋め込まれる');
     // island の data-serialized-props（JSON）には属性としてエスケープされた文字列が入る。描画部分だけを見る。
     assert.ok(!boardHtml.replace(/data-serialized-props="[^"]*"/g, '').includes('&lt;b&gt;rules'));
@@ -155,13 +154,14 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.match(await post('sandbox', '', 'original message', 'thread title'), /書きこみました/);
     const subject = await publicText('/sandbox/subject.txt');
     const key = subject.match(/^(\d{10})\.dat/)[1];
-    const listResponse = await fetch(origin + '/sandbox/?type=subback');
+    const listResponse = await fetch(origin + '/sandbox/subback/');
     assert.equal(listResponse.status, 200, 'KB-37: スレがある板も描画できる');
     const listHtml = await listResponse.text();
+    assert.match(listHtml, /<h1[^>]*>sandbox<\/h1>/);
     assert.match(listHtml, /thread title/);
     assert.ok(listHtml.includes(`/test/read.cgi/sandbox/${key}/`));
     assert.match(listHtml, /https:\/\/github.com\/MontereyLangit\/3ch/);
-    assert.match(await (await fetch(origin + '/sandbox/')).text(), /thread title/, '既定はスレ一覧');
+    assert.match(await (await fetch(origin + '/sandbox/')).text(), /thread title/, '板トップはフィード');
     const threadPath = origin + '/test/read.cgi/sandbox/' + key + '/';
     for (const selection of ['', '1', '1/', '1-1', '1-', 'l50']) {
       const page = await fetch(threadPath + selection);
@@ -185,7 +185,7 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     const menuHtml = new TextDecoder('shift_jis').decode(await menuResponse.arrayBuffer());
     assert.doesNotMatch(menuHtml, /href="https:\/\/www\.3ch\.io\/sandbox\/"/, 'カテゴリ未設定の板は投稿後も掲載しない');
     assert.match(menuHtml, /<script type="module" src="\/static\/client\.js"><\/script><\/head><body[^>]*><div[^>]*><honox-island component-name="\/app\/islands\/bbs-menu\.tsx"[^>]*><\/honox-island>/, 'BBSMENU は island の入口だけを足す');
-    const feedResponse = await fetch(origin + '/sandbox/?type=feed&sort=new');
+    const feedResponse = await fetch(origin + '/sandbox/?sort=new');
     assert.equal(feedResponse.status, 200);
     const feedHtml = await feedResponse.text();
     const feed = JSDOM.fragment(feedHtml);

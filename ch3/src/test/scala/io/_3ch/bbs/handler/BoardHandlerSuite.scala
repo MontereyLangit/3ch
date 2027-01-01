@@ -7,8 +7,8 @@ import io._3ch.bbs.{BuildInfo, Main}
 import io._3ch.bbs.`do`.DurableTestKit
 import io._3ch.bbs.model.entity.{Board, BoardMenuEntry, Thread, ThreadStatus}
 import io._3ch.bbs.service.{BoardService, MenuService}
-import io._3ch.bbs.views.BoardIndexProps
-import io._3ch.common.model.{BbsSettings, BbsSubjects, BoardId, ThreadKey, ThreadTitle}
+import io._3ch.bbs.views.{BoardIndexProps, SubbackProps}
+import io._3ch.common.model.{BbsSettings, BbsSubjects, BoardId, FeedTab, ThreadKey, ThreadTitle}
 import io._3ch.bbs.handler.HandlerTestKit.*
 
 import scala.collection.immutable.ListMap
@@ -16,7 +16,7 @@ import scala.concurrent.{Future, Promise}
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
-/** 板top (`BoardHandler.index`) と スレッド一覧のテスト */
+/** 板トップ（`BoardHandler.index`）とスレッド一覧（`BoardHandler.subback`）のテスト */
 class BoardHandlerSuite extends munit.FunSuite {
 
   private def board(value: String): BoardId = BoardId.create(value).toOption.get
@@ -40,11 +40,11 @@ class BoardHandlerSuite extends munit.FunSuite {
   private val loadEnv = BoardIndexEnv(
     _ => Future.successful(found),
     _ => Future.successful(subjects),
-    getNavigation = () => Future.successful(MenuService.Navigation(menu, recent)),
+    getMenu = () => Future.successful(menu),
     imgurClientId = "client",
     getNowMillis = () => 12345.0
   )
-  private val load = BoardHandler.load(testBoard, "query", "speed")
+  private val load = BoardHandler.load(testBoard, "query", "speed", FeedTab.Trend)
 
   test("load: 板の取得の完了前に一覧も要求し、同じ処理を別の環境でも実行できる") {
     val pending = Promise[Board]()
@@ -58,18 +58,19 @@ class BoardHandlerSuite extends munit.FunSuite {
     ))
     assert(requested.isCompleted)
     val expected = BoardIndexProps(
-      "test",
-      "test",
-      testBoard,
-      subjects,
-      settings.value,
-      "query",
-      "speed",
-      "12",
-      "client",
+      title = "test",
+      headText = "test",
+      bbs = testBoard,
+      subjects = subjects,
+      query = "query",
+      sort = "speed",
+      tab = FeedTab.Trend,
+      time = "12",
+      imgurClientId = "client",
       now = 12345.0,
+      postCount = 3,
       menu = menu,
-      recent = recent
+      titlePicture = None
     )
     for {
       id <- requested.future
@@ -98,10 +99,45 @@ class BoardHandlerSuite extends munit.FunSuite {
     }
   }
 
+  test("load: レスの件数は1〜100の設定値を使い、それ以外は3件にする") {
+    def postCount(value: String) = load.run(loadEnv.copy(
+      getBoard = _ => Future.successful(found.copy(settingTxt = BbsSettings(ListMap("BBS_CONTENTS_NUMBER" -> value))))
+    )).map(_.postCount)
+    Future.traverse(List("1", "100", "0", "101", "x"))(postCount).map(assertEquals(_, List(1, 100, 3, 3, 3)))
+  }
+
+  test("loadSubback: 板の設定と右サイドバーのスレッドを渡す") {
+    val env = SubbackEnv(
+      loadEnv.getBoard,
+      loadEnv.getMergedSubjects,
+      getNavigation = () => Future.successful(MenuService.Navigation(menu, recent)),
+      imgurClientId = "client",
+      getNowMillis = () => 12345.0
+    )
+    BoardHandler.loadSubback(testBoard, "query", "speed").run(env).map(assertEquals(
+      _,
+      SubbackProps(
+        title = "test",
+        headText = "test",
+        bbs = testBoard,
+        subjects = subjects,
+        settings = settings.value,
+        query = "query",
+        sort = "speed",
+        time = "12",
+        imgurClientId = "client",
+        now = 12345.0,
+        menu = menu,
+        recent = recent
+      )
+    ))
+  }
+
   private def render(env: DurableTestKit.Env, path: String) = {
     val app = new RenderApp()
     app.use("*", ReactRendererMiddleware(props => Main.renderLayout(props.children, props.title, "/static/client.js")))
     app.get("/:bbs/", context => BoardHandler.index(context))
+    app.get("/:bbs/subback/", context => BoardHandler.subback(context))
     app.request(path, js.Dynamic.literal().asInstanceOf[js.Object], env.worker.asInstanceOf[js.Object]).toFuture.flatMap(res =>
       text(res.asInstanceOf[js.Dynamic])
     )
@@ -112,6 +148,7 @@ class BoardHandlerSuite extends munit.FunSuite {
     val app = new RenderApp()
     app.use("*", ReactRendererMiddleware(props => Main.renderLayout(props.children, props.title, "/static/client.js")))
     app.get("/:bbs/", context => BoardHandler.index(context))
+    app.get("/:bbs/subback/", context => BoardHandler.subback(context))
     def get(path: String) = app.request(path, js.Dynamic.literal().asInstanceOf[js.Object], env.worker.asInstanceOf[js.Object]).toFuture
     for {
       dash <- get("/ab-c/")
@@ -119,7 +156,9 @@ class BoardHandlerSuite extends munit.FunSuite {
       script <- get("/%3Cscript%3E/")
       scriptHtml <- text(script.asInstanceOf[js.Dynamic])
       ok <- get("/" + "a" * 16 + "/")
+      subback <- get("/ab-c/subback/")
     } yield {
+      assertEquals(status(subback.asInstanceOf[js.Dynamic]), 404)
       assertEquals(status(dash.asInstanceOf[js.Dynamic]), 404)
       assertEquals(status(long.asInstanceOf[js.Dynamic]), 404)
       assertEquals(status(script.asInstanceOf[js.Dynamic]), 404)
@@ -130,11 +169,11 @@ class BoardHandlerSuite extends munit.FunSuite {
     }
   }
 
-  test("板top: BBS_TITLEをtitleとh1に出し、head.txtはエスケープせず埋め込む") {
+  test("スレッド一覧: BBS_TITLEをtitleとh1に出し、head.txtはエスケープせず埋め込む") {
     val env = DurableTestKit.newEnv()
     env.putSettings("news", "BBS_NONAME_NAME=x\nBBS_TITLE=ニュース <板>\n")
     env.putHead("news", "<b>rules</b> & <a href=\"/x\">link</a>")
-    render(env, "/news/").map { html =>
+    render(env, "/news/subback/").map { html =>
       assert(html.startsWith("<!DOCTYPE html>"), html)
       assert(html.contains("<title>ニュース &lt;板&gt;</title>"), html)
       assert("<h1[^>]*>ニュース &lt;板&gt;</h1>".r.findFirstIn(html).isDefined, html)
@@ -142,9 +181,9 @@ class BoardHandlerSuite extends munit.FunSuite {
     }
   }
 
-  test("板top: SETTING.TXTが無ければ既定のタイトルになる") {
+  test("スレッド一覧: SETTING.TXTが無ければ既定のタイトルになる") {
     val env = DurableTestKit.newEnv()
-    render(env, "/sample/").map { html =>
+    render(env, "/sample/subback/").map { html =>
       assert(html.contains("<title>sample＠3ch掲示板</title>"), html)
       assert("<h1[^>]*>sample＠3ch掲示板</h1>".r.findFirstIn(html).isDefined, html)
     }
@@ -166,6 +205,22 @@ class BoardHandlerSuite extends munit.FunSuite {
     val env = DurableTestKit.newEnv()
     env.putSettings("abc", "BBS_TITLE=<DIR_NAME>の板\n")
     render(env, "/abc/").map(html => assert(html.contains("<title>abcの板</title>"), html))
+  }
+
+  test("板トップはフィード、subback はスレッド一覧を表示し、以前の ?type=feed も板トップを開く") {
+    val env = DurableTestKit.newEnv()
+    for {
+      index <- render(env, "/news/")
+      old <- render(env, "/news/?type=feed&sort=new")
+      subback <- render(env, "/news/subback/")
+    } yield {
+      for (html <- List(index, old)) {
+        assert(html.contains("class=\"feed-header\""), html)
+        assert(!html.contains("id=\"thread-list\""), html)
+      }
+      assert(subback.contains("id=\"thread-list\""), subback)
+      assert(!subback.contains("feed-header"), subback)
+    }
   }
 
   private def putThread(env: DurableTestKit.Env, bbs: String, key: String, title: String, resNum: Int) =

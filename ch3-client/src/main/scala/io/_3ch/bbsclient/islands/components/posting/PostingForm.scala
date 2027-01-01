@@ -16,9 +16,6 @@ import japgolly.scalajs.react.vdom.html_<^.*
   */
 private[islands] object PostingForm {
 
-  /** スレ作成をフィードに通知するイベント */
-  val FeedCreated = "3ch:feed:created"
-
   /**
     * 書き込みフォームのProps
     *
@@ -73,14 +70,7 @@ private[islands] object PostingForm {
       for {
         bbs <- BoardId.create(raw.bbs).toOption
         key <- threadKey.fold[Option[Option[ThreadKey]]](Option(None))(_.map(Option(_)))
-      } yield {
-        val compact = raw.compact.getOrElse(false)
-        val onPosted = Option.when(compact && key.isEmpty)(Callback {
-          dom.window.dispatchEvent(new dom.Event(FeedCreated))
-          ()
-        })
-        Props(bbs, raw.time, key, raw.imgurClientId, commands, compact = compact, onPosted = onPosted)
-      }
+      } yield Props(bbs, raw.time, key, raw.imgurClientId, commands)
     }
   }
 

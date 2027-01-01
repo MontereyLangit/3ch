@@ -104,7 +104,11 @@ lazy val common = crossProject(JSPlatform, JVMPlatform)
   )
   .jsSettings(
     Compile / unmanagedSourceDirectories += baseDirectory.value / ".." / "src" / "main" / "scala-js",
-    libraryDependencies += "io.github.montereylangit" %%% "hx4s-core" % hx4sVersion,
+    libraryDependencies ++= Seq(
+      // SSR と island の両方で使うコンポーネント（components/）のため
+      "com.github.japgolly.scalajs-react" %%% "core" % "4.0.0",
+      "io.github.montereylangit" %%% "hx4s-core" % hx4sVersion
+    ),
     scalaJSUseMainModuleInitializer := false,
     scalaJSLinkerConfig ~= { _.withModuleKind(ModuleKind.ESModule) },
     // golden入出力表を読むテスト専用のJS実装 (Node の fs を使う。sbt-scalajsのテストは
@@ -164,7 +168,6 @@ lazy val bbs = project
     scalaJSUseMainModuleInitializer := false,
     libraryDependencies ++= Seq(
       "org.typelevel" %%% "cats-core" % "2.13.0",
-      "com.github.japgolly.scalajs-react" %%% "core" % "4.0.0",
       "io.github.montereylangit" %%% "hx4s-react" % hx4sVersion
     ),
     // Worker 用のリンク。ブラウザへサーバ処理を混入させないため、ブラウザ用は bbsClient だけを別にリンクする
@@ -213,10 +216,7 @@ lazy val bbsClient = project
   .settings(commonSettings)
   .settings(
     scalaJSUseMainModuleInitializer := false,
-    libraryDependencies ++= Seq(
-      "com.github.japgolly.scalajs-react" %%% "core" % "4.0.0",
-      "io.github.montereylangit" %%% "hx4s-react" % hx4sVersion
-    ),
+    libraryDependencies += "io.github.montereylangit" %%% "hx4s-react" % hx4sVersion,
     scalaJSLinkerConfig ~= {
       _.withModuleKind(ModuleKind.ESModule)
         .withModuleSplitStyle(org.scalajs.linker.interface.ModuleSplitStyle.SmallModulesFor(List("io._3ch.bbsclient")))
