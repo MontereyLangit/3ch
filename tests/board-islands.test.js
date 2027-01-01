@@ -1388,6 +1388,31 @@ test('スレッド画面の返信は書き込み欄を固定して本文へ足�
   assert.equal(window.localStorage.getItem('3ch:mute'), 'ID:abc');
 });
 
+test('レス操作メニューはウィンドウで開き、外側のクリックか操作の選択で閉じる', async () => {
+  serveDat(() => threadDat.join(''));
+  await mount(client.ThreadViewJs, threadProps());
+  const more = () => query('[aria-label="レス操作"]', postOf(2));
+  const item = label => [...document.querySelectorAll('.menu button')].find(button => button.textContent === label);
+  assert.equal(query('.menu'), null);
+  await click(more());
+  assert.equal(more().getAttribute('aria-expanded'), 'true');
+  assert.equal(query('.menu').tagName, 'DIALOG');
+  assert.equal(query('.menu a').getAttribute('href'), `${threadUrl}2`);
+  await click(query('.menu > div'));
+  assert.ok(query('.menu'), '内側の余白では閉じない');
+  await click(query('.menu'));
+  assert.equal(query('.menu'), null);
+  await click(query('.number', postOf(2)));
+  await click(item('>>2 へ返信'));
+  assert.equal(query('.menu'), null);
+  assert.equal(query('textarea[name="MESSAGE"]').value, '>>2\n');
+  assert.equal(document.activeElement, query('textarea[name="MESSAGE"]'));
+  await click(more());
+  await click(item('NGワード・閲覧設定'));
+  assert.equal(query('.menu'), null);
+  assert.equal(query('dialog h2').textContent, '閲覧設定');
+});
+
 test('レス番号にマウスを載せるとレスを重ねて出し、メニューからコピーできる', async () => {
   serveDat(() => threadDat.join(''));
   await mount(client.ThreadViewJs, threadProps());

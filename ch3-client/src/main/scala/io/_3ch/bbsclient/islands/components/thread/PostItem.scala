@@ -9,10 +9,6 @@ import japgolly.scalajs.react.component.ScalaFn
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
 
-import scala.concurrent.Future
-import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
-import scala.scalajs.js
-
 /**
   * スレッド画面とフィードで共通のレス1件
   */
@@ -89,7 +85,7 @@ private[islands] object PostItem {
     * レスの下に開いている欄
     */
   private enum Panel {
-    case Menu, Author, Replies
+    case Author, Replies
     case Reference(number: Int)
   }
 
@@ -102,13 +98,13 @@ private[islands] object PostItem {
     */
   private final case class Popup(number: Int, left: Double, top: Double)
 
-  private def icon(name: String, label: String, action: Callback): VdomElement =
+  private def icon(name: String, label: String, action: TagMod): VdomElement =
     <.button(
       ^.`type` := "button",
       ^.className := s"post-icon inline-flex items-center justify-center $actionClass",
       ^.aria.label := label,
       ^.title := label,
-      ^.onClick --> action,
+      action,
       <.img(^.className := "size-4", ^.src := s"/static/$name.svg", ^.alt := "", ^.width := "16", ^.height := "16")
     )
 
@@ -139,11 +135,6 @@ private[islands] object PostItem {
     Option(target).collect { case element: dom.html.Element => element }.flatMap(element =>
       Option(element.getAttribute("href")).filter(_.startsWith(url + "#")).flatMap(_.drop(url.length + 1).toIntOption).map(_ -> element)
     )
-
-  private def copyText(text: String, notify: String => Callback): Callback = Callback {
-    Future.delegate(dom.window.navigator.clipboard.writeText(text).toFuture)
-      .onComplete(result => notify(if result.isSuccess then "コピーしました。" else "コピーできませんでした。").runNow())
-  }
 
   /**
     * dat内のHTMLのprops
@@ -178,45 +169,43 @@ private[islands] object PostItem {
     for {
       panel <- useState(Option.empty[Panel])
       popup <- useState(Option.empty[Popup])
-      notice <- useState("")
+      menu <- useState(Option.empty[dom.DOMRect])
     } yield {
       val replies = context.rows.replies.getOrElse(number, Vector.empty).filter(_.number != number)
       val author = context.rows.byId.getOrElse(row.id, Vector.empty)
       def toggle(target: Panel): Callback =
-        popup.setState(None) >> notice.setState("") >> panel.modState(current => Option.unless(current.contains(target))(target))
-      def compose(text: String): Callback = context.compose(s">>$number\n$text") >> panel.setState(None)
+        popup.setState(None) >> panel.modState(current => Option.unless(current.contains(target))(target))
+      def compose(text: String): Callback = context.compose(s">>$number\n$text")
       def quotes(rows: Vector[ThreadRows.Row]): VdomElement =
         <.div(
           ^.className := treeClass,
           rows.toVdomArray(quoted => Component.withKey(quoted.number.toString)(Props(context, quoted, quoted = true, Place.Tree)))
         )
 
-      def menu: VdomElement = {
-        def absolute(target: String): String = s"${dom.window.location.origin}$target"
-        def copy(label: String, text: => String): VdomElement = button(label, Callback.lazily(copyText(text, notice.setState(_))))
-        <.div(
-          ^.className := "menu ml-5 w-fit max-w-full border border-[#888] bg-[#fefefe] p-[5px]",
-          <.div(
-            button(s">>$number へ返信", compose("")),
-            context.link(path, "このレスを開く", LinkStyles.LinkClass),
-            <.a(^.className := LinkStyles.LinkClass, ^.href := path, ^.target := "_blank", ^.rel := "noopener", "別タブで開く")
+      def openMenu(event: ReactMouseEvent): Callback = event.currentTarget match {
+        case element: dom.html.Element => popup.setState(None) >> menu.setState(Some(element.getBoundingClientRect()))
+        case _                         => Callback.empty
+      }
+
+      def menuWindow(anchor: dom.DOMRect): VdomElement = {
+        val origin = dom.window.location.origin
+        PostMenu.Component(PostMenu.Props(
+          number,
+          anchor,
+          path,
+          context.link,
+          copies = List(
+            "レス" -> row.text,
+            "URL+レス" -> s"$origin$path\n${row.text}",
+            "タイトル+URL+レス" -> s"${context.title}\n$origin$path\n${row.text}",
+            "URL" -> s"$origin$path",
+            "タイトルとスレッドURL" -> s"${context.title}\n$origin${context.url}"
           ),
-          <.div(
-            <.b("コピー"),
-            copy("レス", row.text),
-            copy("URL+レス", s"${absolute(path)}\n${row.text}"),
-            copy("タイトル+URL+レス", s"${context.title}\n${absolute(path)}\n${row.text}"),
-            copy("URL", absolute(path)),
-            copy("タイトルとスレッドURL", s"${context.title}\n${absolute(context.url)}")
-          ),
-          <.div(
-            <.b("表示"),
-            if row.id.isEmpty then EmptyVdom
-            else button("このIDをミュート", context.setFilter(context.filter.copy(muted = (context.filter.muted :+ row.id).distinct))),
-            button("NGワード・閲覧設定", context.openSettings)
-          ),
-          <.div(^.role := "status", notice.value)
-        )
+          reply = compose(""),
+          mute = Option.when(row.id.nonEmpty)(context.setFilter(context.filter.copy(muted = (context.filter.muted :+ row.id).distinct))),
+          openSettings = context.openSettings,
+          onClose = menu.setState(None)
+        ))
       }
 
       /**
@@ -261,10 +250,11 @@ private[islands] object PostItem {
             ^.className := numberClass,
             ^.href := path,
             numberColor(replies.size),
-            ^.aria.expanded := panel.value.contains(Panel.Menu),
+            ^.aria.haspopup := "dialog",
+            ^.aria.expanded := menu.value.isDefined,
             ^.onClick ==>
               ((event: ReactMouseEvent) =>
-                if isModified(event) then Callback.empty else event.preventDefaultCB >> toggle(Panel.Menu)
+                if isModified(event) then Callback.empty else event.preventDefaultCB >> openMenu(event)
               ),
             s"$number :"
           )
@@ -283,7 +273,7 @@ private[islands] object PostItem {
               button(s"${row.id}(${author.size})", toggle(Panel.Author), "id ml-1 text-[#333] hover:underline max-md:in-[.feed]:py-1")
             )
         ),
-        if panel.value.contains(Panel.Menu) then menu else EmptyVdom,
+        menu.value.whenDefined(menuWindow),
         <.div(
           ^.onClick ==> onMessageClick,
           ^.onPointerOver ==> onMessageHover,
@@ -304,7 +294,7 @@ private[islands] object PostItem {
             ^.className := "post-actions flex max-w-[20em] items-center justify-between text-[14px] noscript:hidden",
             <.span(
               ^.className := "inline-flex items-center",
-              icon("ares", "返信", compose("")),
+              icon("ares", "返信", ^.onClick --> compose("")),
               if replies.isEmpty then <.span(^.className := "reply-count px-1.5 text-[#4b4b4b]", "0")
               else
                 <.button(
@@ -316,12 +306,11 @@ private[islands] object PostItem {
                   replies.size
                 )
             ),
-            icon("quote", "引用", compose(row.quote)),
-            icon("more", "レス操作", toggle(Panel.Menu))
+            icon("quote", "引用", ^.onClick --> compose(row.quote)),
+            icon("more", "レス操作", TagMod(^.aria.haspopup := "dialog", ^.aria.expanded := menu.value.isDefined, ^.onClick ==> openMenu))
           )
         ,
         panel.value.fold[VdomNode](EmptyVdom) {
-          case Panel.Menu         => EmptyVdom
           case Panel.Author       => quotes(author)
           case Panel.Replies      => quotes(replies)
           case Panel.Reference(n) => quotes(context.rows.byNumber.get(n).toList.toVector)
