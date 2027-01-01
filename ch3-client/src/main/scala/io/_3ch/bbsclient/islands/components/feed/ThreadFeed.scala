@@ -50,7 +50,7 @@ private[islands] object ThreadFeed {
   private final case class Item(feed: Props, thread: BbsSubject, index: Int, hide: Callback)
 
   /** 板の案内とスレの枠のクラス */
-  val CardClass: String = "feed-content m-[5px] scroll-mt-12 rounded-[10px] p-[5px]"
+  val CardClass: String = "feed-content m-2.5 scroll-mt-12 rounded-[10px] p-[5px]"
 
   /** フィード全体の操作と案内のクラス */
   val ActionClass: String = "feed-action mx-auto my-[5px] block bg-white p-1 text-center"
