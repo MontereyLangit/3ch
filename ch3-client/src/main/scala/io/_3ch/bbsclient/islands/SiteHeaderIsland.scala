@@ -127,7 +127,7 @@ object SiteHeaderIsland {
             ^.className := "min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]",
             <.a(
               ^.href := "/",
-              ^.className := "block w-full px-2.5 pt-2.5 hover:bg-[#f5f5f5]",
+              ^.className := "block w-full px-2.5 pt-2.5",
               <.img(^.className := "h-auto w-[95%]", ^.src := "/static/3ch_logo.png", ^.alt := "３ちゃんねる")
             ),
             <.div(
