@@ -6,27 +6,33 @@ import {
   BoardV2DurableObject,
   ThreadV2DurableObject,
   acceptClientHints,
-  // @ts-expect-error scalajs:server.js is resolved by the Scala.js Vite plugin.
-  publicHandler,
+  deliverActivities,
+  notFoundHandler,
+  redirectToHttps,
 } from "scalajs:server.js";
 
 const app = createApp({
   trailingSlash: true,
+  // 既定の指定では、ビルドの際に .well-known/ のルートが対象から外れる
+  ROUTES: import.meta.glob(["/app/routes/**/*.ts", "!/app/routes/**/_*"], { eager: true, exhaustive: true }),
   init: (app) => {
     app.use("*", async (c, next) => {
+      const redirect = redirectToHttps(c.req.raw);
+      if (redirect) return redirect;
       await next();
       c.res = acceptClientHints(c.res);
     });
     app.use(appendTrailingSlash({
       alwaysRedirect: true,
-      skip: (path) => path.substring(path.lastIndexOf('/') + 1).includes('.'),
+      skip: (path) => path.startsWith('/.well-known/') || path.substring(path.lastIndexOf('/') + 1).includes('.'),
     }));
   },
 });
-// ファイルルートに一致しないリクエストは既存の公開ハンドラで処理する(LegacyDispatch)
-app.all("*", (c) => publicHandler(c));
+// どのルートにも一致しないリクエスト
+app.notFound((c) => notFoundHandler(c));
 
-export default app;
+// Queues の配送も同じ Worker で処理する。
+export default Object.assign(app, { queue: deliverActivities });
 
 // Workers に Durable Object を公開する。
 export { AccountV2DurableObject, BoardV2DurableObject, ThreadV2DurableObject };

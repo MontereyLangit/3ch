@@ -11,7 +11,7 @@
   - THREAD_TATESUGI
   - BBS_SLIP
     - 新識別子vvv
-    - その他識別子系(checked ~ vvvvvv)
+    - その他識別子系(checked ~ vvv)
   - Setting Commands
   - Markdown
 - Kakolog

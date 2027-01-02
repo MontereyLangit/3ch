@@ -1,9 +1,13 @@
+import { JSDOM } from 'jsdom';
+import { postingLogin } from './support/posting.js';
 import { describe, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { useWorker } from './support/harness.js';
 
 describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
-  const worker = useWorker({ kind: 'production', vars: { ADMIN_PASSWORD: 'local-integration-password' } });
+  const worker = useWorker({ kind: 'production', main: 'auth-worker.mjs', vars: {
+    AUTH_SECRET: 'local-integration-auth-secret-0123456789', TURNSTILE_SECRET_KEY: 'test',
+    ADMIN_PASSWORD: 'local-integration-password' } });
 
   test('板設定・投稿・スレッド操作の一連のシナリオ', async () => {
     const { origin } = worker();
@@ -20,10 +24,11 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
       body: new URLSearchParams(data),
       redirect: 'manual'
     });
+    const { ua, cookie } = await postingLogin(origin, '192.0.2.1');
     const postResponse = (bbs, key = '', message = 'hello', subject = '') => fetch(origin + '/test/bbs.cgi', {
       method: 'POST',
       headers: {
-        'user-agent': 'IntegrationBrowser/1.0',
+        'user-agent': ua, origin, cookie,
         referer: 'http://127.0.0.1:8787/',
         'CF-Connecting-IP': '192.0.2.1'
       },
@@ -48,7 +53,7 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     const adminRedirect = await fetch(origin + '/admin', {redirect: 'manual'});
     assert.equal(adminRedirect.status, 301);
     assert.equal(adminRedirect.headers.get('location'), origin + '/admin/');
-    for (const path of ['/auth.js', '/missing.dat', '/missing.txt', '/test/bbs.cgi']) {
+    for (const path of ['/missing.dat', '/missing.txt', '/test/bbs.cgi']) {
       assert.notEqual((await fetch(origin + path, {redirect: 'manual'})).status, 301);
     }
     assert.equal((await fetch(origin + '/admin/')).status, 401);
@@ -62,6 +67,35 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
       // 同じ IP から続けて投稿するので連投規制を外す
       settings: `BBS_TITLE=${bbs}\nBBS_NONAME_NAME=名無し\nBBS_FR_LEVEL=off`
     })).status, 303);
+    // 初回確認・引換・セッション再使用・失効を実際の投稿で検証
+    assert.equal((await save('/admin/board?bbs=client', {
+      action: 'save', head: '', settings: 'BBS_TITLE=client\nBBS_PHOEBE=3\nBBS_FR_LEVEL=off'
+    })).status, 303);
+    const api = async (path, data) => (await fetch(origin + '/auth/api/client-tokens/' + path, {
+      method: 'POST', headers: { origin, cookie, 'user-agent': ua, 'content-type': 'application/json', 'CF-Connecting-IP': '192.0.2.1' },
+      body: JSON.stringify(data)
+    })).json();
+    const token = await api('', { turnstileToken: 'ok' });
+    assert.ok(token.token);
+    const client = (mail, cookies = '', key = '', message = 'first') => fetch(origin + '/test/bbs.cgi', {
+      method: 'POST', headers: { cookie: cookies, 'user-agent': 'Monazilla/1.00 (Test)', referer: 'http://127.0.0.1:8787/',
+        'CF-Connecting-IP': '192.0.2.4' },
+      body: new URLSearchParams({ bbs: 'client', key, subject: 'example', MESSAGE: message, mail, time: '1', submit: '書き込む' })
+    });
+    assert.match(await (await client('')).text(), /2ch_X:error/);
+    const mail = 'sage!#' + token.token;
+    const prompted = await client(mail);
+    const session = prompted.headers.getSetCookie().find(c => c.startsWith('WrtAgreementKey=')).split(';')[0];
+    const html = await prompted.text();
+    assert.match(html, /2ch_X:cookie/);
+    assert.ok(!html.includes(token.token));
+    const first = await client(mail, session);
+    assert.equal(first.headers.get('x-resnum'), '1');
+    const thread = first.headers.get('x-threadkey');
+    assert.equal((await client('', session, thread, 'second')).headers.get('x-resnum'), '2');
+    assert.equal((await api('revoke/', { id: token.id })).revoked, true);
+    assert.match(await (await client('', session, thread, 'third')).text(), /2ch_X:error/);
+    assert.match(await (await client(mail, session)).text(), /2ch_X:error/);
     assert.match(await publicText('/sandbox/head.txt'), /<b>rules<\/b>/);
     assert.match(await publicText('/sandbox/SETTING.TXT'), /BBS_TITLE=sandbox/);
     const boardResponse = await fetch(origin + '/sandbox/');
@@ -70,7 +104,6 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     const boardHtml = await boardResponse.text();
     assert.match(boardHtml, /^<!DOCTYPE html>/);
     assert.match(boardHtml, /<title>sandbox<\/title>/);
-    assert.match(boardHtml, /<h1[^>]*>sandbox<\/h1>/);
     assert.ok(boardHtml.includes('<b>rules</b>'), 'head.txt は無エスケープで埋め込まれる');
     // island の data-serialized-props（JSON）には属性としてエスケープされた文字列が入る。描画部分だけを見る。
     assert.ok(!boardHtml.replace(/data-serialized-props="[^"]*"/g, '').includes('&lt;b&gt;rules'));
@@ -92,16 +125,22 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.match(rejectedHtml, /アクセス規制/);
     assert.match(rejectedHtml, /<!-- 2ch_X:error -->/);
     assert.doesNotMatch(rejectedHtml, /static\/client\.js/, '専ブラ向けの画面にクライアントスクリプトは要らない');
-    const monazillaResponse = await fetch(origin + '/test/bbs.cgi', {
+    const monazilla = (cookie = '') => fetch(origin + '/test/bbs.cgi', {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
+        cookie,
         'user-agent': 'Monazilla/1.00 (IntegrationBrowser)',
         referer: 'http://127.0.0.1:8787/',
         'CF-Connecting-IP': '192.0.2.2',
       },
       body: 'bbs=sandbox&key=&MESSAGE=hello&FROM=&mail=&subject=blocked&time=1&submit=%8F%91%82%AB%8D%9E%82%DE',
     });
+    const confirmation = await monazilla();
+    assert.equal(confirmation.headers.get('x-resnum'), null);
+    const prompt = new TextDecoder('shift_jis').decode(await confirmation.arrayBuffer());
+    assert.match(prompt, /2ch_X:cookie/);
+    const monazillaResponse = await monazilla(confirmation.headers.getSetCookie().find(c => c.startsWith('WrtAgreementKey=')).split(';')[0]);
     assert.equal(monazillaResponse.status, 200);
     assert.equal(monazillaResponse.headers.get('content-type'), 'text/html;charset=Shift_JIS');
     const monazillaHtml = new TextDecoder('shift_jis').decode(await monazillaResponse.arrayBuffer());
@@ -115,28 +154,50 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.match(await post('sandbox', '', 'original message', 'thread title'), /書きこみました/);
     const subject = await publicText('/sandbox/subject.txt');
     const key = subject.match(/^(\d{10})\.dat/)[1];
-    const listResponse = await fetch(origin + '/sandbox/?type=subback');
+    const listResponse = await fetch(origin + '/sandbox/subback/');
     assert.equal(listResponse.status, 200, 'KB-37: スレがある板も描画できる');
     const listHtml = await listResponse.text();
+    assert.match(listHtml, /<h1[^>]*>sandbox<\/h1>/);
     assert.match(listHtml, /thread title/);
     assert.ok(listHtml.includes(`/test/read.cgi/sandbox/${key}/`));
     assert.match(listHtml, /https:\/\/github.com\/MontereyLangit\/3ch/);
-    assert.match(await (await fetch(origin + '/sandbox/')).text(), /thread title/, '既定はスレ一覧');
+    assert.match(await (await fetch(origin + '/sandbox/')).text(), /thread title/, '板トップはフィード');
+    const threadPath = origin + '/test/read.cgi/sandbox/' + key + '/';
+    for (const selection of ['', '1', '1/', '1-1', '1-', 'l50']) {
+      const page = await fetch(threadPath + selection);
+      assert.equal(page.status, 200, selection);
+      assert.match(page.headers.get('content-type'), /text\/html/i);
+      const html = await page.text();
+      assert.match(html, /thread title/);
+      assert.match(html, /original message/);
+      assert.match(html, /<div[^>]* id="1" class="post /);
+      assert.match(html, /class="name [^"]*"><b>[^<&]*</);
+      assert.match(html, /id="reply"/);
+      assert.match(html, /<header[^>]*class="site-header[ "]/);
+      assert.doesNotMatch(html, /<!-- 3chiko\.html -->/);
+    }
+    for (const selection of ['0', '2-1', '2', 'l0']) {
+      assert.equal((await fetch(threadPath + selection)).status, 404, selection);
+    }
     const menuResponse = await fetch(origin + '/bbsmenu.html');
     assert.equal(menuResponse.status, 200);
     assert.equal(menuResponse.headers.get('content-type'), 'text/html;charset=Shift_JIS');
     const menuHtml = new TextDecoder('shift_jis').decode(await menuResponse.arrayBuffer());
-    assert.match(menuHtml, /<a href="https:\/\/www\.3ch\.io\/sandbox\/">sandbox<\/a><br\/>/, 'BBSMENU は headline.txt から生成する');
-    assert.match(menuHtml, /<script type="module" src="\/static\/client\.js"><\/script><\/head><body[^>]*><honox-island component-name="\/app\/islands\/bbs-menu\.tsx"[^>]*><\/honox-island><font/, 'BBSMENU は island の入口だけを足す');
-    const feedResponse = await fetch(origin + '/sandbox/?type=feed&sort=new');
+    assert.doesNotMatch(menuHtml, /href="https:\/\/www\.3ch\.io\/sandbox\/"/, 'カテゴリ未設定の板は投稿後も掲載しない');
+    assert.match(menuHtml, /<script type="module" src="\/static\/client\.js"><\/script><\/head><body[^>]*><div[^>]*><honox-island component-name="\/app\/islands\/bbs-menu\.tsx"[^>]*><\/honox-island>/, 'BBSMENU は island の入口だけを足す');
+    const feedResponse = await fetch(origin + '/sandbox/?sort=new');
     assert.equal(feedResponse.status, 200);
     const feedHtml = await feedResponse.text();
-    assert.match(feedHtml, /thread title/, '?type=feed はスレ一覧にフォールバックする');
+    const feed = JSDOM.fragment(feedHtml);
+    assert.match(feed.querySelector('.feed-title a').textContent, /thread title/);
+    assert.equal(feed.querySelector('.feed .thread [name="key"]').value, key);
+    assert.equal(feed.querySelector('.feed .thread textarea').rows, 1);
+    assert.equal(feed.querySelector('.subback'), null);
     assert.doesNotMatch(feedHtml, /Coming Soon…/);
     const path = `/admin/thread?bbs=sandbox&key=${key}`;
     const creationSettings = {
       action: 'saveCreationLimit', BBS_THREAD_TATESUGI: '3', BBS_THREAD_TATESUGI_RESET: '180000',
-      BBS_THREAD_JUNBAN: '1', BBS_THREAD_JUNBAN_RESET: '180000', BBS_THREAD_JUNBAN_AS_ONLY: 'AS2516, 4713',
+      BBS_THREAD_JUNBAN_AS_ONLY: 'AS2516, 4713',
     };
     assert.match(await (await get('/admin/board?bbs=sandbox')).text(), /saveCreationLimit/);
     assert.equal((await save('/admin/board?bbs=sandbox', creationSettings)).status, 303);
@@ -150,15 +211,25 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.equal(rateLimited.status, 200);
     assert.equal(rateLimited.headers.get('x-threadkey'), null);
     const rateLimitedHtml = await rateLimited.text();
-    assert.match(rateLimitedHtml, /スレッドを立てすぎ/);
+    assert.match(rateLimitedHtml, /スレッド立てすぎ/);
     assert.match(rateLimitedHtml, /<!-- 2ch_X:error -->/);
     assert.doesNotMatch(rateLimitedHtml, /運用情報板|ログファイルに書けませんでした/);
     assert.equal(await publicText('/sandbox/subject.txt'), subject);
     assert.match(await post('sandbox', key, 'second message'), /書きこみました/);
+    const dat = await publicText(`/sandbox/dat/${key}.dat`);
+    const replies = dat.trimEnd().split('\n').map((row, i) => [String(i + 1), row.split('<>')[3]]);
+    assert.equal(replies.length, 2);
+    for (const [selection, expected] of [['', replies], ['2-', replies.slice(1)], ['l1/', replies.slice(1)]]) {
+      const document = JSDOM.fragment(await (await fetch(threadPath + selection)).text());
+      const rendered = [...document.querySelectorAll('.thread > .post')].map(post => [post.id, post.querySelector('.message').textContent]);
+      assert.deepEqual(rendered, expected, selection);
+    }
     assert.equal((await save(path, {action: 'stop'})).status, 303);
     assert.match(await post('sandbox', key), /停止/);
-    assert.match(await publicText('/sandbox/subject.txt'), /\(2\)/);
+    assert.equal(await publicText('/sandbox/subject.txt'), '');
+    assert.match(await publicText(`/sandbox/dat/${key}.dat`), /second message/);
     await save(path, {action: 'resume'});
+    assert.match(await publicText('/sandbox/subject.txt'), /\(2\)/);
     assert.match(await post('sandbox', key, 'third message'), /書きこみました/);
     assert.equal((await save(path, {
       action: 'editRes',

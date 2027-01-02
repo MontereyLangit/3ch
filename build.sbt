@@ -1,7 +1,7 @@
 // v6s: Scala 3 / Scala.js x HonoX バックエンド（docs/移植方針_step3_ScalaJS.md）。
 // 参照実装 C:/project/3ch/ch3s-migration の build.sbt をそのまま踏襲する
 // （ch3-common: crossProject 純粋 / ch3: JS-only Workers本体 / ch3-client: JS-only islands /
-//   codegen: JVM-only ファイルI/O）。BBSロジックはbbs、純粋な暗号・文字コード処理はcommon。
+//   codegen: JVM-only ファイルI/O）。BBSロジックはch3、純粋な暗号・文字コード処理はcommon。
 // bg（バックグラウンドサービス、http4s/tapir）は step 5 のスコープなのでこの骨格には含めない。
 
 import org.scalajs.jsenv.nodejs.NodeJSEnv
@@ -104,7 +104,11 @@ lazy val common = crossProject(JSPlatform, JVMPlatform)
   )
   .jsSettings(
     Compile / unmanagedSourceDirectories += baseDirectory.value / ".." / "src" / "main" / "scala-js",
-    libraryDependencies += "io.github.montereylangit" %%% "hx4s-core" % hx4sVersion,
+    libraryDependencies ++= Seq(
+      // SSR と island の両方で使うコンポーネント（components/）のため
+      "com.github.japgolly.scalajs-react" %%% "core" % "4.0.0",
+      "io.github.montereylangit" %%% "hx4s-core" % hx4sVersion
+    ),
     scalaJSUseMainModuleInitializer := false,
     scalaJSLinkerConfig ~= { _.withModuleKind(ModuleKind.ESModule) },
     // golden入出力表を読むテスト専用のJS実装 (Node の fs を使う。sbt-scalajsのテストは
@@ -115,13 +119,13 @@ lazy val common = crossProject(JSPlatform, JVMPlatform)
 lazy val commonJVM = common.jvm
 lazy val commonJS = common.js
 
-// DO の公開メソッドから RPC スタブを生成する（docs/durable-object-stubs.md）。bbs の sourceGenerators から呼ぶ。
-// 生成器は JVM の codegen にあり、bbs のソースだけを入力に取るのでタスクグラフは循環しない。
+// DO の公開メソッドから RPC スタブを生成する（docs/durable-object-stubs.md）。ch3 の sourceGenerators から呼ぶ。
+// 生成器は JVM の codegen にあり、ch3 のソースだけを入力に取るのでタスクグラフは循環しない。
 val durableObjectStubsFile = settingKey[File]("生成する RPC スタブ（src_managed 配下）")
 val generateDurableObjectStubs = taskKey[Seq[File]]("DO の公開メソッドから RPC スタブを生成する")
 
 lazy val generateDurableObjectStubsTask: Def.Initialize[Task[Seq[File]]] = Def.taskDyn {
-  val durableDir = (Compile / scalaSource).value / "io" / "_3ch" / "bbs" / "do"
+  val durableDir = (Compile / scalaSource).value / "io" / "_3ch" / "ch3" / "do"
   val output = (Compile / durableObjectStubsFile).value
   // spaceDelimitedが解釈する引用符とWindowsパスのバックスラッシュをエスケープする
   def quotedPath(path: File): String = "\"" + path.getAbsolutePath.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
@@ -132,24 +136,24 @@ lazy val generateDurableObjectStubsTask: Def.Initialize[Task[Seq[File]]] = Def.t
   }
 }
 
-// --- bbs: Scala.js — Durable Object と、HonoXから呼ばれるサーバ側ロジック（Workersバンドル専用） ---
-lazy val bbs = project
+// --- ch3: Scala.js — Durable Object と、HonoXから呼ばれるサーバ側ロジック（Workersバンドル専用） ---
+lazy val ch3 = project
   .in(file("ch3"))
   .enablePlugins(ScalaJSPlugin, Hx4sPlugin)
-  // "test->test" も繋いでおく: bbs の golden テスト（WebHashSuite 等）が、common 側で
-  // 自己完結して用意した golden JSON パーサ/ローダ (io._3ch.common.golden.{Json, GoldenFile})
+  // "test->test" も繋いでおく: ch3 の golden テスト（WebHashSuite 等）が、common 側で
+  // 自己完結して用意した golden JSON パーサ/ローダ (io._3ch.ch3.common.golden.{Json, GoldenFile})
   // をテストだけ再利用できるようにするため
-  // island は SSR のためにリンクするだけで、bbs のコードからは参照できない（runtime）。bbsClient から bbs へは依存させない
+  // island は SSR のためにリンクするだけで、ch3 のコードからは参照できない（runtime）。bbsClient から ch3 へは依存させない
   .dependsOn(commonJS % "compile->compile;test->test", bbsClient % "runtime->compile")
   .settings(commonSettings)
   .settings(
     Compile / sourceGenerators += Def.task {
-      val output = (Compile / sourceManaged).value / "io" / "_3ch" / "bbs" / "BuildInfo.scala"
+      val output = (Compile / sourceManaged).value / "io" / "_3ch" / "ch3" / "BuildInfo.scala"
       val updatedDate = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Tokyo")).toString
       val (sourceUrl, sourceVersion, sourceModified) = sourceCodeInfo((ThisBuild / baseDirectory).value)
       IO.write(
         output,
-        s"""package io._3ch.bbs
+        s"""package io._3ch.ch3
                          |object BuildInfo {
                          |  val version = "${version.value}"
                          |  val updatedDate = "$updatedDate"
@@ -164,30 +168,32 @@ lazy val bbs = project
     scalaJSUseMainModuleInitializer := false,
     libraryDependencies ++= Seq(
       "org.typelevel" %%% "cats-core" % "2.13.0",
-      "com.github.japgolly.scalajs-react" %%% "core" % "4.0.0",
       "io.github.montereylangit" %%% "hx4s-react" % hx4sVersion
     ),
     // Worker 用のリンク。ブラウザへサーバ処理を混入させないため、ブラウザ用は bbsClient だけを別にリンクする
     scalaJSLinkerConfig ~= { _.withModuleKind(ModuleKind.ESModule) },
     // DO の公開メソッドから RPC スタブ（BoardDoStub 等）を生成する（上記 generateDurableObjectStubsTask）
     Compile / durableObjectStubsFile :=
-      (Compile / sourceManaged).value / "io" / "_3ch" / "bbs" / "external" / "cloudflare" / "DurableObjectStubs.scala",
+      (Compile / sourceManaged).value / "io" / "_3ch" / "ch3" / "external" / "cloudflare" / "DurableObjectStubs.scala",
     Compile / generateDurableObjectStubs := generateDurableObjectStubsTask.value,
     Compile / sourceGenerators += (Compile / generateDurableObjectStubs).taskValue,
     // @route / @islands から app/routes・app/islands（hx4sGenerate）と SSR 用の IslandComponents（sourceGenerators）を生成する（docs/codegen.md）
     hx4sClientProject := bbsClient,
     hx4sLinkClientInServer := true,
     hx4sServerSources := {
-      val handlers = (Compile / scalaSource).value / "io" / "_3ch" / "bbs" / "handler"
+      val handlers = (Compile / scalaSource).value / "io" / "_3ch" / "ch3" / "handler"
       (handlers ** "*.scala").get
     },
-    hx4sClientSources := Seq((bbsClient / Compile / scalaSource).value / "io" / "_3ch" / "bbsclient" / "Main.scala"),
-    hx4sIslandComponentsPackage := "io._3ch.bbs.generated",
+    hx4sClientSources := {
+      val islands = (bbsClient / Compile / scalaSource).value / "io" / "_3ch" / "bbsclient" / "islands"
+      (islands ** "*Island.scala").get
+    },
+    hx4sIslandComponentsPackage := "io._3ch.ch3.generated",
     hx4sGeneratedMarker := Some("// This file is generated by codegen"),
     hx4sBanner := Seq(
-      "// This file is generated by codegen (hx4s, sbt bbs/hx4sGenerate) from @route / @islands.",
+      "// This file is generated by codegen (hx4s, sbt ch3/hx4sGenerate) from @route / @islands.",
       "// Do not edit this file manually. (It will be overwritten every time you run `npm run v6:generate` or `npm run v6:build`.)",
-      "// Sources: ch3/src/main/scala/io/_3ch/bbs/handler/**/*.scala and ch3-client/src/main/scala/io/_3ch/bbsclient/Main.scala"
+      "// Sources: ch3/src/main/scala/io/_3ch/ch3/handler/**/*.scala and ch3-client/src/main/scala/io/_3ch/bbsclient/islands/**/*Island.scala"
     ),
     // テストは Date / Math.random / caches 等のグローバルを差し替えるが、Scala.js はスレッドごとに別の JS 実行環境で
     // スイートを 1 つずつ動かすので、並列に実行しても差し替えは他のスイートに漏れない（docs/v6s実装メモ.md 4 章）
@@ -210,10 +216,7 @@ lazy val bbsClient = project
   .settings(commonSettings)
   .settings(
     scalaJSUseMainModuleInitializer := false,
-    libraryDependencies ++= Seq(
-      "com.github.japgolly.scalajs-react" %%% "core" % "4.0.0",
-      "io.github.montereylangit" %%% "hx4s-react" % hx4sVersion
-    ),
+    libraryDependencies += "io.github.montereylangit" %%% "hx4s-react" % hx4sVersion,
     scalaJSLinkerConfig ~= {
       _.withModuleKind(ModuleKind.ESModule)
         .withModuleSplitStyle(org.scalajs.linker.interface.ModuleSplitStyle.SmallModulesFor(List("io._3ch.bbsclient")))
@@ -226,7 +229,7 @@ lazy val codegen = project
   .settings(commonSettings)
   .settings(
     libraryDependencies += ("org.scalameta" %% "scalameta" % "4.17.4").cross(CrossVersion.for3Use2_13),
-    // `sbt codegen/run`（npm run v6:generate）は DO の TS 型の生成。DO スタブは bbs の sourceGenerators から runMain で呼ぶ
+    // `sbt codegen/run`（npm run v6:generate）は DO の TS 型の生成。DO スタブは ch3 の sourceGenerators から runMain で呼ぶ
     Compile / mainClass := Some("io._3ch.codegen.GenerateDurableObjectTypesMain")
   )
 
@@ -234,14 +237,14 @@ lazy val codegen = project
 // set でこのセッションの出力先を変えるので、同じ sbt の実行ではこの後にコマンドを続けない（npm の pretest の最後で呼ぶ）
 addCommandAlias(
   "generatedAppCheck",
-  "; set bbs / hx4sRouteDir := (ThisBuild / baseDirectory).value / \"target\" / \"generated-app-check\" / \"routes\"" +
-    "; set bbs / hx4sIslandDir := (ThisBuild / baseDirectory).value / \"target\" / \"generated-app-check\" / \"islands\"" +
-    "; bbs / hx4sGenerate"
+  "; set ch3 / hx4sRouteDir := (ThisBuild / baseDirectory).value / \"target\" / \"generated-app-check\" / \"routes\"" +
+    "; set ch3 / hx4sIslandDir := (ThisBuild / baseDirectory).value / \"target\" / \"generated-app-check\" / \"islands\"" +
+    "; ch3 / hx4sGenerate"
 )
 
 lazy val root = project
   .in(file("."))
-  .aggregate(commonJVM, commonJS, bbs, bbsClient, codegen)
+  .aggregate(commonJVM, commonJS, ch3, bbsClient, codegen)
   .settings(
     name := "3ch",
     publish / skip := true

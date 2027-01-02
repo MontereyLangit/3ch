@@ -51,7 +51,7 @@
 | island props の重複 | subject の原文を props に持つため、700 スレで最大 50KB 程度 HTML が増える。許容 |
 | ブラウザが復元したフォーム値 | 制御コンポーネントが空で始まるため、hydration 前にブラウザが入れた値は消えうる。下書き復元で実害は小さいが未対応 |
 | 板設定・新着レス一覧のパネル内容 | 右サイドバー（bbs 側）と同じ内容を island 側でも描画しており重複。共通化は今後 |
-| `sbt bbs/test` で island の SSR | `scalajs:client.js` を bbsClient の fastLinkJS 出力へ、honox 内の `hono/jsx` を `react` へ解決する loader を追加（本番は Vite の `reactApiImportSource` が同じ置換をする） |
+| `sbt ch3/test` で island の SSR | `scalajs:client.js` を bbsClient の fastLinkJS 出力へ、honox 内の `hono/jsx` を `react` へ解決する loader を追加（本番は Vite の `reactApiImportSource` が同じ置換をする） |
 | リロード欄の UI | 中央寄せ・全幅のリンク風ボタンに `/static/reload.svg` のアイコンを付け、読み込み中は回転（`animate-spin`）。`tests/board-islands.test.js` でアイコンと回転クラスを確認 |
 | TS 版の Codex 指摘（アップロード中の送信） | island でも同じく抑止し、`sent` を付けない。`tests/board-islands.test.js` で確認 |
 

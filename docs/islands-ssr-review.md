@@ -20,7 +20,7 @@
 - `npm run v6:typecheck` と `git diff --check`: 成功。
 - `npm test`: 8件成功。既存 workerd 統合に加え、通常・入れ子・要素 props の SSR / hydration / クリックを確認。
 - `codegen/test`: 17件成功。識別子の対応、空の生成物、重複 export、手書き Scala ファイル保護を含む。
-- 一時的な7個の `@islands` 宣言から非空 API を生成して `bbs/compile`: 成功。`toString` / `equals` / `js` / `ch3s` / `IslandComponent0` / `match` を含む export 名を確認。宣言は元のバイト列に復元し、0 Islands に再生成済み。
+- 一時的な7個の `@islands` 宣言から非空 API を生成して `ch3/compile`: 成功。`toString` / `equals` / `js` / `ch3s` / `IslandComponent0` / `match` を含む export 名を確認。宣言は元のバイト列に復元し、0 Islands に再生成済み。
 - `sbt test`: bbs は145件中144件成功。既存の `HonoRenderSuite` の doctype 期待値不一致（KB-33）のみ失敗。common JVM / JS、client、codegen は成功。
 
 DOM 検証には jsdom を開発依存として追加した。実ブラウザのレイアウト検証は含まない。

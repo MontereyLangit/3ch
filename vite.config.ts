@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => {
   const plugins = hx4s({
     mode,
     sbt: { cwd: import.meta.dirname },
-    server: { projectID: "bbs" },
+    server: { projectID: "ch3" },
     client: { projectID: "bbsClient", ssrLink: "server" },
   });
   if (mode === "client") {

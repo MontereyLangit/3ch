@@ -24,13 +24,13 @@ describe('Wrangler: SQLite 形式の DO', () => {
   test('Thread DO は採番してレスと投稿者情報を保存し、期限切れの投稿者情報をアラームで消す', async () => {
     const thread = (method, ...args) => ok('THREAD_DO', 'news/1800000001', method, ...args);
     const now = Date.now();
-    const post = { res_no: 0, name: '774', mail: '', date: '', id: 'ID:a', message: '本文', subject: null, created_at: now };
+    const post = { res_no: 0, name: '774', mail: '', date: '', id: 'ID:a', message: '本文', subject: null, created_at: now, object_id: null, is_revised: 0 };
     const state = lastResNo => ({ status: 'active', last_res_no: lastResNo });
-    assert.deepEqual(await thread('append', post, posterLog({ created_at: now, expires_at: now + 1e9 }), state(1)), { state: state(0) });
+    assert.deepEqual(await thread('append', post, posterLog({ created_at: now, expires_at: now + 1e9 }), state(1)), { stored: false, state: state(0) });
     const first = await thread(
       'append', { ...post, subject: '題名' }, posterLog({ account_id: 'a', created_at: 1, expires_at: 2 }), state(0));
-    assert.deepEqual(first, { resNo: 1, state: state(0) });
-    assert.deepEqual(await thread('append', post, posterLog({ account_id: 'a', created_at: now, expires_at: now + 1e9 }), state(1)), { resNo: 2, state: state(1) });
+    assert.deepEqual(first, { resNo: 1, stored: false, state: state(0) });
+    assert.deepEqual(await thread('append', post, posterLog({ account_id: 'a', created_at: now, expires_at: now + 1e9 }), state(1)), { resNo: 2, stored: false, state: state(1) });
     assert.deepEqual(await thread('getPosts'), [{ ...post, res_no: 1, subject: '題名' }, { ...post, res_no: 2 }]);
 
     // 過去の期限はすぐにアラームになる
@@ -63,7 +63,10 @@ describe('Wrangler: SQLite 形式の DO', () => {
     assert.deepEqual(await board('getFeed', 10, 0), [1, 3, 4, 5].map(post));
     assert.deepEqual((await board('getNewPosts', 1)).map(row => [row.res_no, row.thread_subject]), [[5, '題名']]);
     await board('addThreadTatesugi', { asn: 64500, region: '13', device: null, created_at: 1 });
-    assert.deepEqual(await board('findThreadTatesugi', 8, 64500, '27'), { by_isp_range: 0, by_asn: 1, by_region: 0, by_device: 0 });
+    assert.deepEqual(await board('listThreadTatesugi', 8), [{ asn: 64500, region: '13', device: null, created_at: 1 }]);
+    await board('addPostRateRecord', { asn: 64500, region: '13', device: 'dev', created_at: 1 }, 0);
+    await board('addPostRateRecord', { asn: null, region: null, device: null, created_at: 3 }, 1);
+    assert.deepEqual(await board('listPostRateRecords', 0), [{ asn: null, region: null, device: null, created_at: 3 }]);
 
     // 投稿枠は、先に確保されて解放されていないものだけを返す
     const poster = name => ({ name, created_at: 1 });
@@ -77,14 +80,19 @@ describe('Wrangler: SQLite 形式の DO', () => {
     const thread = {
       board_id: 'news', thread_key: 1800000001, subject: '題名', creater_id: null, resnum: 1, pv: 0, ccu: 0, status: 'active', last_posted_at: 1800000000000,
     };
-    assert.deepEqual(await board('getThreads'), { revision: 0 });
+    const cached = async () => {
+      const { changedAt, ...rest } = await board('getThreads');
+      assert.ok(changedAt > 0 && changedAt <= Date.now());
+      return rest;
+    };
+    assert.deepEqual(await cached(), { revision: 0 });
     await board('putThread', thread);
     await board('cacheThreads', [], 0);
-    assert.deepEqual(await board('getThreads'), { revision: 1 });
+    assert.deepEqual(await cached(), { revision: 1 });
     await board('cacheThreads', [thread], 1);
-    assert.deepEqual(await board('getThreads'), { threads: [thread], revision: 1 });
+    assert.deepEqual(await cached(), { threads: [thread], revision: 1 });
     await board('putThread', { ...thread, thread_key: 1800000002 });
-    assert.deepEqual(await board('getThreads'), { revision: 2 });
+    assert.deepEqual(await cached(), { revision: 2 });
   });
 
   test('Account DO は専ブラトークンを一度だけ紐づけ、セッションと一緒に失効させる', async () => {
@@ -96,10 +104,20 @@ describe('Wrangler: SQLite 形式の DO', () => {
       created_at: now + 1, expires_at: now + 1e9, revoked_at: null,
     };
     await account('issueClientToken', token, 'token-hash', 5);
-    assert.equal(await account('bindClientToken', session, 'session-hash', 5, 2), true);
-    assert.equal(await account('bindClientToken', { ...session, id: 's2' }, 'session-hash-2', 5, 2), false);
+    assert.deepEqual(await account('bindClientToken', session, 'session-hash', 5, 2), []);
+    assert.equal(await account('bindClientToken', { ...session, id: 's2' }, 'session-hash-2', 5, 2), null);
     assert.deepEqual(await account('findSession', 'session-hash'), [session]);
     assert.equal(await account('revokeSession', 's1', now + 2), true);
     assert.equal((await account('findClientToken', 'token-hash'))[0].revoked_at, now + 2);
+
+    // 上限を超えて失効したセッションのIDを返し、延長と一括の失効は有効なセッションだけに及ぶ
+    const web = id => ({ ...session, id, client_tokens_id: null, type: 'web', user_agent: 'UA', created_at: now + 3 });
+    assert.deepEqual(await account('issueSession', web('w1'), 'web-hash-1', 5, 1), []);
+    assert.deepEqual(await account('issueSession', web('w2'), 'web-hash-2', 5, 1), ['w1']);
+    // 置き換え元は上限に数えず、上限を超えたものとしても返さない
+    assert.deepEqual(await account('issueSession', web('w3'), 'web-hash-3', 5, 1, 'w2'), []);
+    assert.equal(await account('renewSession', 'w1', now + 4, now + 2e9), false);
+    assert.equal(await account('renewSession', 'w3', now + 4, now + 2e9), true);
+    assert.deepEqual(await account('revokeSessions', now + 5), ['w3']);
   });
 });

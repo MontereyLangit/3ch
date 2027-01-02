@@ -3,9 +3,11 @@
 2026-11-02、利用者の指示による仕様変更。**状態: 実装済み（認証は未実装。認証ブランチのマージ後に有効になる部分あり）。**
 本ブランチは認証機能（[auth-phoebe-rate-limit-design.md](https://github.com/MontereyLangit/ch3s/blob/claude/auth-phoebe-ratelimit-design-df5utn/docs/auth-phoebe-rate-limit-design.md)、別ブランチで設計中）の実装後にマージする前提。
 
+**2026-12-31 追記**: ID の廃止（§2.2）は取り消した。`BBS_ID` と `BBS_SLIP` で ID と識別子を出し、スレタイにも作成者 ID を付ける（[phoebe-posting-rules.md](phoebe-posting-rules.md) の「識別子」）。`BBS_ID_SHIKIBETSU`・`BBS_ID_GROUP`・`BBS_ID_RESET` は廃止した。
+
 ## 1. 指示の要約
 
-- トリップ機能を廃止する。代替の本人証明として、名前欄の `!id`（Web 版はフォームのユーザー名表示チェックボックス）で `(@ユーザーID)` を出す。
+- トリップ機能を廃止する。代替の本人証明として、名前欄の `!id`（Web 版はフォームのユーザー名表示チェックボックス）で `ID:@ユーザー名` を出す。
   クライアント ID 方式は自動で設定された ID、ID/Password 方式と Google OAuth 方式は登録したユーザー ID を出す。
 - スレ主の証明として、スレ立て時の IP・識別子・ユーザー ID のどれかと一致したら名前欄末尾に ` (主)` を付ける。
   名前欄に `!no` があれば付けない（`!no` は書き込み時に除去する）。板設定かスレ設定の `BBS_DISABLE_NUSI` が `checked` なら付けない。
@@ -32,9 +34,9 @@
 ### 2.3 `!id`（ユーザー ID の表示）
 
 - 名前欄の `!id`（直後が英数字・`_` でないもの。`!idol` などは対象外）を全て取り除く。取り除いたときは名前の前後の空白も落とす（`名前 !id` が `名前` になる。名前が空になれば `BBS_NONAME_NAME`）。フォーム項目 `showid` が空でなければ `!id` と同じ扱い（Web 版のチェックボックス用）。
-- 投稿者が認証済なら、名前の直後（識別子の前）に ` </b>(@ユーザーID)<b>` を付ける。ユーザー ID は HTML エスケープする。
+- 投稿者が認証済なら、日付の後の ID を `ID:@ユーザー名` にする（2026-12-31 変更。それまでは名前の直後に ` </b>(@ユーザーID)<b>` を付けていた）。スレ立てならスレタイの作成者 ID も同じにする。ユーザー ID は HTML エスケープする。
 - 未認証・キャップ投稿では取り除くだけで付けない。
-- `BBS_NAME_COUNT` の検査は付ける前の名前で行う。
+- `BBS_NAME_COUNT` の検査は `!id` を除いた名前で行う。
 - 認証主体は `domain/posting/PostingUser`（`accountKey`: 移行しても変わらない内部 ID、`displayId`: 表示するユーザー ID）で受け取る。
   解決関数は `handler/PostingUserResolver`（型 `Resolver`）で、現時点の `PostingUserResolver.unresolved` は常に未認証を返す。
   `Posting.bbscgi` の第 3 引数で差し替えられる（`PostingService` には `PostingUserSource` のポートとして渡る）。**認証ブランチでここを Cookie / 専ブラ認証キーからの解決に差し替える。**
@@ -61,7 +63,7 @@
 ### 2.5 名前欄の並び
 
 ```
-名前 </b>(@ユーザーID)<b> </b>(識別子)<b> </b>(主)<b>
+名前 </b>(識別子)<b> </b>(主)<b>
 ```
 
 キャップは従来どおり `名前＠ハンドル ★ </b>(★)<b>`（`!id` も ` (主)` も付けない）。

@@ -47,11 +47,11 @@ hx4s を更新するときは、hx4s 側で commit してから `hx4s.lock` の 
 ### 生成物（Git 管理外）
 
 `app/` の route・island（`app/routes/[bbs]/` など生成マーカーのあるもの、`app/islands/`）と `app/scalajs-durable-objects.generated.d.ts` は Git 管理しない。
-clone 直後には無いので、先に `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`）で作る。`v6:build`・`v6:typecheck`・`dev`・`deploy`・`npm test`（pretest）は、生成を含む。
+clone 直後には無いので、先に `npm run v6:generate`（`sbt ch3/hx4sGenerate codegen/run`）で作る。`v6:build`・`v6:typecheck`・`dev`・`deploy`・`npm test`（pretest）は、生成を含む。
 生成を含まない個別の script は `v6:build:client`・`v6:build:server`・`v6:tsc`・`test:prepare`（CI が使う）。
 
-- 生成物は直接編集しない。`ch3/.../handler/**/*.scala` の `@route`、`ch3-client/Main.scala` の `@islands`、DO の宣言を直して生成し直す。
-- `app/` の手書きファイル（`client.ts`・`renderer.d.ts`・`scalajs-server.d.ts`・`server.ts`・`style.css`・`routes/_renderer.tsx`・`routes/index.ts`・`routes/auth.js.ts`・`routes/admin/index.ts`）だけを追跡する。
+- 生成物は直接編集しない。`ch3/.../handler/**/*.scala` の `@route`、`ch3-client/.../islands/**/*Island.scala` の `@islands`、DO の宣言を直して生成し直す。
+- `app/` の手書きファイル（`client.ts`・`renderer.d.ts`・`scalajs-server.d.ts`・`server.ts`・`style.css`・`routes/_renderer.tsx`）だけを追跡する。
   `.gitignore` は `app/*` を除外し、これらを例外にしている。手書きファイルを足すときは `.gitignore` に `!` の例外を足し、`tests/generated-app.test.js` の手書き一覧にも足す（足さないと無視されて追跡されない）。
 - 古い生成物（宣言を消した route・island）が `app/` に残ると失敗する。`git clean -xdf app` で生成物を消してから `npm run v6:generate` で作り直す。
 
@@ -74,13 +74,10 @@ CI は clean checkout で 1 度だけ生成し、最後に `git status --porcela
 
 適用済みのファイルや要素は書き換えず、変更は末尾に足して DDL.sql も合わせる。
 
-ローカルの D1（`.wrangler/`）のうち、掲示板が使う `ch3-bbs`・`ch3-logging` は `npm run dev` が起動前にマイグレーションを適用する（`npm run dev:migrate`）。ほかの DB は次のように作る。
-
-```bash
-npx wrangler d1 migrations apply ch3-phoebe --local
-```
+ローカルの D1（`.wrangler/`）は、`npm run dev` が起動前にマイグレーションを適用する（`npm run dev:migrate`）。
 
 本番の D1 はまだ作成していない。最初のデプロイの前に `wrangler d1 create` で 4 つを作り、`wrangler.jsonc` に `database_id` を書いてから `--remote` で適用する。
+ActivityPub の配送に使う Queue も、最初のデプロイの前に `wrangler queues create ch3-delivery` で作る（無いとデプロイに失敗する）。
 
 旧 KV 形式の DO（`ThreadDurableObject`・`BoardDurableObject`）と R2 の `SETTING.TXT`・`head.txt` は読まない。最初のデプロイの前に、次の 2 つを決める必要がある。
 
@@ -106,7 +103,7 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 | script | 内容 |
 | --- | --- |
 | `npm test` | pretest の後、`test:node` と `test:integration` を順に実行する |
-| `npm run test:node` | `node --test tests/*.test.js`（統合テストは含まない） |
+| `npm run test:node` | `tests/*.test.js` と `tools/senbra-sim/test/*.test.js` を `node --test` で実行する（統合テストは含まない） |
 | `npm run test:integration` | `v6:build` で生成・ビルドしてから統合テストを実行する。手元ではこれを使う |
 | `npm run test:integration:run` | ビルドせずに統合テストを実行する（CI はビルド済みの成果物でこれを使う）。`dist/` が無ければ失敗する。古い `dist/` が残っていればそれを対象にするので、ソースを変えた後は `test:integration` を使う |
 
@@ -119,8 +116,51 @@ Node.js 22.12 以上が要る（Vitest 5 の要件）。それ以外の `tests/*
 - 開発者の `.dev.vars`・`.env` は読まない（設定の基準ディレクトリを `tests/integration/support` にしている）。そこに `.dev.vars*`・`.env*` を置くと実行前に失敗する。
 - Worker からループバック以外への fetch は拒否する（`support/deny-outbound.js`）。外部サービスはテスト専用 Worker で差し替える。
   ループバックはポートを問わず通すので、手元で `npm run dev` を動かしていると Worker から届きうる。テストからそこへ通信しないこと。
-  `vars`・KV・R2・D1・Durable Objects・Static Assets 以外のバインディングや `remote` 指定がある設定では起動しない。
+  `vars`・KV・R2・D1・Durable Objects・Queues・Static Assets 以外のバインディングや `remote` 指定がある設定では起動しない。
 - テストが失敗すると `server.debug()` が workerd のログとイベントの時系列を出す。
+
+### 専用ブラウザの通信の再現（senbra-sim）
+
+`tools/senbra-sim/` は、ChMate・Siki・Jane Xeno などの専用ブラウザの通信を再現して、読み取りと書き込みを確かめるツール。使い方と、専ブラごとの根拠の強さは [README](../tools/senbra-sim/README.md) にある。
+
+- 統合テスト（`tests/integration/senbra.test.js`）が、既定の8種類をビルド済みの Worker に対して実行する。IBM 拡張文字の全数と、本番のホストでの HTTP の書き込み（KB-53）もここで確かめる。
+- 起動中の掲示板には `npm run senbra -- --url http://127.0.0.1:8787 --board <板ID> --write` で実行する。実際に書き込む。
+- アプリそのものではないので、専ブラに関わる変更を公開する前には実機でも確かめる。
+
+### 連合の相互接続の確認（Mastodon・Misskey・Lemmy）
+
+`tests/federation/` は、Docker Compose で動かした本物の Mastodon・Misskey・Lemmy と手元の 3ch の間で、フォロー、スレ立て、返信、お気に入り、編集、削除、フォロー解除を確かめる。
+CI では動かさない。nginx が独自の認証局の証明書で HTTPS を終端し、3ch だけはホストの `wrangler dev` に中継する。サーバのバージョンと設定は `compose.yml` にある。
+
+1. `*.localhost` を解決しない環境（Linux など）では、hosts に `127.0.0.1 3ch.localhost mastodon.localhost misskey.localhost lemmy.localhost` を足す。
+2. 証明書を作り、サーバを起動する。初回は Mastodon の準備に数分かかる。
+
+   ```bash
+   sh tests/federation/certs.sh
+   docker compose -f tests/federation/compose.yml up -d
+   ```
+
+3. 3ch をビルドし、メールと外部認証を差し替えたテスト用 Worker で起動する。値はどれも手元だけのもの。
+   `--ip 0.0.0.0` はコンテナから接続するためで、同じネットワークの他の端末からも見えるので、確認の間だけ動かす。
+
+   ```bash
+   npm run v6:build
+   npm run dev:migrate
+   NODE_EXTRA_CA_CERTS=tests/federation/.certs/ca.pem npx wrangler dev tests/integration/support/auth-worker.mjs \
+     --config wrangler.jsonc --port 8787 --ip 0.0.0.0 --var ACTIVITYPUB_ORIGIN:https://3ch.localhost \
+     AUTH_SECRET:local-federation-auth-secret-0123456789 TURNSTILE_SITE_KEY:s TURNSTILE_SECRET_KEY:s ADMIN_PASSWORD:local-federation-password
+   ```
+
+4. 別の端末で確認を実行する。サーバ名を付けると、そのサーバだけを確かめる。毎回新しい板と利用者を作るので、繰り返し実行できる。
+
+   ```bash
+   NODE_EXTRA_CA_CERTS=tests/federation/.certs/ca.pem node tests/federation/run.mjs mastodon misskey lemmy
+   ```
+
+終わったら `docker compose -f tests/federation/compose.yml down -v` で消す。
+
+- Lemmy はプライベート IP のサーバと通信しないので、Compose のネットワークに文書用のアドレス（203.0.113.0/24）を割り当てている。
+- Lemmy 0.19.15 は独自の認証局を信頼できなかったので、0.19.8 を使う。
 
 本番デプロイ（`npm run deploy`）も、ローカル依存の間は hx4s を公開した手元の環境からだけ行える。
 
@@ -172,3 +212,18 @@ IntelliJ はこの書き方に「内側のケースオブジェクトを final �
 
 - 警告の箇所で Alt+Enter →「内側のケースオブジェクトを final にする」の右の ▸ →「検査の編集」/「無効にする」
 - または Settings → Editor → Inspections → Scala で、該当の検査のチェックを外す
+
+## 公開画面の表示確認
+
+同じ板で `/<bbs>/`（フィード）と `/<bbs>/subback/`（スレ一覧）を確認する。以前の `/<bbs>/?type=feed` もフィードを開く。
+共通の配色・左メニュー・レス表示は `docs/ui/feed.html`、各画面の構成は同じディレクトリの `board-top.html`、`bbsmenu.html`、`readcgi_v6.html` が基準。
+画面幅 1280px 以上では左メニューを初期表示し、デスクトップでの開閉の選択はブラウザに保存する。768px 未満では右の補足情報が本文の下に移る。
+
+フィードは、共通ヘッダーとフッターを除く画面全体を FeedJs で描画し、検索・並べ替え後の先頭10スレを描画する。本文はブラウザが各スレの公開 dat を読み、先頭レスと最新 `BBS_CONTENTS_NUMBER` 件（1〜100、未指定時は3件）を表示する。
+「▲ 前10レス分表示」は取得済みの本文を展開する。タイトルと範囲リンクは、スレッド本体をカードの上のウィンドウに開く（[thread-view.md](thread-view.md)）。アカウント設定の「プロフィール」タブにある「スレッドフィード」で「スレッドを直接開く」「未読分をすべて表示」と自動更新間隔をブラウザごとに設定できる。
+表示中は既定で5秒ごとに subject.txt を確認し、レス数が変わったカードの dat を再取得する。通信中は次の更新を見送る。
+末尾が見えると次の10件を表示する。IntersectionObserver が使えない場合もボタンで追加できる。
+「最新スレッド」は掲載順、「おすすめ」は既読後に新着があるスレ、未読、既読の順、「トレンド」は勢い順。検索欄で勢い順・レス数順を明示するとその順を優先する。
+返信・引用は返信欄に追記する。リアクションは未提供のため非表示。「連合なし」は mail の sage で指定する。
+投稿に成功すると返信では対象スレの dat、スレ立てでは板の subject.txt を再取得する。
+JavaScript 無効時はタイトルと範囲リンクからスレッドを読める。BBSMENU の専ブラ向け HTML は維持し、ブラウザ用のメニューと検索欄はマウント後に描画する。

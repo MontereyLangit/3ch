@@ -1,0 +1,43 @@
+{
+  "case": "error-post-rate-copipe",
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "content-length",
+        "783"
+      ],
+      [
+        "content-type",
+        "text/html;charset=UTF-8"
+      ],
+      [
+        "set-cookie",
+        "PON=q4pXMpiV4D+74CIKl6fd3fkamHI; Max-Age=63072000; path=/; Secure; HttpOnly"
+      ]
+    ],
+    "bodyBase64": "PGh0bWw+PGhlYWQ+PHRpdGxlPu+8pe+8su+8su+8r++8su+8gTwvdGl0bGU+PG1ldGEgaHR0cC1lcXVpdj0iQ29udGVudC1UeXBlIiBjb250ZW50PSJ0ZXh0L2h0bWw7IGNoYXJzZXQ9VVRGLTgiLz48L2hlYWQ+PGJvZHkgYmdjb2xvcj0iI0ZGRkZGRiI+PHNwYW4+PCEtLSAyY2hfWDplcnJvciAtLT48L3NwYW4+PGZvbnQgc2l6ZT0iKzEiIGNvbG9yPSIjRkYwMDAwIj48Yj5FUlJPUjogU01CNDg6Q2F1dGlvbiDjgYrjgYTjgZPjgonvvIEgKHdhaXQgMzUwMCBzZWMuKSAwKzAvNDA8L2I+PC9mb250Pjx1bD48YnIvPuODm+OCueODiDxiPjE5Mi4wLjIuMTwvYj48YnIvPjxiPiA8L2I+PGJyLz4K5ZCN5YmN77yaIDxiPuWQjeeEoeOBl+OBleOCk++8oO+8k+OBoeOCg+OCk+OBreOCiyA8L2I+KO++nO+9r+++ge+9ru+9siBrQS04ODIyZjFkYTQ2ZWFmNDdlKTxiPjwvYj48YnIvPjxzcGFuPkUtbWFpbO+8miA8L3NwYW4+PGJyLz4K5YaF5a6577yaPGJyLz48c3Bhbj7ov5Tkv6HmnKzmloc8L3NwYW4+PGJyLz48YnIvPjwvdWw+PGhyLz4K44GT44Gh44KJ44Gn44Oq44Ot44O844OJ44GX44Gm44GP44Gg44GV44GE44CCPGEgaHJlZj0iL3Rlc3QvcmVhZC5jZ2kvc2FtcGxlLzE2OTk5OTAwMDAvIj4gR08hIDwvYT48YnIvPgrliIbjgYvjgonjgarjgYTjgZPjgajjgYzjgYLjgaPjgZ/jgok8YSBocmVmPSJodHRwczovL3d3dy4zY2guaW8vaHRtbC9ndWlkZS8iPu+8k+OBoeOCg+OCk+OBreOCi+OCrOOCpOODiTwvYT7jgbjjgILjgILjgII8YnIvPjxici8+PHA+PC9wPjwvYm9keT48L2h0bWw+",
+    "bodyText": "<html><head><title>ＥＲＲＯＲ！</title><meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\"/></head><body bgcolor=\"#FFFFFF\"><span><!-- 2ch_X:error --></span><font size=\"+1\" color=\"#FF0000\"><b>ERROR: SMB48:Caution おいこら！ (wait 3500 sec.) 0+0/40</b></font><ul><br/>ホスト<b>192.0.2.1</b><br/><b> </b><br/>\n名前： <b>名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ kA-8822f1da46eaf47e)<b></b><br/><span>E-mail： </span><br/>\n内容：<br/><span>返信本文</span><br/><br/></ul><hr/>\nこちらでリロードしてください。<a href=\"/test/read.cgi/sample/1699990000/\"> GO! </a><br/>\n分からないことがあったら<a href=\"https://www.3ch.io/html/guide/\">３ちゃんねるガイド</a>へ。。。<br/><br/><p></p></body></html>"
+  },
+  "threads": {
+    "sample/1700000000": {
+      "dat": "",
+      "log": "",
+      "settings": ""
+    },
+    "sample/1699990000": {
+      "dat": "名無しさん＠３ちゃんねる </b>(JP.ab.cd ef-0123456789abcdef)<b><><>2023/11/14(火) 19:26:40<> 最初の本文 <>既存スレ\n名無しさん＠３ちゃんねる </b>(ﾜｯﾁｮｲ kA-c5206ad3c653034c)<b><><>2023/11/15(水) 07:11:40 ZI<> 返信本文 <>\n",
+      "log": "1<>UID: IP:192.0.2.100 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0\n2<>UID: IP:192.0.2.77 AS2516-JP,Tokyo,Device: UA:Mozilla/5.0 (OtherBrowser)\n",
+      "settings": "BBS_TITLE=sample＠3ch掲示板\nBBS_NONAME_NAME=名無しさん＠３ちゃんねる\nBBS_SHIKIBETSU=off\n"
+    }
+  },
+  "boards": {
+    "sample": "1699990000.dat<>既存スレ (2)\n1699980000.dat<>別スレ (5)\n"
+  },
+  "r2": {
+    "sample/thread/1700/subject.txt": null,
+    "sample/thread/1699/subject.txt": null,
+    "sample/thread/subject.txt": null,
+    "headline.txt": "1699999900\nsample<>sample＠3ch掲示板<>1699999900<>1699990000<>返信本文\n"
+  }
+}

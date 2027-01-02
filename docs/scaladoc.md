@@ -2,7 +2,7 @@
 
 公開 API の役割、互換性の条件、失敗時の動作を、宣言と IDE のホバー表示だけで読み取れるようにするための規約（[#136](https://github.com/MontereyLangit/3ch/issues/136)）。
 
-Scaladoc は日本語で書く。手本は [`BoardHandler.index`](../ch3/src/main/scala/io/_3ch/bbs/handler/BoardHandler.scala)。
+Scaladoc は日本語で書く。手本は [`BoardHandler.index`](../ch3/src/main/scala/io/_3ch/ch3/handler/BoardHandler.scala)。
 
 ## 対象
 
@@ -108,18 +108,18 @@ Scalafmt は Scaladoc を整形しない（`docstrings.style = keep`）ので、
 
 ### ビュー
 
-[`BoardIndexView`](../ch3/src/main/scala/io/_3ch/bbs/views/BoardIndexView.scala) から描画の処理を省いたもの。
+[`BoardIndexView`](../ch3/src/main/scala/io/_3ch/ch3/views/BoardIndexView.scala) から描画の処理を省いたもの。
 
 ```scala
 /**
-  * 板top画面
+  * 板トップ画面
   */
 object BoardIndexView {
 
   /**
-    * 板top画面の描画コンポーネント
+    * 板トップ画面の描画コンポーネント
     *
-    * 板の案内、スレッド一覧、投稿フォームを表示
+    * 共通ヘッダーとフッターの間に、板のフィードを表示
     */
   final val Component = ScalaFnComponent[BoardIndexProps] { props =>
     // ...

@@ -1,0 +1,62 @@
+# 連合の相互接続を手元で確かめるための Mastodon・Misskey・Lemmy（docs/development.md）
+# 3ch 本体はホストの wrangler dev（8787番）で動かし、nginx から host.docker.internal で参照する
+name: ch3-federation
+
+networks:
+  federation:
+    # Lemmy はプライベートIPのサーバと連合しないので、文書用のアドレス（RFC 5737）を割り当てる
+    ipam: { config: [{ subnet: 203.0.113.0/24 }] }
+
+services:
+  nginx:
+    image: nginx:alpine
+    networks:
+      federation:
+        aliases: [3ch.localhost, mastodon.localhost, misskey.localhost, lemmy.localhost]
+    ports: ["127.0.0.1:443:443"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./.certs:/certs:ro
+
+  postgres:
+    image: postgres:16-alpine
+    networks: [federation]
+    environment: { POSTGRES_PASSWORD: local-only }
+    volumes: ["./databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres"], interval: 2s, retries: 30 }
+
+  redis:
+    image: redis:7-alpine
+    networks: [federation]
+
+  mastodon-web: &mastodon
+    image: tootsuite/mastodon:v4.3
+    networks: [federation]
+    env_file: mastodon.env
+    volumes: ["./.certs/ca.pem:/ca.pem:ro"]
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_started } }
+    command: bash -c "bundle exec rails db:prepare && bundle exec puma -C config/puma.rb"
+
+  mastodon-sidekiq:
+    <<: *mastodon
+    command: bash -c "until bundle exec rails db:abort_if_pending_migrations; do sleep 3; done; bundle exec sidekiq -c 5"
+
+  misskey:
+    image: misskey/misskey:latest
+    networks: [federation]
+    environment: { NODE_EXTRA_CA_CERTS: /ca.pem }
+    volumes:
+      - ./misskey.yml:/misskey/.config/default.yml:ro
+      - ./.certs/ca.pem:/ca.pem:ro
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_started } }
+
+  lemmy:
+    # 0.19.9 以降のバージョンには検証用の認証局を信頼させる設定が無いものがある
+    image: dessalines/lemmy:0.19.8
+    networks: [federation]
+    environment: { SSL_CERT_FILE: /ca.pem, LEMMY_CONFIG_LOCATION: /lemmy.hjson, LEMMY_TEST_FAST_FEDERATION: "1" }
+    volumes:
+      - ./lemmy.hjson:/lemmy.hjson:ro
+      - ./.certs/ca.pem:/ca.pem:ro
+    depends_on: { postgres: { condition: service_healthy } }

@@ -1,20 +1,20 @@
 # サーバーの依存性注入に Reader を使う
 
-[#122](https://github.com/MontereyLangit/3ch/issues/122) に基づき、`bbs` で新設・再設計するユースケースは、必要な依存を型で宣言し、実行時にまとめて受け取る。対象には PHOEBE のルール取得や判定を組み合わせる処理も含む。判定自体が純粋関数なら、そのまま使う。
+[#122](https://github.com/MontereyLangit/3ch/issues/122) に基づき、`ch3` で新設・再設計するユースケースは、必要な依存を型で宣言し、実行時にまとめて受け取る。対象には PHOEBE のルール取得や判定を組み合わせる処理も含む。判定自体が純粋関数なら、そのまま使う。
 
 ## 既存の依存関係と移行範囲
 
 | 箇所 | 依存の組み立てと処理 | 方針 |
 | --- | --- | --- |
-| 板トップ | `BoardHandler` がリクエストごとに `BoardIndexEnv` を組み立てる | `BoardHandler.load` が板とスレッド一覧を並行取得し、`BoardIndexView` に渡す `BoardIndexProps` を直接組み立てる |
-| 投稿 | `Posting` が必要な依存を `PostingPorts` にまとめて `PostingService` に渡す | 既存のポートを再利用し、機能を再設計するときに必要なものだけを環境に含める |
-| 永続化 | `repository/impl/` の `object` が D1・DO・R2・KV の Promise を Future に変換し、行とドメインモデルを変換する。Service の `Dependencies` は `io._3ch.bbs` 直下の `ServiceDependencies` で組み立てる | バインディングの解決、RPC 変換、トランザクションは引き続き実装側で扱う |
+| 板トップとスレッド一覧 | `BoardHandler` がリクエストごとに `BoardIndexEnv`・`SubbackEnv` を組み立てる | `BoardHandler.load`・`loadSubback` が板とスレッド一覧などを並行取得し、`BoardIndexView`・`SubbackView` に渡す props を直接組み立てる |
+| 投稿 | `di/PostingDependencies` が必要な依存を `PostingPorts` にまとめ、`PostingHandler` が `PostingService` に渡す | 既存のポートを再利用し、機能を再設計するときに必要なものだけを環境に含める |
+| 永続化 | `repository/impl/` の `object` が D1・DO・R2・KV の Promise を Future に変換し、行とドメインモデルを変換する。Service の `Dependencies` は `di/` の `ServiceDependencies` などで組み立てる | バインディングの解決、RPC 変換、トランザクションは引き続き実装側で扱う |
 
 ## 型の選択
 
 同期処理には `cats.data.Reader[Env, A]`、非同期処理には ReaderT に相当する `cats.data.Kleisli[Future, Env, A]` を直接使う。Cats の合成操作を利用することで、既存の `scala.concurrent.Future` を維持しながら、同じ環境を複数の処理で共有できる。
 
-Scala.js 版の `cats-core` は `build.sbt` の `bbs` にだけ追加する。hx4s、`common`、`bbs-client` には DI の仕組みを持ち込まない。
+Scala.js 版の `cats-core` は `build.sbt` の `ch3` にだけ追加する。hx4s、`common`、`ch3-client` には DI の仕組みを持ち込まない。
 
 ## 書き方
 
@@ -71,13 +71,13 @@ DO は `model/` を参照しないので、業務ルールを判定しない。�
 
 ## データを取得する SSR 画面の実装規約
 
-画面を新設・改修するときは [板トップの実装](../ch3/src/main/scala/io/_3ch/bbs/handler/BoardHandler.scala) を手本にする。画面固有の読み取りと表示には次の流れを使う。
+画面を新設・改修するときは [板トップの実装](../ch3/src/main/scala/io/_3ch/ch3/handler/BoardHandler.scala) を手本にする。画面固有の読み取りと表示には次の流れを使う。
 
 ```text
 BoardIndexEnv → Kleisli[Future, BoardIndexEnv, BoardIndexProps] → BoardIndexProps → BoardIndexView
 ```
 
-画面やエンドポイントの名前を付けた関数を、リクエスト受付から画面描画までの入口にする。板トップなら `index()`、`bbs.cgi` なら `bbscgi()` のように命名する。`bbs.cgi` は `Posting.bbscgi` が受け付ける。その他の命名は [命名規約](naming.md) に従う。
+画面やエンドポイントの名前を付けた関数を、リクエスト受付から画面描画までの入口にする。板トップなら `index()`、`bbs.cgi` なら `bbscgi()` のように命名する。`bbs.cgi` は `PostingHandler.bbscgi` が受け付ける。その他の命名は [命名規約](naming.md) に従う。
 
 Props を組み立てる関数は役割に合わせて命名する。データ取得が中心なら `load`、入力や取得結果から表示内容を決めるなら `resolve` が目安になる。両方を用意する必要はない。
 
@@ -90,7 +90,7 @@ Props を組み立てる関数は役割に合わせて命名する。データ�
 
 ```scala
 (for {
-  props <- load(board, query, sort).run(env)
+  props <- load(board, query, sort, tab).run(env)
   res <- {
     val layout = new RenderProps {}
     layout.title = props.title

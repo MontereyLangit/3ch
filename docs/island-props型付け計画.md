@@ -1,7 +1,7 @@
 # island props の型付け計画（Codex 指摘 #4）
 
 2026-11-02 作成。対象は板top の islands（`bbs-client/src/main/scala/io/_3ch/bbsclient/islands/`）と、それを呼ぶサーバー側ラッパー
-（`bbs/src/main/scala/io/_3ch/bbs/components/`）。指摘の記録は `docs/board-top-client-review.md` の「Codex CLI レビュー（islands 版）」。
+（`bbs/src/main/scala/io/_3ch/ch3/components/`）。指摘の記録は `docs/board-top-client-review.md` の「Codex CLI レビュー（islands 版）」。
 
 ## 1. 現状と問題
 
@@ -36,7 +36,7 @@
 ### 2.2 props の定義（例）
 
 ```scala
-package io._3ch.common.islands
+package io._3ch.ch3.common.islands
 
 import scala.scalajs.js
 
@@ -99,9 +99,9 @@ trait では、シリアライズ後に値が欠けていても検出できな�
   `common` は JVM でもコンパイルされ、そこには `js.Object` が無い。そのため境界は付けず `islands[P](filePath)` にし、
   型引数の構文だけを codegen が読む。`@islands("x.tsx")` のように型引数を省いた場合は従来どおり `js.Object` とする。
 - `AnnotatedAppEntries` は scalameta の `Mod.Annot` から型引数の構文（例: `PostingFormProps`）を取り出し、`IslandEntry.propsType: Option[String]` に入れる。
-  型名は完全修飾名で書かせる（例: `@islands[io._3ch.common.islands.PostingFormProps]("posting-form.tsx")`）か、
-  `io._3ch.common.islands` 配下に限定して単純名を許す。前者の方が codegen が単純になるので推奨。
-- `GenerateIslandComponents` は `def PostingFormJs(props: io._3ch.common.islands.PostingFormProps): VdomElement` を出力する。
+  型名は完全修飾名で書かせる（例: `@islands[io._3ch.ch3.common.islands.PostingFormProps]("posting-form.tsx")`）か、
+  `io._3ch.ch3.common.islands` 配下に限定して単純名を許す。前者の方が codegen が単純になるので推奨。
+- `GenerateIslandComponents` は `def PostingFormJs(props: io._3ch.ch3.common.islands.PostingFormProps): VdomElement` を出力する。
 - クライアントの入口も同じ型を使う: `Component.cmapCtorProps[PostingFormProps](...)`。
   これで「生成 API の引数型 = クライアントが受け取る型」が1つの型名でつながる。
 - `AnnotatedAppEntriesSuite` / `GenerateIslandComponents` のテストに、型引数あり・なしの両ケースを追加する。
@@ -110,7 +110,7 @@ trait では、シリアライズ後に値が欠けていても検出できな�
 
 1 件ずつ独立したコミットにする。
 
-1. **基盤**: `build.sbt` の `common.jsSettings` に `Compile / unmanagedSourceDirectories += .../src/main/scala-js` を追加し、空のパッケージ `io._3ch.common.islands` を作る。
+1. **基盤**: `build.sbt` の `common.jsSettings` に `Compile / unmanagedSourceDirectories += .../src/main/scala-js` を追加し、空のパッケージ `io._3ch.ch3.common.islands` を作る。
 2. **codegen**: `islands[P]` の型引数を読み、型付きの生成 API を出す。型引数が無ければ現状と同じ出力（既存テストが通ること）。
 3. **`PostingFormProps`**: trait と `validate` を定義し、`PostingFormComponent.islandProps` と `PostingFormIsland` を置き換える。`ThreadCommand`（common の case class）と `ThreadCommandProps` の変換はサーバー側に置く。
 4. **`BoardDetailsProps`**: posting form の props を `postingForm` フィールドに入れ子にし、`updateDynamic` を廃止する。
@@ -135,9 +135,9 @@ trait では、シリアライズ後に値が欠けていても検出できな�
 
 ## 6. 未決事項
 
-- 型名の書き方: 完全修飾名に限定するか、`io._3ch.common.islands` の単純名を許すか（推奨は完全修飾名）。
+- 型名の書き方: 完全修飾名に限定するか、`io._3ch.ch3.common.islands` の単純名を許すか（推奨は完全修飾名）。
 - 検証に失敗したときの描画: 「JS 無し相当」で十分か、画面上にエラーを出すか。
-- 今後 read.cgi など他画面の island を足すときも、同じく `io._3ch.common.islands` に props を置くか（画面ごとにサブパッケージを切るか）。
+- 今後 read.cgi など他画面の island を足すときも、同じく `io._3ch.ch3.common.islands` に props を置くか（画面ごとにサブパッケージを切るか）。
 
 ## 7. 実施状況（2026-11-16）
 
@@ -147,18 +147,18 @@ trait では、シリアライズ後に値が欠けていても検出できな�
 - codegen: `final class islands[P](val filePath: String)`。型引数は完全修飾名（`_root_.` 付きも可）に限り、単純名は行番号付きのエラーにする（6 章の未決事項は完全修飾名に決めた）。
   生成 API は `IslandComponents.XxxJs(props: _root_.<P>)`、型引数が無ければ `_root_.scala.scalajs.js.Object`。生成の詳細は `docs/codegen.md`。
 - props: 12 個すべての island を置き換えた。`AuthModalJs` だけ props が無いので型引数なし。
-  trait は `common/src/main/scala-js/io/_3ch/common/islands/` の `BoardIslandProps.scala`（板top・ヘッダー）と `AccountIslandProps.scala`（認証・アカウント設定）。
+  trait は `common/src/main/scala-js/io/_3ch/ch3/common/islands/` の `BoardIslandProps.scala`（板top・ヘッダー）と `AccountIslandProps.scala`（認証・アカウント設定）。
   サーバーの island props 経路から `js.Dynamic.literal` / `updateDynamic` を、クライアントから `selectDynamic` を無くした。
   `AuthClient.text` は認証 API の応答（island props ではない）を読むために残し、`js.Dictionary` で読む形にした。
 - `BoardDetailsProps` は書き込みフォームの props を `postingForm` に入れ子で持つ。`data-serialized-props` の形が変わるのはここだけ。
   ほかの island はサーバーで組み立てる trait のメンバの順を以前の `js.Dynamic.literal` と揃え、JSON（キーの並びを含む）を変えていない。
-- 検証: 汎用の `io._3ch.common.validation.JsShape`（必須キーの存在・`js.typeOf`・入れ子と配列）を作り、各 props の companion に `fields` と `validate` を置いた。
+- 検証: 汎用の `io._3ch.ch3.common.validation.JsShape`（必須キーの存在・`js.typeOf`・入れ子と配列）を作り、各 props の companion に `fields` と `validate` を置いた。
   `PostingFormJs`・`BoardDetailsJs`・`ThreadListJs` の入口で使い、失敗は `console.error` に出して何も描画しない（6 章の「描画」は「JS 無し相当」のままとした）。
   ほかの island は検証せず、以前既定値で補っていたキーを `js.UndefOr` にした（`docs/islands-ssr.md`）。
   レビューを受けて、props を持つ 11 個すべての入口で検証するようにし、サーバーが必ず送るキーは必須に戻した（`docs/hx4s-foundation-review.md`）。
   検証は SSR でも同じ props で動くので、不正な props では SSR も空になる。2.3 の「SSR の markup をそのまま残す」とは違う。
 - `SessionProps.lv` は JSON の数値として `Double` で受け、クライアントで `Int` にする。
-- 6 章の「他画面の island の props の置き場所」は未決のまま。今は `io._3ch.common.islands` 直下に画面ごとのファイルで置いている。
+- 6 章の「他画面の island の props の置き場所」は未決のまま。今は `io._3ch.ch3.common.islands` 直下に画面ごとのファイルで置いている。
 
 テストは 4 章のとおり追加した（`JsShapeSuite`・`IslandPropsSuite`・`BoardIndexSuite` の入れ子の確認・
 `tests/board-islands.test.js` の必須キー欠落・`AnnotationScannerSuite` / `AppFileRendererSuite` の型引数あり・なし）。

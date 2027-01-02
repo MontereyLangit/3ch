@@ -1,6 +1,6 @@
 -- 掲示板（BBS.md）と PHOEBE・ActivityPub（PHOEBE.md）の DDL。
 -- 節ごとに別のストレージ（D1 / SQLite-backed Durable Object）へ適用する。1つのデータベースに流すものではない。
--- 実際に適用するのは migrations/<DB>/ と ch3/src/main/scala/io/_3ch/bbs/do/schema/ で、この内容と一致させる。
+-- 実際に適用するのは migrations/<DB>/ と ch3/src/main/scala/io/_3ch/ch3/do/schema/ で、この内容と一致させる。
 
 /* =========================================================================
  * BBS D1
@@ -23,7 +23,8 @@ CREATE TABLE boards (
     categories_id INTEGER REFERENCES categories(id) ON DELETE RESTRICT, -- NULL = BBSMENU に載せない
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    last_posted_at INTEGER NOT NULL DEFAULT 0
 );
 
 -- 本文は Thread DO が正本。ここは一覧・検索・スレ立て規制用の写しで、setting_txt だけは正本。
@@ -87,6 +88,13 @@ CREATE TABLE accounts (
 -- Store a canonical email; uniqueness of verified email is a provisional policy.
 CREATE UNIQUE INDEX uq_accounts_verified_email ON accounts(email) WHERE email_verified_at IS NOT NULL;
 
+-- Public icon of a registered account. The image is stored in R2 as icons/<name>.png.
+CREATE TABLE account_icons (
+    accounts_id TEXT PRIMARY KEY NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL UNIQUE, -- random; used in the public URL
+    updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE oauth_providers (
     id TEXT PRIMARY KEY NOT NULL,
     name TEXT NOT NULL,
@@ -111,7 +119,7 @@ CREATE TABLE email_verifications (
     id TEXT PRIMARY KEY NOT NULL,
     accounts_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     email TEXT NOT NULL,
-    purpose TEXT NOT NULL CHECK (purpose IN ('register','change')),
+    purpose TEXT NOT NULL CHECK (purpose IN ('register','login','change')),
     token_hash TEXT NOT NULL UNIQUE,
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     created_at INTEGER NOT NULL,
@@ -202,6 +210,33 @@ CREATE TABLE actor_blocks (
     CHECK (blocker_id <> blocked_id)
 );
 
+-- Posts mapped to ActivityPub objects.
+CREATE TABLE objects (
+    id TEXT PRIMARY KEY NOT NULL, -- ActivityPub object URI
+    actors_id TEXT NOT NULL REFERENCES actors(id),
+    board_id TEXT NOT NULL, -- logical reference to BBS D1 board
+    thread_key INTEGER NOT NULL,
+    res_no INTEGER CHECK (res_no IS NULL OR res_no > 0), -- NULL while the post is being written
+    community TEXT, -- external Group actor URI that owns the thread
+    created_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+CREATE UNIQUE INDEX uq_objects_post ON objects(board_id,thread_key,res_no);
+CREATE INDEX idx_objects_actor ON objects(actors_id,created_at);
+CREATE INDEX idx_objects_threads ON objects(board_id,created_at) WHERE res_no = 1;
+
+-- Activities waiting for delivery. Queue messages refer to these rows.
+CREATE TABLE outbound_activities (
+    id TEXT PRIMARY KEY NOT NULL, -- activity URI
+    actors_id TEXT NOT NULL REFERENCES actors(id) ON DELETE CASCADE, -- signer
+    activity_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_outbound_activities_created ON outbound_activities(created_at);
+
+CREATE INDEX idx_actor_keys_active ON actor_keys(actors_id,created_at) WHERE revoked_at IS NULL;
+CREATE INDEX idx_actor_follows_following ON actor_follows(following_id,status);
+
 
 /* =========================================================================
  * LOGGING D1
@@ -219,6 +254,7 @@ CREATE TABLE session_logs (
     user_agent TEXT,
     created_at INTEGER NOT NULL
 );
+CREATE INDEX idx_session_logs_ip ON session_logs(ip, created_at);
 
 CREATE TABLE client_token_logs (
     id TEXT PRIMARY KEY NOT NULL,
@@ -231,6 +267,7 @@ CREATE TABLE client_token_logs (
     user_agent TEXT,
     created_at INTEGER NOT NULL
 );
+CREATE INDEX idx_client_token_logs_ip ON client_token_logs(ip, created_at);
 
 CREATE TABLE account_logs (
     id TEXT PRIMARY KEY NOT NULL,
@@ -262,6 +299,7 @@ CREATE TABLE auth_failed_logs (
     reason TEXT NOT NULL,
     created_at INTEGER NOT NULL
 );
+CREATE INDEX idx_auth_failed_logs_ip ON auth_failed_logs(ip, created_at);
 
 CREATE TABLE admin_audits (
     id TEXT PRIMARY KEY NOT NULL,
@@ -430,6 +468,15 @@ CREATE TABLE thread_tatesugi_count (
     created_at INTEGER NOT NULL
 );
 
+-- SMB48 の補助規制の別リスト。通常規制に掛かった投稿者のグループを1回ごとに1行残し、timecount × 1時間で消す。
+CREATE TABLE post_rate_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    asn INTEGER CHECK (asn >= 0),
+    region TEXT,
+    device TEXT,
+    created_at INTEGER NOT NULL
+);
+
 
 /* =========================================================================
  * Thread DO (SQLite Backend Storage)
@@ -446,8 +493,13 @@ CREATE TABLE posts (
     message TEXT NOT NULL,
     subject TEXT, -- >>1 のみ
     created_at INTEGER NOT NULL,
+    object_id TEXT,
+    is_revised INTEGER NOT NULL DEFAULT 0 CHECK (is_revised IN (0, 1)),
     CHECK ((res_no = 1) = (subject IS NOT NULL))
 );
+
+-- object_id は連合から届いた投稿の Object ID。同じ投稿が届き直しても、1度だけ書き込む。
+CREATE UNIQUE INDEX posts_object_id ON posts(object_id) WHERE object_id IS NOT NULL;
 
 -- 投稿者情報。レスと同じトランザクションで保存し、期限が来たらアラームで消す。
 CREATE TABLE logs (

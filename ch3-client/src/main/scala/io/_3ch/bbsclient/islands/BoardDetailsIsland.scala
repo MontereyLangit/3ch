@@ -1,91 +1,118 @@
 package io._3ch.bbsclient.islands
 
-import io._3ch.common.model.BoardId
-import io._3ch.common.islands.BoardDetailsProps
+import io._3ch.bbsclient.islands.components.layouts.RModal
+import io._3ch.bbsclient.islands.components.posting.PostingForm
+import hx4s.annotation.islands
+import hx4s.react.IslandExport
+import scala.scalajs.js.annotation.JSExportTopLevel
+import io._3ch.ch3.common.model.BoardId
+import io._3ch.ch3.common.islands.BoardDetailsProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
-import scala.scalajs.js.URIUtils
-
-/** 板概要、板設定、新規スレッド作成を開閉するボタンとパネル */
+/**
+  * 板概要・板設定・新規スレッド作成のボタンとモーダル
+  */
 object BoardDetailsIsland {
 
-  final case class Props(bbs: BoardId, headText: String, settingsText: String, posting: PostingFormIsland.Props)
+  /**
+    * 板情報のIslandを返します
+    *
+    * @return 描画関数とpropsの検証情報
+    */
+  @islands[io._3ch.ch3.common.islands.BoardDetailsProps]("board-details")
+  @JSExportTopLevel("BoardDetailsJs", "island-board-details")
+  def boardDetails(): IslandExport[BoardDetailsProps] = IslandExport("BoardDetailsJs", BoardDetailsProps.fields)(render)
 
+  /**
+    * 板情報のprops
+    *
+    * @param bbs 板ID
+    * @param headText 板概要とローカルルール
+    * @param settingsText 板設定
+    * @param posting 新規スレッド作成フォームのprops
+    */
+  final case class Props(bbs: BoardId, headText: String, settingsText: String, posting: PostingForm.Props)
+
+  /**
+    * 板情報のpropsの変換
+    */
   object Props {
 
-    /** 板名が不正なら None を返す */
+    /**
+      * JavaScriptの値を板情報のpropsに変換します
+      *
+      * 板IDまたは投稿フォームが不正な場合はNone
+      *
+      * @param raw 検証済みのprops
+      * @return 板情報のprops
+      */
     def fromJs(raw: BoardDetailsProps): Option[Props] = {
       for {
         bbs <- BoardId.create(raw.bbs).toOption
-        posting <- PostingFormIsland.Props.fromJs(raw.postingForm)
+        posting <- PostingForm.Props.fromJs(raw.postingForm)
       } yield Props(bbs, raw.headText, raw.settingsText, posting)
     }
   }
 
-  private val panelClass = "board-panel details-content mt-2 mb-3 ml-[2em] text-[13px] max-[660px]:ml-3"
+  /**
+    * 板情報のモーダル
+    *
+    * @param label ボタンと見出しの文言
+    */
+  private enum Panel(val label: String) {
+    case Rules extends Panel("板概要・ローカルルール")
+    case Settings extends Panel("板設定")
+    case NewThread extends Panel("新規スレッド作成")
+  }
 
-  private val buttons = List(
-    "board-rules" -> "板概要・ローカルルール",
-    "board-settings" -> "板設定",
-    "board-new-thread" -> "新規スレッド作成"
-  )
+  private def content(panel: Panel, props: Props): VdomNode = panel match {
+    case Panel.Rules    => <.div(^.dangerouslySetInnerHtml := props.headText)
+    case Panel.Settings => <.div(
+        <.pre(^.className := "m-0 whitespace-pre-wrap font-mono text-xs", props.settingsText),
+        <.a(^.href := s"/${props.bbs.value}/SETTING.TXT", "SETTING.TXT")
+      )
+    case Panel.NewThread => PostingForm.Component(props.posting)
+  }
 
-  private def button(id: String, label: String, expanded: Boolean, toggle: Callback) = {
-    <.button(
-      ^.key := id,
-      ^.`type` := "button",
-      ^.className := "cursor-pointer border-0 bg-transparent px-1 py-[3px] text-xs hover:text-[#2464b5]",
-      VdomAttr("data-board-panel") := id,
-      VdomAttr("aria-expanded") := expanded.toString,
-      VdomAttr("aria-controls") := id,
-      ^.onClick --> toggle,
-      <.span(^.aria.hidden := true, if expanded then "▾ " else "▸ "),
-      label
+  /** 板情報のボタンと選択中のモーダル */
+  final val Component = ScalaFnComponent[Props] { props =>
+    for {
+      current <- useState(Option.empty[Panel])
+    } yield React.Fragment(
+      <.div(
+        ^.className := "board-details mt-[9px] flex flex-wrap items-center gap-2",
+        Panel.values.toVdomArray { panel =>
+          <.button(
+            ^.key := panel.label,
+            ^.`type` := "button",
+            ^.className := "cursor-pointer border-0 bg-transparent px-1 py-[3px] text-[12px] hover:text-[#2464b5] noscript:hidden",
+            VdomAttr("aria-haspopup") := "dialog",
+            ^.onClick --> current.setState(Some(panel)),
+            <.span(^.aria.hidden := true, "▸ "),
+            panel.label
+          )
+        },
+        <.a(
+          ^.className := "px-1 py-[3px] text-[12px] text-inherit hover:text-[#2464b5]",
+          ^.href := s"/${props.bbs.value}/",
+          <.span(^.aria.hidden := true, "▸ "),
+          "スレッドフィード"
+        )
+      ),
+      current.value.fold[VdomNode](EmptyVdom) { panel =>
+        RModal.Component(RModal.Props(panel.label, current.setState(None), content(panel, props)))
+      }
     )
   }
 
-  final val Component = ScalaFnComponent[Props] { props =>
-    for {
-      expanded <- useState(Set.empty[String])
-    } yield {
-      def closed(id: String): Boolean = !expanded.value.contains(id)
-      def toggle(id: String): Callback = expanded.modState(s => if s.contains(id) then s - id else s + id)
-      <.div(
-        ^.className := "contents",
-        <.div(
-          ^.className := "board-details mt-[9px] flex flex-wrap items-center gap-2",
-          buttons.toVdomArray { case (id, label) => button(id, label, expanded.value.contains(id), toggle(id)) }
-        ),
-        <.div(
-          ^.id := "board-rules",
-          ^.hidden := closed("board-rules"),
-          ^.className := s"$panelClass [&_a]:text-[#06f] [&_a:hover]:underline",
-          ^.dangerouslySetInnerHtml := props.headText
-        ),
-        <.div(
-          ^.id := "board-settings",
-          ^.className := panelClass,
-          ^.hidden := closed("board-settings"),
-          <.div(
-            <.pre(^.className := "m-0 whitespace-pre-wrap font-mono text-xs", props.settingsText),
-            <.a(
-              ^.className := "text-[#06f] hover:underline",
-              ^.href := s"/${URIUtils.encodeURIComponent(props.bbs.value)}/SETTING.TXT",
-              "SETTING.TXT"
-            )
-          )
-        ),
-        <.div(
-          ^.id := "board-new-thread",
-          ^.className := "board-panel",
-          ^.hidden := closed("board-new-thread"),
-          PostingFormIsland.Component(props.posting)
-        )
-      )
-    }
-  }
-
-  /** 検証済みの props を [[Props]] へ変換して描画する。変換できない値なら何も描画しない */
+  /**
+    * 板情報を描画します
+    *
+    * propsを変換できない場合は何も表示しない
+    *
+    * @param raw 検証済みのprops
+    * @return 板情報
+    */
   def render(raw: BoardDetailsProps): VdomNode = Props.fromJs(raw).fold[VdomNode](EmptyVdom)(Component(_))
 }

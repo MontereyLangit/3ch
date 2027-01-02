@@ -35,7 +35,6 @@
 | フォームの送信 | 操作を表す動詞 | `authenticate`、`updateSettings` |
 | REST API | リソースへの操作 | `listThreads`、`createThread` |
 | 専ブラ互換などのプロトコル | プロトコルの用語 | `DatHandler.dat`、`BbsMenuHandler.bbsMenu`、`Posting.bbscgi` |
-| パスやメソッドによる振り分け | `dispatch` | `PublicRoutes.dispatch` |
 | 内部の補助関数 | 動詞 | `serveDat`、`parseDate` |
 
 `handle`、`entry`、`process` だけの名前は、何を受け付けるか分からないので使わない。

@@ -1,0 +1,64 @@
+package io._3ch.ch3.common.islands
+
+import munit.FunSuite
+
+import scala.scalajs.js
+import scala.scalajs.js.JSConverters.*
+
+class IslandPropsSuite extends FunSuite {
+  private def roundTrip(value: js.Object): js.Any = js.JSON.parse(js.JSON.stringify(value))
+
+  private def postingForm(key: js.UndefOr[String]): PostingFormProps = new PostingFormProps {
+    val bbs = "sample"
+    val time = "1800000100"
+    val imgurClientId = ""
+    val commands = List(new ThreadCommandProps {
+      val text = "!cmd"
+      val label = "cmd"
+      val field = "MESSAGE"
+      val description = "コマンド"
+    }).toJSArray
+    val threadKey = key
+  }
+
+  test("PostingFormProps は JSON の往復後も検証を通り、省いた値は undefined のまま") {
+    val parsed = PostingFormProps.validate(roundTrip(postingForm(js.undefined))).toOption.get
+    assertEquals(parsed.commands.map(_.description).toList, List("コマンド"))
+    assert(parsed.threadKey.isEmpty)
+    val reply = PostingFormProps.validate(roundTrip(postingForm("1800000001"))).toOption.get
+    assertEquals(reply.threadKey.toOption, Some("1800000001"))
+  }
+
+  test("サーバーが組み立てた props のキーの並びと JSON は従来の js.Dynamic.literal と同じ") {
+    assertEquals(
+      js.JSON.stringify(postingForm("1800000001")),
+      """{"bbs":"sample","time":"1800000100","imgurClientId":"",""" +
+        """"commands":[{"text":"!cmd","label":"cmd","field":"MESSAGE","description":"コマンド"}],"threadKey":"1800000001"}"""
+    )
+  }
+
+  test("BoardDetailsProps は posting form の props を入れ子で持ち、往復後も検証を通る") {
+    val details = new BoardDetailsProps {
+      val bbs = "sample"
+      val headText = "<b>ルール</b>"
+      val settingsText = "BBS_TITLE=テスト"
+      val postingForm = IslandPropsSuite.this.postingForm(js.undefined)
+    }
+    val parsed = BoardDetailsProps.validate(roundTrip(details)).toOption.get
+    assertEquals(parsed.postingForm.bbs, "sample")
+    assert(BoardDetailsProps.validate(roundTrip(postingForm(js.undefined))).isLeft, "平らな props は受け付けない")
+  }
+
+  test("ThreadListProps は必須キーが欠けると拒否する") {
+    val list = new ThreadListProps {
+      val bbs = "sample"
+      val subjectText = "1800000001.dat<>スレ (3)\n"
+      val query = ""
+      val sort = "new"
+      val now = 1800000100000d
+    }
+    assert(ThreadListProps.validate(roundTrip(list)).isRight)
+    val missing = js.JSON.parse("""{"bbs":"sample","subjectText":"","query":"","sort":"new"}""")
+    assertEquals(ThreadListProps.validate(missing), Left("props.now: missing"))
+  }
+}

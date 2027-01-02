@@ -173,8 +173,8 @@ HTML の `style` 属性は CSP（`style-src 'self'`）で弾かれ、`bgcolor` �
 | スレッドタイトル・名前・メール・本文の文字数制限 | `BBS_SUBJECT_COUNT`・`BBS_NAME_COUNT`・`BBS_MAIL_COUNT`・`BBS_MESSAGE_COUNT` | 数値 | 対応 |
 | 投稿行数制限 | `BBS_LINE_NUMBER` | 数値 | 対応。補足は v6 の規則（「>>2 以降、この値の 2 倍の `<br>` 区切り数まで」）に書き換える |
 | IDの方式・発信元表示 | `BBS_ID` | — | 対応なし。日付欄の ID は廃止済みで v6 は読まない（[トリップ・ID廃止とスレ主表示](トリップ・ID廃止とスレ主表示.md)）。キーが残っていれば「その他」に回す |
-| 県名・回線表示 | `BBS_ID_SHIKIBETSU` | ラジオ（`checked` / `raw` / `ken` / `city` / `as` / 非表示、設計書 段 C 以降は `phoebe`） | 対応。非表示は `d` を書く（コードは 5 値以外をすべて非表示として扱う） |
-| （モックに無い） | `BBS_ID_GROUP`・`BBS_ID_RESET` | テキスト・数値 | 「識別子のグループ・リセット周期」として同じ体裁で追加。`BBS_ID_LV` は ID とともに廃止済みなので「その他」に回す |
+| 県名・回線表示 | `BBS_SLIP` | ラジオ（`none` / `checked` / `verbose` / `vvv`） | 対応。既定は `vvv`。`BBS_ID_SHIKIBETSU` は廃止 |
+| （モックに無い） | `BBS_ID` | 数値か `none` | 「ID を変える日数」として同じ体裁で追加。`BBS_ID_GROUP`・`BBS_ID_RESET` は廃止 |
 | 個別規制 | `BBS_NO_MADAKANA` | ラジオ | 対応（`checked` で規制の代わりに注意表示） |
 | （モックに無い） | `BBS_NGWORD_PASS` | チェック | 同じ体裁で追加 |
 | 連投規制の緩和（実況モード） | `BBS_LIVE` | ラジオ | 対応。補足は「現在は 9 割の投稿を強制 sage。設計書 段 A 以降は連投規制の適用除外も加わる」 |
@@ -216,7 +216,7 @@ HTML の `style` 属性は CSP（`style-src 'self'`）で弾かれ、`bgcolor` �
 ### 5.1 プロジェクト
 
 ```
-common/src/main/scala/io/_3ch/common/admin/
+common/src/main/scala/io/_3ch/ch3/common/admin/
   AdminDto.scala          API の要求・応答の型（板設定、スレ、ルール、アカウント、監査など）
   AdminCodec.scala        JSON の読み書き（§10-4）
   AdminRole.scala         役割と画面・操作の対応表（§4.1）。サーバとクライアントで共有
@@ -234,7 +234,7 @@ admin-web/
   main.js                 import "./admin.css"; import "scalajs:main.js";
   admin.css               Tailwind の読み込み（app/style.css と同じ @source）と管理画面固有の少数の指定
 vite.admin.config.ts      管理画面専用ビルド（HonoX なし。Tailwind は板トップと同じ設定）
-bbs/src/main/scala/io/_3ch/bbs/
+bbs/src/main/scala/io/_3ch/ch3/
   handler/admin/AdminAuth.scala     管理者セッション・再認証・役割検査・Origin 検査
   handler/admin/AdminApi.scala      JSON の入出力とルーティング
   handler/admin/AdminAssets.scala   起動ページと資産の配信

@@ -32,7 +32,7 @@ v5 以来「スレキーが 924 / 900 始まりの投稿は板 `924` へ送る�
 
 - Thread DO 名は `924/<key>`、スレ一覧は BBS D1 の `threads`（板 `924`）。
 - 板設定は R2 `924/SETTING.TXT`（無ければ既定値）。`BBS_MAX_MENU_THREAD` など一覧の上限も板 924 の設定。
-- 識別子のグループは板 924（`BBS_ID_GROUP` 未設定時）。900 スレへの書き込みの識別子は投稿元の板ではなく板 924 で計算する。
+- ID と識別子は板 924 で計算する。900 スレへの書き込みでも投稿元の板は使わない。
 - 過去ログ目次 R2 `924/thread/<先頭4桁>/subject.txt`、`headline.txt` の板名も `924` になる。
   `bbsmenu.html` を headline から生成している場合、板 `924` が板一覧に現れる。
 - スレ立て規制（`docs/thread-creation-regulation.md`）は★が対象外なので共通スレには掛からない。
@@ -67,10 +67,10 @@ v5 以来「スレキーが 924 / 900 始まりの投稿は板 `924` へ送る�
 ## 変更していないもの
 
 dat の5フィールド構造、Shift_JIS 出力、識別子・キャップの計算、DO / R2 / KV のキーと形式。
-`subject.txt` の `Last-Modified` は従来どおり現在時刻（KB-06）。
+`subject.txt` の `Last-Modified` は、その板と板 924 の一覧・設定のうち、最後に変わった時刻。
 
 ## テスト
 
 - `model/posting/GlobalThreadSuite`: 種別判定・命令の読み取り・キー生成・書き込み可否・一覧の結合。
 - `handler/PostingHandlerSuite` 11b: ★による作成、★以外の拒否、924 / 900 スレへの書き込み、他板URLからの書き込み。
-- `handler/PublicRoutesSuite` 2b: `subject.txt` の結合順、他板URLからの dat 取得。
+- `handler/PublicHandlerSuite` 2b: `subject.txt` の結合順、他板URLからの dat 取得。

@@ -3,14 +3,14 @@
 /* Scala.js (scalajs-react) 側のクラス名もユーティリティ生成の対象にする。 */
 @source "../ch3/src/main/scala";
 @source "../ch3-client/src/main/scala";
-@source "../ch3-common/src/main/scala";
+@source "../ch3-common/src/main";
 
 /* HonoX の island 境界はレイアウトに影響させない。 */
 honox-island {
     display: contents;
 }
 
-body {
-    font-family: ArialMT, "hiragino kaku gothic pron", "ヒラギノ角ゴ pron w3" !important;
-    background: #fafafa;
-}
+/* 板一覧の中は専ブラが読み取るので、要素にクラスを付けずに指定する。 */
+.bbsmenu b { display: block; border-bottom: 1px solid #333; font-size: 16px }
+.bbsmenu a { display: block; border-bottom: .5px solid #dcdcdc; padding-bottom: 5px; color: #333; font-size: 16px; text-decoration: none }
+.bbsmenu a:hover { color: #0187e8 }

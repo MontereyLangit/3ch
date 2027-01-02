@@ -8,11 +8,11 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 実施 | `bbs/src/test/scala/io/_3ch/bbs/handler/PostingSnapshotSuite.scala` を追加し、変更前の `PostingHandler` で `tests/snapshots/posting/*.json`（1 ケース 1 ファイル）を生成した |
+| 実施 | `bbs/src/test/scala/io/_3ch/ch3/handler/PostingSnapshotSuite.scala` を追加し、変更前の `PostingHandler` で `tests/snapshots/posting/*.json`（1 ケース 1 ファイル）を生成した |
 | 照合対象 | 応答（ステータス・全ヘッダ・本文の base64 と復号済み文字列）、Thread DO の dat / log / settings（`<板>/1700000000`・`<板>/1699990000` ほか）、Board DO のスレ一覧、R2 の `<板>/thread/1700/subject.txt`・`<板>/thread/1699/subject.txt`・`<板>/thread/subject.txt`・`headline.txt`。応答が例外で終わるケースは `failure` に例外文字列を残す |
 | 固定条件 | 時刻 1700000000 秒（`withFixedTime`）、`Math.random` は既定 0.5（ケースごとに指定可） |
 | ケース | スレ立て / 返信 × 通常・キャップ（弱・ハッシュ・強）・トリップ（DES・`##` 16 進・ソルト付き・`$`・SHA-1・SJIS 11/12 バイト）× sage / age × UTF-8 / Shift_JIS、識別子モード（checked / raw / ken / city / as / その他 / 空）、`BBS_ID`（checked / ip / siberia / off と `BBS_ID_LV`）、X-Forwarded-For 等・IPv6・Client Hints・cf 欠落、`BBS_LIVE`（0.1 / 0.05 / 0.5）、`BBS_FORCE_SAGE`、`BBS_HEISA` 境界（板: `= checked`・`checked<>x`・大文字、スレ: `= checked `・空・末尾 `<>` なし・後勝ち上書きで DO 側の正規表現だけが当たる場合）、計画書 §3 の `PostingError` 各種、規制（deny.cgi / ngwords.cgi の deny・md5・mark・TateDame・`BBS_NO_MADAKANA`・`BBS_NGWORD_PASS`・Tor・ルール不正）、スレ立て規制（狭域・同一タイトル・広域・設定不正各種）、内部エラー（R2 / DO の例外、subject.txt・過去ログ目次の ETag 競合、headline）。計 185 ケース |
-| 更新方法 | `sbt "bbs/testOnly io._3ch.bbs.handler.PostingSnapshotSuite -- --include-tags=update"` |
+| 更新方法 | `sbt "ch3/testOnly io._3ch.ch3.handler.PostingSnapshotSuite -- --include-tags=update"` |
 | 計画との差分 | 計画書は `-- --update` を想定していたが、munit 1.0 の Scala.js ランナーは未知の引数を黙って捨て、スイートから引数を読む手段がない（`Settings` は `trimStackTraces` だけ）。そこで munit が解釈する `--include-tags=update` を使う。この指定では照合用の各ケースが除外され `update` タグ付きのテストだけが走るので、そのテストは「照合ケースが 1 件も走っていない」ときに限り全ケースを生成して書き出す（通常の `sbt test` では照合ケースが先に走るため何もしない）。環境変数・システムプロパティは使っていない |
 | 未解決 | 到達できない拒否（`キー情報が不正です。`、DO 側の `同じkeyのスレッドが存在します。` / `スレッドがありません。`）はケースにしていない。deny.cgi の R2 読み込み例外は `guarded` の外なので応答にならず Promise が reject される（現行どおり `failure` として固定） |
 
@@ -165,7 +165,7 @@ bbs/domain と common/domain の公開型・公開メソッドで doc が無か�
 | --- | --- |
 | 配置 | 段 7・8 でドメインは common/src/test（JVM / JS）と bbs/src/test/.../domain、サービスは service/posting/PostingServiceSuite、ヘッダと本文の復号は service/posting の PostingRequestSuite・PostingFormDecoderSuite、DO は durable/、HTTP は handler/ に揃った。PostingSuite（旧 PostingHandlerSuite）とスナップショットは縮退させずに残した |
 | 固定時刻への依存 | 数値設定の境界（巨大な指数の文字数上限、BBS_ID_RESET の負のゼロ）を HTTP と withFixedTime で見ていた PostingNumericSettingsSuite を、PostingServiceSuite の固定の Clock を使うテストに移して削除した。投稿処理で Date・Math.random を差し替えるのは PostingSuite と PostingSnapshotSuite だけになった。どちらも HTTP の入出力をバイト単位で固定するためのもので、ポートでは置き換えない |
-| 並列実行 | sbt にはスイート単位で並列を切る設定が無く、HandlerTestKit を使うスイートだけを直列にすることはできない。一方、Scala.js のテストアダプタは sbt のスレッドごとに別の JS 実行環境を起動し、その中ではスイートを 1 つずつ最後まで動かすので、グローバルの差し替えはスイートをまたいで見えない（scalajs-sbt-test-adapter 1.22 の TestAdapter.getRunnerForThread）。そこで Test / parallelExecution を true にした。並列で bbs/test を 3 回続けて実行し、3 回とも全件成功した（直列 12 秒、並列 10 秒） |
+| 並列実行 | sbt にはスイート単位で並列を切る設定が無く、HandlerTestKit を使うスイートだけを直列にすることはできない。一方、Scala.js のテストアダプタは sbt のスレッドごとに別の JS 実行環境を起動し、その中ではスイートを 1 つずつ最後まで動かすので、グローバルの差し替えはスイートをまたいで見えない（scalajs-sbt-test-adapter 1.22 の TestAdapter.getRunnerForThread）。そこで Test / parallelExecution を true にした。並列で ch3/test を 3 回続けて実行し、3 回とも全件成功した（直列 12 秒、並列 10 秒） |
 | 文書 | docs/v6s実装メモ.md 4 章に、テストの置き場所、並列実行してよい理由、投稿処理のスイートの分担（4.6）を書いた。ThreadSuite の説明（4.2）を段 8 の分担に合わせた。AGENTS.md 1.4 に application/・domain/・repository/ を足し、handler から消えた Moderation を外した |
 | 検証（段 7〜9 の後） | sbt test 計 755 件（common 68・74、codegen 27、bbs 586。投稿スナップショット 204 ケース全件一致）、-no-indent の Test/compile、npm run v6:build、npm run v6:typecheck、npm test（実 workerd を含む 46 件、スキップなし）、git diff --check が成功。PostingSuite は改名のみ、既存のスナップショット 196 件と golden は変更していない |
 | 未解決 | x-post-error などで拒否のコードを応答に出すこと、Swallowed の発生（連投規制）、BBS_HEISA の 2 通りの読み方の統一、KB-39 の undefined は振る舞いを変えるので段 10 以降に残した。BoardRepository が handler の PostingText.settingTxtDefault を参照する依存は以前からのまま |
