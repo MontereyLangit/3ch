@@ -5,7 +5,7 @@ import io._3ch.ch3.`do`.DurableTestKit
 import io._3ch.ch3.model.entity.{Post, PosterLog, ThreadStatus}
 import io._3ch.ch3.model.posting.{ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult}
 import io._3ch.ch3.model.posting.moderation.{
-  BypassLevel, PostRateCheck, PostRateIdentity, PostRateLevel, PostRateSettings, PostRateRejection, ThreadCreationLimit,
+  BypassLevel, Copipe, PostRateCheck, PostRateIdentity, PostRateLevel, PostRateSettings, PostRateRejection, ThreadCreationLimit,
   ThreadCreationRejection, ThreadCreationSettings
 }
 import io._3ch.ch3.repository.impl.{PostRepository, RecentPostRepository, ThreadRepository}
@@ -237,6 +237,31 @@ class ThreadWriteServiceSuite extends FunSuite {
       assertEquals(written(stranger), Some(3))
       assertEquals(written(trusted), Some(4))
       assertEquals(records.map(record => (record.asn, record.region)), Vector((Some(2516L), Some("Tokyo"))))
+    }
+  }
+
+  test("ほかの板の別人が書いた本文と同じ本文は、Lv10を除いて1時間は拒否する") {
+    val env = DurableTestKit.newEnv()
+    def sent(message: String, ip: String, lv: Int = 0, settings: String = ""): Future[ThreadWriteResult] =
+      reply(env, message, ip, Some(settings)).flatMap { posting =>
+        val parsed = BbsSettings.parse(settings, "\n")
+        val copipe = PostRateSettings.from(parsed, parsed).copipeLevel.map(Copipe.key(_, message))
+        write(env, posting.copy(rateLimit = posting.rateLimit.map(_.copy(lv = lv, copipe = copipe))))
+      }
+    for {
+      _ <- env.putThread("sample", key, "題名", lines(1))
+      first <- sent("同じ本文 https://a.example/", "192.0.2.1")
+      copied <- sent("同じ本文https://b.example/x", "192.0.2.2")
+      changed <- sent("違う本文", "192.0.2.3")
+      _ <- sent("また違う本文", "192.0.2.6")
+      trusted <- sent("同じ本文 https://a.example/", "192.0.2.4", lv = 10)
+      disabled <- sent("同じ本文 https://a.example/ ", "192.0.2.5", settings = "BBS_COPIPE=\n")
+    } yield {
+      assertEquals((written(first), written(changed), written(trusted), written(disabled)), (Some(2), Some(3), Some(5), Some(6)))
+      assertEquals(
+        copied match { case ThreadWriteResult.RateLimited(rejection) => rejection.code; case other => other.toString },
+        "post-rate:smb48:copipe"
+      )
     }
   }
 

@@ -40,6 +40,16 @@ class PostRateFlowSuite extends FunSuite {
     )
   }
 
+  test("同じ本文の書き込みは、間隔より後、吸い込みより先に判定する") {
+    val copied = PostRateHistory(Nil, Nil, Seq.fill(3)(Entry(t0, me)), Seq(t0), Some(t0 - 100))
+    assertEquals(PostRateFlow.judge(enforce, copied, true, t0), Verdict.Refuse(PostRateRejection.Copied(3, 1, 10, 3500)))
+    assertEquals(PostRateFlow.judge(enforce, copied.copy(board = crowded), true, t0), Verdict.Refuse(PostRateRejection.Samba24(4)))
+    assertEquals(
+      PostRateFlow.judge(log, copied, false, t0),
+      Verdict.Store(Seq(PostRateFinding.Rejected(PostRateRejection.Copied(3, 1, 10, 3500))))
+    )
+  }
+
   test("試行モードは拒否も吸い込みもせず、スレ・板・コピペの順に記録する") {
     assertEquals(
       PostRateFlow.judge(log, history(crowded, crowded), true, t0),

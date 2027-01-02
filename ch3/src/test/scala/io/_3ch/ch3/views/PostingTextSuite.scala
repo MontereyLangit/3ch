@@ -44,12 +44,13 @@ class PostingTextSuite extends FunSuite {
     PostingError.Moderated(ModerationDenial.Host) -> "アクセス規制中です！！",
     PostingError.InvalidCreationSettings(ThreadCreationSettingError.NonNegativeIntegerRequired("BBS_THREAD_TATESUGI")) ->
       "BBS_THREAD_TATESUGI は0以上の整数で指定してください。",
-    PostingError.ThreadCreation(ThreadCreationRejection.Ip) -> "スレッドを立てすぎです。しばらく待ってから投稿してください。",
+    PostingError.ThreadCreation(ThreadCreationRejection.Ip) -> "スレッド立てすぎです。。。",
     PostingError.ThreadCreation(ThreadCreationRejection.Title) -> "すでに同じタイトルのスレッドが投稿されています。",
-    PostingError.ThreadCreation(ThreadCreationRejection.Network) -> "このホストでは、しばらくスレッドが立てられません。<br>またの機会にどうぞ。。。",
+    PostingError.ThreadCreation(ThreadCreationRejection.Network) -> "新このホストでは、しばらくスレッドが立てられません。<br>またの機会にどうぞ。。。",
     PostingError.ThreadCreation(ThreadCreationRejection.Device) -> "この端末では、しばらくスレッドが立てられません。またの機会にどうぞ。",
     PostingError.PostRate(PostRateRejection.Caution(40)) -> "SMB48:Caution 連投禁止！(40回)",
     PostingError.PostRate(PostRateRejection.Violation(5, 35, 40, 200, 60)) -> "SMB48:Violation 最長200時間ほど書けません。(wait 60 sec.) 5+35/40",
+    PostingError.PostRate(PostRateRejection.Copied(3, 1, 40, 3500)) -> "SMB48:Caution おいこら！ (wait 3500 sec.) 3+1/40",
     PostingError.ThreadRefused(ThreadWriteRejection.Unavailable, site) ->
       "updateThreadFile error. ログファイルに書けませんでした。(unixtime:undefined bbs:sample key:1700000000 number:1 errmsg:updateThreadFile->Error: このスレッドは停止・移動または削除されています。)<br>このメッセージをコピペして、運用情報板で報告していただけるとありがたいです。",
     PostingError.Internal(

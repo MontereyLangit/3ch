@@ -156,7 +156,7 @@ hx4s の `Context` は Fetch の `Request` / `Response` を scalajs-dom の型�
 | `sbt test` | 成功。commonJVM 218 件、commonJS 227 件（`JsShapeSuite` 5 件は hx4s へ）、bbsClient 2 件、codegen 14 件（framework と `GenerateAppFilesSuite` 42 件は hx4s へ）、bbs 950 件 |
 | `npm test` | 74 件すべて成功（skip なし。workerd の統合テストを含む。移行前の 80 件から汎用の 7 件を hx4s へ移し、export の検証関数の 1 件を足した） |
 | `sbt 'set ThisBuild / scalacOptions += "-no-indent"' Test/compile` | 成功 |
-| `sbt bbs/hx4sGenerate codegen/run` を 2 回 | 2 回とも `wrote 0, unchanged 17, deleted 0` |
+| `sbt ch3/hx4sGenerate codegen/run` を 2 回 | 2 回とも `wrote 0, unchanged 17, deleted 0` |
 | ビルド・テスト後の `git status --porcelain --untracked-files=all` | 空 |
 | `wrangler dev`（本番設定、使い捨てのローカルストレージ）とアプリ内ブラウザ | `/test/` の 3 つの island（`site-header`・`board-details`・`thread-list`）が hydrate され、パネルの開閉が動き、コンソールにエラーは無かった |
 | `dist/index.js` の export | `Account`・`AccountIndex`・`AuthRate`・`Board`・`Thread`・`default` |
@@ -253,7 +253,7 @@ hx4s を `d133d7c1f1` から `95d77c2af9`（`0.1.0-local.g95d77c2af9`）に上�
 | `sbt test` | 成功。commonJVM 218 件、commonJS 227 件、bbsClient 2 件、codegen 14 件、bbs 950 件 |
 | `npm test` | 77 件すべて成功（skip なし。workerd の統合テストを含む。生成物の照合 3 件を足した） |
 | `sbt 'set ThisBuild / scalacOptions += "-no-indent"' Test/compile` | 成功 |
-| `sbt bbs/hx4sGenerate codegen/run` を 2 回 | 2 回とも `wrote 0, unchanged 17, deleted 0` |
+| `sbt ch3/hx4sGenerate codegen/run` を 2 回 | 2 回とも `wrote 0, unchanged 17, deleted 0` |
 | 修正の前後の比較（Phase 4 と同じ 7 画面の SSR HTML と、本番設定のエンドポイントの応答） | 7 画面とその他 9 パスはバイト単位で一致。本番設定の 14 パスはステータス・Content-Type・本文のハッシュが一致。`/test/bbs.cgi` への POST の本文はポート番号を伏せると一致 |
 | `wrangler dev`（本番設定、使い捨てのローカルストレージ）とアプリ内ブラウザ | `/test/` の 3 つの island が hydrate され、4 つのパネルの開閉が動き、コンソールにエラーは無かった |
 | 作業後の `git status --porcelain --untracked-files=all` | 空（コミット後） |

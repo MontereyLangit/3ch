@@ -75,9 +75,9 @@ object Smb48 {
   ): Option[PostRateRejection] =
     if (!settings.isEnabled) None
     else {
-      val window = history.take(settings.timecount).filter(_.timestampSeconds >= now - settings.limitSeconds)
+      val window = recent(settings, history, now)
       val own = window.zipWithIndex.filter { case (entry, _) => entry.identity.sameAs(identity, keys) }
-      val listed = records.filter(_ > now - settings.recordSeconds)
+      val listed = active(settings, records, now)
       val excess = own.size + listed.size - settings.timeclose
       if (own.sizeIs >= settings.timeclose) Some(PostRateRejection.Caution(own.size))
       else Option.when(excess >= 0) {
@@ -92,4 +92,37 @@ object Smb48 {
         PostRateRejection.Violation(own.size, listed.size, settings.timeclose, settings.timecount, wait.max(1).min(settings.recordSeconds))
       }
     }
+
+  /**
+    * CoPiPeの拒否理由を作ります
+    *
+    * @param settings 投稿量の設定
+    * @param history 新しい順に並べた全板の履歴
+    * @param records 別リストのうち、投稿者とASNと都道府県の組が同じ記録の時刻（UNIX秒）
+    * @param identity 投稿者の照合値
+    * @param keys 照合キー
+    * @param last 同じ本文の最後の書き込み時刻（UNIX秒）
+    * @param now 現在時刻（UNIX秒）
+    * @return 拒否理由
+    */
+  def copied(
+      settings: Smb48Settings,
+      history: Seq[Entry],
+      records: Seq[Double],
+      identity: PostRateIdentity,
+      keys: Set[PostRateKey],
+      last: Double,
+      now: Double
+  ): PostRateRejection = PostRateRejection.Copied(
+    recent(settings, history, now).count(_.identity.sameAs(identity, keys)),
+    active(settings, records, now).size,
+    settings.timeclose,
+    Copipe.waitSeconds(math.round(last * 1000), math.round(now * 1000))
+  )
+
+  private def recent(settings: Smb48Settings, history: Seq[Entry], now: Double): Seq[Entry] =
+    history.take(settings.timecount).filter(_.timestampSeconds >= now - settings.limitSeconds)
+
+  private def active(settings: Smb48Settings, records: Seq[Double], now: Double): Seq[Double] =
+    records.filter(_ > now - settings.recordSeconds)
 }

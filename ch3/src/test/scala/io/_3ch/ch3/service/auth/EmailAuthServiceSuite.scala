@@ -60,6 +60,7 @@ class EmailAuthServiceSuite extends FunSuite {
       assertEquals(replay.left.toOption, Some(AuthRejection.CodeInvalid))
       val rows = kit.sqlite.phoebe.prepare("SELECT * FROM email_verifications").all().map(_.toMap)
       val saved = s"$rows ${kit.logs("mail_send_logs")} ${kit.logs("account_logs")}"
+      assertEquals(rows.toVector.map(_("purpose").toString), Vector("register", "login"))
       assert(!saved.contains(code), "確認コードの平文を残さない")
       assert(!kit.logs("mail_send_logs").toString.contains("alice@"), "宛先の平文を残さない")
     }

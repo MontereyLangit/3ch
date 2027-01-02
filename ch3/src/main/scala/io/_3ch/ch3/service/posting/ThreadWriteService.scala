@@ -37,6 +37,7 @@ object ThreadWriteService {
     * @param reservePost 板の投稿枠の確保
     * @param releasePost 板の投稿枠の解放
     * @param listPosters 全板の直近の書き込みの投稿者の取得
+    * @param findLastCopy 同じ本文の最後の書き込み時刻の取得（畳み込んだ本文のMD5、畳み込みレベル、現在時刻）
     * @param listThreadCreators 板の直近のスレ立ての投稿者の取得
     * @param existsSubject 指定したスレッドキーより後に立った同名のスレッドの有無
     * @param findLatestKey 指定したスレッドキー以前で、板で最後に立ったスレッドのキーの取得
@@ -60,6 +61,7 @@ object ThreadWriteService {
       reservePost: (BoardId, RecentPoster) => Future[PostReservation],
       releasePost: (BoardId, PostReservation) => Future[Unit],
       listPosters: (Long, Int) => Future[Vector[RecentPoster]],
+      findLastCopy: (String, Int, Long) => Future[Option[Long]],
       listThreadCreators: (BoardId, Long, Int) => Future[Vector[RecentPoster]],
       existsSubject: (BoardId, ThreadTitle, ThreadKey) => Future[Boolean],
       findLatestKey: (BoardId, ThreadKey) => Future[Option[ThreadKey]],
@@ -200,20 +202,26 @@ object ThreadWriteService {
     *
     * @param posters 新しい順に並べた全板の直近の書き込みの投稿者（板で処理中の投稿枠を含む）
     * @param records SMB48の別リストのうち、投稿者とASNと都道府県の組が同じ記録
+    * @param lastCopy 同じ本文の最後の書き込み時刻（Unixミリ秒）
     */
-  private final case class Recent(posters: Vector[RecentPoster], records: Vector[RegulationRecord])
+  private final case class Recent(posters: Vector[RecentPoster], records: Vector[RegulationRecord], lastCopy: Option[Long])
 
   private def readRecent(deps: Dependencies, posting: ThreadPosting, reservation: Option[PostReservation]): Future[Recent] =
-    posting.rateLimit.fold(Future.successful(Recent(Vector.empty, Vector.empty))) { check =>
+    posting.rateLimit.fold(Future.successful(Recent(Vector.empty, Vector.empty, None))) { check =>
       val now = posting.post.createdAt
       val group = PosterGroup.of(posting.poster)
       val listed =
         if (check.lv >= PosterGroup.ExemptLv || !check.board.amount.isEnabled) Future.successful(Vector.empty)
         else readable(check, deps.listRateRecords(posting.boardId, now - check.board.amount.recordSeconds * 1000L))
-      readable(check, deps.listPosters(now - check.board.windowSeconds * 1000L, PostRateLimit.HistoryLimit)).zip(listed).map {
-        (posters, records) =>
-          Recent(reservation.fold(posters)(_.history(posters)), records.filter(group.sameNetwork(_)))
+      val copied = check.copipe.filter(_ => check.lv < PosterGroup.ExemptLv).fold(Future.successful(Vector.empty[Long])) { key =>
+        readable(check, deps.findLastCopy(key.hash, key.level, now).map(_.toList.toVector))
       }
+      val posters = readable(check, deps.listPosters(now - check.board.windowSeconds * 1000L, PostRateLimit.HistoryLimit))
+      for {
+        found <- posters
+        records <- listed
+        last <- copied
+      } yield Recent(reservation.fold(found)(_.history(found)), records.filter(group.sameNetwork(_)), last.headOption)
     }
 
   /**
@@ -297,7 +305,8 @@ object ThreadWriteService {
             thread = PostRateLimit.threadHistory(posts, posterLogs, check.pass),
             board = PostRateLimit.postHistory(found.posters.filter(_.boardId == posting.boardId), check.pass),
             all = PostRateLimit.postHistory(found.posters, check.pass),
-            records = found.records.map(_.createdAt / 1000.0)
+            records = found.records.map(_.createdAt / 1000.0),
+            lastCopy = found.lastCopy.map(_ / 1000.0)
           ),
           PostRateLimit.copipe(posts, posting.post.message),
           posting.post.createdAt / 1000.0

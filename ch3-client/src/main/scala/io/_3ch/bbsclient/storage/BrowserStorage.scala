@@ -28,6 +28,25 @@ private[bbsclient] object BrowserStorage {
     */
   def setOpenThreadsDirectly(value: Boolean): Unit = write(DirectThreadNavigationKey, if value then "1" else "0")
 
+  /** フィードで未読のレスをすべて表示する設定の保存キー */
+  private val FeedUnreadKey = "3ch:feed:unread"
+
+  /**
+    * フィードで未読のレスをすべて表示するかどうかを返します
+    *
+    * 未設定なら表示する
+    *
+    * @return 表示する場合はtrue
+    */
+  def showsUnread: Boolean = !read(FeedUnreadKey).contains("0")
+
+  /**
+    * フィードで未読のレスをすべて表示するかどうかを保存します
+    *
+    * @param value 表示する場合はtrue
+    */
+  def setShowsUnread(value: Boolean): Unit = write(FeedUnreadKey, if value then "1" else "0")
+
   /** フィード更新間隔の保存キー兼変更イベント名 */
   val FeedSecondsKey = "3ch:feed:seconds"
 

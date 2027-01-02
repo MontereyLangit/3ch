@@ -139,6 +139,9 @@ enum EmailVerificationPurpose(val code: String) {
   /** 新規登録 */
   case Register extends EmailVerificationPurpose("register")
 
+  /** ログイン */
+  case Login extends EmailVerificationPurpose("login")
+
   /** メールアドレスの変更 */
   case Change extends EmailVerificationPurpose("change")
 }

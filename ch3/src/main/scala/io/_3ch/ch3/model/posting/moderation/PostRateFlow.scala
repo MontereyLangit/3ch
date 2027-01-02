@@ -9,13 +9,20 @@ import io._3ch.ch3.model.posting.moderation.PostRateLimit.Entry
   * @param board 新しい順に並べた板の履歴
   * @param all 新しい順に並べた全板の履歴
   * @param records SMB48の別リストのうち、投稿者と同じグループの記録の時刻（UNIX秒）
+  * @param lastCopy 同じ本文の最後の書き込み時刻（UNIX秒）
   */
-final case class PostRateHistory(thread: Seq[Entry], board: Seq[Entry], all: Seq[Entry], records: Seq[Double])
+final case class PostRateHistory(
+    thread: Seq[Entry],
+    board: Seq[Entry],
+    all: Seq[Entry],
+    records: Seq[Double],
+    lastCopy: Option[Double] = None
+)
 
 /**
   * 連投規制の判定の流れ
   *
-  * スレ単位の連投とコピペは返信だけを判定
+  * スレ単位の連投とコピペの吸い込みは返信だけを判定
   * 規制モードでは拒否または吸い込みにし、試行モードでは記録だけして保存する
   */
 object PostRateFlow {
@@ -48,7 +55,7 @@ object PostRateFlow {
   }
 
   /**
-    * スレ単位、投稿量、板単位、コピペの順に判定します
+    * スレ単位、投稿量、板単位、CoPiPe、コピペの吸い込みの順に判定します
     *
     * 規制モードでは最初にあてはまる扱いを返す
     * 試行モードでは保存とし、あてはまったすべての判定を記録の対象にする
@@ -62,7 +69,8 @@ object PostRateFlow {
   def judge(check: PostRateCheck, history: PostRateHistory, copipe: Boolean, now: Double): Verdict = {
     val rejections = PostRateLimit.checkThread(check.thread, history.thread, check.identity, now).toList ++
       Smb48.check(check.board.amount, history.all, history.records, check.identity, check.board.keys, now) ++
-      PostRateLimit.checkBoard(check.boardSettings, history.board, check.identity, now)
+      PostRateLimit.checkBoard(check.boardSettings, history.board, check.identity, now) ++
+      history.lastCopy.map(Smb48.copied(check.board.amount, history.all, history.records, check.identity, check.board.keys, _, now))
     if (!check.enforce) Verdict.Store(rejections.map(PostRateFinding.Rejected(_)) ++ Option.when(copipe)(PostRateFinding.Copipe))
     else rejections.headOption.fold(if (copipe) Verdict.Swallow else Verdict.Store(Nil))(Verdict.Refuse(_))
   }

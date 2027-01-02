@@ -76,6 +76,7 @@ object PostRateLevel {
   * @param board 板単位の設定
   * @param thread スレ単位の設定
   * @param lv 投稿者のLv（未認証なら0）
+  * @param copipe CoPiPeで照合する本文（判定しない板ではNone）
   */
 final case class PostRateCheck(
     level: PostRateLevel,
@@ -83,7 +84,8 @@ final case class PostRateCheck(
     identity: PostRateIdentity,
     board: BoardSettings,
     thread: ThreadSettings,
-    lv: Int = 0
+    lv: Int = 0,
+    copipe: Option[CopipeKey] = None
 ) {
 
   /**
@@ -119,8 +121,16 @@ final case class PostRateCheck(
   * @param live BBS_LIVEが有効かどうか
   * @param board 板単位の設定
   * @param thread スレ単位の設定
+  * @param copipeLevel CoPiPeの畳み込みレベル（判定しない板ではNone）
   */
-final case class PostRateSettings(level: PostRateLevel, pass: BypassLevel, live: Boolean, board: BoardSettings, thread: ThreadSettings) {
+final case class PostRateSettings(
+    level: PostRateLevel,
+    pass: BypassLevel,
+    live: Boolean,
+    board: BoardSettings,
+    thread: ThreadSettings,
+    copipeLevel: Option[Int]
+) {
 
   /**
     * この投稿を判定するかを返します
@@ -154,6 +164,7 @@ object PostRateSettings {
       "BBS_RENTOU_PASS",
       "BBS_RENTOU_KEYS",
       "BBS_FR_LEVEL",
+      "BBS_COPIPE",
       "BBS_THREAD_PASS"
     )
 
@@ -192,7 +203,8 @@ object PostRateSettings {
         resetSeconds = integer(values, "BBS_THREAD_RENTOU_RESET", 3600, 315360000).toDouble,
         // スレの投稿者情報には識別子が無いので、IPと内部アカウントIDで照合する
         keys = Some(keys - PostRateKey.Shiki).filter(_.nonEmpty).getOrElse(PostRateKey.samba24)
-      )
+      ),
+      copipeLevel = Copipe.level(boardValues.get("BBS_COPIPE"))
     )
   }
 

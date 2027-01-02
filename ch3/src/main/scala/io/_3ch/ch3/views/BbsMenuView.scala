@@ -82,8 +82,6 @@ object BbsMenuView {
                   <.br,
                   <.a(^.href := "https://www.3ch.io/html/guide/", ^.target := "_blank", "3ch総合案内"),
                   <.br,
-                  <.a(^.href := "https://wiki.3chbbs.com/", ^.target := "_blank", "3ch Wiki"),
-                  <.br,
                   <.br,
                   <.br,
                   entries.toTagMod,

@@ -142,7 +142,8 @@ object SiteHeaderIsland {
               )
             ),
             <.a(^.className := LinkStyles.MenuItemClass, ^.href := "/", "ホーム"),
-            <.a(^.className := LinkStyles.MenuItemClass, ^.href := "/bbsmenu.html", "板一覧"),
+            <.a(^.className := LinkStyles.MenuItemClass, ^.href := "/bbsmenu.html", "BBSMENU"),
+            <.a(^.className := LinkStyles.MenuItemClass, ^.href := "/guide/", "使 い 方 ＆ 注 意"),
             if searchable.value then
               <.a(
                 ^.className := LinkStyles.MenuItemClass,

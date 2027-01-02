@@ -103,6 +103,16 @@ enum PostRateRejection {
   case Violation(count: Int, listed: Int, timeclose: Int, hours: Int, remainingSeconds: Int)
 
   /**
+    * CoPiPe（同じ本文の書き込み）
+    *
+    * @param count 直近の書き込みのうち本人の件数
+    * @param listed 別リストの件数
+    * @param timeclose 投稿量で拒否する件数
+    * @param remainingSeconds 同じ本文を書けるようになるまでの秒数
+    */
+  case Copied(count: Int, listed: Int, timeclose: Int, remainingSeconds: Int)
+
+  /**
     * Samba24
     *
     * @param remainingSeconds 文言に出す残り秒数
@@ -138,6 +148,7 @@ enum PostRateRejection {
   def code: String = this match {
     case Caution(_)               => "post-rate:smb48:caution"
     case Violation(_, _, _, _, _) => "post-rate:smb48:violation"
+    case Copied(_, _, _, _)       => "post-rate:smb48:copipe"
     case SmbWait(seconds)         => s"post-rate:smb48:$seconds"
     case Samba24(seconds)         => s"post-rate:board:samba24:$seconds"
     case Fr(seconds)              => s"post-rate:board:fr:$seconds"
@@ -152,8 +163,8 @@ enum PostRateRejection {
     * @return 記録するかどうか
     */
   def isListed: Boolean = this match {
-    case Caution(_) | Samba24(_) | SmbWait(_) | ThreadRentou => true
-    case Violation(_, _, _, _, _) | Fr(_)                    => false
+    case Caution(_) | Copied(_, _, _, _) | Samba24(_) | SmbWait(_) | ThreadRentou => true
+    case Violation(_, _, _, _, _) | Fr(_)                                         => false
   }
 }
 

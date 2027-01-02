@@ -315,7 +315,7 @@ class PostingHandlerSuite extends FunSuite {
       first <- atSecond(1700000000d)(post(env))
       next <- atSecond(1700000001d)(post(
         env,
-        Seq("subject" -> "other"),
+        Seq("subject" -> "other", "MESSAGE" -> "別の本文"),
         Seq("CF-Connecting-IP" -> "192.0.2.2", "user-agent" -> "Mozilla/5.0 Other"),
         Seq("asn" -> "4713", "region" -> "Osaka")
       ))
@@ -743,7 +743,7 @@ class PostingHandlerSuite extends FunSuite {
       dat1 <- dat(env, "sample", threadKey(r1))
       _ = assert(fieldsOf(dat1)(0).startsWith("名無しさん＠３ちゃんねる "))
       _ = env.putSettings("sample2", "BBS_NONAME_NAME=カスタム名無し\n")
-      r2 <- post(env, Seq("bbs" -> "sample2", "FROM" -> "", "subject" -> "customnoname"))
+      r2 <- post(env, Seq("bbs" -> "sample2", "FROM" -> "", "subject" -> "customnoname", "MESSAGE" -> "別の本文"))
       dat2 <- dat(env, "sample2", threadKey(r2))
     } yield assert(fieldsOf(dat2)(0).startsWith("カスタム名無し "))
   }

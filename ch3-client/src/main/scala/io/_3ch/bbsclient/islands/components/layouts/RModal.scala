@@ -20,9 +20,8 @@ private[bbsclient] object RModal {
     * @param title 見出し
     * @param onClose モーダルを閉じる処理
     * @param content モーダルの内容
-    * @param isWide 内容を余白なしで画面の幅に広げるフラグ
     */
-  final case class Props(title: String, onClose: Callback, content: VdomNode, isWide: Boolean = false)
+  final case class Props(title: String, onClose: Callback, content: VdomNode)
 
   /** dialog要素のクラス */
   private val dialogClass =
@@ -38,7 +37,7 @@ private[bbsclient] object RModal {
       _ <- useEffectOnMount(heading.foreach(_.focus()))
     } yield {
       HtmlTagOf[dom.html.Element]("dialog")(
-        ^.className := s"$dialogClass ${if props.isWide then "w-[94vw] max-w-[1180px]" else "w-[600px] max-w-[94vw]"}",
+        ^.className := s"$dialogClass w-[600px] max-w-[94vw]",
         ^.aria.labelledBy := titleId,
         <.div(
           ^.className := "sticky top-0 z-10 flex items-center justify-between border-b border-[#f66] bg-[#fefefe] px-4 py-2",
@@ -51,7 +50,7 @@ private[bbsclient] object RModal {
             "×"
           )
         ),
-        <.div(^.className := s"${if props.isWide then "" else "p-4 "}[&_a]:text-[#06f] [&_a:hover]:underline", props.content)
+        <.div(^.className := "p-4 [&_a]:text-[#06f] [&_a:hover]:underline", props.content)
       ).withRef(dialog.ref)
     }
   }

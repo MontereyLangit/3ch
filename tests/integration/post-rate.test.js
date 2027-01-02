@@ -49,7 +49,7 @@ describe('Wrangler: BBS_FR_LEVEL の無い板は規制モードで、Samba24 が
     });
     assert.equal(enabled.status, 303);
     const limited = await post(key, 'third message');
-    assert.match(await limited.text(), /SMB48:/);
+    assert.match(await limited.text(), /もうちょっと落ち着いて書きこみしてください。\d+秒ぐらい。/);
     assert.equal(limited.headers.get('x-resnum'), null);
     const dat = new TextDecoder('shift_jis').decode(await (await fetch(origin + `/rentou/dat/${key}.dat`)).arrayBuffer());
     assert.equal(dat.split('\n').filter(Boolean).length, 1, '拒否した返信は dat に残らない');

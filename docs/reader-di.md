@@ -1,6 +1,6 @@
 # サーバーの依存性注入に Reader を使う
 
-[#122](https://github.com/MontereyLangit/3ch/issues/122) に基づき、`bbs` で新設・再設計するユースケースは、必要な依存を型で宣言し、実行時にまとめて受け取る。対象には PHOEBE のルール取得や判定を組み合わせる処理も含む。判定自体が純粋関数なら、そのまま使う。
+[#122](https://github.com/MontereyLangit/3ch/issues/122) に基づき、`ch3` で新設・再設計するユースケースは、必要な依存を型で宣言し、実行時にまとめて受け取る。対象には PHOEBE のルール取得や判定を組み合わせる処理も含む。判定自体が純粋関数なら、そのまま使う。
 
 ## 既存の依存関係と移行範囲
 
@@ -14,7 +14,7 @@
 
 同期処理には `cats.data.Reader[Env, A]`、非同期処理には ReaderT に相当する `cats.data.Kleisli[Future, Env, A]` を直接使う。Cats の合成操作を利用することで、既存の `scala.concurrent.Future` を維持しながら、同じ環境を複数の処理で共有できる。
 
-Scala.js 版の `cats-core` は `build.sbt` の `bbs` にだけ追加する。hx4s、`common`、`bbs-client` には DI の仕組みを持ち込まない。
+Scala.js 版の `cats-core` は `build.sbt` の `ch3` にだけ追加する。hx4s、`common`、`ch3-client` には DI の仕組みを持ち込まない。
 
 ## 書き方
 

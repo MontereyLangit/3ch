@@ -6,12 +6,14 @@
 | --- | --- | --- |
 | トップページ | [home_pc.png](home_pc.png) | [home_sp.png](home_sp.png) |
 | 板一覧 | [bbsmenu_pc.png](bbsmenu_pc.png) | [bbsmenu_sp.png](bbsmenu_sp.png) |
+| 使い方＆注意（準備中） | [guide_pc.png](guide_pc.png) | [guide_sp.png](guide_sp.png) |
 | 左メニューを開いた状態（スマートフォンのみ） | — | [left-menu_sp.png](left-menu_sp.png) |
 | 板トップ（フィード） | [feed_pc.png](feed_pc.png) | [feed_sp.png](feed_sp.png) |
 | スクロール中のフィード（半透明のヘッダー） | [feed_scrolled_pc.png](feed_scrolled_pc.png) | [feed_scrolled_sp.png](feed_scrolled_sp.png) |
 | フィードの書き込み欄を展開した状態 | [feed_reply-form_pc.png](feed_reply-form_pc.png) | [feed_reply-form_sp.png](feed_reply-form_sp.png) |
 | フィードのレス操作メニュー | [feed_post-menu_pc.png](feed_post-menu_pc.png) | [feed_post-menu_sp.png](feed_post-menu_sp.png) |
 | フィードからスレッドを開いたウィンドウ | [feed_thread-window_pc.png](feed_thread-window_pc.png) | [feed_thread-window_sp.png](feed_thread-window_sp.png) |
+| フィードの未読の表示 | [feed_unread_pc.png](feed_unread_pc.png) | [feed_unread_sp.png](feed_unread_sp.png) |
 | スレッド一覧 | [subback_pc.png](subback_pc.png) | [subback_sp.png](subback_sp.png) |
 | 板概要・ローカルルール | [subback_rules_pc.png](subback_rules_pc.png) | [subback_rules_sp.png](subback_rules_sp.png) |
 | 板設定 | [subback_settings_pc.png](subback_settings_pc.png) | [subback_settings_sp.png](subback_settings_sp.png) |

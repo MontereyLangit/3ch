@@ -198,7 +198,7 @@ private[islands] object FeedView {
         SubjectList.search(state.subjects.value, props.query),
         props.tab,
         state.now,
-        thread => state.seen.get(SubjectList.rowKey(bbs, thread)).flatMap(_.toIntOption)
+        thread => state.seen.get(SubjectList.rowKey(bbs, thread))
       )
       val threads = SubjectList.sort(ranked, props.sort, state.now)
       // 閲覧中におすすめ順を変えると、開いたカードが表示範囲外に移動してしまうので、保存だけする
@@ -207,6 +207,7 @@ private[islands] object FeedView {
         props.postCount,
         threads,
         state.now,
+        state.seen,
         (key, count) => Callback(SeenThreads.save(key, count))
       )
       React.Fragment(

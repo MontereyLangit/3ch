@@ -1,6 +1,6 @@
 # Scala.js handler からの描画
 
-ルートの TS は `bbs/.../handler/` の `@route` から codegen が生成し、`export default createRoute((c) => handler(c));`
+ルートの TS は `ch3/.../handler/` の `@route` から codegen が生成し、`export default createRoute((c) => handler(c));`
 の形になる（規則は `docs/codegen.md`）。データ取得、パラメータ解釈、描画方式の選択は Scala.js の handler が担当する。
 `IslandRender` は廃止し、`app/routes/**/_middleware.ts` は手動管理する。
 専ブラ向けのエンドポイント（`/bbsmenu.html`、`/headline/subject.txt`、`/{bbs}/subject.txt`、`/{bbs}/dat/{key}.dat`、`/{bbs}/kako/subject.txt`、`/{bbs}/kako/{kako}/subject.txt`、`/{bbs}/head.txt`、`/{bbs}/SETTING.TXT`）も、各 handler の `@route`（GET のみ）から生成する。
@@ -103,5 +103,5 @@ SSR 側は `app/islands/*.tsx` を import せず、生成 API が `hx4s.react.Is
 宣言・props の型・検証は `docs/islands-ssr.md` を参照。
 
 props は HonoX が JSON 化できる JS オブジェクトにする。Scala のケースクラスや関数は渡さない。
-ブラウザ用のバンドルは `bbsClient` だけをリンクして作るため、`bbsClient` を `bbs` に依存させない。`bbs` は SSR 用に `bbsClient` を runtime だけでリンクし、island は `IslandComponents` から使う。
+ブラウザ用のバンドルは `bbsClient` だけをリンクして作るため、`bbsClient` を `ch3` に依存させない。`ch3` は SSR 用に `bbsClient` を runtime だけでリンクし、island は `IslandComponents` から使う。
 ブラウザ側は `app/client.ts` の HonoX `createClient` が React の `hydrateRoot` で hydration する。

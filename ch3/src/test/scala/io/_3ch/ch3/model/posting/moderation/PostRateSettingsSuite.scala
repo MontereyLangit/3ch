@@ -17,9 +17,15 @@ class PostRateSettingsSuite extends FunSuite {
         BypassLevel.Privileged,
         live = false,
         BoardSettings(Smb48Settings(200, 40, 86400), 10, 1, PostRateKey.defaults),
-        ThreadSettings(40, 3600, PostRateKey.samba24)
+        ThreadSettings(40, 3600, PostRateKey.samba24),
+        Some(3)
       )
     )
+  }
+
+  test("コピペの畳み込みレベルは板設定だけで決まり、空なら判定しない") {
+    def level(board: String): Option[Int] = PostRateSettings.from(parse(board), parse("BBS_COPIPE=5\n")).copipeLevel
+    assertEquals(Seq("", "BBS_COPIPE=1\n", "BBS_COPIPE=3/86400\n", "BBS_COPIPE=\n").map(level), Seq(Some(3), Some(1), Some(3), None))
   }
 
   test("板単位の件数・秒数は板設定だけで決まり、広域連投規制を判定しない段階でも fr を保持する") {

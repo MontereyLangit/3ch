@@ -1,19 +1,19 @@
 # Durable Object の Scala RPC スタブ生成
 
-`bbs` のコンパイル（`sbt compile` / `sbt test` / `npm run v6:build`）のたびに、
-`bbs / Compile / sourceGenerators` が DO クラスの公開メソッドから `@js.native` の RPC スタブ
+`ch3` のコンパイル（`sbt compile` / `sbt test` / `npm run v6:build`）のたびに、
+`ch3 / Compile / sourceGenerators` が DO クラスの公開メソッドから `@js.native` の RPC スタブ
 （`BoardV2DoStub` / `ThreadV2DoStub` など）を生成する。
 計画は [durable-object-stub-generation-plan.md](durable-object-stub-generation-plan.md)。
 
 - 生成器: `codegen/src/main/scala/io/_3ch/codegen/GenerateDurableObjectStubs.scala`
-  （入口 `GenerateDurableObjectStubsMain`。`build.sbt` の `bbs` 設定から `codegen / Compile / runMain` で呼ぶ）。
+  （入口 `GenerateDurableObjectStubsMain`。`build.sbt` の `ch3` 設定から `codegen / Compile / runMain` で呼ぶ）。
 - 入力: `ch3/src/main/scala/io/_3ch/ch3/do/` 配下の `.scala`（Scalameta の Scala 3 パーサで構文解析）。
 - 出力: `ch3/target/scala-*/src_managed/main/io/_3ch/ch3/external/cloudflare/DurableObjectStubs.scala`。
   Git 管理しない。手編集しない。内容が同じなら書き直さない（Zinc の再コンパイルを避ける）。
 - 利用側: `WorkerEnv` の `THREAD_DO: DurableObjectNamespace[ThreadV2DoStub]` 等（`Bindings.scala`）。
   `get` が型付きスタブを返すので、呼び出し側の `asInstanceOf[...DoStub]` は不要。
 - 結果オブジェクトの facade（`ThreadAppendResult` など）は `Database.scala` に手書きする。
-- `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`）はルート（hx4s）と TS 型（`codegen/run`）の生成のみ。Scala スタブは生成しない。
+- `npm run v6:generate`（`sbt ch3/hx4sGenerate codegen/run`）はルート（hx4s）と TS 型（`codegen/run`）の生成のみ。Scala スタブは生成しない。
 
 ## 生成仕様
 

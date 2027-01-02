@@ -18,7 +18,7 @@ final case class PostingFormProps(
 /**
  * 書き込みフォーム
  * （新規スレッド一覧と書き込み欄で共通）
- * 表示・動作はbbs-clientのPostingFormJsが行う
+ * 表示・動作はch3-clientのPostingFormJsが行う
  */
 object PostingFormComponent {
 

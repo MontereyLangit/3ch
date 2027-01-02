@@ -3,8 +3,7 @@ package io._3ch.bbsclient.islands.components.feed
 import io._3ch.bbsclient.islands.components.layouts.LinkStyles
 import io._3ch.bbsclient.islands.components.posting.PostingForm
 import io._3ch.bbsclient.storage.BrowserStorage
-import io._3ch.bbsclient.islands.components.layouts.RModal
-import io._3ch.bbsclient.model.thread.{SubjectList, ThreadRows}
+import io._3ch.bbsclient.model.thread.{SubjectList, ThreadRows, UnreadPosts}
 import io._3ch.bbsclient.islands.components.thread.PostFilterHook
 import io._3ch.bbsclient.islands.components.thread.PostItem
 import io._3ch.bbsclient.islands.components.thread.ViewSettingsModal
@@ -29,14 +28,16 @@ private[islands] object ThreadFeed {
     * @param postCount 1スレに表示する最新レスの件数
     * @param threads 表示順のスレ一覧
     * @param now 現在時刻（Unixミリ秒）
-    * @param seen 既読レス数を保存する処理
+    * @param seen スレのキーごとの既読レス数
+    * @param markSeen 既読レス数を保存する処理
     */
   final case class Props(
       posting: PostingForm.Props,
       postCount: Int,
       threads: List[BbsSubject],
       now: Double,
-      seen: (String, Int) => Callback
+      seen: Map[String, Int],
+      markSeen: (String, Int) => Callback
   )
 
   /**
@@ -45,9 +46,18 @@ private[islands] object ThreadFeed {
     * @param feed 板フィードの設定
     * @param thread スレ情報
     * @param index 0から始まる表示位置
+    * @param window ウィンドウに表示するURL（開いていなければNone）
+    * @param setWindow ウィンドウを開閉する処理
     * @param hide スレを非表示にする処理
     */
-  private final case class Item(feed: Props, thread: BbsSubject, index: Int, hide: Callback)
+  private final case class Item(
+      feed: Props,
+      thread: BbsSubject,
+      index: Int,
+      window: Option[String],
+      setWindow: Option[String] => Callback,
+      hide: Callback
+  )
 
   /** 板の案内とスレの枠のクラス */
   val CardClass: String = "feed-content m-2.5 scroll-mt-12 rounded-[10px] p-[5px]"
@@ -80,11 +90,16 @@ private[islands] object ThreadFeed {
     val title = SubjectText.decode(thread.title.value)
     for {
       rows <- useState(Option.empty[ThreadRows])
-      window <- useState(Option.empty[String])
       filtering <- PostFilterHook.usePostFilter
       editing <- useState(false)
       composer <- useRef[String => Callback]((_: String) => Callback.empty)
-      count <- useState(item.feed.postCount)
+      earlier <- useState(0)
+      expanded <- useState(false)
+      // 表示中に既読になっても未読の範囲を変えないように、最初の値を使い続ける
+      read <- useState(Option.empty[Int])
+      _ <- useEffectWithDeps(item.feed.seen.get(key)) { seen =>
+        read.modState(_.orElse(seen)).when_(BrowserStorage.showsUnread)
+      }
       revision <- useState(0)
       _ <- useEffectWithDeps((revision.value, thread.resNum)) { _ =>
         CallbackTo {
@@ -118,8 +133,8 @@ private[islands] object ThreadFeed {
           ^.onClick ==> { (event: ReactMouseEvent) =>
             val modified = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
             val navigation = if modified || BrowserStorage.openThreadsDirectly then Callback.empty
-            else event.preventDefaultCB >> window.setState(Some(path))
-            navigation >> item.feed.seen(key, total)
+            else event.preventDefaultCB >> item.setWindow(Some(path))
+            navigation >> item.feed.markSeen(key, total)
           },
           label
         )
@@ -138,28 +153,38 @@ private[islands] object ThreadFeed {
         )
         def post(row: ThreadRows.Row): VdomElement = PostItem.Component.withKey(row.number.toString)(PostItem.Props(context, row))
 
-        val omitted = visible.rows.size - count.value - 1
+        val posts = UnreadPosts.select(visible.rows, item.feed.postCount, read.value, earlier.value)
+        val omitted = posts.omitted
         if all.rows.isEmpty then {
           <.p("レスを取得できませんでした。", button("再読み込み", revision.modState(_ + 1)), open(url, "スレッドを開く"))
         } else {
           React.Fragment(
-            visible.rows.take(1).toVdomArray(post),
+            posts.first.map(post).toVdomArray(identity),
             if omitted <= 0 then EmptyVdom
             else {
               <.div(
                 ^.className := s"skip $lineClass",
                 <.span(s"… ${omitted}レス省略 …"),
-                button("▲ 前10レス分表示", count.modState(_ + 10), LinkStyles.LinkClass),
+                button("▲ 前10レス分表示", earlier.modState(_ + 10), LinkStyles.LinkClass),
                 open(s"$url${math.max(1, omitted - 98)}-${omitted + 1}", "↩前100レス表示"),
                 open(url, "↩スレッドを開く")
               )
             },
-            visible.rows.drop(1).takeRight(count.value).toVdomArray(post)
+            posts.head.toVdomArray(post),
+            if posts.folded.isEmpty then EmptyVdom
+            else if expanded.value then posts.folded.toVdomArray(post)
+            else {
+              <.div(
+                ^.className := "text-center",
+                button(s"▼ 省略された${posts.folded.size}レスを表示", expanded.setState(true) >> item.feed.markSeen(key, total))
+              )
+            },
+            posts.tail.toVdomArray(post)
           )
         }
       }
       <.article(
-        ^.className := s"thread $CardClass bg-[#f2f3f7]",
+        ^.className := s"thread relative $CardClass bg-[#f2f3f7]",
         <.div(
           ^.className := s"head $lineClass rounded-[5px] bg-[#dfe] px-1.5 py-0.5",
           <.h1(
@@ -178,9 +203,16 @@ private[islands] object ThreadFeed {
             open(s"${url}1-50", "First50")
           )
         ),
-        window.value.fold[VdomNode](EmptyVdom) { path =>
-          val frame = <.iframe(^.src := path, ^.title := title, ^.className := "block h-[76dvh] w-full")
-          RModal.Component(RModal.Props(title, window.setState(None), frame, isWide = true))
+        item.window.fold[VdomNode](EmptyVdom) { path =>
+          ThreadWindow.Component(ThreadWindow.Props(
+            title,
+            url,
+            path,
+            rows.value,
+            reply.copy(compact = false, composer = None, messageLabel = "本文"),
+            next => item.setWindow(Some(next)),
+            item.setWindow(None)
+          ))
         },
         if !editing.value then EmptyVdom
         else ViewSettingsModal.Component(ViewSettingsModal.Props(None, filter, setFilter, editing.setState(false))),
@@ -220,6 +252,8 @@ private[islands] object ThreadFeed {
     for {
       limit <- useState(10)
       hidden <- useState(Set.empty[String])
+      // ウィンドウは1つだけ開く
+      opened <- useState(Option.empty[(String, String)])
     } yield {
       val (news, regular) = props.threads.partition(_.key.value.toString.startsWith("924"))
       val visible = regular.filterNot(t => hidden.value.contains(t.key.value.toString))
@@ -249,7 +283,14 @@ private[islands] object ThreadFeed {
         },
         visible.take(limit.value).zipWithIndex.toVdomArray { case (thread, index) =>
           val key = thread.key.value.toString
-          Card.withKey(key)(Item(props, thread, index, hidden.modState(_ + key)))
+          Card.withKey(key)(Item(
+            props,
+            thread,
+            index,
+            opened.value.collect { case (owner, path) if owner == key => path },
+            path => opened.setState(path.map(key -> _)),
+            hidden.modState(_ + key)
+          ))
         },
         if visible.isEmpty then <.p(^.className := ActionClass, "該当するスレッドはありません。") else EmptyVdom,
         if visible.sizeIs <= limit.value then EmptyVdom

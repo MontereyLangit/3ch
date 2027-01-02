@@ -6,7 +6,7 @@ import scala.scalajs.js
 import scala.scalajs.js.typedarray.Uint8Array
 
 /**
- * `src/common.js` の `sha1Base64` / `hash` の移植（Web Crypto 依存のため `bbs` 側に置く）
+ * `src/common.js` の `sha1Base64` / `hash` の移植（Web Crypto 依存のため `ch3` 側に置く）
  * KB-14 の二重エンコードを保持する
  */
 object WebHash {

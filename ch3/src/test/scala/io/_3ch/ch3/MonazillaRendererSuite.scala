@@ -18,7 +18,7 @@ class MonazillaRendererSuite extends munit.FunSuite {
     "<div class=\"bbsmenu\"><font size=\"2\">" +
       "<a href=\"https://www.3ch.io/\" target=\"_blank\">3chの入口</a><br/>" +
       "<a href=\"https://www.3ch.io/html/guide/\" target=\"_blank\">3ch総合案内</a><br/>" +
-      "<a href=\"https://wiki.3chbbs.com/\" target=\"_blank\">3ch Wiki</a><br/><br/><br/><b>３ちゃんねる</b><br/>\n" +
+      "<br/><br/><b>３ちゃんねる</b><br/>\n" +
       "<a href=\"https://www.3ch.io/sample/\">日本語 &amp; 案内</a><br/>\n" +
       "<a href=\"https://www.3ch.io/sample2/\">次の板</a><br/>\n" +
       "<br/><br/><b>他のサイト</b><br/><br/>更新日 2026/10/5</font></div>"
@@ -55,7 +55,6 @@ class MonazillaRendererSuite extends munit.FunSuite {
         List(
           "https://www.3ch.io/ 3chの入口",
           "https://www.3ch.io/html/guide/ 3ch総合案内",
-          "https://wiki.3chbbs.com/ 3ch Wiki",
           "[３ちゃんねる]",
           "https://www.3ch.io/sample/ 日本語 &amp; 案内",
           "https://www.3ch.io/sample2/ 次の板",
@@ -148,7 +147,7 @@ class MonazillaRendererSuite extends munit.FunSuite {
   test("BBSMENUは板が無くても骨組み（見出し・更新日）を出力する") {
     val res = MonazillaRenderer.respond(BbsMenuView(Vector.empty, "2026/10/5")).asInstanceOf[js.Dynamic]
     sjisText(res).map { html =>
-      assert(html.contains("3ch Wiki</a><br/><br/><br/><br/><br/><b>他のサイト</b><br/><br/>更新日 2026/10/5</font></div>"))
+      assert(html.contains("3ch総合案内</a><br/><br/><br/><br/><br/><b>他のサイト</b><br/><br/>更新日 2026/10/5</font></div>"))
     }
   }
 

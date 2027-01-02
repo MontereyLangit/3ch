@@ -61,7 +61,7 @@ TS 宣言の生成用途と Scala RPC facade の生成用途は区別する。
 
 ### ビルドへの組み込み
 
-`bbs / Compile / sourceGenerators` から生成を実行し、
+`ch3 / Compile / sourceGenerators` から生成を実行し、
 `Compile / sourceManaged` 配下に出力する。生成 Scala ファイルは Git 管理しない。
 `sbt compile` / `sbt test` だけで生成され、事前の `codegen/run` を不要にする。
 

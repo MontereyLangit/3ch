@@ -134,6 +134,11 @@ describe('Wrangler: BBSMENU の掲載対象と順序', () => {
     assert.deepEqual([...board.window.document.querySelectorAll('.left-menu details a')].map(a => [a.getAttribute('href'), a.textContent]),
       [['/info/', 'お知らせ'], ['/faq/', '質問板'], ['/chat/', '雑談板']], '左メニューの板一覧はサーバーが描画する');
     board.window.close();
+    const guide = new JSDOM(await (await request('/guide/')).text());
+    assert.equal(guide.window.document.title, '使い方＆注意');
+    assert.match(guide.window.document.querySelector('main').textContent, /準備中/);
+    assert.equal(guide.window.document.querySelectorAll('.left-menu details a').length, 3);
+    guide.window.close();
     const threads = await request('/api/threads/');
     assert.equal(threads.headers.get('content-type'), 'application/json; charset=UTF-8');
     assert.deepEqual(await threads.json(), {trending: [], recent: []});

@@ -11,7 +11,7 @@ import io._3ch.ch3.model.posting.{
   ThreadPosting, ThreadPostingKind, ThreadSnapshot, ThreadWriteResult
 }
 import io._3ch.ch3.model.posting.moderation.{
-  BypassPoster, ModerationDecision, ModerationInput, PostRateCheck, PostRateFinding, PostRateIdentity, PostRateSettings,
+  BypassPoster, Copipe, ModerationDecision, ModerationInput, PostRateCheck, PostRateFinding, PostRateIdentity, PostRateSettings,
   ThreadCreationLimit, ThreadCreationSettings
 }
 import io._3ch.ch3.external.web.URL
@@ -357,7 +357,15 @@ final class PostingService(ports: PostingPorts, salt: String, activity: Option[P
     Option.when(settings.applies(bypass)) {
       val shiki = PosterName.comparable(context.form.name)
       val identity = PostRateIdentity(canonicalIp(request).getOrElse(""), shiki, user.fold("")(_.accountKey))
-      PostRateCheck(settings.level, settings.pass, identity, settings.board, settings.thread, context.auth.fold(0)(_.lv))
+      PostRateCheck(
+        settings.level,
+        settings.pass,
+        identity,
+        settings.board,
+        settings.thread,
+        context.auth.fold(0)(_.lv),
+        settings.copipeLevel.map(Copipe.key(_, context.form.message))
+      )
     }
   }
 

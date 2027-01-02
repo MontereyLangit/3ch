@@ -7,6 +7,7 @@ import io._3ch.ch3.common.model.{BbsSubjects, BoardId}
 import japgolly.scalajs.react.*
 import org.scalajs.dom
 
+import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 import scala.util.{Failure, Success}
@@ -25,7 +26,7 @@ private[islands] object SubjectsHook {
     * @param status 更新状況の表示文言
     * @param seen スレのキーごとの既読レス数
     */
-  final case class State(subjects: BbsSubjects, now: Double, loading: Boolean, status: String, seen: Map[String, String])
+  final case class State(subjects: BbsSubjects, now: Double, loading: Boolean, status: String, seen: Map[String, Int])
 
   /**
     * スレ一覧の状態と操作
@@ -39,10 +40,10 @@ private[islands] object SubjectsHook {
       state: State,
       reload: Callback,
       reloadIdle: Callback,
-      modSeen: (Map[String, String] => Map[String, String]) => Callback
+      modSeen: (Map[String, Int] => Map[String, Int]) => Callback
   )
 
-  private def loadSeen(bbs: BoardId, subjects: BbsSubjects): Map[String, String] =
+  private def loadSeen(bbs: BoardId, subjects: BbsSubjects): Future[Map[String, Int]] =
     SeenThreads.load(subjects.value.map(SubjectList.rowKey(bbs, _)))
 
   /**
@@ -60,8 +61,7 @@ private[islands] object SubjectsHook {
       state <- useState(State(BbsSubjects.create(subjectText), now, loading = false, status = "", seen = Map.empty))
       request <- useRef(Option.empty[dom.AbortController])
       _ <- useEffectOnMount(CallbackTo {
-        val seen = loadSeen(bbs, state.value.subjects)
-        state.modState(_.copy(seen = seen)).runNow()
+        loadSeen(bbs, state.value.subjects).foreach(seen => state.modState(_.copy(seen = seen)).runNow())
         Callback {
           request.value.foreach(_.abort())
           request.value = None
@@ -77,8 +77,8 @@ private[islands] object SubjectsHook {
             request.value = None
             result match {
               case Success(subjects) =>
-                val seen = loadSeen(bbs, subjects)
-                state.modState(_.copy(subjects = subjects, now = js.Date.now(), loading = false, status = "", seen = seen)).runNow()
+                state.modState(_.copy(subjects = subjects, now = js.Date.now(), loading = false, status = "")).runNow()
+                loadSeen(bbs, subjects).foreach(seen => state.modState(_.copy(seen = seen)).runNow())
               case Failure(_) => state.modState(_.copy(loading = false, status = "更新できませんでした")).runNow()
             }
           }

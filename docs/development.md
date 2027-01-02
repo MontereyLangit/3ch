@@ -47,7 +47,7 @@ hx4s を更新するときは、hx4s 側で commit してから `hx4s.lock` の 
 ### 生成物（Git 管理外）
 
 `app/` の route・island（`app/routes/[bbs]/` など生成マーカーのあるもの、`app/islands/`）と `app/scalajs-durable-objects.generated.d.ts` は Git 管理しない。
-clone 直後には無いので、先に `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`）で作る。`v6:build`・`v6:typecheck`・`dev`・`deploy`・`npm test`（pretest）は、生成を含む。
+clone 直後には無いので、先に `npm run v6:generate`（`sbt ch3/hx4sGenerate codegen/run`）で作る。`v6:build`・`v6:typecheck`・`dev`・`deploy`・`npm test`（pretest）は、生成を含む。
 生成を含まない個別の script は `v6:build:client`・`v6:build:server`・`v6:tsc`・`test:prepare`（CI が使う）。
 
 - 生成物は直接編集しない。`ch3/.../handler/**/*.scala` の `@route`、`ch3-client/.../islands/**/*Island.scala` の `@islands`、DO の宣言を直して生成し直す。
@@ -220,7 +220,7 @@ IntelliJ はこの書き方に「内側のケースオブジェクトを final �
 画面幅 1280px 以上では左メニューを初期表示し、デスクトップでの開閉の選択はブラウザに保存する。768px 未満では右の補足情報が本文の下に移る。
 
 フィードは、共通ヘッダーとフッターを除く画面全体を FeedJs で描画し、検索・並べ替え後の先頭10スレを描画する。本文はブラウザが各スレの公開 dat を読み、先頭レスと最新 `BBS_CONTENTS_NUMBER` 件（1〜100、未指定時は3件）を表示する。
-「▲ 前10レス分表示」は取得済みの本文を展開する。タイトルと範囲リンクは read.cgi をダイアログに開く。アカウント設定の「プロフィール」タブにある「スレッドフィード」で「スレッドを直接開く」と自動更新間隔をブラウザごとに設定できる。
+「▲ 前10レス分表示」は取得済みの本文を展開する。タイトルと範囲リンクは、スレッド本体をカードの上のウィンドウに開く（[thread-view.md](thread-view.md)）。アカウント設定の「プロフィール」タブにある「スレッドフィード」で「スレッドを直接開く」「未読分をすべて表示」と自動更新間隔をブラウザごとに設定できる。
 表示中は既定で5秒ごとに subject.txt を確認し、レス数が変わったカードの dat を再取得する。通信中は次の更新を見送る。
 末尾が見えると次の10件を表示する。IntersectionObserver が使えない場合もボタンで追加できる。
 「最新スレッド」は掲載順、「おすすめ」は既読後に新着があるスレ、未読、既読の順、「トレンド」は勢い順。検索欄で勢い順・レス数順を明示するとその順を優先する。

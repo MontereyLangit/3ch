@@ -1,6 +1,6 @@
 package io._3ch.bbsclient.model.thread
 
-import io._3ch.ch3.common.model.{BbsSubject, BoardId, FeedTab, SubjectText}
+import io._3ch.ch3.common.model.{BbsSubject, BoardId, FeedTab, SubjectText, ThreadKey}
 
 /**
   * スレ一覧の検索と並べ替え
@@ -13,10 +13,9 @@ private[bbsclient] object SubjectList {
     * @param thread スレ情報
     * @return 全板共通スレの場合はtrue
     */
-  def isCommon(thread: BbsSubject): Boolean = {
-    val key = thread.key.value.toString
-    key.startsWith("900") || key.startsWith("924")
-  }
+  def isCommon(thread: BbsSubject): Boolean = isCommon(thread.key)
+
+  private def isCommon(key: ThreadKey): Boolean = key.value.toString.startsWith("900") || key.value.toString.startsWith("924")
 
   /**
     * スレの勢いを返します
@@ -35,7 +34,16 @@ private[bbsclient] object SubjectList {
     * @param thread スレ情報
     * @return 全板共通スレの板IDを924に統一したキー
     */
-  def rowKey(bbs: BoardId, thread: BbsSubject): String = s"${if isCommon(thread) then "924" else bbs.value}/${thread.key.value}"
+  def rowKey(bbs: BoardId, thread: BbsSubject): String = rowKey(bbs, thread.key)
+
+  /**
+    * 板IDとスレキーをスラッシュでつないだ文字列を返します
+    *
+    * @param bbs 表示中の板ID
+    * @param key スレキー
+    * @return 全板共通スレの板IDを924に統一したキー
+    */
+  def rowKey(bbs: BoardId, key: ThreadKey): String = s"${if isCommon(key) then "924" else bbs.value}/${key.value}"
 
   /**
     * タイトルで検索します

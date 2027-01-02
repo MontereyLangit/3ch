@@ -106,7 +106,7 @@ bbs/src/main/scala/io/_3ch/ch3/
   - `tests/golden/` とは分ける（golden は v5 由来で手で編集しない表。スナップショットは v6 の現行コードから生成し、意図した変更時に再生成する）。
   - Shift_JIS の本文・バイト列は base64 で載せる。`Last-Modified` と `Date` は固定時刻から決まるので正規化しない。
   - 現行の内部エラー文言に出る `undefined`（`g.nowTime` 未設定。KB-39）はそのまま固定する。
-  - 生成は `sbt "bbs/testOnly io._3ch.ch3.handler.PostingSnapshotSuite -- --include-tags=update"`（環境変数ではなく引数で更新モードにする。munit が `--update` のような独自引数をスイートに渡さないため、タグ指定を使う）。再生成した差分はレビュー記録に理由を書いてからコミットする。
+  - 生成は `sbt "ch3/testOnly io._3ch.ch3.handler.PostingSnapshotSuite -- --include-tags=update"`（環境変数ではなく引数で更新モードにする。munit が `--update` のような独自引数をスイートに渡さないため、タグ指定を使う）。再生成した差分はレビュー記録に理由を書いてからコミットする。
 - `sbt 'set ThisBuild / scalacOptions += "-no-indent"' Test/compile`、`npm run v6:build`、`npm run v6:typecheck`、`npm test`（実 workerd）、`git diff --check`。
 - 各段でレビュー連鎖（AGENTS.md 3.2）。記録は `docs/bbs-cgi-ddd-refactoring-review.md` に段ごとの表で残す。
 

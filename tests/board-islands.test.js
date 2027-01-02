@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test, { beforeEach, after } from 'node:test';
+import { IDBFactory } from 'fake-indexeddb';
 import { JSDOM } from 'jsdom';
 
 // 板topのIslandを、リンク済みの実モジュールのままjsdom上で動かす
@@ -14,7 +15,7 @@ const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', { url: 'https
 const { window } = dom;
 const shared = {
   window, document: window.document, navigator: window.navigator, localStorage: window.localStorage,
-  HTMLElement: window.HTMLElement, HTMLIFrameElement: window.HTMLIFrameElement, HTMLDivElement: window.HTMLDivElement, HTMLDialogElement: window.HTMLDialogElement, HTMLInputElement: window.HTMLInputElement, HTMLTextAreaElement: window.HTMLTextAreaElement,
+  HTMLElement: window.HTMLElement, HTMLIFrameElement: window.HTMLIFrameElement, HTMLDivElement: window.HTMLDivElement, HTMLDialogElement: window.HTMLDialogElement, HTMLButtonElement: window.HTMLButtonElement, HTMLInputElement: window.HTMLInputElement, HTMLTextAreaElement: window.HTMLTextAreaElement,
   Node: window.Node, Event: window.Event, CustomEvent: window.CustomEvent, MouseEvent: window.MouseEvent, FormData: window.FormData, File: window.File, DOMParser: window.DOMParser,
   IS_REACT_ACT_ENVIRONMENT: true,
 };
@@ -22,6 +23,7 @@ for (const [key, value] of Object.entries(shared)) {
   Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
 }
 window.performance.getEntriesByType = () => [];
+window.indexedDB = new IDBFactory();
 
 const { act, createElement } = await import('react');
 const { createRoot, hydrateRoot } = await import('react-dom/client');
@@ -51,10 +53,29 @@ beforeEach(async () => {
   await act(async () => { for (const entry of mounted.splice(0)) entry.unmount(); });
   document.body.innerHTML = '';
   window.localStorage.clear();
+  await seenStore('clear');
   window.performance.getEntriesByType = () => [];
   scrollIntoViewCalls.length = 0;
   Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
 });
+
+// ここまで読んだ（IndexedDB）
+const seenDatabase = new Promise((resolve, reject) => {
+  const request = window.indexedDB.open('3ch', 1);
+  request.onupgradeneeded = () => request.result.createObjectStore('seenThreads');
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+});
+const seenStore = async (method, ...args) => {
+  const store = (await seenDatabase).transaction('seenThreads', 'readwrite').objectStore('seenThreads');
+  return new Promise((resolve, reject) => {
+    const request = store[method](...args);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+};
+const putSeen = (id, count) => seenStore('put', count, `sample/${id}`);
+const getSeen = async id => { await flush(); return seenStore('get', `sample/${id}`); };
 
 async function mount(Component, props, parent = document.body) {
   const container = parent.appendChild(document.createElement('div'));
@@ -124,6 +145,52 @@ test('フィードは先頭と最新レスを表示し、途中のレスを展�
   assert.equal(messages().length, 4);
 });
 
+const datOf = count => sjis(Array.from({ length: count }, (_, i) => `name<><>date<>msg${i + 1}<>topic\n`).join(''));
+const numbersIn = selector => [...document.querySelectorAll(`${selector} .message`)].map(m => Number(m.textContent.slice(3)));
+
+test('フィードは未読のレスの最初と最後を出し、間をボタンで開く。設定で止められる', async () => {
+  globalThis.fetch = async () => subjectResponse(datOf(180));
+  const props = { ...feedProps, subjectText: '1800000001.dat<>topic (180)\n' };
+  await putSeen('1800000001', 160);
+  await mount(client.FeedJs, props);
+  await flush();
+  assert.deepEqual(numbersIn('.thread'), [1, 161, 162, 163, 178, 179, 180]);
+  assert.match(query('.skip').textContent, /159レス省略/);
+  assert.equal(await getSeen('1800000001'), 160, '出しただけでは既読にしない');
+  await click([...document.querySelectorAll('.thread button')].find(b => b.textContent === '▼ 省略された14レスを表示'));
+  assert.deepEqual(numbersIn('.thread'), [1, ...Array.from({ length: 20 }, (_, i) => 161 + i)]);
+  assert.equal(await getSeen('1800000001'), 180);
+  await putSeen('1800000001', 160);
+  window.localStorage.setItem('3ch:feed:unread', '0');
+  document.body.innerHTML = '';
+  await mount(client.FeedJs, props);
+  await flush();
+  assert.deepEqual(numbersIn('.thread'), [1, 178, 179, 180]);
+});
+
+test('フィードのスレはウィンドウでスレッド本体だけを開き、同じスレの範囲のリンクもその中で開く', async () => {
+  globalThis.fetch = async () => subjectResponse(datOf(120));
+  await mount(client.FeedJs, { ...feedProps, subjectText: '1800000001.dat<>topic (120)\n1800000002.dat<>other (120)\n' });
+  await flush();
+  const links = [...document.querySelectorAll('a.thread-link')];
+  links[0].focus();
+  await click(links[0]);
+  await flush();
+  const dialog = () => query('.window[role=dialog]');
+  assert.equal(document.getElementById(dialog().getAttribute('aria-labelledby')).textContent, 'topic');
+  assert.equal(query('iframe, .left-menu, .side-panel'), null);
+  assert.equal(numbersIn('.window').length, 120);
+  assert.equal(document.activeElement.getAttribute('aria-label'), '閉じる');
+  assert.equal(await getSeen('1800000001'), 120);
+  await click(query('.window a[href$="/1-100"]'));
+  assert.deepEqual([numbersIn('.window').length, numbersIn('.window').at(-1)], [100, 100]);
+  await click(links[1]);
+  await flush();
+  assert.equal(document.querySelectorAll('.window').length, 1, '開くウィンドウは1つだけ');
+  await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' })); });
+  assert.equal(dialog(), null);
+});
+
 test('スレ一覧: subject を描画し、全板共通スレとエスケープ・リンクを保つ', async () => {
   await mount(client.ThreadListJs, listProps);
   const rows = [...document.querySelectorAll('[data-thread-key]')];
@@ -151,25 +218,26 @@ test('スレ一覧: 未実装の表示を出さず、検索とレス数順を適
 });
 
 test('スレ閲覧履歴は左クリックと中クリックで記録し、右クリックでは記録しない', async () => {
-  const key = '3ch:threadSeen:sample/1800000001';
-  window.localStorage.setItem(key, '1');
+  await putSeen('1800000001', 1);
   await mount(client.ThreadListJs, listProps);
+  await flush();
   const row = query('[data-thread-key="sample/1800000001"]');
   assert.equal(query('.new', row).textContent, '+2');
   assert.equal(query('[data-thread-key="sample/1800000002"] .new').textContent, '', '保存が無い行はバッジなし');
   const link = query('a.thread-link', row);
   await act(async () => { link.dispatchEvent(new window.MouseEvent('auxclick', { bubbles: true, button: 2 })); });
-  assert.equal(window.localStorage.getItem(key), '1');
+  assert.equal(await getSeen('1800000001'), 1);
   await act(async () => { link.dispatchEvent(new window.MouseEvent('auxclick', { bubbles: true, button: 1 })); });
-  assert.equal(window.localStorage.getItem(key), '3');
-  window.localStorage.setItem(key, '1');
+  assert.equal(await getSeen('1800000001'), 3);
+  await putSeen('1800000001', 1);
   await click(link);
-  assert.equal(window.localStorage.getItem(key), '3');
+  assert.equal(await getSeen('1800000001'), 3);
 });
 
 test('リロードは subject.txt（Shift_JIS）で一覧だけ差し替え、開閉・既読バッジを維持する', async () => {
-  window.localStorage.setItem('3ch:threadSeen:sample/1800000001', '3');
+  await putSeen('1800000001', 3);
   await mount(client.ThreadListJs, listProps);
+  await flush();
   query('.common-threads').open = true;
   const requests = [];
   let release;
@@ -192,7 +260,7 @@ test('リロードは subject.txt（Shift_JIS）で一覧だけ差し替え、�
   assert.equal(button.disabled, false);
   assert.equal(query('[data-board-reload-status]').textContent, '');
   await click(query('[data-thread-key="sample/1800000001"] a.thread-link'));
-  assert.equal(window.localStorage.getItem('3ch:threadSeen:sample/1800000001'), '8');
+  assert.equal(await getSeen('1800000001'), 8);
 });
 
 test('リロード失敗時は一覧を変えずエラーを表示する', async () => {
@@ -238,6 +306,9 @@ test('左メニューの板一覧はサーバーが描画し、検索は検索�
   const html = renderToString(createElement(client.SiteHeaderJs, headerProps));
   assert.match(html, /<a href="\/news\/"[^>]*>ニュース速報<\/a>/);
   assert.doesNotMatch(html, /#board-search/);
+  assert.match(html, /href="\/bbsmenu\.html"[^>]*>BBSMENU<\/a>/);
+  assert.match(html, /href="\/guide\/"[^>]*>使 い 方 ＆ 注 意<\/a>/);
+  assert.match(html, /<details open=""><summary[^>]*>板一覧<\/summary>/);
   const requests = [];
   globalThis.fetch = async url => { requests.push(url); return { ok: false }; };
   const page = document.body.appendChild(document.createElement('div'));
@@ -959,47 +1030,47 @@ test('必須キーが欠けた・型が違う props では console.error に出�
 
 // ---------------------------------------------------------------- 既読バッジの即時反映と他タブ同期
 
-const SEEN = id => `3ch:threadSeen:sample/${id}`;
 const badgeOf = id => query(`[data-thread-key="sample/${id}"] .new`).textContent;
-const storageEvent = (key, newValue) => act(async () => {
-  window.dispatchEvent(new window.StorageEvent('storage', { key, newValue }));
-});
+// 他のタブからの通知
+const notifySeen = async (id, count) => {
+  const channel = new BroadcastChannel('3ch:seenThreads');
+  channel.postMessage({ key: `sample/${id}`, count });
+  await flush();
+  channel.close();
+};
 
 test('既読バッジ: 左クリックと中クリックで即座に消え、右クリックでは変わらない', async () => {
-  window.localStorage.setItem(SEEN('1800000001'), '1');
+  await putSeen('1800000001', 1);
   await mount(client.ThreadListJs, listProps);
+  await flush();
   const link = query('[data-thread-key="sample/1800000001"] a.thread-link');
   assert.equal(badgeOf('1800000001'), '+2');
   await act(async () => { link.dispatchEvent(new window.MouseEvent('auxclick', { bubbles: true, button: 2 })); });
   assert.equal(badgeOf('1800000001'), '+2');
-  assert.equal(window.localStorage.getItem(SEEN('1800000001')), '1');
+  assert.equal(await getSeen('1800000001'), 1);
   await act(async () => { link.dispatchEvent(new window.MouseEvent('auxclick', { bubbles: true, button: 1 })); });
   assert.equal(badgeOf('1800000001'), '', '中クリックで表示も消える');
-  assert.equal(window.localStorage.getItem(SEEN('1800000001')), '3');
-  window.localStorage.setItem(SEEN('1800000001'), '1');
-  await storageEvent(SEEN('1800000001'), '1');
+  assert.equal(await getSeen('1800000001'), 3);
+  await putSeen('1800000001', 1);
+  await notifySeen('1800000001', 1);
   assert.equal(badgeOf('1800000001'), '+2');
   await click(link);
   assert.equal(badgeOf('1800000001'), '', '左クリックで表示も消える');
-  assert.equal(window.localStorage.getItem(SEEN('1800000001')), '3');
+  assert.equal(await getSeen('1800000001'), 3);
 });
 
-test('既読バッジ: storage イベントで減少・増加を反映し、無関係なキーは無視する', async () => {
-  window.localStorage.setItem(SEEN('1800000001'), '1');
+test('既読バッジ: 他のタブの既読の変更を反映する', async () => {
+  await putSeen('1800000001', 1);
   await mount(client.ThreadListJs, listProps);
+  await flush();
   assert.equal(badgeOf('1800000001'), '+2');
-  await storageEvent(SEEN('1800000001'), '3');
-  assert.equal(badgeOf('1800000001'), '', '他タブで既読になればバッジが消える');
-  await storageEvent(SEEN('1800000001'), '2');
+  await notifySeen('1800000001', 3);
+  assert.equal(badgeOf('1800000001'), '', '他のタブで既読になればバッジが消える');
+  await notifySeen('1800000001', 2);
   assert.equal(badgeOf('1800000001'), '+1', '既読数が減れば新しい +N');
-  await storageEvent('3ch:postName', '名無し');
-  await storageEvent('other:threadSeen:sample/1800000001', '0');
-  assert.equal(badgeOf('1800000001'), '+1', '無関係なキーでは変わらない');
   assert.equal(badgeOf('1800000002'), '');
-  await storageEvent(SEEN('1800000002'), '2');
+  await notifySeen('1800000002', 2);
   assert.equal(badgeOf('1800000002'), '+5');
-  await storageEvent(SEEN('1800000002'), null);
-  assert.equal(badgeOf('1800000002'), '', '削除されればバッジなし');
 });
 
 // ---------------------------------------------------------------- アンマウント・中断・並行アップロード
@@ -1112,7 +1183,7 @@ test('フォーム: 並行する 2 件のアップロードは両方終わるま
 
 test('SSR の描画と最初のクライアント描画が一致する（保存値があっても hydration エラーにならない）', async () => {
   window.localStorage.setItem('3ch:postName', '名無し');
-  window.localStorage.setItem('3ch:threadSeen:sample/1800000001', '1');
+  await putSeen('1800000001', 1);
   const cases = [
     [client.SiteHeaderJs, headerProps],
     [client.BoardDetailsJs, detailsProps],
@@ -1186,9 +1257,10 @@ test('フィードは末尾の表示で10件ずつ追加し、設定ボタンを
 
 test('フィードのおすすめは続きのあるスレ、トレンドは勢いが高いスレを優先する', async () => {
   globalThis.fetch = async () => subjectResponse(sjis('name<><>date<>message<>topic\n'));
-  localStorage.setItem('3ch:threadSeen:sample/1800000001', '1');
+  await putSeen('1800000001', 1);
   const first = async tab => {
     const container = await mount(client.FeedJs, { ...feedProps, tab });
+    await flush();
     return query('.feed-title', container).textContent;
   };
   assert.match(await first('recommended'), /実スレ/);

@@ -54,7 +54,7 @@ hx4s 移行前は hydrate 前の確かめが無く、client の `JsComponent` �
 
 ## 検証
 
-`npm test` の前処理で `bbs/Test/fastLinkJS` を実行し、テスト専用 module `island-test.js`（`renderBoardTopTest`）を生成する。
+`npm test` の前処理で `ch3/Test/fastLinkJS` を実行し、テスト専用 module `island-test.js`（`renderBoardTopTest`）を生成する。
 本番 module へテスト用 export や診断ルートは追加しない。
 
 - `tests/board-top-hydration.test.js`: 板top の実 SSR HTML を HonoX の `createClient` と `app/client.ts` と同じ検証で hydrate する。

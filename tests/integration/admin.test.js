@@ -211,7 +211,7 @@ describe('Wrangler: 管理画面と公開投稿の統合検証', () => {
     assert.equal(rateLimited.status, 200);
     assert.equal(rateLimited.headers.get('x-threadkey'), null);
     const rateLimitedHtml = await rateLimited.text();
-    assert.match(rateLimitedHtml, /スレッドを立てすぎ/);
+    assert.match(rateLimitedHtml, /スレッド立てすぎ/);
     assert.match(rateLimitedHtml, /<!-- 2ch_X:error -->/);
     assert.doesNotMatch(rateLimitedHtml, /運用情報板|ログファイルに書けませんでした/);
     assert.equal(await publicText('/sandbox/subject.txt'), subject);

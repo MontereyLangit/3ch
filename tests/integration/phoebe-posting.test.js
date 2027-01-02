@@ -183,7 +183,7 @@ describe('Wrangler: PHOEBE と bbs.cgi の統合', () => {
     await save('steps', 'BBS_SMB48=5\nBBS_FR_SECOND=0\nBBS_SAMBA24=0\ntimecount=0\nBBS_THREAD_RENTOU=0');
     const rejected = await post(page, 'steps', key, 'last');
     assert.equal(rejected.number, null);
-    assert.match(rejected.html, /SMB48:/);
+    assert.match(rejected.html, /もうちょっと落ち着いて書きこみしてください。\d+秒ぐらい。/);
     const before = await inspect('steps', key);
     assert.equal(before.consistent, true);
     assert.deepEqual(before.counts, Array(5).fill(23));

@@ -12,7 +12,7 @@ import io._3ch.ch3.middleware.ErrorResponses
 import io._3ch.ch3.service.MenuService
 import io._3ch.ch3.views.{ThreadPageProps, ThreadPageView}
 import io._3ch.ch3.views.components.subback.PostingFormProps
-import io._3ch.ch3.common.model.{BoardId, ThreadKey}
+import io._3ch.ch3.common.model.{BoardId, ThreadKey, ThreadSelection}
 import io._3ch.ch3.common.model.federation.Threadiverse
 
 import scala.concurrent.Future
@@ -69,24 +69,6 @@ object ReadHandler {
   @JSExportTopLevel("readRangeHandler", "server")
   def range(c: HonoContextFacade): js.Promise[Response] = serve(c, c.req.param("selection").getOrElse(""))
 
-  /** 末尾から件数を指定する範囲（l50 など） */
-  private val latest = "l([1-9][0-9]{0,8})".r
-
-  /** レス番号1件の指定 */
-  private val single = "([1-9][0-9]{0,8})".r
-
-  /** 開始と終了の番号の指定（終了は省略可） */
-  private val interval = "([1-9][0-9]{0,8})-([1-9][0-9]{0,8})?".r
-
-  private def bounds(selection: String): Option[Int => (Int, Int)] = selection match {
-    case ""                                                         => Some(size => (0, size))
-    case latest(count)                                              => Some(size => (math.max(0, size - count.toInt), size))
-    case single(n)                                                  => Some(_ => (n.toInt - 1, n.toInt))
-    case interval(from, to) if to == null || from.toInt <= to.toInt =>
-      Some(size => (from.toInt - 1, Option(to).fold(size)(_.toInt)))
-    case _ => None
-  }
-
   private def serve(c: HonoContextFacade, selection: String): js.Promise[Response] = {
     val path = new URL(c.request.url).pathname
     val target = for {
@@ -95,7 +77,7 @@ object ReadHandler {
       board <- BoardId.create(raw).toOption
       owner <- BoardId.create(if GlobalThread.kindOf(key).isDefined then GlobalThread.board else raw).toOption
       thread <- ThreadKey.parse(key).toOption
-      select <- bounds(selection)
+      select <- ThreadSelection.parse(selection)
     } yield (board, owner, thread, key, select)
 
     ErrorResponses.guard(path) {
@@ -110,8 +92,7 @@ object ReadHandler {
             owner,
             thread,
             s"/test/read.cgi/${board.value}/$key/",
-            select,
-            selection.isEmpty || selection.startsWith("l") || selection.endsWith("-")
+            select
           ).run(env).flatMap {
             case None        => Future.successful(ErrorResponses.notFound(path))
             case Some(props) =>
@@ -127,13 +108,12 @@ object ReadHandler {
       owner: BoardId,
       thread: ThreadKey,
       url: String,
-      select: Int => (Int, Int),
-      follows: Boolean
+      select: ThreadSelection
   ): Kleisli[Future, Env, Option[ThreadPageProps]] = Kleisli { env =>
     env.settings(owner, thread).flatMap {
       case Some(info) if info.status != ThreadStatus.Deleted =>
         env.posts(owner, thread).zip(env.menu()).map { (posts, menu) =>
-          val (start, end) = select(posts.size)
+          val (start, end) = select.bounds(posts.size)
           val shown = posts.slice(start, end)
           val settings = info.boardSettingTxt.merged(info.threadSettingTxt)
           val visible = List("BBS_NONAME_NAME", "BBS_ID", "BBS_SLIP", "BBS_PHOEBE", "BBS_DISABLE_NUSI", Threadiverse.SettingName)
@@ -142,7 +122,7 @@ object ReadHandler {
             posts.headOption.flatMap(_.datLine.split("<>", 5).lift(4)).getOrElse(""),
             shown.map(_.datLine + "\n").mkString,
             start + 1,
-            follows,
+            select.follows,
             url,
             env.form,
             boardTitle,

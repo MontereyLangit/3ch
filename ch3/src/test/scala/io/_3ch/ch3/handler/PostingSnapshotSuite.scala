@@ -617,11 +617,12 @@ class PostingSnapshotSuite extends FunSuite {
     ),
     reply(
       "reply-post-rate-copipe-swallowed",
-      _.copy(setup = all(existing(), boardSetting("BBS_FR_LEVEL=\n"), priorReply(Now - 100, OtherClient)))
+      _.copy(setup = all(existing(), boardSetting("BBS_FR_LEVEL=\nBBS_COPIPE=\n"), priorReply(Now - 100, OtherClient)))
     ),
+    reply("error-post-rate-copipe", _.copy(setup = all(existing(), priorReply(Now - 100, OtherClient)))),
     reply(
       "reply-post-rate-copipe-log",
-      _.copy(setup = all(existing(), boardSetting("BBS_FR_LEVEL=log\n"), priorReply(Now - 100, OtherClient)))
+      _.copy(setup = all(existing(), boardSetting("BBS_FR_LEVEL=log\nBBS_COPIPE=\n"), priorReply(Now - 100, OtherClient)))
     ),
     reply(
       "reply-post-rate-samba24-log",

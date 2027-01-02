@@ -11,12 +11,12 @@
 
 | 生成物 | きっかけ | 備考 |
 | --- | --- | --- |
-| `app/routes/**/*.ts`, `app/islands/**/*.tsx` | `npm run v6:generate`（`sbt bbs/hx4sGenerate codegen/run`） | Git 管理しない（`.gitignore`。docs/development.md の「生成物」）。内容が同じなら書き直さない |
+| `app/routes/**/*.ts`, `app/islands/**/*.tsx` | `npm run v6:generate`（`sbt ch3/hx4sGenerate codegen/run`） | Git 管理しない（`.gitignore`。docs/development.md の「生成物」）。内容が同じなら書き直さない |
 | `app/scalajs-durable-objects.generated.d.ts` | 同上（`codegen/run` = `GenerateDurableObjectTypesMain`） | DO の TS 型 |
-| `ch3/target/scala-3.3.8/src_managed/main/io/_3ch/ch3/generated/IslandComponents.scala` | bbs のコンパイル（`Hx4sPlugin` が専用の configuration `hx4s-islands` でコンパイルし、`bbs` には型付きのメソッドだけを見せる） | クリーンな checkout でも `sbt test` だけで通る |
-| `.../io/_3ch/ch3/external/cloudflare/DurableObjectStubs.scala`（src_managed） | bbs のコンパイル（`generateDurableObjectStubs`） | DO の RPC スタブ |
+| `ch3/target/scala-3.3.8/src_managed/main/io/_3ch/ch3/generated/IslandComponents.scala` | ch3 のコンパイル（`Hx4sPlugin` が専用の configuration `hx4s-islands` でコンパイルし、`ch3` には型付きのメソッドだけを見せる） | クリーンな checkout でも `sbt test` だけで通る |
+| `.../io/_3ch/ch3/external/cloudflare/DurableObjectStubs.scala`（src_managed） | ch3 のコンパイル（`generateDurableObjectStubs`） | DO の RPC スタブ |
 
-## 3ch の設定（`build.sbt` の `bbs`）
+## 3ch の設定（`build.sbt` の `ch3`）
 
 | キー | 値 | 理由 |
 | --- | --- | --- |
@@ -38,5 +38,5 @@ hx4s が生成する TS エントリーは、HonoX が必要な Island を読み
 `@islands[P]` の `P` と宣言型の照合は hx4s-codegen が、宣言型と描画関数の型の照合は Scala のコンパイラが行う。
 props の検証は `IslandExport.apply` に渡す各 props の companion の `fields` で行う（`docs/islands-ssr.md`）。
 
-`bbs/hx4sCheckDependencies`（`hx4sGenerate` と IslandComponents の生成が先に呼ぶ）は、bbsClient が bbs に依存していないことと、
-bbs が bbsClient に runtime だけで依存している（コンパイル時には見えない）ことを確かめる。
+`ch3/hx4sCheckDependencies`（`hx4sGenerate` と IslandComponents の生成が先に呼ぶ）は、bbsClient が ch3 に依存していないことと、
+ch3 が bbsClient に runtime だけで依存している（コンパイル時には見えない）ことを確かめる。

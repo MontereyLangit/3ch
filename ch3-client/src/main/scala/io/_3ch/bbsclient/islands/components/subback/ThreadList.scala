@@ -55,10 +55,7 @@ private[islands] object ThreadList {
     s"${d.getUTCFullYear().toInt}/${two(d.getUTCMonth().toInt + 1)}/${two(d.getUTCDate().toInt)} ${two(d.getUTCHours().toInt)}:${two(d.getUTCMinutes().toInt)}"
   }
 
-  private def badge(stored: Option[String], count: Int): String = {
-    stored.map(s => js.Dynamic.global.Number(s).asInstanceOf[Double]).filter(n => !n.isNaN && !n.isInfinity && count > n)
-      .fold("")(n => s"+${count - n}")
-  }
+  private def badge(seen: Option[Int], count: Int): String = seen.filter(count > _).fold("")(n => s"+${count - n}")
 
   /** スレの行の間に置く案内のクラス */
   private val noteClass = "border-b-[.5px] border-[#dcdcdc] pb-[5px] text-[14px]"
@@ -139,17 +136,15 @@ private[islands] object ThreadList {
     for {
       subjects <- SubjectsHook.useSubjects(props.bbs, props.subjectText, props.now)
       _ <- useEffectOnMount(CallbackTo {
-        val onStorage: js.Function1[dom.StorageEvent, Unit] =
-          event => subjects.modSeen(SeenThreads.updated(_, event.key, event.newValue)).runNow()
-        dom.window.addEventListener("storage", onStorage)
-        Callback(dom.window.removeEventListener("storage", onStorage))
+        val unsubscribe = SeenThreads.subscribe((key, count) => subjects.modSeen(_.updated(key, count)).runNow())
+        Callback(unsubscribe())
       })
     } yield {
       val state = subjects.state
 
-      // 既読レス数を更新してlocalStorageに保存する
+      // 保存を待たずに表示を変える
       def markSeen(key: String, count: Int): Callback =
-        subjects.modSeen(_.updated(key, count.toString)) >> Callback(SeenThreads.save(key, count))
+        subjects.modSeen(_.updated(key, count)) >> Callback(SeenThreads.save(key, count))
 
       <.div(
         ^.id := "thread-list",

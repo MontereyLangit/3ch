@@ -165,6 +165,7 @@ private[ch3] object ServiceDependencies {
     reservePost = RecentPostRepository.reserve(env),
     releasePost = RecentPostRepository.release(env),
     listPosters = RecentPostRepository.listPosters(env),
+    findLastCopy = RecentPostRepository.findLastCopy(env),
     listThreadCreators = RecentPostRepository.listThreadCreators(env),
     existsSubject = ThreadRepository.existsSubject(env),
     findLatestKey = ThreadRepository.findLatestKey(env),

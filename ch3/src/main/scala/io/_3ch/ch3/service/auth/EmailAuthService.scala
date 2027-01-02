@@ -209,8 +209,7 @@ object EmailAuthService {
       handle <- run(seal(deps, Handle(verificationId, Action.Login)))
       _ = deps.runInBackground(deps.findByEmail(email.value).flatMap {
         case Some(account) if account.username.exists(_.equalsIgnoreCase(username.value)) && account.status == AccountStatus.Active =>
-          // メール認証の用途に「ログイン」は無いので、登録済みのアカウントの register をログインとして扱う
-          send(deps, verificationId, account.id, email, EmailVerificationPurpose.Register)
+          send(deps, verificationId, account.id, email, EmailVerificationPurpose.Login)
         case account => logFailure(signIn, input.client, AuthMethod.Email, AuthRatePolicy.LoginMismatch, account.map(_.id))
       })
     } yield handle).value

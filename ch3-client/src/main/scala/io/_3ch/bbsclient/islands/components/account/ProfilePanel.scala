@@ -202,6 +202,7 @@ private[bbsclient] object ProfilePanel {
   private final val FeedSettings = ScalaFnComponent[Unit] { _ =>
     for {
       direct <- useState(BrowserStorage.openThreadsDirectly)
+      unread <- useState(BrowserStorage.showsUnread)
       seconds <- useState(BrowserStorage.feedSeconds.toString)
     } yield {
       def interval(raw: String): Option[Int] = raw.toIntOption.filter(n => n >= 1 && n <= 3600)
@@ -218,6 +219,18 @@ private[bbsclient] object ProfilePanel {
             }
           ),
           " スレッドを直接開く"
+        ),
+        <.label(
+          ^.className := "block px-3 py-2",
+          <.input(
+            ^.`type` := "checkbox",
+            ^.checked := unread.value,
+            ^.onChange ==> { (e: ReactEventFromInput) =>
+              val checked = e.target.checked
+              unread.setState(checked) >> Callback(BrowserStorage.setShowsUnread(checked))
+            }
+          ),
+          " 未読分をすべて表示"
         ),
         <.div(
           ^.className := "px-3 py-2",

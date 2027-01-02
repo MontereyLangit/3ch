@@ -2,9 +2,10 @@ package io._3ch.bbsclient.islands.components.thread
 
 import io._3ch.bbsclient.islands.components.layouts.LinkStyles
 import io._3ch.bbsclient.islands.components.posting.PostingForm
-import io._3ch.bbsclient.model.thread.ThreadRows
+import io._3ch.bbsclient.model.thread.{SubjectList, ThreadRows}
 import io._3ch.bbsclient.model.thread.ViewSettings
 import io._3ch.bbsclient.api.DatSource
+import io._3ch.bbsclient.storage.SeenThreads
 import io._3ch.ch3.common.islands.ThreadViewProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
@@ -128,6 +129,15 @@ private[islands] object ThreadView {
               dom.document.removeEventListener("visibilitychange", onVisible)
             }
           }
+        }
+      }
+      // 末尾まで表示したときだけ、ここまで読んだことにする
+      _ <- useEffectWithDeps(Option.when(props.follows)(state.value.rows.rows.lastOption).flatten.map(_.number)) { read =>
+        Callback {
+          for {
+            number <- read
+            key <- props.form.threadKey
+          } SeenThreads.save(SubjectList.rowKey(props.form.bbs, key), number)
         }
       }
       _ <- useEffectWithDeps(state.value.fresh.map(_._2)) { fresh =>

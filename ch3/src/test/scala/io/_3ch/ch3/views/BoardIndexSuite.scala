@@ -27,7 +27,7 @@ class BoardIndexSuite extends munit.FunSuite {
   test("フィードは、スレごとの範囲リンクと返信フォームを1つのislandの中に描画する") {
     val feed = render(props)
     assert("component-name=\"/app/islands/feed.tsx\"[^>]*><nav[^>]*class=\"feed-header ".r.findFirstIn(feed).isDefined, feed)
-    assert(feed.contains("class=\"thread feed-content "))
+    assert(feed.contains("class=\"thread relative feed-content "))
     assert(feed.contains("data-draft-key=\"sample/1800000001\""))
     assert(feed.contains("href=\"/test/read.cgi/sample/1800000001/l50\""))
     assert(feed.contains("実スレ &amp; &lt;script&gt;"))
