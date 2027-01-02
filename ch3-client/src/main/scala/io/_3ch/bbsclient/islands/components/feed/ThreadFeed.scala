@@ -2,7 +2,7 @@ package io._3ch.bbsclient.islands.components.feed
 
 import io._3ch.bbsclient.islands.components.layouts.LinkStyles
 import io._3ch.bbsclient.islands.components.posting.PostingForm
-import io._3ch.bbsclient.storage.BrowserStorage
+import io._3ch.bbsclient.storage.{BrowserStorage, SeenThreads}
 import io._3ch.bbsclient.model.thread.{SubjectList, ThreadRows, UnreadPosts}
 import io._3ch.bbsclient.islands.components.thread.PostFilterHook
 import io._3ch.bbsclient.islands.components.thread.PostItem
@@ -28,16 +28,12 @@ private[islands] object ThreadFeed {
     * @param postCount 1スレに表示する最新レスの件数
     * @param threads 表示順のスレ一覧
     * @param now 現在時刻（Unixミリ秒）
-    * @param seen スレのキーごとの既読レス数
-    * @param markSeen 既読レス数を保存する処理
     */
   final case class Props(
       posting: PostingForm.Props,
       postCount: Int,
       threads: List[BbsSubject],
-      now: Double,
-      seen: Map[String, Int],
-      markSeen: (String, Int) => Callback
+      now: Double
   )
 
   /**
@@ -95,11 +91,9 @@ private[islands] object ThreadFeed {
       composer <- useRef[String => Callback]((_: String) => Callback.empty)
       earlier <- useState(0)
       expanded <- useState(false)
-      // 表示中に既読になっても未読の範囲を変えないように、最初の値を使い続ける
-      read <- useState(Option.empty[Int])
-      _ <- useEffectWithDeps(item.feed.seen.get(key)) { seen =>
-        read.modState(_.orElse(seen)).when_(BrowserStorage.showsUnread)
-      }
+      // 表示中に既読になっても未読の範囲を変えないように、最初に読んだ値を使い続ける
+      seen <- useState(Option.empty[Map[String, Int]])
+      _ <- useEffectOnMount(Callback(SeenThreads.load(Seq(key)).foreach(saved => seen.setState(Some(saved)).runNow())))
       revision <- useState(0)
       _ <- useEffectWithDeps((revision.value, thread.resNum)) { _ =>
         CallbackTo {
@@ -111,6 +105,11 @@ private[islands] object ThreadFeed {
           }
           Callback(request.abort())
         }
+      }
+      // 前に読んだ位置を読み終えてから、表示したレスまでを既読にする
+      _ <- useEffectWithDeps(seen.value.flatMap(_ => rows.value).flatMap(_.rows.lastOption).map(_.number)) { last =>
+        Callback(last.foreach(SeenThreads.save(key, _))) >>
+          last.fold(Callback.empty)(number => seen.modState(_.map(saved => Map(key -> saved.getOrElse(key, number)))))
       }
     } yield {
       val total = rows.value.flatMap(_.rows.lastOption).fold(thread.resNum)(_.number)
@@ -132,14 +131,13 @@ private[islands] object ThreadFeed {
           ^.href := path,
           ^.onClick ==> { (event: ReactMouseEvent) =>
             val modified = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
-            val navigation = if modified || BrowserStorage.openThreadsDirectly then Callback.empty
+            if modified || BrowserStorage.openThreadsDirectly then Callback.empty
             else event.preventDefaultCB >> item.setWindow(Some(path))
-            navigation >> item.feed.markSeen(key, total)
           },
           label
         )
 
-      val body = rows.value.fold[VdomNode](<.p("読み込み中…")) { all =>
+      val body = rows.value.zip(seen.value).fold[VdomNode](<.p("読み込み中…")) { (all, saved) =>
         val visible = all.filter(row => !filter.hides(row))
         val context = PostItem.Context(
           title,
@@ -153,7 +151,8 @@ private[islands] object ThreadFeed {
         )
         def post(row: ThreadRows.Row): VdomElement = PostItem.Component.withKey(row.number.toString)(PostItem.Props(context, row))
 
-        val posts = UnreadPosts.select(visible.rows, item.feed.postCount, read.value, earlier.value)
+        val last = saved.get(key).filter(_ => BrowserStorage.showsUnread)
+        val posts = UnreadPosts.select(visible.rows, item.feed.postCount, last, earlier.value)
         val omitted = posts.omitted
         if all.rows.isEmpty then {
           <.p("レスを取得できませんでした。", button("再読み込み", revision.modState(_ + 1)), open(url, "スレッドを開く"))
@@ -170,13 +169,16 @@ private[islands] object ThreadFeed {
                 open(url, "↩スレッドを開く")
               )
             },
-            posts.head.toVdomArray(post),
+            posts.read.toVdomArray(post),
+            if posts.unread.isEmpty then EmptyVdom
+            else <.div(^.className := "readline bg-[#f0f0f0] text-center text-[80%] text-[#666]", "ここまで読んだ"),
+            posts.unread.toVdomArray(post),
             if posts.folded.isEmpty then EmptyVdom
             else if expanded.value then posts.folded.toVdomArray(post)
             else {
               <.div(
                 ^.className := "text-center",
-                button(s"▼ 省略された${posts.folded.size}レスを表示", expanded.setState(true) >> item.feed.markSeen(key, total))
+                button(s"▼ 省略された${posts.folded.size}レスを表示", expanded.setState(true))
               )
             },
             posts.tail.toVdomArray(post)

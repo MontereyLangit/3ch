@@ -3,7 +3,7 @@ package io._3ch.bbsclient.islands.components.thread
 import io._3ch.bbsclient.api.SubjectSource
 import io._3ch.bbsclient.model.thread.SubjectList
 import io._3ch.bbsclient.storage.SeenThreads
-import io._3ch.ch3.common.model.{BbsSubjects, BoardId}
+import io._3ch.ch3.common.model.{BbsSubject, BbsSubjects, BoardId, ThreadKey}
 import japgolly.scalajs.react.*
 import org.scalajs.dom
 
@@ -43,8 +43,8 @@ private[islands] object SubjectsHook {
       modSeen: (Map[String, Int] => Map[String, Int]) => Callback
   )
 
-  private def loadSeen(bbs: BoardId, subjects: BbsSubjects): Future[Map[String, Int]] =
-    SeenThreads.load(subjects.value.map(SubjectList.rowKey(bbs, _)))
+  private def loadSeen(bbs: BoardId, threads: List[BbsSubject]): Future[Map[String, Int]] =
+    SeenThreads.load(threads.map(SubjectList.rowKey(bbs, _)))
 
   /**
     * スレ一覧の状態と操作を返します
@@ -60,8 +60,11 @@ private[islands] object SubjectsHook {
     for {
       state <- useState(State(BbsSubjects.create(subjectText), now, loading = false, status = "", seen = Map.empty))
       request <- useRef(Option.empty[dom.AbortController])
+      // 表示中に保存した値でおすすめ順を変えないように、読んだことのあるスレは読み直さない
+      loaded <- useRef(Set.empty[ThreadKey])
       _ <- useEffectOnMount(CallbackTo {
-        loadSeen(bbs, state.value.subjects).foreach(seen => state.modState(_.copy(seen = seen)).runNow())
+        loaded.value = state.value.subjects.value.map(_.key).toSet
+        loadSeen(bbs, state.value.subjects.value).foreach(seen => state.modState(s => s.copy(seen = s.seen ++ seen)).runNow())
         Callback {
           request.value.foreach(_.abort())
           request.value = None
@@ -77,8 +80,10 @@ private[islands] object SubjectsHook {
             request.value = None
             result match {
               case Success(subjects) =>
+                val added = subjects.value.filterNot(thread => loaded.value.contains(thread.key))
+                loaded.value = loaded.value ++ added.map(_.key)
                 state.modState(_.copy(subjects = subjects, now = js.Date.now(), loading = false, status = "")).runNow()
-                loadSeen(bbs, subjects).foreach(seen => state.modState(_.copy(seen = seen)).runNow())
+                loadSeen(bbs, added).foreach(seen => state.modState(s => s.copy(seen = s.seen ++ seen)).runNow())
               case Failure(_) => state.modState(_.copy(loading = false, status = "更新できませんでした")).runNow()
             }
           }

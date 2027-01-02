@@ -3,7 +3,7 @@ package io._3ch.bbsclient.islands.components.feed
 import io._3ch.bbsclient.islands.components.posting.PostingForm
 import io._3ch.bbsclient.islands.components.thread.SubjectsHook
 import io._3ch.bbsclient.model.thread.SubjectList
-import io._3ch.bbsclient.storage.{BrowserStorage, SeenThreads}
+import io._3ch.bbsclient.storage.BrowserStorage
 import io._3ch.ch3.common.components.{BreadcrumbComponent, SearchFormComponent}
 import io._3ch.ch3.common.islands.FeedProps
 import io._3ch.ch3.common.model.FeedTab
@@ -201,14 +201,11 @@ private[islands] object FeedView {
         thread => state.seen.get(SubjectList.rowKey(bbs, thread))
       )
       val threads = SubjectList.sort(ranked, props.sort, state.now)
-      // 閲覧中におすすめ順を変えると、開いたカードが表示範囲外に移動してしまうので、保存だけする
       val feed = ThreadFeed.Props(
         props.posting,
         props.postCount,
         threads,
-        state.now,
-        state.seen,
-        (key, count) => Callback(SeenThreads.save(key, count))
+        state.now
       )
       React.Fragment(
         Navigation(props),

@@ -7,14 +7,16 @@ import io._3ch.bbsclient.model.thread.ThreadRows.Row
   *
   * @param first 先頭のレス
   * @param omitted 先頭のレスの後に省略したレスの件数
-  * @param head 続けて出すレス
-  * @param folded 折りたたむレス
+  * @param read 先頭のレスに続けて出す既読のレス
+  * @param unread 既読のレスに続けて出す未読のレス（未読を分けて出さない場合は空）
+  * @param folded 折りたたむ未読のレス
   * @param tail 折りたたんだレスの後に出す最新のレス
   */
 private[bbsclient] final case class UnreadPosts(
     first: Option[Row],
     omitted: Int,
-    head: Vector[Row],
+    read: Vector[Row],
+    unread: Vector[Row],
     folded: Vector[Row],
     tail: Vector[Row]
 )
@@ -28,26 +30,19 @@ private[bbsclient] object UnreadPosts {
     * 先頭のレスと、未読のレスを含む最新のレスを選びます
     *
     * 未読のレスは最初と最後のcount件ずつを出し、間を折りたたむ
-    * 未読のレスがcount件より少なければ、既読のレスも含めて最新のcount件を出す
+    * 未読のレスの前には、既読の最後の1件と、最新のcount件に足りない分の既読のレスを出す
     *
     * @param rows スレのレス
     * @param count 1スレに出す最新レスの件数（BBS_CONTENTS_NUMBER）
-    * @param seen 前に読んだときの最後のレス番号（未読をまとめて出さない場合はNone）
+    * @param seen 前に読んだときの最後のレス番号（未読を分けて出さない場合はNone）
     * @param earlier さかのぼって出す件数
     * @return 出すレスと折りたたむレス
     */
   def select(rows: Vector[Row], count: Int, seen: Option[Int], earlier: Int): UnreadPosts = {
-    val rest = rows.drop(1)
-    val unread = seen.fold(0)(last => rest.count(_.number > last))
-    val shown = rest.takeRight(math.max(count, unread) + earlier)
-    val hidden = math.max(0, unread - count * 2)
-    val (head, tail) = shown.splitAt(shown.size - (if (hidden > 0) count + hidden else 0))
-    UnreadPosts(
-      rows.headOption,
-      rest.size - shown.size,
-      head,
-      if (hidden > 0) tail.take(hidden) else Vector.empty,
-      if (hidden > 0) tail.drop(hidden) else Vector.empty
-    )
+    val (old, unread) = rows.drop(1).partition(row => seen.forall(row.number <= _))
+    val read = old.takeRight(math.max(count - unread.size, if (unread.isEmpty) 0 else 1) + earlier)
+    val hidden = math.max(0, unread.size - count * 2)
+    val (head, rest) = unread.splitAt(if (hidden > 0) count else unread.size)
+    UnreadPosts(rows.headOption, old.size - read.size, read, head, rest.take(hidden), rest.drop(hidden))
   }
 }

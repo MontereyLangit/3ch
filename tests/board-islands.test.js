@@ -154,18 +154,46 @@ test('フィードは未読のレスの最初と最後を出し、間をボタ�
   await putSeen('1800000001', 160);
   await mount(client.FeedJs, props);
   await flush();
-  assert.deepEqual(numbersIn('.thread'), [1, 161, 162, 163, 178, 179, 180]);
-  assert.match(query('.skip').textContent, /159レス省略/);
-  assert.equal(await getSeen('1800000001'), 160, '出しただけでは既読にしない');
+  assert.deepEqual(numbersIn('.thread'), [1, 160, 161, 162, 163, 178, 179, 180]);
+  assert.match(query('.skip').textContent, /158レス省略/);
+  assert.equal(query('.readline').textContent, 'ここまで読んだ');
+  assert.match(query('.readline').previousElementSibling.textContent, /msg160/);
+  assert.match(query('.readline').nextElementSibling.textContent, /msg161/);
+  assert.equal(await getSeen('1800000001'), 180, '出しただけで既読にする');
   await click([...document.querySelectorAll('.thread button')].find(b => b.textContent === '▼ 省略された14レスを表示'));
-  assert.deepEqual(numbersIn('.thread'), [1, ...Array.from({ length: 20 }, (_, i) => 161 + i)]);
-  assert.equal(await getSeen('1800000001'), 180);
+  assert.deepEqual(numbersIn('.thread'), [1, ...Array.from({ length: 21 }, (_, i) => 160 + i)]);
   await putSeen('1800000001', 160);
   window.localStorage.setItem('3ch:feed:unread', '0');
   document.body.innerHTML = '';
   await mount(client.FeedJs, props);
   await flush();
   assert.deepEqual(numbersIn('.thread'), [1, 178, 179, 180]);
+  assert.equal(query('.readline'), null);
+});
+
+test('フィードは初めて出したスレも既読にし、表示中に付いたレスの前に「ここまで読んだ」を出す', async () => {
+  let count = 20;
+  globalThis.fetch = async url => subjectResponse(url.endsWith('subject.txt') ? sjis(`1800000001.dat<>topic (${count})\n`) : datOf(count));
+  const tick = window.setInterval;
+  let refresh;
+  window.setInterval = action => { refresh = action; return 0; };
+  Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+  try {
+    await mount(client.FeedJs, { ...feedProps, subjectText: '1800000001.dat<>topic (20)\n' });
+    await flush();
+    assert.equal(await getSeen('1800000001'), 20);
+    assert.equal(query('.readline'), null);
+    count = 21;
+    await act(async () => { refresh(); });
+    await flush();
+    await flush();
+    assert.deepEqual(numbersIn('.thread'), [1, 19, 20, 21]);
+    assert.match(query('.readline').nextElementSibling.textContent, /msg21/);
+    assert.equal(await getSeen('1800000001'), 21);
+  } finally {
+    window.setInterval = tick;
+    delete document.hidden;
+  }
 });
 
 test('フィードのスレはウィンドウでスレッド本体だけを開き、同じスレの範囲のリンクもその中で開く', async () => {
