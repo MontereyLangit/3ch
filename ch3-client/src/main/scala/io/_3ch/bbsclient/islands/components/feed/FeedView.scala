@@ -90,7 +90,7 @@ private[islands] object FeedView {
       | aria-[current=page]:text-white""".stripMargin.replace("\n", "")
 
   /** 板の案内のリンクのクラス */
-  private val headLinkClass = "ml-3.5 font-bold text-[blue] underline"
+  private val headLinkClass = "ml-3.5 font-bold"
 
   /**
     * フィードのヘッダー
@@ -151,7 +151,7 @@ private[islands] object FeedView {
           <.a(
             ^.key := tab.value,
             ^.className :=
-              """py-1 text-[#075c97] aria-[current=page]:border-b-2 aria-[current=page]:border-[#2d6840]
+              """py-1 text-[#075c97] no-underline aria-[current=page]:border-b-2 aria-[current=page]:border-[#2d6840]
                 | aria-[current=page]:font-bold aria-[current=page]:text-[#222]""".stripMargin.replace("\n", ""),
             ^.href := s"${props.board}?tab=${tab.value}&${props.terms}",
             (VdomAttr("aria-current") := "page").when(tab == props.tab),
@@ -211,7 +211,7 @@ private[islands] object FeedView {
         Navigation(props),
         <.div(
           <.main(
-            ^.className := "feed flow-root min-h-dvh bg-[url(/static/ba.gif)]",
+            ^.className := "feed flow-root min-h-dvh bg-[url(/static/ba.gif)] [--link:#646464] [:where(&_a)]:underline",
             props.titlePicture.whenDefined(src =>
               <.div(
                 ^.className := "bbs-img p-[5px] text-center",

@@ -55,7 +55,7 @@ private[thread] object PostMenu {
 
   /** 項目のクラス */
   private val itemClass =
-    "block w-full px-4 py-2 text-left text-[#333] hover:bg-[#eef3f8] focus-visible:bg-[#eef3f8] focus-visible:outline-none"
+    "no-underline block w-full px-4 py-2 text-left text-[#333] hover:bg-[#eef3f8] focus-visible:bg-[#eef3f8] focus-visible:outline-none"
 
   /** 項目のまとまりのクラス */
   private val groupClass = "border-t border-[#0000001a] py-1.5 first:border-t-0"

@@ -145,6 +145,19 @@ test('フィードは先頭と最新レスを表示し、途中のレスを展�
   assert.equal(messages().length, 4);
 });
 
+// 画面に入ったスレが既読になるまで待つ
+const dwell = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
+// 画面の出入りをテストから起こす IntersectionObserver
+function observeCards() {
+  const cards = new Map();
+  globalThis.IntersectionObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(target) { this.target = target; cards.set(target, this); }
+    disconnect() { cards.delete(this.target); }
+  };
+  return (target, isIntersecting) => act(async () => { cards.get(target).callback([{ isIntersecting }], cards.get(target)); });
+}
+
 const datOf = count => sjis(Array.from({ length: count }, (_, i) => `name<><>date<>msg${i + 1}<>topic\n`).join(''));
 const numbersIn = selector => [...document.querySelectorAll(`${selector} .message`)].map(m => Number(m.textContent.slice(3)));
 
@@ -159,7 +172,8 @@ test('フィードは未読のレスの最初と最後を出し、間をボタ�
   assert.equal(query('.readline').textContent, 'ここまで読んだ');
   assert.match(query('.readline').previousElementSibling.textContent, /msg160/);
   assert.match(query('.readline').nextElementSibling.textContent, /msg161/);
-  assert.equal(await getSeen('1800000001'), 180, '出しただけで既読にする');
+  await dwell();
+  assert.equal(await getSeen('1800000001'), 180);
   await click([...document.querySelectorAll('.thread button')].find(b => b.textContent === '▼ 省略された14レスを表示'));
   assert.deepEqual(numbersIn('.thread'), [1, ...Array.from({ length: 21 }, (_, i) => 160 + i)]);
   await putSeen('1800000001', 160);
@@ -169,6 +183,28 @@ test('フィードは未読のレスの最初と最後を出し、間をボタ�
   await flush();
   assert.deepEqual(numbersIn('.thread'), [1, 178, 179, 180]);
   assert.equal(query('.readline'), null);
+});
+
+test('フィードは画面に入ったスレだけを既読にし、すぐに画面から出たスレは既読にしない', async () => {
+  globalThis.fetch = async () => subjectResponse(datOf(20));
+  const scroll = observeCards();
+  try {
+    await mount(client.FeedJs, { ...feedProps, subjectText: '1800000001.dat<>a (20)\n1800000002.dat<>b (20)\n1800000003.dat<>c (20)\n' });
+    await flush();
+    const cards = [...document.querySelectorAll('.thread')];
+    await scroll(cards[0], true);
+    await scroll(cards[1], true);
+    await scroll(cards[1], false);
+    await dwell();
+    assert.equal(await getSeen('1800000001'), 20);
+    assert.equal(await getSeen('1800000002'), undefined);
+    assert.equal(await getSeen('1800000003'), undefined);
+    await scroll(cards[2], true);
+    await dwell();
+    assert.equal(await getSeen('1800000003'), 20);
+  } finally {
+    delete globalThis.IntersectionObserver;
+  }
 });
 
 test('フィードは初めて出したスレも既読にし、表示中に付いたレスの前に「ここまで読んだ」を出す', async () => {
@@ -181,6 +217,7 @@ test('フィードは初めて出したスレも既読にし、表示中に付�
   try {
     await mount(client.FeedJs, { ...feedProps, subjectText: '1800000001.dat<>topic (20)\n' });
     await flush();
+    await dwell();
     assert.equal(await getSeen('1800000001'), 20);
     assert.equal(query('.readline'), null);
     count = 21;
@@ -189,6 +226,7 @@ test('フィードは初めて出したスレも既読にし、表示中に付�
     await flush();
     assert.deepEqual(numbersIn('.thread'), [1, 19, 20, 21]);
     assert.match(query('.readline').nextElementSibling.textContent, /msg21/);
+    await dwell();
     assert.equal(await getSeen('1800000001'), 21);
   } finally {
     window.setInterval = tick;
@@ -1259,8 +1297,8 @@ test('フィードは末尾の表示で10件ずつ追加し、設定ボタンを
   globalThis.fetch = async () => subjectResponse(sjis('name<><>date<>message<>topic\n'));
   let observer;
   globalThis.IntersectionObserver = class {
-    constructor(callback) { this.callback = callback; observer = this; }
-    observe(target) { this.target = target; }
+    constructor(callback) { this.callback = callback; }
+    observe(target) { this.target = target; if (target.id === 'feed-more') observer = this; }
     disconnect() { this.target = null; }
   };
   try {

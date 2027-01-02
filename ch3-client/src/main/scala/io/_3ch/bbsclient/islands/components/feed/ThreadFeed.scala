@@ -62,10 +62,19 @@ private[islands] object ThreadFeed {
   val ActionClass: String = "feed-action mx-auto my-[5px] block bg-white p-1 text-center"
 
   /** お知らせのリンクのクラス */
-  private val noticeClass = "block text-[#f66] hover:underline"
+  private val noticeClass = "block text-[#f66] no-underline hover:underline"
 
   /** スレの見出しと省略の案内の並びのクラス */
   private val lineClass = "flex flex-wrap items-baseline gap-x-2 gap-y-[3px]"
+
+  /** 省略と既読の位置の案内のクラス */
+  private val noteClass = "bg-[#f0f0f0] text-center text-[80%] text-[#666]"
+
+  /** 省略の案内の中のリンクとボタンのクラス */
+  private val noteLinkClass = "text-inherit underline max-md:py-1"
+
+  /** 画面に入ったスレを既読にするまでの時間（ミリ秒）。読み込みの途中で一時的に画面に入ったスレを除く */
+  private val ReadDelay = 500
 
   private def button(label: String, action: Callback, css: String = LinkStyles.LinkClass, description: String = "") =
     <.button(
@@ -106,10 +115,24 @@ private[islands] object ThreadFeed {
           Callback(request.abort())
         }
       }
-      // 前に読んだ位置を読み終えてから、表示したレスまでを既読にする
-      _ <- useEffectWithDeps(seen.value.flatMap(_ => rows.value).flatMap(_.rows.lastOption).map(_.number)) { last =>
-        Callback(last.foreach(SeenThreads.save(key, _))) >>
-          last.fold(Callback.empty)(number => seen.modState(_.map(saved => Map(key -> saved.getOrElse(key, number)))))
+      card <- useRefToVdom[dom.html.Element]
+      isVisible <- useState(false)
+      _ <- useEffectOnMount(card.get.flatMap(_.fold(CallbackTo(Callback.empty))(element => observe(element, isVisible.setState(_)))))
+      // 前に読んだ位置を読み終えてから、画面に入っているレスまでを既読にする
+      last = seen.value.flatMap(_ => rows.value).flatMap(_.rows.lastOption).map(_.number)
+      _ <- useEffectWithDeps(last.filter(_ => isVisible.value || !isObservable)) { read =>
+        CallbackTo {
+          val timer = read.map { number =>
+            dom.window.setTimeout(
+              () => {
+                SeenThreads.save(key, number)
+                seen.modState(_.map(saved => Map(key -> saved.getOrElse(key, number)))).runNow()
+              },
+              ReadDelay
+            )
+          }
+          Callback(timer.foreach(dom.window.clearTimeout(_)))
+        }
       }
     } yield {
       val total = rows.value.flatMap(_.rows.lastOption).fold(thread.resNum)(_.number)
@@ -151,8 +174,8 @@ private[islands] object ThreadFeed {
         )
         def post(row: ThreadRows.Row): VdomElement = PostItem.Component.withKey(row.number.toString)(PostItem.Props(context, row))
 
-        val last = saved.get(key).filter(_ => BrowserStorage.showsUnread)
-        val posts = UnreadPosts.select(visible.rows, item.feed.postCount, last, earlier.value)
+        val border = saved.get(key).filter(_ => BrowserStorage.showsUnread)
+        val posts = UnreadPosts.select(visible.rows, item.feed.postCount, border, earlier.value)
         val omitted = posts.omitted
         if all.rows.isEmpty then {
           <.p("レスを取得できませんでした。", button("再読み込み", revision.modState(_ + 1)), open(url, "スレッドを開く"))
@@ -162,23 +185,23 @@ private[islands] object ThreadFeed {
             if omitted <= 0 then EmptyVdom
             else {
               <.div(
-                ^.className := s"skip $lineClass",
+                ^.className := s"skip flex flex-wrap justify-center gap-x-2.5 $noteClass",
                 <.span(s"… ${omitted}レス省略 …"),
-                button("▲ 前10レス分表示", earlier.modState(_ + 10), LinkStyles.LinkClass),
-                open(s"$url${math.max(1, omitted - 98)}-${omitted + 1}", "↩前100レス表示"),
-                open(url, "↩スレッドを開く")
+                button("▲ 前10レス分表示", earlier.modState(_ + 10), noteLinkClass),
+                open(s"$url${math.max(1, omitted - 98)}-${omitted + 1}", "↩前100レス表示", noteLinkClass),
+                open(url, "↩スレッドを開く", noteLinkClass)
               )
             },
             posts.read.toVdomArray(post),
             if posts.unread.isEmpty then EmptyVdom
-            else <.div(^.className := "readline bg-[#f0f0f0] text-center text-[80%] text-[#666]", "ここまで読んだ"),
+            else <.div(^.className := s"readline $noteClass", "ここまで読んだ"),
             posts.unread.toVdomArray(post),
             if posts.folded.isEmpty then EmptyVdom
             else if expanded.value then posts.folded.toVdomArray(post)
             else {
               <.div(
-                ^.className := "text-center",
-                button(s"▼ 省略された${posts.folded.size}レスを表示", expanded.setState(true))
+                ^.className := noteClass,
+                button(s"▼ 省略された${posts.folded.size}レスを表示", expanded.setState(true), noteLinkClass)
               )
             },
             posts.tail.toVdomArray(post)
@@ -191,7 +214,7 @@ private[islands] object ThreadFeed {
           ^.className := s"head $lineClass rounded-[5px] bg-[#dfe] px-1.5 py-0.5",
           <.h1(
             ^.className := "feed-title text-[18px] font-normal text-[red]",
-            open(url, s"${item.index + 1}: $title", "thread-link text-[red] hover:underline"),
+            open(url, s"${item.index + 1}: $title", "thread-link text-[red] no-underline hover:underline"),
             button("×", item.hide, LinkStyles.LinkClass, "このスレを非表示")
           ),
           <.span(
@@ -220,32 +243,37 @@ private[islands] object ThreadFeed {
         else ViewSettingsModal.Component(ViewSettingsModal.Props(None, filter, setFilter, editing.setState(false))),
         body,
         PostingForm.Component(reply)
-      )
+      ).withRef(card)
     }
   }
 
   /**
-    * 末尾が見えたときだけ次の10件を読み込む
+    * 要素が画面に出入りするたびに処理を呼びます
     *
+    * @param target 対象の要素
+    * @param onChange 画面に入っているかどうかを受け取る処理
+    * @return 監視を始めて、やめる処理を返すコールバック（IntersectionObserverが使えなければ何もしない）
+    */
+  private def observe(target: dom.Element, onChange: Boolean => Callback): CallbackTo[Callback] = CallbackTo {
+    if isObservable then {
+      val observer =
+        new dom.IntersectionObserver((entries, _) => entries.lastOption.foreach(entry => onChange(entry.isIntersecting).runNow()))
+      observer.observe(target)
+      Callback(observer.disconnect())
+    } else Callback.empty
+  }
+
+  private def isObservable: Boolean = js.typeOf(js.Dynamic.global.IntersectionObserver) != "undefined"
+
+  /**
+    * 続きの読み込み用コンポーネント
+    *
+    * 末尾が見えたときだけ次の10件を読み込む
     * IntersectionObserverに未対応のブラウザではボタンで進める
     */
-  /** 続きの読み込み用コンポーネント */
   private val More = ScalaFnComponent[Callback] { next =>
     for {
-      _ <- useEffectOnMount(CallbackTo {
-        if js.typeOf(js.Dynamic.global.IntersectionObserver) == "undefined" then Callback.empty
-        else {
-          val target = dom.document.getElementById("feed-more")
-          val observer = new dom.IntersectionObserver((entries, observer) => {
-            if entries.exists(_.isIntersecting) then {
-              observer.disconnect()
-              next.runNow()
-            }
-          })
-          observer.observe(target)
-          Callback(observer.disconnect())
-        }
-      })
+      _ <- useEffectOnMount(CallbackTo(dom.document.getElementById("feed-more")).flatMap(observe(_, next.when_(_))))
     } yield <.button(^.id := "feed-more", ^.className := ActionClass, ^.onClick --> next, "次の10スレッドを表示")
   }
 

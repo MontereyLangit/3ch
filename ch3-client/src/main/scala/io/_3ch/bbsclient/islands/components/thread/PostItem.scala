@@ -75,7 +75,7 @@ private[islands] object PostItem {
     "treeView mt-2.5 ml-2.5 border-t border-dotted border-[#dcdcdc] [.treeView_.treeView_.treeView_.treeView_&]:ml-0"
 
   /** レス番号のクラス */
-  private val numberClass = "number text-[#333] hover:text-[red] hover:underline"
+  private val numberClass = "number text-[#333] no-underline hover:text-[red] hover:underline"
 
   /** レスの下の操作のボタンのクラス */
   private val actionClass =

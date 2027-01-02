@@ -19,10 +19,12 @@ object Layout {
     * 画面全体の枠のクラス
     *
     * リンクとボタンの既定は、各部品のクラスで上書きできるように詳細度を 0 にする
+    * リンクの色は、画面の中の部品が --link で変えられる
     */
   val PageClass: String =
     """group/page min-h-dvh bg-[#f2f3f7] pl-[18px] text-[14px] [overflow-wrap:anywhere] has-[.form-fixed]:pb-[60dvh]
-      | xl:has-[.site-header:not(.menu-closed)]:pl-[8.1em] [:where(&_a:link)]:text-[#0187e8] [:where(&_a:visited)]:text-[#609]
+      | xl:has-[.site-header:not(.menu-closed)]:pl-[8.1em] [:where(&_a:link)]:text-[color:var(--link,#0187e8)]
+      | [:where(&_a:visited)]:text-[color:var(--link,#609)]
       | [:where(&_button)]:cursor-pointer [:where(&_summary)]:cursor-pointer""".stripMargin.replace("\n", "")
 
   /** 本文の書体と文字色のクラス */
