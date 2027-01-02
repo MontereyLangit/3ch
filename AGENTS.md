@@ -43,7 +43,7 @@ Scala packages use `io._3ch.*`. Package names match the directory path below the
 | .github/workflows/ci.yml | CI build, type checking, integration tests and startup smoke checks. |
 | wrangler.jsonc | Worker bindings, migrations, assets and deployment configuration (dist/index.js). |
 
-Within `ch3/src/main/scala/io/_3ch/bbs/`:
+Within `ch3/src/main/scala/io/_3ch/ch3/`:
 
 - Main.scala: Scala.js server exports used by handwritten wiring and diagnostics.
 - di/: assembly of the Application Services' `Dependencies` from repository implementations, shared by the handlers.
@@ -140,7 +140,7 @@ DOs are infrastructure boundaries, not the home of business rules.
 
 - build.sbt scans handler/ recursively for @route declarations and client islands/**/*Island.scala for @islands declarations.
 - Use supported @route / @islands[P] declarations and @JSExportTopLevel exports. Route/island extensions are optional in current hx4s. Preserve public paths, HTTP methods, trailing-slash and fallback semantics during migration.
-- Declare island props as shared typed JS traits in ch3-common/src/main/scala-js/io/_3ch/common/islands/. Use the shared fields/validation contract, typed IslandExport[P] and generated IslandComponents. Props must be serializable; use js.UndefOr only for truly optional fields, and do not pass functions, Scala collections or private server data across hydration. Verify SSR and hydration compatibility. Do not claim that runtime descriptors remove every possible schema drift.
+- Declare island props as shared typed JS traits in ch3-common/src/main/scala-js/io/_3ch/ch3/common/islands/. Use the shared fields/validation contract, typed IslandExport[P] and generated IslandComponents. Props must be serializable; use js.UndefOr only for truly optional fields, and do not pass functions, Scala collections or private server data across hydration. Verify SSR and hydration compatibility. Do not claim that runtime descriptors remove every possible schema drift.
 - Generated app/routes/, app/islands/, app/scalajs-durable-objects.generated.d.ts and managed Scala sources must never be edited by hand. Modify source declarations and regenerate instead. These files are not tracked by Git: .gitignore excludes app/* except the handwritten files (app/client.ts, renderer.d.ts, scalajs-server.d.ts, server.ts, style.css, routes/_renderer.tsx, islands/.gitkeep). On a fresh clone run npm run v6:generate (or v6:build) first; typecheck and test scripts also generate. When adding a handwritten file under app/, add a ! exception to .gitignore and to the handwritten lists in tests/generated-app.test.js, otherwise it is silently ignored.
 - Keep app/server.ts, app/client.ts, renderer, CSS and handwritten routes intact unless the task requires a verified migration. Check generation markers before deleting anything.
 - Framework-general changes belong in hx4s; 3ch-specific DO generation remains in codegen/. Update the pinned hx4s dependency deliberately and verify both sides when changing a framework contract.

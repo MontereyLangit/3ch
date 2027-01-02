@@ -1,6 +1,6 @@
 package io._3ch.bbsclient.islands.components.account
 
-import io._3ch.common.model.auth.*
+import io._3ch.ch3.common.model.auth.*
 import io._3ch.bbsclient.model.auth.AuthError
 
 /**

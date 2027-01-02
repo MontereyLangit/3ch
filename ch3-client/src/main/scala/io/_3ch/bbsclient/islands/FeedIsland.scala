@@ -3,7 +3,7 @@ package io._3ch.bbsclient.islands
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
 import io._3ch.bbsclient.islands.components.feed.FeedView
-import io._3ch.common.islands.FeedProps
+import io._3ch.ch3.common.islands.FeedProps
 
 import scala.scalajs.js.annotation.JSExportTopLevel
 
@@ -19,7 +19,7 @@ object FeedIsland {
     *
     * @return 描画関数とpropsの検証情報
     */
-  @islands[io._3ch.common.islands.FeedProps]("feed")
+  @islands[io._3ch.ch3.common.islands.FeedProps]("feed")
   @JSExportTopLevel("FeedJs", "island-feed")
   def feed(): IslandExport[FeedProps] = IslandExport("FeedJs", FeedProps.fields)(FeedView.render)
 }

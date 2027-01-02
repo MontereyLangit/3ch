@@ -31,8 +31,8 @@ object GenerateDurableObjectTypes {
 
   private def typeScriptType(tpe: Type): String = tpe.syntax match {
     case "js.Any" | "scala.scalajs.js.Any" => "unknown"
-    case "DurableObjectState" | "io._3ch.bbs.external.cloudflare.DurableObjectState" |
-        "WorkerEnv" | "io._3ch.bbs.external.cloudflare.WorkerEnv" => "object"
+    case "DurableObjectState" | "io._3ch.ch3.external.cloudflare.DurableObjectState" |
+        "WorkerEnv" | "io._3ch.ch3.external.cloudflare.WorkerEnv" => "object"
     case "String" | "scala.Predef.String" | "java.lang.String" => "string"
     case "Boolean" | "scala.Boolean"                           => "boolean"
     case "Int" | "scala.Int" | "Double" | "scala.Double"       => "number"

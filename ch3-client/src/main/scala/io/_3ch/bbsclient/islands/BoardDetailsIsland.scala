@@ -5,8 +5,8 @@ import io._3ch.bbsclient.islands.components.posting.PostingForm
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
 import scala.scalajs.js.annotation.JSExportTopLevel
-import io._3ch.common.model.BoardId
-import io._3ch.common.islands.BoardDetailsProps
+import io._3ch.ch3.common.model.BoardId
+import io._3ch.ch3.common.islands.BoardDetailsProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 
@@ -20,7 +20,7 @@ object BoardDetailsIsland {
     *
     * @return 描画関数とpropsの検証情報
     */
-  @islands[io._3ch.common.islands.BoardDetailsProps]("board-details")
+  @islands[io._3ch.ch3.common.islands.BoardDetailsProps]("board-details")
   @JSExportTopLevel("BoardDetailsJs", "island-board-details")
   def boardDetails(): IslandExport[BoardDetailsProps] = IslandExport("BoardDetailsJs", BoardDetailsProps.fields)(render)
 

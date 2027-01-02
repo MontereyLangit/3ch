@@ -1,6 +1,6 @@
 package io._3ch.bbsclient.model.thread
 
-import io._3ch.common.model.SubjectText
+import io._3ch.ch3.common.model.SubjectText
 
 import scala.scalajs.js
 

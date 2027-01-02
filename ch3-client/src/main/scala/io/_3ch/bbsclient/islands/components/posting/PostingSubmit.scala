@@ -1,6 +1,6 @@
 package io._3ch.bbsclient.islands.components.posting
 
-import io._3ch.common.model.{PostingOutcome, PostingPage, PostingResponse}
+import io._3ch.ch3.common.model.{PostingOutcome, PostingPage, PostingResponse}
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.callback.AsyncCallback
 import japgolly.scalajs.react.vdom.html_<^.*

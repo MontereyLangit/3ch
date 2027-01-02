@@ -1,8 +1,8 @@
 package io._3ch.bbsclient.islands.components.posting
 
-import io._3ch.common.model.federation.FederationOptOut
-import io._3ch.common.model.{BoardId, ThreadCommand, ThreadKey}
-import io._3ch.common.islands.PostingFormProps
+import io._3ch.ch3.common.model.federation.FederationOptOut
+import io._3ch.ch3.common.model.{BoardId, ThreadCommand, ThreadKey}
+import io._3ch.ch3.common.islands.PostingFormProps
 import org.scalajs.dom
 import io._3ch.bbsclient.islands.components.layouts.FormStyles
 import japgolly.scalajs.react.*

@@ -216,7 +216,7 @@ HTML の `style` 属性は CSP（`style-src 'self'`）で弾かれ、`bgcolor` �
 ### 5.1 プロジェクト
 
 ```
-common/src/main/scala/io/_3ch/common/admin/
+common/src/main/scala/io/_3ch/ch3/common/admin/
   AdminDto.scala          API の要求・応答の型（板設定、スレ、ルール、アカウント、監査など）
   AdminCodec.scala        JSON の読み書き（§10-4）
   AdminRole.scala         役割と画面・操作の対応表（§4.1）。サーバとクライアントで共有
@@ -234,7 +234,7 @@ admin-web/
   main.js                 import "./admin.css"; import "scalajs:main.js";
   admin.css               Tailwind の読み込み（app/style.css と同じ @source）と管理画面固有の少数の指定
 vite.admin.config.ts      管理画面専用ビルド（HonoX なし。Tailwind は板トップと同じ設定）
-bbs/src/main/scala/io/_3ch/bbs/
+bbs/src/main/scala/io/_3ch/ch3/
   handler/admin/AdminAuth.scala     管理者セッション・再認証・役割検査・Origin 検査
   handler/admin/AdminApi.scala      JSON の入出力とルーティング
   handler/admin/AdminAssets.scala   起動ページと資産の配信

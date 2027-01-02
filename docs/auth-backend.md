@@ -5,7 +5,7 @@
 
 ## APIの共通型
 
-`ch3-common` の `io._3ch.common.model.auth` で認証APIの型を共有する。
+`ch3-common` の `io._3ch.ch3.common.model.auth` で認証APIの型を共有する。
 `AuthPayload` はブラウザが送る要求を定義し、`AuthPayload.Reader` はJSONの型を確認して各要求を読み取る。
 端末情報の検証や操作の認可はサーバーが行う。
 `AuthResponse.scala` の各型は公開する情報だけを持つ。専ブラトークンの状態は `ClientTokenState` で共有し、サーバーの `SessionPolicy.resolveTokenState` が判定する。
@@ -29,9 +29,9 @@ D1 は `PHOEBE_DB` と `LOGGING_DB` を使う。ローカルの secret は Git �
 依存は `AuthDependencies.from(env)` で組み立てる。返るのは `Option[AuthDependencies]` で、投稿には `posting` と `clientTokens`、`sessions` を使う。
 
 ```scala
-import io._3ch.bbs.di.AuthDependencies
-import io._3ch.bbs.middleware.SessionCookie
-import io._3ch.bbs.service.auth.{ClientTokenService, PostingAuthenticationService, SessionService}
+import io._3ch.ch3.di.AuthDependencies
+import io._3ch.ch3.middleware.SessionCookie
+import io._3ch.ch3.service.auth.{ClientTokenService, PostingAuthenticationService, SessionService}
 
 AuthDependencies.from(env).map { auth =>
   val client = SessionCookie.client(request)        // CF-Connecting-IP と User-Agent

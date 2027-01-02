@@ -93,7 +93,7 @@ hx4s のソースは変更していない。
 
 | hx4s に委ねた | 3ch に残した |
 | --- | --- |
-| `@route` / `@islands` のアノテーション（`hx4s.annotation`）、走査と route / island / `IslandComponents` の生成（`sbt-hx4s` の `hx4sGenerate` と `sourceGenerators`）、client ↔ server の依存の検査（`hx4sCheckDependencies`） | `bbs.Main` / `bbsclient.Main` の宣言、生成の設定（2 つの `Main` だけを走査、`io._3ch.bbs.generated`、旧マーカー） |
+| `@route` / `@islands` のアノテーション（`hx4s.annotation`）、走査と route / island / `IslandComponents` の生成（`sbt-hx4s` の `hx4sGenerate` と `sourceGenerators`）、client ↔ server の依存の検査（`hx4sCheckDependencies`） | `bbs.Main` / `bbsclient.Main` の宣言、生成の設定（2 つの `Main` だけを走査、`io._3ch.ch3.generated`、旧マーカー） |
 | `JsShape`・`JsField`・`JsKind`（`hx4s.props`）、`Island`（`hx4s.react`）、client の export の型 `IslandExport[P]` | 各 props の trait と `fields`・`validate`、板名などを確かめる `render`（`Props.fromJs`） |
 | Hono の Context の facade（`hx4s.hono.Context`） | `HonoContextFacade`（`Context[WorkerEnv, RenderProps]` の別名）、`RenderProps`、Fetch の型の境界 |
 | Vite の配線（Scala.js プロジェクトの登録と直列化、`scalajs:client.js` の別名、honox の React 設定、client の出力名） | Tailwind、`@hono/vite-build/cloudflare-workers`（external と DO の再 export）、`app/client.ts` |

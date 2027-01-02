@@ -1,7 +1,7 @@
 package io._3ch.bbsclient.api
 
-import io._3ch.common.model.JsonObject
-import io._3ch.common.model.{MenuThread, MenuThreads}
+import io._3ch.ch3.common.model.JsonObject
+import io._3ch.ch3.common.model.{MenuThread, MenuThreads}
 import org.scalajs.dom
 
 import scala.concurrent.Future

@@ -4,10 +4,10 @@ import io._3ch.bbsclient.islands.components.posting.PostingForm
 import io._3ch.bbsclient.islands.components.thread.SubjectsHook
 import io._3ch.bbsclient.model.thread.SubjectList
 import io._3ch.bbsclient.storage.{BrowserStorage, SeenThreads}
-import io._3ch.common.components.{BreadcrumbComponent, SearchFormComponent}
-import io._3ch.common.islands.FeedProps
-import io._3ch.common.model.FeedTab
-import io._3ch.common.util.JstTime
+import io._3ch.ch3.common.components.{BreadcrumbComponent, SearchFormComponent}
+import io._3ch.ch3.common.islands.FeedProps
+import io._3ch.ch3.common.model.FeedTab
+import io._3ch.ch3.common.util.JstTime
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom

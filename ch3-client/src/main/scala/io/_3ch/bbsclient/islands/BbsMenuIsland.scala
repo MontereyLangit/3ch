@@ -4,10 +4,10 @@ import io._3ch.bbsclient.api.MenuApi
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
 import scala.scalajs.js.annotation.JSExportTopLevel
-import io._3ch.common.components.SidebarStyles
-import io._3ch.common.islands.{BbsMenuFrame, BbsMenuProps}
-import io._3ch.common.model.{MenuThread, MenuThreads}
-import io._3ch.common.util.ElapsedTime
+import io._3ch.ch3.common.components.SidebarStyles
+import io._3ch.ch3.common.islands.{BbsMenuFrame, BbsMenuProps}
+import io._3ch.ch3.common.model.{MenuThread, MenuThreads}
+import io._3ch.ch3.common.util.ElapsedTime
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -28,7 +28,7 @@ object BbsMenuIsland {
     *
     * @return 描画関数とpropsの検証情報
     */
-  @islands[io._3ch.common.islands.BbsMenuProps]("bbs-menu")
+  @islands[io._3ch.ch3.common.islands.BbsMenuProps]("bbs-menu")
   @JSExportTopLevel("BbsMenuJs", "island-bbs-menu")
   def bbsMenu(): IslandExport[BbsMenuProps] = IslandExport("BbsMenuJs", BbsMenuProps.fields)(render)
 

@@ -1,6 +1,6 @@
 package io._3ch.bbsclient.api
 
-import io._3ch.common.model.{BbsSubjects, BoardId}
+import io._3ch.ch3.common.model.{BbsSubjects, BoardId}
 import org.scalajs.dom
 
 import scala.concurrent.Future

@@ -6,7 +6,7 @@ import io._3ch.bbsclient.islands.components.account.AccountNav
 import hx4s.annotation.islands
 import hx4s.react.IslandExport
 import scala.scalajs.js.annotation.JSExportTopLevel
-import io._3ch.common.islands.SiteHeaderProps
+import io._3ch.ch3.common.islands.SiteHeaderProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom
@@ -23,7 +23,7 @@ object SiteHeaderIsland {
     *
     * @return 描画関数とpropsの検証情報
     */
-  @islands[io._3ch.common.islands.SiteHeaderProps]("site-header")
+  @islands[io._3ch.ch3.common.islands.SiteHeaderProps]("site-header")
   @JSExportTopLevel("SiteHeaderJs", "island-site-header")
   def siteHeader(): IslandExport[SiteHeaderProps] = IslandExport("SiteHeaderJs", SiteHeaderProps.fields)(render)
 

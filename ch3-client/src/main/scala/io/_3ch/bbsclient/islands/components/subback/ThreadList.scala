@@ -3,8 +3,8 @@ package io._3ch.bbsclient.islands.components.subback
 import io._3ch.bbsclient.islands.components.thread.SubjectsHook
 import io._3ch.bbsclient.model.thread.SubjectList
 import io._3ch.bbsclient.storage.SeenThreads
-import io._3ch.common.islands.ThreadListProps
-import io._3ch.common.model.{BbsSubject, BoardId, SubjectText}
+import io._3ch.ch3.common.islands.ThreadListProps
+import io._3ch.ch3.common.model.{BbsSubject, BoardId, SubjectText}
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom

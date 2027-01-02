@@ -1,7 +1,7 @@
 # bbs.cgi 投稿処理の DDD 化リファクタリング計画
 
 2026-11-01。[認証・PHOEBE・連投規制 設計](auth-phoebe-rate-limit-design.md)（以下「設計書」）を載せる前提として、
-`bbs.cgi` の投稿処理（`bbs/src/main/scala/io/_3ch/bbs/handler/PostingHandler.scala`）を
+`bbs.cgi` の投稿処理（`bbs/src/main/scala/io/_3ch/ch3/handler/PostingHandler.scala`）を
 ドメインモデル・ドメインサービス・アプリケーションサービス・リポジトリ・DO に分ける。**状態: 段 9 まで完了（段 0a・0b・1〜9。検証・レビュー記録は [bbs-cgi-ddd-refactoring-review.md](bbs-cgi-ddd-refactoring-review.md)）。投稿処理は `service/posting/PostingService.scala`、HTTP の入口は `handler/Posting.scala`。残るのは段 10（設計書の差し込み）。**
 **2026-11-16、以後の整理は [FP 化リファクタリング計画](bbs-cgi-fp-refactoring-plan.md) に引き継いだ（FP > OOP > DDD、`application/` を置かず `service/`）。本書の ports・アプリケーションサービスの記述は当時のもの。**
 2026-11-02 の Opus 5 セルフレビュー（[auth-phoebe-review.md](auth-phoebe-review.md)）の指摘を反映した。
@@ -31,7 +31,7 @@
 ## 2. 目標構造
 
 ```
-common/src/main/scala/io/_3ch/common/
+common/src/main/scala/io/_3ch/ch3/common/
   domain/
     BoardId, ThreadKey, ThreadTitle, BbsSettings（統合後の唯一の設定モデル）
     posting/   PostKind（NewThread / Reply）, PostForm（サニタイズ済み入力）, DatLine, DatLineFormatter,
@@ -42,7 +42,7 @@ common/src/main/scala/io/_3ch/common/
                （設計書 §5.2 の UA 解析 `UserAgentProfile` は v3 の正規表現表を使うため bbs/domain に置く）
     account/   設計書 §9.1 の Level / Phoebe / Roles / BypassLevel（段 10 で追加）
   text/        Utf8（既存）, HtmlEntity（正規表現を使わない文字参照の復元）
-bbs/src/main/scala/io/_3ch/bbs/
+bbs/src/main/scala/io/_3ch/ch3/
   domain/posting/
     PostingContext（既存を拡張）, PostingError（拒否理由の enum。文言は持たない）, PostingOutcome,
     FormSanitizer / PostRouting（js.RegExp を内部に閉じ込めた純粋関数）, ThreadPosting（addRes の付帯情報）
@@ -106,7 +106,7 @@ bbs/src/main/scala/io/_3ch/bbs/
   - `tests/golden/` とは分ける（golden は v5 由来で手で編集しない表。スナップショットは v6 の現行コードから生成し、意図した変更時に再生成する）。
   - Shift_JIS の本文・バイト列は base64 で載せる。`Last-Modified` と `Date` は固定時刻から決まるので正規化しない。
   - 現行の内部エラー文言に出る `undefined`（`g.nowTime` 未設定。KB-39）はそのまま固定する。
-  - 生成は `sbt "bbs/testOnly io._3ch.bbs.handler.PostingSnapshotSuite -- --include-tags=update"`（環境変数ではなく引数で更新モードにする。munit が `--update` のような独自引数をスイートに渡さないため、タグ指定を使う）。再生成した差分はレビュー記録に理由を書いてからコミットする。
+  - 生成は `sbt "bbs/testOnly io._3ch.ch3.handler.PostingSnapshotSuite -- --include-tags=update"`（環境変数ではなく引数で更新モードにする。munit が `--update` のような独自引数をスイートに渡さないため、タグ指定を使う）。再生成した差分はレビュー記録に理由を書いてからコミットする。
 - `sbt 'set ThisBuild / scalacOptions += "-no-indent"' Test/compile`、`npm run v6:build`、`npm run v6:typecheck`、`npm test`（実 workerd）、`git diff --check`。
 - 各段でレビュー連鎖（AGENTS.md 3.2）。記録は `docs/bbs-cgi-ddd-refactoring-review.md` に段ごとの表で残す。
 

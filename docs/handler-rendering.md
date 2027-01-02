@@ -24,9 +24,9 @@ Hono の戻り値は `Response | Promise<Response>` なので、Promise を返�
 `c.renderPage(...)`（`HonoContextFacade.*` の拡張）を使う。hx4s の Context の `Request` / `Response` は scalajs-dom の型なので、3ch の Fetch facade（`external.web`）として扱う変換は `HonoContextFacade` の `request`・`renderPage` だけで行う。
 
 ```scala
-import io._3ch.bbs.external.hono.{HonoContextFacade, RenderProps}
-import io._3ch.bbs.external.hono.HonoContextFacade.*
-import io._3ch.bbs.external.web.Response
+import io._3ch.ch3.external.hono.{HonoContextFacade, RenderProps}
+import io._3ch.ch3.external.hono.HonoContextFacade.*
+import io._3ch.ch3.external.web.Response
 import japgolly.scalajs.react.vdom.html_<^.*
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
@@ -48,13 +48,13 @@ Hono の API は [render / setRenderer](https://hono.dev/docs/api/context#render
 ## Shift_JIS の応答
 
 専ブラ向けの画面は `bbs/.../views/monazilla/`（bbs.cgi の結果）と `bbs/.../views/`（Web と共有する BBSMENU）の View（scalajs-react の VDOM DSL）を
-`io._3ch.bbs.MonazillaRenderer` で応答にする。HTML4 時代のタグと属性は `LegacyHtml` を import すると `<.font` や `^.bgcolor` のように書ける。
+`io._3ch.ch3.MonazillaRenderer` で応答にする。HTML4 時代のタグと属性は `LegacyHtml` を import すると `<.font` や `^.bgcolor` のように書ける。
 `size` と `color` は標準の属性・スタイルと名前が重なるので、`^.sizeAttr` と `^.colorAttr` にした。
 通常画面の `c.render`（`reactRenderer`）は Shift_JIS に対応しないので、専ブラ向けの画面はこれを通さない。
 
 ```scala
-import io._3ch.bbs.MonazillaRenderer
-import io._3ch.bbs.views.BbsMenuView
+import io._3ch.ch3.MonazillaRenderer
+import io._3ch.ch3.views.BbsMenuView
 
 MonazillaRenderer.respond(BbsMenuView(rows, updated), modified = modified, since = ifModifiedSince)
 MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encoding = "UTF-8")
@@ -97,7 +97,7 @@ MonazillaRenderer.respondHtml("<html><!-- 2ch_X:error -->本文</html>", encodin
 ## Islands
 
 Island は `ch3-client/.../islands/*Island.scala` の export に `@islands[P]("x")` を付けて宣言する。hx4s の codegen がブラウザ用の
-`app/islands/x.tsx` と、SSR 用の `io._3ch.bbs.generated.IslandComponents` を生成する。handler は生成 API を呼び、
+`app/islands/x.tsx` と、SSR 用の `io._3ch.ch3.generated.IslandComponents` を生成する。handler は生成 API を呼び、
 戻り値の `VdomElement` をページの子要素にするか `c.renderPage(island.rawElement)` に渡す。
 SSR 側は `app/islands/*.tsx` を import せず、生成 API が `hx4s.react.Island`（HonoX の `HonoXIsland`）で包むので、hydration 用の識別情報と props が付く。
 宣言・props の型・検証は `docs/islands-ssr.md` を参照。

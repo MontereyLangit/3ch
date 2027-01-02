@@ -71,7 +71,7 @@ DO は `model/` を参照しないので、業務ルールを判定しない。�
 
 ## データを取得する SSR 画面の実装規約
 
-画面を新設・改修するときは [板トップの実装](../ch3/src/main/scala/io/_3ch/bbs/handler/BoardHandler.scala) を手本にする。画面固有の読み取りと表示には次の流れを使う。
+画面を新設・改修するときは [板トップの実装](../ch3/src/main/scala/io/_3ch/ch3/handler/BoardHandler.scala) を手本にする。画面固有の読み取りと表示には次の流れを使う。
 
 ```text
 BoardIndexEnv → Kleisli[Future, BoardIndexEnv, BoardIndexProps] → BoardIndexProps → BoardIndexView

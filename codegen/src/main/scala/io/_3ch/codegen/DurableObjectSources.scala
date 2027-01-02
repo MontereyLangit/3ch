@@ -38,7 +38,7 @@ object DurableObjectSources {
               cls.templ.inits.exists(parent =>
                 Set(
                   "DurableObject",
-                  "io._3ch.bbs.external.cloudflare.DurableObject"
+                  "io._3ch.ch3.external.cloudflare.DurableObject"
                 )(parent.tpe.syntax)
               ),
               s"$path: exported DO must directly extend DurableObject"

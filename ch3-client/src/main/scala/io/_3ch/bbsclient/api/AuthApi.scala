@@ -1,8 +1,8 @@
 package io._3ch.bbsclient.api
 
-import io._3ch.common.model.JsonObject
+import io._3ch.ch3.common.model.JsonObject
 import io._3ch.bbsclient.model.auth.AuthError
-import io._3ch.common.model.auth.*
+import io._3ch.ch3.common.model.auth.*
 import org.scalajs.dom
 
 import scala.concurrent.Future

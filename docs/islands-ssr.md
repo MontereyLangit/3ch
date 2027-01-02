@@ -17,23 +17,23 @@ props のシリアライズ、`IslandExport[P]` と hydrate 前の検証）は h
 | `api/` | 認証・板メニューの通信と dat の取得、Shift_JIS のデコード |
 | `storage/` | ブラウザの表示設定の保存と読み込み |
 
-サーバーと共有する API の型は `ch3-common` の `io._3ch.common.model` に置く。
+サーバーと共有する API の型は `ch3-common` の `io._3ch.ch3.common.model` に置く。
 Scala.js に依存する型は `src/main/scala-js/`、JVM でも使える型は `src/main/scala/` に置く。
 サーバーのビューでも使う描画部品は `ch3-common` に置く。
 
 ## 宣言と利用
 
-props の形は `ch3-common/src/main/scala-js/io/_3ch/common/islands/` に非ネイティブ JS trait として置き、companion に `fields`
+props の形は `ch3-common/src/main/scala-js/io/_3ch/ch3/common/islands/` に非ネイティブ JS trait として置き、companion に `fields`
 （`hx4s.props.JsField` の一覧。キー名・種類・省略可否）と `validate` を置く。`@islands` の型引数には完全修飾名で書く。
 
 ```scala
 // ch3-client/.../islands/ThreadListIsland.scala
-@islands[io._3ch.common.islands.ThreadListProps]("thread-list")
+@islands[io._3ch.ch3.common.islands.ThreadListProps]("thread-list")
 @JSExportTopLevel("ThreadListJs", "island-thread-list")
 def threadList(): IslandExport[ThreadListProps] = IslandExport("ThreadListJs", ThreadListProps.fields)(ThreadList.render)
 ```
 
-サーバーの Scala ページでは `io._3ch.bbs.generated.IslandComponents.ThreadListJs(props)` を使う。戻り値は `VdomElement`。
+サーバーの Scala ページでは `io._3ch.ch3.generated.IslandComponents.ThreadListJs(props)` を使う。戻り値は `VdomElement`。
 props の trait に使ってよい型は `String`・`Double`・`Int`・`Boolean`・`js.UndefOr[...]`・`js.Array[...]`・他の props trait。
 `Double` には `JsKind.Num`、`Int` には `JsKind.Int` を対応させる。`Option`・Scala のコレクション・関数・`Long` は使わない。
 `js.UndefOr` はサーバーが実際に省くキー（未ログイン時の `session`、新規スレッドの `threadKey`、キーの `boundAt` など）だけに使う。

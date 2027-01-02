@@ -1,6 +1,6 @@
 package io._3ch.bbsclient.model.thread
 
-import io._3ch.common.model.{BbsSubject, BoardId, FeedTab, SubjectText}
+import io._3ch.ch3.common.model.{BbsSubject, BoardId, FeedTab, SubjectText}
 
 /**
   * スレ一覧の検索と並べ替え

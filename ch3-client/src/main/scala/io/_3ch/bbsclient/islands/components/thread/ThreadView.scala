@@ -5,7 +5,7 @@ import io._3ch.bbsclient.islands.components.posting.PostingForm
 import io._3ch.bbsclient.model.thread.ThreadRows
 import io._3ch.bbsclient.model.thread.ViewSettings
 import io._3ch.bbsclient.api.DatSource
-import io._3ch.common.islands.ThreadViewProps
+import io._3ch.ch3.common.islands.ThreadViewProps
 import japgolly.scalajs.react.*
 import japgolly.scalajs.react.vdom.html_<^.*
 import org.scalajs.dom

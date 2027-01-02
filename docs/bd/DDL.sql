@@ -1,6 +1,6 @@
 -- 掲示板（BBS.md）と PHOEBE・ActivityPub（PHOEBE.md）の DDL。
 -- 節ごとに別のストレージ（D1 / SQLite-backed Durable Object）へ適用する。1つのデータベースに流すものではない。
--- 実際に適用するのは migrations/<DB>/ と ch3/src/main/scala/io/_3ch/bbs/do/schema/ で、この内容と一致させる。
+-- 実際に適用するのは migrations/<DB>/ と ch3/src/main/scala/io/_3ch/ch3/do/schema/ で、この内容と一致させる。
 
 /* =========================================================================
  * BBS D1
