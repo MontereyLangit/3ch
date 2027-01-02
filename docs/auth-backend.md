@@ -30,7 +30,7 @@ D1 は `PHOEBE_DB` と `LOGGING_DB` を使う。ローカルの secret は Git �
 
 ```scala
 import io._3ch.ch3.di.AuthDependencies
-import io._3ch.ch3.middleware.SessionCookie
+import io._3ch.ch3.util.SessionCookie
 import io._3ch.ch3.service.auth.{ClientTokenService, PostingAuthenticationService, SessionService}
 
 AuthDependencies.from(env).map { auth =>

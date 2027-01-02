@@ -2,12 +2,12 @@ package io._3ch.ch3.handler.monazilla
 
 import io._3ch.ch3.di.ServiceDependencies
 import io._3ch.ch3.model.posting.DomainMigration
-import io._3ch.ch3.util.Responses
+import io._3ch.ch3.util.{ErrorResponses, Responses}
 import hx4s.annotation.route
 import io._3ch.ch3.external.hono.HonoContextFacade
 import io._3ch.ch3.external.hono.HonoContextFacade.*
 import io._3ch.ch3.external.web.{Response, URL}
-import io._3ch.ch3.middleware.ErrorResponses
+import io._3ch.ch3.interceptor.ErrorResponseInterceptor
 import io._3ch.ch3.service.{ArchiveListService, BoardService}
 import io._3ch.ch3.common.model.BoardId
 import scala.scalajs.js
@@ -37,7 +37,7 @@ private[ch3] object SubjectHandler {
   def board(c: HonoContextFacade): js.Promise[Response] = {
     val url = new URL(c.request.url)
     c.req.param("bbs").toOption.flatMap(BoardId.create(_).toOption).fold(Future.successful(ErrorResponses.notFound(url.pathname))) { bbs =>
-      ErrorResponses.guard(url.pathname) {
+      ErrorResponseInterceptor.guard(url.pathname) {
         BoardService.mergedSubjects(ServiceDependencies.board(c.env)).run(bbs).map { listing =>
           val body = if listing.subjects.value.isEmpty then "" else listing.subjects.toString
           Responses.revised(
@@ -64,7 +64,7 @@ private[ch3] object SubjectHandler {
     */
   @route("headline/subject.txt")
   @JSExportTopLevel("headlineSubjectHandler", "server")
-  def headline(c: HonoContextFacade): js.Promise[Response] = ErrorResponses.guard("headline.txt") {
+  def headline(c: HonoContextFacade): js.Promise[Response] = ErrorResponseInterceptor.guard("headline.txt") {
     ArchiveListService.listHeadline(ServiceDependencies.archiveList(c.env)).map(_.fold(ErrorResponses.notFound("headline.txt")) { listing =>
       Responses.plain(
         listing.text,

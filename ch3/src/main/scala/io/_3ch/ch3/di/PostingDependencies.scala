@@ -4,7 +4,7 @@ import cats.instances.future.*
 import hx4s.hono.ExecutionContext
 import io._3ch.ch3.external.cloudflare.WorkerEnv
 import io._3ch.ch3.external.web.{Request, URL}
-import io._3ch.ch3.middleware.SessionCookie
+import io._3ch.ch3.util.{AuthCrypto, SessionCookie, WebHasher}
 import io._3ch.ch3.model.posting.moderation.ThreadModeration
 import io._3ch.ch3.repository.impl.{
   AccountRepository, AuditLogRepository, CapRepository, ModerationRuleRepository, PostActivityRepository, PostRepository,
@@ -14,7 +14,6 @@ import io._3ch.ch3.service.auth.SessionService
 import io._3ch.ch3.service.posting.ports.{Clock, PostRateLog, PostingUserSource, Random}
 import io._3ch.ch3.service.posting.{PostingActivity, PostingPorts, PostingUserService, ReplyThreadService, ThreadWriteService}
 import io._3ch.ch3.service.{BoardService, ThreadAdminService}
-import io._3ch.ch3.util.{AuthCrypto, WebHasher}
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue

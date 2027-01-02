@@ -5,7 +5,7 @@ import io._3ch.ch3.di.ServiceDependencies
 import io._3ch.ch3.external.hono.HonoContextFacade.*
 import io._3ch.ch3.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.ch3.external.web.{Response, URL}
-import io._3ch.ch3.middleware.ErrorResponses
+import io._3ch.ch3.interceptor.ErrorResponseInterceptor
 import io._3ch.ch3.service.MenuService
 import io._3ch.ch3.views.GuidelineView
 
@@ -29,7 +29,7 @@ object GuidelineHandler {
     */
   @route("guide/index")
   @JSExportTopLevel("guidelineHandler", "server")
-  def index(c: HonoContextFacade): js.Promise[Response] = ErrorResponses.guard(new URL(c.request.url).pathname) {
+  def index(c: HonoContextFacade): js.Promise[Response] = ErrorResponseInterceptor.guard(new URL(c.request.url).pathname) {
     MenuService.boards(ServiceDependencies.menu(c.env)).flatMap { menu =>
       val layout = new RenderProps {}
       layout.title = GuidelineView.Title

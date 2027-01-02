@@ -4,7 +4,7 @@ import hx4s.annotation.route
 import io._3ch.ch3.external.hono.HonoContextFacade
 import io._3ch.ch3.external.hono.HonoContextFacade.*
 import io._3ch.ch3.external.web.{Request, Response, URL}
-import io._3ch.ch3.middleware.ErrorResponses
+import io._3ch.ch3.util.ErrorResponses
 
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel

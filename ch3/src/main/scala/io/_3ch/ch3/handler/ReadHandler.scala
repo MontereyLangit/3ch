@@ -8,7 +8,8 @@ import io._3ch.ch3.external.hono.HonoContextFacade.*
 import io._3ch.ch3.external.web.{Response, URL}
 import io._3ch.ch3.model.posting.GlobalThread
 import io._3ch.ch3.model.entity.{BoardMenuEntry, Post, ThreadSettings, ThreadStatus}
-import io._3ch.ch3.middleware.ErrorResponses
+import io._3ch.ch3.interceptor.ErrorResponseInterceptor
+import io._3ch.ch3.util.ErrorResponses
 import io._3ch.ch3.service.MenuService
 import io._3ch.ch3.views.{ThreadPageProps, ThreadPageView}
 import io._3ch.ch3.views.components.subback.PostingFormProps
@@ -80,7 +81,7 @@ object ReadHandler {
       select <- ThreadSelection.parse(selection)
     } yield (board, owner, thread, key, select)
 
-    ErrorResponses.guard(path) {
+    ErrorResponseInterceptor.guard(path) {
       target match {
         case None                                      => Future.successful(ErrorResponses.notFound(path))
         case Some((board, owner, thread, key, select)) =>

@@ -5,9 +5,9 @@ import io._3ch.ch3.di.ServiceDependencies
 import io._3ch.ch3.external.hono.HonoContextFacade
 import io._3ch.ch3.external.hono.HonoContextFacade.*
 import io._3ch.ch3.external.web.{Response, URL}
-import io._3ch.ch3.middleware.{EdgeCache, ErrorResponses}
+import io._3ch.ch3.interceptor.{EdgeCacheInterceptor, ErrorResponseInterceptor}
+import io._3ch.ch3.util.{ErrorResponses, Responses}
 import io._3ch.ch3.service.ArchiveListService
-import io._3ch.ch3.util.Responses
 
 import scala.concurrent.Future
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
@@ -44,7 +44,7 @@ private[ch3] object ArchiveHandler {
       band <- c.req.param("year").toOption.filter(_.matches("[0-9]{4}"))
     } yield (bbs, band)
     target.fold(Future.successful(ErrorResponses.notFound(path))) { found =>
-      ErrorResponses.guard(path) {
+      ErrorResponseInterceptor.guard(path) {
         ArchiveListService.listThreads(ServiceDependencies.archiveList(c.env)).run(found)
           .map(_.fold(ErrorResponses.notFound(path))(respond(_, "", "no-store")))
       }
@@ -68,7 +68,7 @@ private[ch3] object ArchiveHandler {
   def years(c: HonoContextFacade): js.Promise[Response] = {
     val path = new URL(c.request.url).pathname
     c.req.param("bbs").toOption.filter(_.matches(BoardPattern)).fold(Future.successful(ErrorResponses.notFound(path))) { bbs =>
-      EdgeCache.cached(c)(ErrorResponses.guard(path) {
+      EdgeCacheInterceptor.cached(c)(ErrorResponseInterceptor.guard(path) {
         ArchiveListService.listBands(ServiceDependencies.archiveList(c.env)).run(bbs).map(_.fold(ErrorResponses.notFound(path)) {
           respond(_, c.req.header("If-Modified-Since").getOrElse(""), "public, max-age=86400, s-maxage=86400")
         })

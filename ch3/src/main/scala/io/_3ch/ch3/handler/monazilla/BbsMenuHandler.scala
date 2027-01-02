@@ -3,7 +3,7 @@ package io._3ch.ch3.handler.monazilla
 import io._3ch.ch3.di.ServiceDependencies
 import hx4s.annotation.route
 import io._3ch.ch3.external.hono.HonoContextFacade
-import io._3ch.ch3.middleware.ErrorResponses
+import io._3ch.ch3.interceptor.ErrorResponseInterceptor
 import io._3ch.ch3.external.web.Response
 import io._3ch.ch3.MonazillaRenderer
 import io._3ch.ch3.views.BbsMenuView
@@ -28,7 +28,7 @@ private[ch3] object BbsMenuHandler {
     */
   @route("bbsmenu.html")
   @JSExportTopLevel("bbsMenuHandler", "server")
-  def bbsMenu(c: HonoContextFacade): js.Promise[Response] = ErrorResponses.guard("/bbsmenu.html") {
+  def bbsMenu(c: HonoContextFacade): js.Promise[Response] = ErrorResponseInterceptor.guard("/bbsmenu.html") {
     MenuService.boards(ServiceDependencies.menu(c.env)).map { rows =>
       // カテゴリの変更・板の非掲載化は投稿時刻から判定できないため、古い一覧で304を返さない
       val generated = new js.Date().asInstanceOf[js.Dynamic].toLocaleString("ja-JP").asInstanceOf[String]

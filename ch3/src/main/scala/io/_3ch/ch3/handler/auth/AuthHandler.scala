@@ -1,9 +1,7 @@
 package io._3ch.ch3.handler.auth
 
-import io._3ch.ch3.middleware.AuthRequest
-import io._3ch.ch3.middleware.SessionCookie
+import io._3ch.ch3.util.{Responses, SessionCookie}
 import io._3ch.ch3.model.auth.DeviceReport
-import io._3ch.ch3.util.Responses
 import hx4s.annotation.route
 import io._3ch.ch3.external.hono.HonoContextFacade
 import io._3ch.ch3.external.hono.HonoContextFacade.*

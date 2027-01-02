@@ -7,7 +7,7 @@ import io._3ch.ch3.external.cloudflare.WorkerEnv
 import io._3ch.ch3.external.hono.HonoContextFacade
 import io._3ch.ch3.external.hono.HonoContextFacade.*
 import io._3ch.ch3.external.web.{Request, Response}
-import io._3ch.ch3.middleware.PlainHttp
+import io._3ch.ch3.util.PlainHttp
 import io._3ch.ch3.service.posting.ports.PostingUserSource
 import io._3ch.ch3.service.posting.{PostingActivity, PostingOutcome, PostingRequest, PostingService}
 import io._3ch.ch3.views.PostingText

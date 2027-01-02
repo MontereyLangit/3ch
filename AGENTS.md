@@ -47,14 +47,15 @@ Within `ch3/src/main/scala/io/_3ch/ch3/`:
 
 - Main.scala: Scala.js server exports used by handwritten wiring and diagnostics.
 - di/: assembly of the Application Services' `Dependencies` from repository implementations, shared by the handlers.
-- handler/: HTTP/protocol adapters and their @route declarations, including monazilla/. Only `XxxHandler` files belong here; NotFoundHandler handles requests that match no file route.
-- middleware/: HTTP processing shared by handlers, such as error responses, cookies, same-origin checks, HTTPS redirection and the edge cache.
+- handler/: HTTP/protocol adapters and their @route declarations, including monazilla/. Besides `XxxHandler` files, only helpers used by a single handler belong here (e.g. auth/AuthRequest); NotFoundHandler handles requests that match no file route.
+- middleware/: Hono middleware (`XxxMiddleware`) registered with `app.use` in app/server.ts, called through the exports in Main.scala.
+- interceptor/: other cross-cutting concerns (`XxxInterceptor`) that wrap the work of a handler, such as error responses and the edge cache.
 - views/, views/components/, MonazillaRenderer.scala: page and protocol views, reusable UI and layouts, and the renderer for Shift_JIS/UTF-8 protocol responses. BbsMenuView is shared by Web and Monazilla clients (the bbs-menu island in ch3-client only fills the frame around the list).
 - service/: use-case orchestration; each Application Service declares the functions it needs in its own `Dependencies`. The posting pipeline still uses traits in service/posting/ports for hashing, clocks, rules, caps and archives.
 - model/: typed domain models and rules, including posting-specific rules; model/entity/ holds the board, thread and account entities; platform-independent rules belong in ch3-common/.
 - repository/: contracts (function type aliases) shared by several Application Services; repository/impl/: their implementations as `object`s, one per domain area, and the conversion between domain models and rows (`EntityRows`).
 - do/: Durable Objects; SQLite schemas and row models (the persistence models) in do/schema/ and infrastructure helpers in do/support/.
-- external/cloudflare/: Cloudflare facades and generated RPC interfaces; external/sql/: generic conversion between case classes and SQL rows, shared by repositories and DOs; util/ contains hashing and encoding utilities.
+- external/cloudflare/: Cloudflare facades and generated RPC interfaces; external/sql/: generic conversion between case classes and SQL rows, shared by repositories and DOs; util/ contains hashing and encoding utilities and HTTP helpers such as cookies, same-origin checks and response builders.
 
 The browser bundle is linked from bbsClient alone. The Worker link also includes bbsClient, so that SSR and the islands share one Scala runtime (hx4sLinkClientInServer); ch3 depends on it only as `runtime->compile`, and server code must use islands through the generated IslandComponents. Do not add any dependency from bbsClient to ch3, widen that scope, or ship server logic and secrets to browsers.
 

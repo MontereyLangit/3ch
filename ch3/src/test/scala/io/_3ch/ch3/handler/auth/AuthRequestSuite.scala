@@ -1,4 +1,4 @@
-package io._3ch.ch3.middleware
+package io._3ch.ch3.handler.auth
 
 import io._3ch.ch3.di.AuthDependencies
 import io._3ch.ch3.di.WebAuthDependencies

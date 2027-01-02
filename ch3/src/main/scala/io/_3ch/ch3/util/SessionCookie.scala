@@ -1,4 +1,4 @@
-package io._3ch.ch3.middleware
+package io._3ch.ch3.util
 
 import io._3ch.ch3.external.web.{Request, URL}
 import io._3ch.ch3.model.auth.AuthClient

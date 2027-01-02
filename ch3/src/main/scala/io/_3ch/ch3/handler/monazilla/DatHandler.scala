@@ -2,11 +2,11 @@ package io._3ch.ch3.handler.monazilla
 
 import io._3ch.ch3.di.ServiceDependencies
 import io._3ch.ch3.model.posting.DomainMigration
-import io._3ch.ch3.util.Responses
+import io._3ch.ch3.util.{ErrorResponses, Responses}
 import hx4s.annotation.route
 import io._3ch.ch3.model.posting.GlobalThread
 import io._3ch.ch3.external.web.{Response, URL}
-import io._3ch.ch3.middleware.ErrorResponses
+import io._3ch.ch3.interceptor.ErrorResponseInterceptor
 import io._3ch.ch3.external.hono.HonoContextFacade
 import io._3ch.ch3.external.hono.HonoContextFacade.*
 import io._3ch.ch3.service.DatService
@@ -44,7 +44,9 @@ private[ch3] object DatHandler {
       bbs <- c.req.param("bbs").toOption.filter(_.matches("[a-zA-Z0-9\\-_]+"))
       file <- c.req.param("file").toOption.filter(_.matches("[0-9]{10}\\.dat"))
     } yield (bbs, file.dropRight(4))
-    target.fold(Future.successful(ErrorResponses.notFound(path)))((bbs, key) => ErrorResponses.guard(path)(serve(c, bbs, key))).toJSPromise
+    target.fold(Future.successful(ErrorResponses.notFound(path)))((bbs, key) =>
+      ErrorResponseInterceptor.guard(path)(serve(c, bbs, key))
+    ).toJSPromise
   }
 
   private def serve(c: HonoContextFacade, bbs: String, key: String): Future[Response] = {

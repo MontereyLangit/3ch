@@ -12,7 +12,12 @@
 
 ページ単位の描画と画面の文言は `views/`、複数の画面で使う UI とレイアウトは `views/components/` と `views/components/layout/` に置く。
 handler は取得したデータを view に渡し、操作の進行は `service/`、業務ルールは `model/`、ストレージとの接続は `repository/` が担当する。
-`handler/` には `XxxHandler` だけを置く。エラーの画面、Cookie、エッジキャッシュなど、複数の handler が使う HTTP の処理は `middleware/`、依存の組み立ては `di/` に置く。
+`handler/` には `XxxHandler` と、1つの handler だけが使う補助（`handler/auth/AuthRequest`）を置く。依存の組み立ては `di/` に置く。
+複数の handler に関わる HTTP の処理は、次のように分ける。
+
+- `middleware/`（`XxxMiddleware`）: `app/server.ts` の `app.use` で使う Hono の Middleware。HTTPS への転送と Client Hints
+- `interceptor/`（`XxxInterceptor`）: handler の処理を包むもの。例外の 500 への変換とエッジキャッシュ
+- `util/`: handler の処理を包まない補助。Cookie、同一オリジンの判定、404 の応答など
 
 データ取得を伴う SSR 画面の新設・改修では、`BoardHandler.index` に倣い、画面専用の `Env → Kleisli → Props → View` の流れで描画する。
 入口のメソッドは画面やエンドポイントに合わせて命名する（板トップなら `index`）。ここで入力を検証し、リクエストごとに `Env` を組み立てて `load(...).run(env)` や `resolve(...).run(env)` を実行する。役割に合わせて命名した `load` や `resolve` は `Kleisli[Future, Env, Props]` を返し、実行時に画面の Props を直接組み立てる。

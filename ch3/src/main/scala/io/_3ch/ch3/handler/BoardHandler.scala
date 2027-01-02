@@ -9,7 +9,7 @@ import io._3ch.ch3.external.cloudflare.WorkerEnv
 import io._3ch.ch3.external.hono.HonoContextFacade.*
 import io._3ch.ch3.external.hono.{HonoContextFacade, RenderProps}
 import io._3ch.ch3.external.web.{Response, URL}
-import io._3ch.ch3.middleware.ErrorResponses
+import io._3ch.ch3.util.ErrorResponses
 import io._3ch.ch3.model.entity.{Board, BoardMenuEntry}
 import io._3ch.ch3.service.{BoardService, MenuService}
 import io._3ch.ch3.views.{BoardIndexProps, BoardIndexView, SubbackProps, SubbackView}

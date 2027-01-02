@@ -1,4 +1,4 @@
-package io._3ch.ch3.middleware
+package io._3ch.ch3.interceptor
 
 import io._3ch.ch3.external.hono.HonoContextFacade
 import io._3ch.ch3.external.hono.HonoContextFacade.*
@@ -9,9 +9,9 @@ import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 import scala.scalajs.js
 
 /**
-  * Cloudflareのエッジキャッシュ
+  * 応答をCloudflareのエッジキャッシュに保存するInterceptor
   */
-object EdgeCache {
+object EdgeCacheInterceptor {
 
   /**
     * 200の応答をエッジキャッシュに保存し、次回以降はキャッシュから返します

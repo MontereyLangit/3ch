@@ -3,12 +3,14 @@ package io._3ch.ch3.middleware
 import io._3ch.ch3.handler.HandlerTestKit
 import munit.FunSuite
 
-class PlainHttpSuite extends FunSuite {
+class PlainHttpMiddlewareSuite extends FunSuite {
   import HandlerTestKit.*
 
   private val Browser = "Mozilla/5.0 Chrome/142.0.0.0"
   private def redirected(url: String, userAgent: Option[String]) =
-    PlainHttp.redirect(request(url, userAgent.map("User-Agent" -> _).toList)).map(res => (res.status, res.headers.get("Location")))
+    PlainHttpMiddleware.redirect(request(url, userAgent.map("User-Agent" -> _).toList)).map(res =>
+      (res.status, res.headers.get("Location"))
+    )
 
   test("KB-53: 専ブラ以外のHTTPの要求を、パスとクエリを保ってHTTPSへ転送する") {
     val target = Some((308, "https://www.3ch.io/sample/?type=feed&q=http:"))

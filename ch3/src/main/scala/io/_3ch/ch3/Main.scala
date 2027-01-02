@@ -1,7 +1,7 @@
 package io._3ch.ch3
 
-import io._3ch.ch3.middleware.PlainHttp
-import io._3ch.ch3.external.web.{Request, Response, ResponseInit}
+import io._3ch.ch3.middleware.{ClientHintsMiddleware, PlainHttpMiddleware}
+import io._3ch.ch3.external.web.{Request, Response}
 import io._3ch.ch3.views.components.layout.Layout
 import japgolly.scalajs.react.facade.React
 
@@ -29,20 +29,9 @@ object Main {
 
   /** HTTPSへ転送する要求なら、その応答を返す */
   @JSExportTopLevel("redirectToHttps", "server")
-  def redirectToHttps(request: Request): js.UndefOr[Response] = PlainHttp.redirect(request).orUndefined
+  def redirectToHttps(request: Request): js.UndefOr[Response] = PlainHttpMiddleware.redirect(request).orUndefined
 
   /** 本文と状態を保ったまま応答を複製し、変更できるヘッダーに Client Hints を付ける */
   @JSExportTopLevel("acceptClientHints", "server")
-  def acceptClientHints(response: Response): Response = {
-    val init = new ResponseInit {}
-    init.status = response.status
-    init.statusText = response.statusText
-    init.headers = response.headers
-    val copy = new Response(response.body, init)
-    copy.headers.set(
-      "Accept-CH",
-      "Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version, Sec-CH-UA-Model, Sec-CH-UA-Arch, Sec-CH-UA-Mobile, Sec-CH-UA-Full-Version-List"
-    )
-    copy
-  }
+  def acceptClientHints(response: Response): Response = ClientHintsMiddleware.accept(response)
 }

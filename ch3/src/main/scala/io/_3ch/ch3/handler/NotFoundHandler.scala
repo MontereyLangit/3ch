@@ -3,7 +3,7 @@ package io._3ch.ch3.handler
 import io._3ch.ch3.external.hono.HonoContextFacade
 import io._3ch.ch3.external.hono.HonoContextFacade.*
 import io._3ch.ch3.external.web.{Response, URL}
-import io._3ch.ch3.middleware.ErrorResponses
+import io._3ch.ch3.util.ErrorResponses
 
 import scala.scalajs.js.annotation.JSExportTopLevel
 

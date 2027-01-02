@@ -1,12 +1,12 @@
 package io._3ch.ch3.handler.monazilla
 
 import io._3ch.ch3.di.ServiceDependencies
-import io._3ch.ch3.util.Responses
+import io._3ch.ch3.util.{ErrorResponses, Responses}
 import hx4s.annotation.route
 import io._3ch.ch3.external.hono.HonoContextFacade
 import io._3ch.ch3.external.hono.HonoContextFacade.*
 import io._3ch.ch3.external.web.{Response, URL}
-import io._3ch.ch3.middleware.ErrorResponses
+import io._3ch.ch3.interceptor.ErrorResponseInterceptor
 import io._3ch.ch3.model.entity.Board
 import io._3ch.ch3.service.BoardService
 import io._3ch.ch3.common.model.BoardId
@@ -54,7 +54,7 @@ private[ch3] object BoardFileHandler {
   private def serve(c: HonoContextFacade)(text: Board => String): js.Promise[Response] = {
     val path = new URL(c.request.url).pathname
     c.req.param("bbs").toOption.flatMap(BoardId.create(_).toOption).fold(Future.successful(ErrorResponses.notFound(path))) { bbs =>
-      ErrorResponses.guard(path) {
+      ErrorResponseInterceptor.guard(path) {
         BoardService.board(ServiceDependencies.board(c.env)).run(bbs)
           .map(board => Responses.revised(text(board), board.updatedAt, c.req.header("If-Modified-Since").getOrElse("")))
       }
