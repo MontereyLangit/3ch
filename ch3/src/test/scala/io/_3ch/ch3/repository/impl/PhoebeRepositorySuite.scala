@@ -3,9 +3,11 @@ package io._3ch.ch3.repository.impl
 import io._3ch.ch3.model.entity.*
 import io._3ch.ch3.`do`.SqliteTestKit
 import io._3ch.ch3.common.model.BoardId
+import io._3ch.ch3.external.cloudflare.WorkerEnv
 import munit.FunSuite
 
 import scala.concurrent.Future
+import scala.scalajs.js
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
 /**
@@ -301,6 +303,39 @@ class PhoebeRepositorySuite extends FunSuite {
       assert(!foreign && !answered)
       assertEquals(following, Vector(follow(followers(0)).copy(status = FollowStatus.Accepted, updatedAt = T + 1)))
       assertEquals((unfollowed, blocked, isBlocked, reverse), (true, true, true, false))
+    }
+  }
+
+  test("接続元ごとの記録は、IPv4はそのまま、IPv6は/64で数え、インデックスで引く") {
+    val database = SqliteTestKit.open(SqliteTestKit.migrations("logging"))
+    val d1 = SqliteTestKit.d1(database)
+    val statements = scala.collection.mutable.ListBuffer.empty[String]
+    val env = js.Dynamic.literal(LOGGING_DB = js.Dynamic.literal(prepare = { (sql: String) =>
+      statements += sql
+      d1.prepare(sql)
+    }: js.Function1[String, js.Any])).asInstanceOf[WorkerEnv]
+    val logs = AuditLogRepository
+    val ips =
+      Vector("192.0.2.1", "192.0.2.10", "2001:db8:0:1:0:0:0:1", "2001:db8:0:1:a:b:c:d", "2001:db8:0:10:0:0:0:1", "2001:db8:0:2:0:0:0:1")
+    def add(ip: String, at: Long): Future[Unit] = for {
+      _ <- logs.add(env)(AuthFailedLog(s"$ip-$at", None, None, ip, None, "password", "mismatch", at))
+      _ <- logs.add(env)(SessionLog(s"$ip-$at", None, None, "issued", Some("password"), Some(ip), None, at))
+      _ <- logs.add(env)(ClientTokenLog(s"$ip-$at", None, None, None, LogResult.Failure, None, Some(ip), None, at))
+    } yield ()
+    def count(keyIp: String): Future[(Int, Int, Int)] = for {
+      failures <- logs.countFailuresByIp(env)(keyIp, T - 1, Vector("other"))
+      sessions <- logs.countSessionLogsByIp(env)(keyIp, "issued", "password", T - 1)
+      tokens <- logs.countClientTokenFailuresByIp(env)(keyIp, T - 1)
+    } yield (failures, sessions, tokens)
+    for {
+      _ <- Future.traverse(ips)(ip => add(ip, T).flatMap(_ => add(ip, T - 1)))
+      _ = statements.clear()
+      v4 <- count("192.0.2.1")
+      v6 <- count("2001:db8:0:1")
+    } yield {
+      assertEquals((v4, v6), ((1, 1, 1), (2, 2, 2)))
+      val plans = statements.toVector.flatMap(sql => database.prepare(s"EXPLAIN QUERY PLAN $sql").all().map(_("detail").toString))
+      assert(plans.nonEmpty && !plans.exists(_.startsWith("SCAN")), plans.mkString("\n"))
     }
   }
 

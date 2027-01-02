@@ -450,7 +450,8 @@ ACTIVITYPUB D1
 
 LOGGING D1
 
-- INSERT 以外は全件走査（L-07～L-18）。L-12（IP単位の認証失敗数）は認証試行のたびに実行するため、`auth_failed_logs(ip, created_at)` を用意するか、試行回数の計数を DO 等の別の仕組みに移す必要がある。
+- 認証試行のたびに数える IP 単位の件数（L-12・L-19・L-20）は、`auth_failed_logs`・`session_logs`・`client_token_logs` の `(ip, created_at)` を使う。IPv6 の /64 は `LIKE` だとインデックスが使われないため、`:` から `;` までの文字の範囲で指定する。/64 の範囲では `created_at` をインデックスで絞れず、その /64 の保存中の記録をすべて読む。
+- ほかの参照と削除は全件走査（L-07～L-11、L-13～L-18）。
 - それ以外の参照は管理・調査用で、本番投入前に `(accounts_id, created_at)`、`(sessions_id)`、`(client_tokens_id, created_at)`、`(email_verifications_id)`、`(devices_id, created_at)`、`admin_audits(created_at)`・`(target_type, target_id, created_at)` などを検討する。保存期限切れの削除（L-18）は各表の `created_at` にインデックスが無いと、バッチごとに表全体を読む。
 
 Account DO
@@ -465,7 +466,7 @@ Account DO
 
 検証環境: Wrangler createTestHarness（workerd）上のローカルD1 ×3（PHOEBE / ACTIVITYPUB / LOGGING）、SQLite-backed Durable Object（Account）。wrangler 4.170.0、workerd 1.20261129.1。DDLは docs/bd/DDL.sql をセクションごとに各ストレージへ適用した。ANALYZE は実行していない。
 
-結果: 想定クエリ 128 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 202 ステップ中 202 件が期待どおり。
+結果: 想定クエリ 130 件、補助ステップ（テストデータ投入・制約違反・冪等性の確認）を含め 204 ステップ中 204 件が期待どおり。
 
 #### PHOEBE D1
 
@@ -1399,13 +1400,15 @@ USE TEMP B-TREE FOR GROUP BY
 | L-09 | 専ブラトークンの利用履歴 | OK | SCAN client_token_logs / TEMP B-TREE |
 | L-10 | Account操作・Lv変動履歴 | OK | SCAN account_logs / TEMP B-TREE |
 | L-11 | メール認証ごとの送信結果 | OK | SCAN mail_send_logs / TEMP B-TREE |
-| L-12 | IP単位の直近認証失敗数（試行制限・不正検知） | OK | SCAN auth_failed_logs |
+| L-12 | IP単位の直近認証失敗数（試行制限・不正検知） | OK | INDEX/PK |
 | L-13 | Account単位の直近認証失敗数 | OK | SCAN auth_failed_logs |
 | L-14 | Device単位の認証失敗履歴 | OK | SCAN auth_failed_logs / TEMP B-TREE |
 | L-15 | 管理者操作ログ一覧（新しい順） | OK | SCAN admin_audits / TEMP B-TREE |
 | L-16 | 操作主体別の管理者操作ログ | OK | SCAN admin_audits / TEMP B-TREE |
 | L-17 | 対象別の管理者操作ログ | OK | SCAN admin_audits / TEMP B-TREE |
 | L-18 | 保存期限切れログの削除（バッチ、各ログテーブル同形） | OK | SCAN session_logs |
+| L-19 | IP単位の直近のセッション発行数（認証手段別の試行制限） | OK | INDEX/PK |
+| L-20 | IP単位の直近の専ブラトークン利用失敗数 | OK | INDEX/PK |
 
 ##### L-01 セッションログ記録（id重複は再送とみなし無視）
 
@@ -1534,11 +1537,15 @@ USE TEMP B-TREE FOR ORDER BY
 ##### L-12 IP単位の直近認証失敗数（試行制限・不正検知）
 
 ```sql
-SELECT count(*) AS n FROM auth_failed_logs WHERE ip = ?1 AND created_at > ?2;
+SELECT count(*) AS n FROM auth_failed_logs WHERE (ip = ?1 OR (ip > ?1 || ':' AND ip < ?1 || ';')) AND created_at > ?2;
 ```
 
 ```text
-SCAN auth_failed_logs
+MULTI-INDEX OR
+  `-- INDEX 1
+    `-- SEARCH auth_failed_logs USING COVERING INDEX idx_auth_failed_logs_ip (ip=? AND created_at>?)
+  `-- INDEX 2
+    `-- SEARCH auth_failed_logs USING COVERING INDEX idx_auth_failed_logs_ip (ip>? AND ip<?)
 ```
 
 ##### L-13 Account単位の直近認証失敗数
@@ -1608,6 +1615,36 @@ DELETE FROM session_logs WHERE id IN (SELECT id FROM session_logs WHERE created_
 SEARCH session_logs USING COVERING INDEX sqlite_autoindex_session_logs_1 (id=?)
 LIST SUBQUERY 1
   `-- SCAN session_logs
+```
+
+##### L-19 IP単位の直近のセッション発行数（認証手段別の試行制限）
+
+```sql
+SELECT count(*) AS n FROM session_logs WHERE (ip = ?1 OR (ip > ?1 || ':' AND ip < ?1 || ';'))
+AND created_at > ?2 AND event = ?3 AND auth_method = ?4;
+```
+
+```text
+MULTI-INDEX OR
+  `-- INDEX 1
+    `-- SEARCH session_logs USING INDEX idx_session_logs_ip (ip=? AND created_at>?)
+  `-- INDEX 2
+    `-- SEARCH session_logs USING INDEX idx_session_logs_ip (ip>? AND ip<?)
+```
+
+##### L-20 IP単位の直近の専ブラトークン利用失敗数
+
+```sql
+SELECT count(*) AS n FROM client_token_logs WHERE (ip = ?1 OR (ip > ?1 || ':' AND ip < ?1 || ';'))
+AND created_at > ?2 AND result = 'failure';
+```
+
+```text
+MULTI-INDEX OR
+  `-- INDEX 1
+    `-- SEARCH client_token_logs USING INDEX idx_client_token_logs_ip (ip=? AND created_at>?)
+  `-- INDEX 2
+    `-- SEARCH client_token_logs USING INDEX idx_client_token_logs_ip (ip>? AND ip<?)
 ```
 
 #### Account DO（SQLite）

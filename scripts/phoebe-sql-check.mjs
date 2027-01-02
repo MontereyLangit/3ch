@@ -439,7 +439,7 @@ q("L-11", "logging", "メール認証ごとの送信結果",
   `SELECT result, reason, created_at FROM mail_send_logs WHERE email_verifications_id = ?1 ORDER BY created_at`,
   ["ev_1"], rows(1));
 q("L-12", "logging", "IP単位の直近認証失敗数（試行制限・不正検知）",
-  `SELECT count(*) AS n FROM auth_failed_logs WHERE ip = ?1 AND created_at > ?2`,
+  `SELECT count(*) AS n FROM auth_failed_logs WHERE (ip = ?1 OR (ip > ?1 || ':' AND ip < ?1 || ';')) AND created_at > ?2`,
   ["198.51.100.7", T - 15 * 60_000], first({ n: 2 }));
 q("L-13", "logging", "Account単位の直近認証失敗数",
   `SELECT count(*) AS n FROM auth_failed_logs WHERE accounts_id = ?1 AND created_at > ?2`,
@@ -462,6 +462,14 @@ FROM admin_audits WHERE target_type = ?1 AND target_id = ?2 ORDER BY created_at 
 q("L-18", "logging", "保存期限切れログの削除（バッチ、各ログテーブル同形）",
   `DELETE FROM session_logs WHERE id IN (SELECT id FROM session_logs WHERE created_at < ?1 LIMIT ?2)`,
   [T - 90 * D, 500], changes(1));
+q("L-19", "logging", "IP単位の直近のセッション発行数（認証手段別の試行制限）",
+  `SELECT count(*) AS n FROM session_logs WHERE (ip = ?1 OR (ip > ?1 || ':' AND ip < ?1 || ';'))
+AND created_at > ?2 AND event = ?3 AND auth_method = ?4`,
+  ["203.0.113.1", T - 15 * 60_000, "issued", "password"], first({ n: 1 }));
+q("L-20", "logging", "IP単位の直近の専ブラトークン利用失敗数",
+  `SELECT count(*) AS n FROM client_token_logs WHERE (ip = ?1 OR (ip > ?1 || ':' AND ip < ?1 || ';'))
+AND created_at > ?2 AND result = 'failure'`,
+  ["203.0.113.1", T - 15 * 60_000], first({ n: 0 }));
 
 // ===== Account DO =============================================================
 

@@ -213,8 +213,9 @@ object AuditLogRepository {
     * 接続元のIPキーが ?1 と同じである条件
     *
     * IPv6はIPキーに続く4ブロックを問わない
+    * LIKEではインデックスを使えないので、コロンで始まる続きを文字の範囲で指定する（セミコロンはコロンの次の文字）
     */
-  private val sameNetwork = "(ip = ?1 OR ip LIKE ?1 || ':%')"
+  private val sameNetwork = "(ip = ?1 OR (ip > ?1 || ':' AND ip < ?1 || ';'))"
 
   private def count(env: WorkerEnv, table: String, condition: String, params: SqlParam*): Future[Int] =
     sql(env).values[Int](s"SELECT count(*) AS n FROM $table WHERE $condition", params*).map(_.headOption.getOrElse(0))

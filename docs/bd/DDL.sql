@@ -254,6 +254,7 @@ CREATE TABLE session_logs (
     user_agent TEXT,
     created_at INTEGER NOT NULL
 );
+CREATE INDEX idx_session_logs_ip ON session_logs(ip, created_at);
 
 CREATE TABLE client_token_logs (
     id TEXT PRIMARY KEY NOT NULL,
@@ -266,6 +267,7 @@ CREATE TABLE client_token_logs (
     user_agent TEXT,
     created_at INTEGER NOT NULL
 );
+CREATE INDEX idx_client_token_logs_ip ON client_token_logs(ip, created_at);
 
 CREATE TABLE account_logs (
     id TEXT PRIMARY KEY NOT NULL,
@@ -297,6 +299,7 @@ CREATE TABLE auth_failed_logs (
     reason TEXT NOT NULL,
     created_at INTEGER NOT NULL
 );
+CREATE INDEX idx_auth_failed_logs_ip ON auth_failed_logs(ip, created_at);
 
 CREATE TABLE admin_audits (
     id TEXT PRIMARY KEY NOT NULL,
